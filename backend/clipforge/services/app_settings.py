@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy.orm import Session
 
 from ..db.models import AppSetting
+from ..media.caption_styles import CaptionStyleName
 from ..security.audit import audit
 
 
@@ -77,7 +78,7 @@ class ClipSettings(_Section):
     min_seconds: float = Field(15, ge=3, le=180)
     max_seconds: float = Field(59, ge=5, le=900)
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
-    caption_style: Literal["bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic"] = "bold_pop"
+    caption_style: CaptionStyleName = "bold_pop"
     burn_captions: bool = True
     languages: list[str] = Field(default_factory=lambda: ["en"])
     remove_silences: bool = True

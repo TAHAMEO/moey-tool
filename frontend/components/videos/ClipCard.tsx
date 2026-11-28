@@ -129,7 +129,8 @@ export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; o
               <div><Label>End (s)</Label><Input inputMode="decimal" value={edit.end} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></div>
               <div><Label>Captions</Label><Select value={edit.style} onChange={(v) => setEdit({ ...edit, style: v })} options={[
                 { value: "", label: "Keep style" }, { value: "bold_pop", label: "Bold pop" }, { value: "karaoke_fill", label: "Karaoke" },
-                { value: "clean_lower", label: "Clean" }, { value: "boxed", label: "Boxed" }, { value: "kinetic", label: "Kinetic" }]} /></div>
+                { value: "clean_lower", label: "Clean" }, { value: "boxed", label: "Boxed" }, { value: "kinetic", label: "Kinetic" },
+                { value: "word_pop", label: "Word pop" }, { value: "highlight", label: "Highlighter" }]} /></div>
               <div className="flex items-end"><Button size="sm" className="w-full" onClick={rerender}>Re-render</Button></div>
             </div>
           )}

@@ -5,12 +5,14 @@ import { useResource } from "@/lib/hooks";
 import type { BrandSettings, ClipSettings, LibraryItem, ShortsSettings } from "@/lib/types";
 import { Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
-const CAPTION_STYLES: { value: ClipSettings["caption_style"]; label: string }[] = [
+export const CAPTION_STYLES: { value: ClipSettings["caption_style"]; label: string }[] = [
   { value: "bold_pop", label: "Bold pop — big words, active word highlighted" },
   { value: "karaoke_fill", label: "Karaoke — words fill in as they're spoken" },
   { value: "clean_lower", label: "Clean — understated lower captions" },
   { value: "boxed", label: "Boxed — text on a solid band" },
   { value: "kinetic", label: "Kinetic — big phrase-by-phrase, power words pop" },
+  { value: "word_pop", label: "Word pop — words appear one by one as they're spoken" },
+  { value: "highlight", label: "Highlighter — key words marked like a highlighter pen" },
 ];
 
 export function ClipsSection({ settings, save, editable }: SectionProps) {

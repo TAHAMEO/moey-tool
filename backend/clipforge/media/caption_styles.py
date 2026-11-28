@@ -1,0 +1,22 @@
+"""The caption style names, in one place (the renderer's presets live in vendor/autoclip/captions.py;
+tests check both lists agree)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+CaptionStyleName = Literal["bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic", "word_pop", "highlight"]
+CAPTION_STYLES: tuple[str, ...] = CaptionStyleName.__args__
+#: Plain-language names (Brain Chat, assistant).
+STYLE_NAMES = {"bold_pop": "bold pop", "karaoke_fill": "karaoke", "clean_lower": "clean lower-third", "boxed": "boxed",
+               "kinetic": "kinetic", "word_pop": "word pop", "highlight": "highlighter"}
+#: Chat phrases -> style, most specific first.
+STYLE_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("word_pop", r"word[- ]by[- ]word|word[- ]pop|pop[- ]in"),
+    ("highlight", r"\bhighlighter\b|\bmarker\b|\bhighlight(ed)? (words?|captions?|style)\b"),
+    ("kinetic", r"kinetic|animated captions"),
+    ("karaoke_fill", r"karaoke"),
+    ("boxed", r"\bbox(ed)?\b"),
+    ("clean_lower", r"\bclean\b|minimal|lower[- ]third"),
+    ("bold_pop", r"\bbold\b|\bpop\b|big captions"),
+)

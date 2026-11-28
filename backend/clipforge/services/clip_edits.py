@@ -13,9 +13,8 @@ from sqlalchemy.orm import Session
 
 from ..db.models import Clip, Job, MediaAsset, OutputPackage, Render
 from ..jobs import queue
+from ..media.caption_styles import CAPTION_STYLES
 from ..storage import asset_present
-
-CAPTION_STYLES = ("bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic")
 
 
 class EditError(ValueError):

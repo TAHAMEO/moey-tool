@@ -9,6 +9,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
+from ..media.caption_styles import CaptionStyleName
+
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
 
@@ -42,7 +44,7 @@ class Recipe(BaseModel):
     max_seconds: float | None = Field(None, ge=5, le=900)
     platforms: list[Literal["youtube", "instagram"]] = Field(default_factory=lambda: ["youtube", "instagram"], min_length=1)
     aspects: list[Literal["9:16", "1:1", "16:9"]] | None = None
-    caption_style: Literal["bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic"] | None = None
+    caption_style: CaptionStyleName | None = None
     focus: str | None = Field(None, max_length=200)
     #: CLIPFORGE 2.0 editorial mode (None = the owner's default) and the Perfect-mode length.
     mode: Literal["standard", "perfect30", "funny"] | None = None

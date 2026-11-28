@@ -24,6 +24,7 @@ from ...db.models import (
     Source,
 )
 from ...jobs import queue
+from ...media.caption_styles import CaptionStyleName
 from ...publishing import schedule
 from ...security.audit import audit
 from ...storage import get_storage
@@ -38,7 +39,7 @@ class ClipEdit(BaseModel):
     start_s: float | None = Field(None, ge=0)
     end_s: float | None = Field(None, gt=0)
     title: str | None = Field(None, max_length=300)
-    caption_style: str | None = Field(None, pattern="^(bold_pop|karaoke_fill|clean_lower|boxed|kinetic)$")
+    caption_style: CaptionStyleName | None = None
     burn_captions: bool | None = None
     rerender: bool = True
 

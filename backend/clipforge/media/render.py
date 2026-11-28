@@ -581,7 +581,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             # Split-screen: captions sit on the divider, never on either person's face.
             style = dataclasses.replace(style, margin_v_ratio=0.47)
         emphasis = None
-        if style.animation == "kinetic":
+        if style.animation in ("kinetic", "highlight"):
             from ..shorts import captions as scaptions
 
             scores = plan.caption_power or scaptions.power_scores(" ".join(w.text for w in out_words))
