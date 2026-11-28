@@ -413,6 +413,8 @@ def render_job(ctx: JobContext) -> dict:
         source_id = clip.source_id
         project_id = project.id
         start, end, rank, hook = clip.start_s, clip.end_s, clip.rank, clip.hook
+        # CLIPFORGE 2.0: an editorial timeline (segments in play order) decides the cut.
+        timeline = (clip.editorial or {}).get("segments") or None
         clips_cfg = app_settings.get_section(db, "clips")
         shorts_cfg = app_settings.get_section(db, "shorts")
         platforms = project.request.get("platforms") or app_settings.get_section(db, "publishing").platforms
@@ -449,6 +451,12 @@ def render_job(ctx: JobContext) -> dict:
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
     settings = get_settings()
     work = settings.work_dir / "render" / str(clip_id)
+    if timeline:
+        # The editor already chose the opening and the ending: the Shorts stages may score and
+        # caption, but must not move them (no reconstruction, alternate openings or loop trims).
+        shorts_cfg = shorts_cfg.model_copy(update={"hook_reconstruct": False, "alternate_hooks": False,
+                                                   "alternate_hooks_apply": False, "loop_seam": False,
+                                                   "adaptive_length": False, "tension_first": False})
     shorts_plan = shorts_stage(words, analyses, start, end, has_video=paths["has_video"], scores=scores, cfg=shorts_cfg,
                                platforms=list(platforms), ab_arm=ab_arm, learned_band=learned_band)
     start, end = shorts_plan["start"], shorts_plan["end"]
@@ -458,17 +466,21 @@ def render_job(ctx: JobContext) -> dict:
             continue
         ctx.check()
         ctx.progress(n / len(aspects), label="Rendering", stage="render", message=f"Rendering clip {rank} ({aspect})")
-        plan = render.plan_edits(start, end, silences, words,
-                                 remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
-                                 min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
-                                 remove_hesitations=options.get("remove_filler_words", clips_cfg.remove_filler_words),
-                                 caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
-                                 or project.request.get("caption_style") or clips_cfg.caption_style,
-                                 burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
-                                 punch_in=clips_cfg.punch_in_zoom, loudness_lufs=clips_cfg.loudness_lufs,
-                                 music=options.get("music_path"), music_db=clips_cfg.music_volume_db,
-                                 watermark=options.get("watermark_path"), watermark_position=brand.watermark_position,
-                                 caption_accent=brand.accent_color, **shorts_plan["plan_options"])
+        plan_options = dict(
+            remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
+            min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
+            remove_hesitations=options.get("remove_filler_words", clips_cfg.remove_filler_words),
+            caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
+            or project.request.get("caption_style") or clips_cfg.caption_style,
+            burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
+            punch_in=clips_cfg.punch_in_zoom, loudness_lufs=clips_cfg.loudness_lufs,
+            music=options.get("music_path"), music_db=clips_cfg.music_volume_db,
+            watermark=options.get("watermark_path"), watermark_position=brand.watermark_position,
+            caption_accent=brand.accent_color, **shorts_plan["plan_options"])
+        if timeline:
+            plan = render.plan_timeline(timeline, silences, words, **plan_options)
+        else:
+            plan = render.plan_edits(start, end, silences, words, **plan_options)
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:

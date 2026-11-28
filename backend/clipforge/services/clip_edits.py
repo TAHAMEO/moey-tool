@@ -43,6 +43,10 @@ def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: f
         clip.end_s = min(float(end_s), limit) if limit else float(end_s)
     if clip.end_s - clip.start_s < 2:
         raise EditError("A clip must be at least 2 seconds long.", code="range")
+    if (start_s is not None or end_s is not None) and (clip.editorial or {}).get("segments"):
+        # Taking manual control of the bounds: the clip becomes a plain start/end clip. The
+        # editorial timeline is kept (not deleted) so the decision can still be inspected.
+        clip.editorial = {"superseded": clip.editorial, "reason": "bounds changed by hand"}
     if title is not None:
         clip.title = title
     changed_video = start_s is not None or end_s is not None or caption_style or burn_captions is not None

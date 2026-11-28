@@ -246,9 +246,31 @@ def select_node(state: VideoState, config) -> VideoState:
         weights={**highlights.DEFAULT_WEIGHTS, **params.get("weights", {})}, target_s=params.get("target_seconds"),
         llm_rerank=ai.llm_rerank_clips, job_id=ctx.job_id, project_id=uuid.UUID(state["project_id"]),
     )
+    from ..editorial import service as editorial
+
+    with session_scope() as db:
+        editorial_cfg = app_settings.get_section(db, "editorial")
+    mode = editorial.normalize_mode(request.get("mode") or editorial_cfg.default_mode)
+    with session_scope() as db:
+        existing_ids = [str(c.id) for c in db.execute(select(Clip).where(
+            Clip.project_id == uuid.UUID(state["project_id"]))).scalars()]
+    if mode != "standard" and not existing_ids:
+        run = editorial.run(mode, words, sigs, request, editorial_cfg, job_id=ctx.job_id,
+                            project_id=uuid.UUID(state["project_id"]), source_id=source_id)
+        if run.timelines:
+            return _store_editorial_clips(state, ctx, run, source_id, strategy_id, variant)
+        explanation = run.stats.get("explanation") or f"The {mode} editor found no moment that passes its rules."
+        ctx.event(f"{explanation} Standard clips were made instead.", stage="select")
+        _note_limitation(state["project_id"], f"{explanation} Standard clips were made instead.")
     chosen, stats = highlights.select(words, sigs, req)
     if not chosen:
         _fail(state, "I couldn't find complete, self-contained moments in this source.", code="no_highlights")
+    if editorial_cfg.chapters and not existing_ids:
+        try:  # chapters for the project page and search (standard selection is unchanged)
+            editorial.analyse(words, sigs, editorial_cfg, focus=request.get("focus"), job_id=ctx.job_id,
+                              project_id=uuid.UUID(state["project_id"]), source_id=source_id)
+        except Exception as exc:  # noqa: BLE001 - chapters are an extra; never fail the project for them
+            log.warning("Chapter analysis failed: %s", exc)
     clip_ids = []
     with session_scope() as db:
         for existing in db.execute(select(Clip).where(Clip.project_id == uuid.UUID(state["project_id"]))).scalars():
@@ -268,6 +290,33 @@ def select_node(state: VideoState, config) -> VideoState:
               + (f"; re-ranked with {stats['llm_model']}" if stats.get("llm_model") else " (local scoring)")
               + (f"; AI second look moved {stats['boundaries_moved']} clip boundary(ies)"
                  if stats.get("boundaries_moved") else ""), stage="select")
+    return {"clip_ids": clip_ids}
+
+
+def _note_limitation(project_id: str, text: str) -> None:
+    with session_scope() as db:
+        project = db.get(Project, uuid.UUID(project_id))
+        project.limitations = [*(project.limitations or []), text][-20:]
+
+
+def _store_editorial_clips(state: VideoState, ctx: JobContext, run, source_id: uuid.UUID, strategy_id,
+                           variant) -> VideoState:
+    """Clip rows from editorial timelines (Perfect 30 / Funny); the renderer cuts their segments."""
+    from ..editorial import service as editorial
+
+    clip_ids = []
+    with session_scope() as db:
+        for rank, timeline in enumerate(run.timelines, 1):
+            clip = Clip(project_id=uuid.UUID(state["project_id"]), source_id=source_id, status="selected",
+                        strategy_id=strategy_id, experiment_variant=variant, **editorial.clip_fields(run, timeline, rank))
+            db.add(clip)
+            db.flush()
+            clip_ids.append(str(clip.id))
+    stats = run.stats
+    how = f"decided by {stats['llm_model']}" if stats.get("llm_model") else "rule-based editor"
+    ctx.event(f"{run.mode}: {len(clip_ids)} clip(s) from {len(run.chapters)} chapter(s), {how}"
+              + (f"; {len(stats.get('llm_problems') or [])} model timeline(s) failed the rules"
+                 if stats.get("llm_problems") else ""), stage="select")
     return {"clip_ids": clip_ids}
 
 

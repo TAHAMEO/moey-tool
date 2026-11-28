@@ -113,8 +113,11 @@ class _Index:
         self.idf_lo, self.idf_hi = (np.percentile(all_idf, 10), np.percentile(all_idf, 90)) if all_idf else (1.0, 2.0)
         levels = np.asarray(sigs.levels_db or [0.0])
         voiced = levels[levels > np.percentile(levels, 15)] if levels.size > 4 else levels
-        self.level_mean = float(voiced.mean()) if voiced.size else 0.0
-        self.level_std = float(voiced.std()) or 1.0
+        self.level_mean = float(voiced.mean()) if voiced.size else float(levels.mean()) if levels.size else 0.0
+        # A flat level curve (silence, a test tone) has no voiced part: std would be NaN, which
+        # turns every energy score — and so every total — into NaN.
+        std = float(voiced.std()) if voiced.size > 1 else 0.0
+        self.level_std = std if np.isfinite(std) and std > 0 else 1.0
         embedder = get_embedder()
         self.sent_vecs = np.asarray(embedder.embed(docs), dtype=np.float32) if docs else np.zeros((0, 356))
         self.per_sentence = [self._sentence_features(s) for s in self.sents]

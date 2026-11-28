@@ -170,6 +170,35 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
                     **options)
 
 
+#: Timeline roles whose pauses are part of the edit (comedic timing): never shortened.
+KEEP_TIMING_ROLES = ("punchline", "reaction")
+
+
+def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], words: list[dict], *,
+                  remove_silences: bool = True, min_silence_s: float = 0.7, remove_hesitations: bool = False,
+                  **options) -> EditPlan:
+    """An edit plan for an editorial timeline: source segments in PLAY order (a cold open may come
+    from later in the source). Each segment gets the usual clean-up of long pauses and filler
+    asides — except punchlines and reactions, whose pauses are the timing of the joke."""
+    keep: list[tuple[float, float]] = []
+    removed = 0.0
+    notes: list[str] = []
+    for seg in segments:
+        a, b = float(seg["start_s"]), float(seg["end_s"])
+        timing = seg.get("role") in KEEP_TIMING_ROLES
+        sub = plan_edits(a, b, silences, words, remove_silences=remove_silences and not timing,
+                         min_silence_s=min_silence_s, remove_fillers=not timing,
+                         remove_hesitations=remove_hesitations and not timing)
+        keep += sub.keep
+        removed += sub.removed_silence_s
+        notes += [f"{seg.get('role', 'segment')}: {n}" for n in sub.notes]
+    if len(segments) > 1:
+        notes.insert(0, f"editorial timeline: {len(segments)} segments in play order")
+    return EditPlan(clip_start=min(float(s["start_s"]) for s in segments),
+                    clip_end=max(float(s["end_s"]) for s in segments), keep=keep,
+                    removed_silence_s=round(removed, 2), notes=notes, **options)
+
+
 def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word]:
     """Map source-time words onto the edited output timeline."""
     out: list[Word] = []

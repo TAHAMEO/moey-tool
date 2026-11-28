@@ -95,10 +95,30 @@ class ParsedRequest:
     control_action: str | None = None
     folder: str | None = None
     clip_refs: list[int] = field(default_factory=list)
+    #: CLIPFORGE 2.0 editorial mode ("perfect30", "funny"; None = the owner's default) and the
+    #: Perfect-mode target length.
+    mode: str | None = None
+    target_seconds: float | None = None
     confidence: float = 0.9
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+PERFECT_RE = re.compile(r"\bperfect\b(?:\s+(\d{2})(?:[- ]?(?:s|sec|secs|second|seconds))?)?|\b(\d{2})[- ]?(?:s|sec|second)s?\s+"
+                        r"(?:story|stories|edit|edits)\b|\bpolished\s+(?:short|clip|reel)s?\b", re.IGNORECASE)
+FUNNY_RE = re.compile(r"\b(funny|funniest|hilarious|comedy|comedic|jokes?|laughs?|laughing|lol)\b", re.IGNORECASE)
+
+
+def editorial_mode(lower: str) -> tuple[str | None, float | None]:
+    """("perfect30", 30.0) for "a perfect 30 second short", ("funny", None) for "the funniest moments"."""
+    if m := PERFECT_RE.search(lower):
+        number = next((g for g in m.groups() if g), None)
+        target = float(number) if number and 10 <= int(number) <= 90 else None
+        return "perfect30", target
+    if FUNNY_RE.search(lower) and re.search(r"\b(clip|short|reel|moment|part|bit|highlight|video)s?\b", lower):
+        return "funny", None
+    return None, None
 
 
 def extract_urls(text: str) -> list[str]:
@@ -202,6 +222,9 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
 
     languages = [normalize_language(name) for name in re.findall(
         r"\b(english|spanish|french|german|portuguese|arabic|hindi|urdu|italian|japanese)\s+(?:subtitles|captions)\b", lower)]
+
+    mode, target_seconds = editorial_mode(lower)
+    base = {**base, "mode": mode, "target_seconds": target_seconds} if mode else base
 
     folder = folder_name(URL_RE.sub(" ", text))
     if folder and not urls and not has_attachments and (clipish or publish or re.search(r"\b(watch|process|all videos)\b", lower)):

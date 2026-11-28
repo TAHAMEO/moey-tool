@@ -141,6 +141,27 @@ class ShortsSettings(_Section):
     ab_min_per_arm: int = Field(5, ge=5, le=50)  # fewer can never show a clear difference
 
 
+class EditorialSettings(_Section):
+    """CLIPFORGE 2.0 editorial modes (docs/EDITORIAL.md). "standard" keeps the classic clip finder."""
+
+    default_mode: Literal["standard", "perfect30", "funny"] = "standard"
+    #: Chapter-first analysis of every recording (topics, with titles; used by all modes).
+    chapters: bool = True
+    min_chapter_s: float = Field(45, ge=10, le=600)
+    #: Let the connected language model make the editorial decisions (validated; rules otherwise).
+    use_llm: bool = True
+    # Perfect 30-second mode
+    perfect_target_s: float = Field(30, ge=10, le=90)
+    perfect_tolerance: float = Field(0.2, ge=0.05, le=0.5)
+    #: Open on a strong line from later in the moment ("payoff first") when the first line is weak.
+    allow_cold_open: bool = True
+    max_segments: int = Field(6, ge=1, le=8)
+    # Funny mode
+    funny_min_laughter: float = Field(0.3, ge=0.1, le=0.95)
+    funny_tail_s: float = Field(1.5, ge=0.5, le=3.0)
+    funny_max_setup_s: float = Field(25, ge=3, le=90)
+
+
 class BrandSettings(_Section):
     accent_color: str = Field("#FFD400", pattern=r"^#[0-9A-Fa-f]{6}$")
     watermark_library_item_id: str | None = None
@@ -170,6 +191,7 @@ SECTIONS: dict[str, type[_Section]] = {
     "control": ControlSettings,
     "clips": ClipSettings,
     "shorts": ShortsSettings,
+    "editorial": EditorialSettings,
     "brand": BrandSettings,
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,

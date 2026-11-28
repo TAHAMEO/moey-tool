@@ -183,6 +183,8 @@ def _request_params(parsed: dict, clips) -> dict[str, Any]:
         "burn_captions": clips.burn_captions if parsed.get("burn_captions") is None else parsed["burn_captions"],
         "languages": parsed.get("languages") or clips.languages,
         "live_hint": bool(parsed.get("live_hint")),
+        **({"mode": parsed["mode"]} if parsed.get("mode") else {}),
+        **({"target_seconds": parsed["target_seconds"]} if parsed.get("target_seconds") else {}),
     }
 
 
