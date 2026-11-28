@@ -266,9 +266,10 @@ def select_node(state: VideoState, config) -> VideoState:
     if not chosen:
         _fail(state, "I couldn't find complete, self-contained moments in this source.", code="no_highlights")
     if editorial_cfg.chapters and not existing_ids:
-        try:  # chapters for the project page and search (standard selection is unchanged)
+        try:  # chapters for the project page and search (standard selection is unchanged; keyword
+            # titles only, so standard mode makes no extra model call)
             editorial.analyse(words, sigs, editorial_cfg, focus=request.get("focus"), job_id=ctx.job_id,
-                              project_id=uuid.UUID(state["project_id"]), source_id=source_id)
+                              project_id=uuid.UUID(state["project_id"]), source_id=source_id, describe=False)
         except Exception as exc:  # noqa: BLE001 - chapters are an extra; never fail the project for them
             log.warning("Chapter analysis failed: %s", exc)
     clip_ids = []

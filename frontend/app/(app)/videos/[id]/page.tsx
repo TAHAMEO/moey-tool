@@ -9,6 +9,7 @@ import { ACCESS_LABELS, AccessBadge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Card, Modal, Skeleton } from "@/components/ui";
 import { ClipCard } from "@/components/videos/ClipCard";
+import { ChapterList } from "@/components/videos/EditorialPanel";
 import { api, formatDate, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -105,6 +106,8 @@ export default function ProjectPage() {
       )}
 
       {running && workflow && <div className="mb-6"><JobCard jobId={workflow.id} projectId={project.id} /></div>}
+
+      <ChapterList chapters={project.chapters ?? []} />
 
       <div className="space-y-5">
         {project.clips.map((clip) => <ClipCard key={clip.id} clip={clip} onChanged={reload} technical={technical} />)}

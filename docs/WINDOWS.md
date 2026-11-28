@@ -10,9 +10,9 @@ on your PC.
 | | |
 |---|---|
 | Windows | Windows 11, or Windows 10 version 1809 or later — 64-bit, Intel or AMD processor (not ARM) |
-| Memory | 4 GB minimum, 8 GB or more recommended (the speech model uses about 1 GB while it transcribes; local AI for Brain Chat about 4 GB more) |
+| Memory | 4 GB minimum, 8 GB or more recommended (the speech model uses about 1.5–2 GB while it transcribes; local AI: Qwen 2.5 7B about 8 GB, Qwen 3.5 9B about 10 GB more) |
 | Disk | about 10 GB free, plus room for your videos |
-| Internet | about 1.7 GB is downloaded during the first installation (480 MB of it is the speech model) |
+| Internet | about 2.8 GB is downloaded during the first installation (1.6 GB of it is the speech model, faster-whisper large-v3-turbo; installers before 2.0 downloaded the 480 MB `small` model, which keeps working) |
 
 ## Install
 
@@ -29,7 +29,7 @@ on your PC.
    | 2 | stops a running CLIPFORGE (and the older Linux-based version, see below) | seconds |
    | 3 | downloads Python and CLIPFORGE's components — its database (PostgreSQL), video tools (FFmpeg) and web server (Node.js) — about 1.2 GB, every file checked against its checksum | 5–15 min |
    | 4 | creates CLIPFORGE's settings and database | seconds |
-   | 5 | downloads the AI models, including the 480 MB speech model (faster-whisper; progress shown) | 2–15 min |
+   | 5 | downloads the AI models, including the 1.6 GB speech model (faster-whisper large-v3-turbo, or `medium` if that fails; progress shown) | 5–25 min |
    | 6 | starts CLIPFORGE and checks that it answers | under a minute |
 
 4. On the last page, keep *Open CLIPFORGE now* ticked. CLIPFORGE opens at http://localhost:3000 —

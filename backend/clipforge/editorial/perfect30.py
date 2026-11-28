@@ -53,6 +53,14 @@ from .signals import SentenceTable, as_prompt_lines
 
 log = logging.getLogger(__name__)
 
+
+def _q(text: str, limit: int) -> str:
+    """A quoted excerpt, cut at a word boundary with an ellipsis when shortened."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
 STEPS = ["analyse recording", "chapters", "context", "compelling moments", "hooks", "central message",
          "supporting dialogue", "payoff", "ending", "timeline"]
 
@@ -244,7 +252,7 @@ def shape(table: SentenceTable, i: int, j: int, cfg: PerfectConfig, chapters: li
     # Opening: skip intros, throat-clearing and calls to action; pull in the question a
     # dangling opener answers.
     while i < j and (rows[i].runway or rows[i].cta or (rows[i].filler_start and rows[i].words <= 6)):
-        notes.append(f"skipped an intro/filler line: “{rows[i].text[:50]}”")
+        notes.append(f"skipped an intro/filler line: “{_q(rows[i].text, 50)}”")
         i += 1
     if rows[i].dangling and i > lo and rows[i - 1].question:
         i -= 1
@@ -252,7 +260,7 @@ def shape(table: SentenceTable, i: int, j: int, cfg: PerfectConfig, chapters: li
     # Hooks: a clearly stronger line among the next two opens the clip instead.
     best = max(range(i, min(i + 3, j + 1)), key=lambda k: rows[k].hook - 0.1 * (k - i))
     if best != i and rows[best].hook >= rows[i].hook + 0.25 and not rows[best].dangling:
-        notes.append(f"opened on the stronger line “{rows[best].text[:50]}”")
+        notes.append(f"opened on the stronger line “{_q(rows[best].text, 50)}”")
         i = best
     # Payoff and ending: the story's conclusion (or the audience's reaction) may lie beyond the
     # window — look up to 2.2 × target ahead inside the chapter; the middle is trimmed later.
@@ -265,10 +273,10 @@ def shape(table: SentenceTable, i: int, j: int, cfg: PerfectConfig, chapters: li
                and cfg.target_s * (1 - cfg.tolerance) <= rows[k].end - rows[i].start <= cfg.target_s * 1.6]
     if strong:
         j = strong[-1]
-        notes.append(f"ended on the payoff “{rows[j].text[:50]}”")
+        notes.append(f"ended on the payoff “{_q(rows[j].text, 50)}”")
     elif natural:
         j = natural[-1] if rows[natural[-1]].end - rows[i].start <= cfg.target_s * 1.25 else natural[0]
-        notes.append(f"ended after “{rows[j].text[:50]}”")
+        notes.append(f"ended after “{_q(rows[j].text, 50)}”")
     ids = list(range(i, j + 1))
     # Cold open: a weak first line, and a strong short line later (the payoff or a bold claim).
     if cfg.allow_cold_open and rows[ids[0]].hook < 0.35 and len(ids) >= 4:
@@ -276,7 +284,7 @@ def shape(table: SentenceTable, i: int, j: int, cfg: PerfectConfig, chapters: li
         if later:
             h = max(later, key=lambda k: rows[k].hook)
             ids = [h] + [k for k in ids if k != h]
-            notes.append(f"cold open: “{rows[h].text[:50]}” moved to the front (payoff first)")
+            notes.append(f"cold open: “{_q(rows[h].text, 50)}” moved to the front (payoff first)")
     # Supporting dialogue: drop the least valuable middle sentences until the target fits.
     protected = {ids[0], ids[-1], ids[1] if len(ids) > 2 else ids[0]}
     payoff = _payoff_index(table, ids)
@@ -293,7 +301,7 @@ def shape(table: SentenceTable, i: int, j: int, cfg: PerfectConfig, chapters: li
             protected.add(drop)
             continue
         ids = trial
-        notes.append(f"cut a weaker line: “{rows[drop].text[:40]}”")
+        notes.append(f"cut a weaker line: “{_q(rows[drop].text, 40)}”")
     # Too short: extend the ending inside the chapter, then the context before the start.
     while _duration(table, ids) < cfg.target_s * (1 - cfg.tolerance):
         tail, head = max(ids), min(ids)

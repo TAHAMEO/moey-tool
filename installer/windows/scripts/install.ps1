@@ -16,7 +16,7 @@
     previous   stop a running CLIPFORGE (and the older Linux-based version, if there is one)
     runtime    download Python and CLIPFORGE's components (about 1.2 GB)
     setup      create CLIPFORGE's settings and database
-    models     download the AI models (the speech model too, about 480 MB, with progress)
+    models     download the AI models (the speech model too, about 1.6 GB, with progress)
     start      start CLIPFORGE and wait until it answers
 
   By hand:  powershell -ExecutionPolicy Bypass -File install.ps1 -Step all -InstallDir <folder>
@@ -337,7 +337,7 @@ function Step-Setup {
 function Step-Models {
   $arguments = @("models")
   if ($env:CLIPFORGE_SKIP_SPEECH_MODEL -ne "1") { $arguments += "--speech" }  # skipped only by the automated tests
-  Say "Downloading the AI models (the speech model is about 480 MB; progress below)"
+  Say "Downloading the AI models (the speech model is about 1.6 GB; progress below)"
   $code = Invoke-ClipForge $arguments
   if ($code -ne 0) {
     Say "   The models could not all be downloaded right now. CLIPFORGE still works: it downloads the speech model"

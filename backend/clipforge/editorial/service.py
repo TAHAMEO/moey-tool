@@ -99,9 +99,12 @@ def clip_fields(run_: EditorialRun, timeline: EditorialTimeline, rank: int) -> d
     record["chapter_title"] = next((c.title for c in run_.chapters if c.index == timeline.chapter), None)
     return {
         "rank": rank, "start_s": round(start, 3), "end_s": round(end, 3), "title": timeline.title or "",
-        "hook": timeline.segments[0].text, "transcript_text": timeline.spoken_text(),
+        # The first line heard (not the whole first segment) — shown as the clip's heading until a
+        # title is written, and used for the cover text.
+        "hook": run_.table.rows[timeline.segments[0].first].text, "transcript_text": timeline.spoken_text(),
         "scores": local.scores, "total_score": timeline.total,
-        "reasons": (timeline.rationale + local.reasons)[:4],
+        # Score reasons only: the editor's rationale is shown with the timeline (Clip.editorial).
+        "reasons": local.reasons[:3],
         "features": {"mode": timeline.mode, "duration": round(timeline.duration, 2), "segments": len(timeline.segments),
                      "sentences": [first, last]},
         "scoring_method": f"editorial:{timeline.mode}:{timeline.method}"[:60],

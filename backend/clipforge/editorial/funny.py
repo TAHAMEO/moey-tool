@@ -34,6 +34,14 @@ from .signals import SentenceTable, as_prompt_lines
 
 log = logging.getLogger(__name__)
 
+
+def _q(text: str, limit: int) -> str:
+    """A quoted excerpt, cut at a word boundary with an ellipsis when shortened."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
 STEPS = ["laughter detection", "punchline", "setup", "reaction", "timing", "ending", "verification", "timeline"]
 LAUGH_ONLY = {"haha", "hahaha", "ha", "lol", "lmao", "hehe", "yeah", "yes", "no", "right", "okay", "ok", "oh", "wow",
               "ہاہا", "हाहा"}
@@ -215,7 +223,7 @@ def local_moments(table: SentenceTable, events: list[dict], chapters: list[Chapt
         if length < cfg.min_clip_s or length > cfg.max_clip_s:
             rejected.append(f"laughter at {laugh.start:.1f}s: a {length:.0f}s moment is outside the length limits")
             continue
-        notes = [f"punchline: “{row.text[:60]}”", f"ends {cfg.tail_s:.1f}s after the laughter fades"]
+        notes = [f"punchline: “{_q(row.text, 60)}”", f"ends {cfg.tail_s:.1f}s after the laughter fades"]
         out.append(_timeline(table, first, punch, last, end_s, laugh, _score(table, first, punch, last, laugh, end_s),
                              chapters, notes, "local"))
     out.sort(key=lambda t: t.total, reverse=True)

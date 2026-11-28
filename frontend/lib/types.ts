@@ -158,6 +158,26 @@ export type Clip = {
   shorts?: ClipShorts;
   transcript_url?: string | null;
   cost?: ClipCost | null;
+  editorial?: EditorialTimeline | { superseded: EditorialTimeline; reason: string } | null;
+};
+
+export type EditorialSegment = {
+  role: "hook" | "context" | "development" | "payoff" | "resolution" | "setup" | "punchline" | "reaction" | "body";
+  first: number; last: number; start_s: number; end_s: number; text: string;
+};
+export type EditorialTimeline = {
+  mode: "standard" | "perfect30" | "funny"; target_s: number | null; segments: EditorialSegment[]; title: string;
+  hook_text: string | null; chapter: number | null; chapter_title?: string | null; scores: Record<string, number>;
+  total: number; rationale: string[]; warnings: string[]; method: string; steps: string[];
+};
+export type Chapter = {
+  index: number; first: number; last: number; start_s: number; end_s: number; title: string; summary: string;
+  keywords: string[]; method: string;
+};
+export type EditorialSettings = {
+  default_mode: "standard" | "perfect30" | "funny"; chapters: boolean; min_chapter_s: number; use_llm: boolean;
+  perfect_target_s: number; perfect_tolerance: number; allow_cold_open: boolean; max_segments: number;
+  funny_min_laughter: number; funny_tail_s: number; funny_max_setup_s: number;
 };
 
 export type ClipShorts = {
@@ -226,6 +246,7 @@ export type ProjectDetail = ProjectSummary & {
   errors: { code: string; message: string }[];
   access: AccessDetail | null;
   clips: Clip[];
+  chapters?: Chapter[];
   jobs: JobSummary[];
 };
 
@@ -312,7 +333,7 @@ export type BrandSettings = { accent_color: string; watermark_library_item_id: s
 export type RetentionSettings = { source_media_days: number; work_files_days: number; live_buffer_minutes: number; keep_renders_days: number };
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
-  clips: ClipSettings; shorts: ShortsSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
+  clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
 };
 
 export type SocialAccount = {

@@ -201,3 +201,24 @@ def test_timeline_plan_keeps_play_order_and_comedic_timing():
     assert plan.notes[0].startswith("editorial timeline: 3 segments")
     out = render.remap_words(words, plan.keep)
     assert out[0].text == "w20" and all(a.end <= b.start + 1e-6 for a, b in itertools.pairwise(out))
+
+
+# ------------------------------------------------------------------ settings and chat
+def test_editorial_settings_section_is_validated(owner_client):
+    settings = owner_client.get("/api/settings").json()["editorial"]
+    assert settings["default_mode"] == "standard" and settings["perfect_target_s"] == 30  # existing installs unchanged
+    ok = owner_client.patch("/api/settings/editorial", json={"default_mode": "perfect30", "perfect_target_s": 45})
+    assert ok.status_code == 200 and ok.json()["perfect_target_s"] == 45
+    assert owner_client.patch("/api/settings/editorial", json={"default_mode": "viral"}).status_code == 400
+    assert owner_client.patch("/api/settings/editorial", json={"funny_tail_s": 9}).status_code == 400
+
+
+def test_chat_requests_choose_the_mode():
+    from clipforge.brain import intents
+
+    url = "https://www.youtube.com/watch?v=abcdefghijk"
+    perfect = intents.parse(f"Make 3 perfect 30 second shorts from {url}")
+    assert (perfect.intent, perfect.mode, perfect.target_seconds) == ("process_source", "perfect30", 30.0)
+    assert intents.parse(f"perfect 45s clips from {url}").target_seconds == 45.0
+    assert intents.parse(f"Find the funniest moments in this video {url}").mode == "funny"
+    assert intents.parse(f"Make 3 shorts from {url}").mode is None  # owner's default applies

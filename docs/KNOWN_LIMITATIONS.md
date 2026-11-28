@@ -40,6 +40,13 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   correctly, but its model weights (Hugging Face) could not be downloaded, so WhisperX
   transcription itself was not run. The same applies to faster-whisper models. Real transcription
   was verified with Vosk.
+- **CLIPFORGE 2.0 (Stages 1–2)**: faster-whisper `large-v3-turbo`/`medium` and the Qwen 3.5 9B /
+  Qwen 2.5 7B editorial models were **not run** in the build environment (Hugging Face and the
+  Ollama registry were unreachable). Their integration is covered by tests with stand-ins (a
+  recording model object, a fake Ollama server, a reference-script ASR for the end-to-end run). See
+  [plans/CLIPFORGE_2_CONTINUATION.md](plans/CLIPFORGE_2_CONTINUATION.md#0-before-anything-else-verify-with-real-models-blocked-in-the-build-environment).
+- **Editorial rules** (Perfect 30, Funny, chapters) were tuned on synthetic and text-to-speech
+  recordings only; their thresholds need checking on real podcasts, interviews and comedy.
 
 ## Platform rules (by design, not bugs)
 
@@ -87,7 +94,13 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   (only text is sent to AI providers), so transcription quality is bounded by the local engines.
 - **Speech recognition**: the bundled Vosk model is English-only, adds no punctuation (CLIPFORGE
   restores basic punctuation heuristically) and needs ~5.5 GB of RAM per media worker. Other
-  languages need faster-whisper or WhisperX models. No speaker diarisation.
+  languages need faster-whisper or WhisperX models (Urdu, Hindi and code-switching are handled
+  in text processing and captions; see [EDITORIAL.md](EDITORIAL.md#speech-recognition)). No speaker
+  diarisation with faster-whisper or Vosk.
+- **Editorial modes**: Funny mode needs audible laughter after a line (no text-only joke finder yet).
+  A Perfect 30 clip that cannot reach the target inside its topic is delivered with a visible warning.
+  Changing an editorial clip's start/end by hand turns it into a plain clip. No B-roll, split-screen,
+  motion graphics, colour correction or self-evaluation yet (roadmap Stages 3–5).
 - **Caption accuracy** is automatic. Uncertain and sensitive words are flagged for review, but
   nothing is corrected automatically; check flagged words before publishing. No translation.
 - **Local language models on a CPU are slow** (1–3B models: seconds for short answers, ~1 minute

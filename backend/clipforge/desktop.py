@@ -482,8 +482,8 @@ def cmd_models(layout: Layout, vosk: bool, speech: bool = False) -> int:
     env = environment(layout, config)
     code = subprocess.run(_cli("download-models"), env=env, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, check=False).returncode
     if (vosk or speech) and code == 0:
-        # --speech: faster-whisper (about 480 MB, about 1 GB of memory while it works), or the
-        # 1.8 GB Vosk model when that download fails.
+        # --speech: faster-whisper large-v3-turbo (about 1.6 GB, 1.5-2 GB of memory while it works),
+        # else its fallback (medium), or the 1.8 GB Vosk model when those downloads fail.
         extra = (["--speech"] if speech else []) + (["--vosk"] if vosk else [])
         code = subprocess.run(_cli("download-models", *extra, "--strict"), env=env, stdin=subprocess.DEVNULL,
                               creationflags=NO_WINDOW, check=False).returncode
