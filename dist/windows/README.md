@@ -14,12 +14,16 @@ it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WI
 **0.4.1** was built from this source with `installer/windows/build.sh 0.4.1` on Linux (NSIS 3.09,
 Node.js 22); its contents were listed and checked (the CLIPFORGE 2.0 modules, the Hindi/Urdu fonts,
 database migration 0007, the new web app). The backend test suite passes (347 passed, 6 skipped for
-lack of a speech model in the build environment). **It has not yet been installed on Windows by me**:
-the *Windows installer* GitHub workflow builds the same setup.exe from this source, installs it on
-real Windows Server 2022/2025 and renders a real clip — it runs when this change is pushed; check that
-run before handing the installer to anyone. Not verified on Windows yet: motion effects (they need
-FFmpeg's per-frame `scale`; the Windows FFmpeg is 6.0 — CLIPFORGE checks at run time and skips them if
-unsupported), and the first download of the 1.6 GB speech model.
+lack of a speech model in the build environment). The *Windows installer* GitHub workflow built the
+same setup.exe from this source and, on real Windows Server 2022 and 2025, installed it silently,
+answered without sign-in, uploaded a video through the web app, rendered real clips with the FFmpeg
+the app ships (6.0) — including the new motion effects (per-frame zoom supported), a B-roll cutaway
+with word-pop captions and a split-screen clip with highlighter captions, all passing quality checks —
+then stopped, started, updated and uninstalled it: runs
+[46191166057](https://github.com/TAHAMEO/moey-tool/actions/runs/46191166057) (this commit) and
+[46191412830](https://github.com/TAHAMEO/moey-tool/actions/runs/46191412830) (with the Stage 3 render
+checks). Not covered: Windows 10/11 desktop editions, and the first real download of the 1.6 GB speech
+model (skipped in the workflow).
 
 **0.4.0** was built from this source with `installer/windows/build.sh`, and the same app (backend,
 workers and the standalone web server inside the installer) was run in its Windows-app mode

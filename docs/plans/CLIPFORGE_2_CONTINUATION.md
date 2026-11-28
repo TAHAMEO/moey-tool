@@ -22,8 +22,9 @@ been run with real weights. Do this first on a machine with access:
    "BLOCKED: no local ASR model installed").
 
 4. The Windows installer was rebuilt as **0.4.1** (`dist/windows/ClipForge-Setup-0.4.1.exe`) from the
-   Stage 1–3 code; check the *Windows installer* workflow run for that push (install + real render on
-   Windows Server) before distributing it, and whether motion effects are supported by its FFmpeg 6.0.
+   Stage 1–3 code. The *Windows installer* workflow installed it on Windows Server 2022/2025 and rendered
+   motion, B-roll and split-screen clips with its FFmpeg 6.0 (all passed). Still to try by hand: a
+   Windows 10/11 PC, and the first real 1.6 GB speech-model download.
 
 ## 1. Stage 3 — visual editing (done) and what it left open
 
@@ -32,7 +33,6 @@ Built: motion effects, pacing engine, split-screen, library B-roll, word-pop and
 
 | Item | Plan | Hooks in the code |
 |---|---|---|
-| Verify motion on the Windows FFmpeg 6.0 | run `eased_zoom_supported()` and one render in the Windows CI job (`installer/windows/tests`) | `visual/motion.py` |
 | Small faces in the general analysis | move `split.sample_faces`' tile grid (960 px, half-height tiles) into `media/analysis.visual_features` and the reframer, re-baseline highlight visual scores | `media/analysis.py`, `vendor/autoclip/reframe/faces.py` |
 | Stock B-roll | implement `visual.broll.StockSource` for one provider behind an integration switch + API key, licence recorded per placement, downloads through `ingestion` SSRF-safe code | `visual/broll.py` |
 | Model-chosen B-roll concepts | optional validated JSON (line → visual query) when a model is connected | `visual/broll.py::plan` |

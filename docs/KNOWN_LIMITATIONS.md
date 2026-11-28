@@ -104,7 +104,8 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Visual editing** (all off by default): B-roll only from your own media library (no stock search,
   nothing generated); split-screen boxes are static (no following a person who moves) and there is no
   active-speaker highlight; no beat-synced cuts; motion needs an FFmpeg that evaluates `scale` per
-  frame (checked at run time; skipped otherwise — FFmpeg 6.1 verified, the Windows build's 6.0 not yet).
+  frame (checked at run time; skipped otherwise — verified with FFmpeg 6.1 on Linux and the Windows app's FFmpeg 6.0
+  on Windows Server 2022/2025).
   The general face analysis (640 px proxy) misses faces smaller than about a tenth of the frame width;
   split-screen samples at 960 px for that reason, the single-subject reframer does not yet.
 - **Caption accuracy** is automatic. Uncertain and sensitive words are flagged for review, but

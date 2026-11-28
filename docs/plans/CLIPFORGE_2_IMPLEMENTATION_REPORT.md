@@ -197,8 +197,9 @@ ideas) — no page errors, no 5xx, no horizontal scrolling at 1440 px or on a ph
   (0.58) — calibrated to 0.65 (unrelated ≈ 0.53 with the local embedder); "highlights" in a chat
   message could have selected the highlighter caption style.
 - **Limitations:** see [../VISUAL.md](../VISUAL.md) and continuation §1 — no stock search, static split
-  boxes, no active-speaker highlight, no beat sync, no motion graphics; FFmpeg 6.0 (Windows) per-frame
-  `scale` not verified here (run-time probe, skipped if unsupported).
+  boxes, no active-speaker highlight, no beat sync, no motion graphics. On Windows (Server 2022/2025, the
+  app's FFmpeg 6.0) the CI render check confirmed per-frame zoom support and rendered motion, B-roll and
+  split-screen clips that passed QC (run 46191412830).
 - **Performance (measured here):** 2× supersampled zoom ≈ 2.8× the cost of 1× inside effect windows
   only (90 frames 1080×1920: 4.8 s vs 1.7 s incl. PNG writes); split face sampling ≈ 40 ms per sampled
   frame (1 per second, at most 90); B-roll matching is one embedding batch per clip. Stage 3
