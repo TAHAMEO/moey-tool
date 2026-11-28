@@ -67,8 +67,54 @@ def main() -> int:
             failed += 1
             print(f"render {style}: FAILED")
             traceback.print_exc(limit=3)
+    failed += stage3_check(work, mez, words, silences)
     print("live:", live_check(work, src))
     return 1 if failed else 0
+
+
+def stage3_check(work: Path, mez: Path, words: list[dict], silences: list) -> int:
+    """CLIPFORGE 2.0 visual editing with the shipped FFmpeg: eased zooms (if this FFmpeg evaluates
+    `scale` per frame — reported, the app skips them otherwise), a B-roll cutaway with word-pop
+    captions, and a split-screen layout with highlighter captions. Returns the number of failures."""
+    from clipforge.media import render
+    from clipforge.visual import motion
+
+    failed = 0
+    supported = motion.eased_zoom_supported()
+    print(f"render motion: per-frame zoom {'supported' if supported else 'NOT supported (the app skips motion effects)'}")
+    broll = work / "broll.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=1280x720:r=30:d=4",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(broll)], check=True)
+    cases = {
+        "visual": {"caption_style": "word_pop",
+                   "motion": [{"kind": "push_in", "start": 0.0, "end": 2.5, "scale": 1.06, "attack_s": 2.5,
+                               "reason": "hook"},
+                              {"kind": "punch_in", "start": 12.0, "end": 14.0, "scale": 1.12, "attack_s": 0.18,
+                               "release_s": 0.35, "reason": "payoff"}] if supported else [],
+                   "broll": [{"start": 5.0, "end": 7.5, "library_item_id": "check", "path": str(broll), "title": "red"}]},
+        "split": {"caption_style": "highlight",
+                  "layout": {"kind": "split", "top": {"x": 0, "y": 72, "w": 640, "h": 568},
+                             "bottom": {"x": 640, "y": 72, "w": 640, "h": 568}, "coverage": 1.0, "reason": "check"}},
+    }
+    for name, extra in cases.items():
+        plan = render.plan_edits(2.0, 22.0, silences, words, aspect="9:16", caption_style=extra["caption_style"],
+                                 burn_captions=True, punch_in=True)
+        plan.motion, plan.broll, plan.layout = extra.get("motion", []), extra.get("broll", []), extra.get("layout")
+        out = work / f"clip_{name}.mp4"
+        try:
+            decisions = render.render(mez, plan, words, out, work / "w3", has_video=True, has_audio=True)
+            qc = render.quality_check(out, expected_duration=plan.output_duration, aspect="9:16",
+                                      loudness_target=plan.loudness_lufs)
+            ok = qc["passed"]
+            print(f"render {name}: {'OK' if ok else 'QC FAILED'} motion={len(decisions['motion'])} "
+                  f"broll={len(decisions['broll'])} layout={(decisions['layout'] or {}).get('kind')} "
+                  f"duration={qc.get('probe', {}).get('duration_s')}")
+            failed += 0 if ok else 1
+        except Exception:  # noqa: BLE001 - report everything
+            failed += 1
+            print(f"render {name}: FAILED")
+            traceback.print_exc(limit=3)
+    return failed
 
 
 def live_check(work: Path, src: Path) -> str:
