@@ -1,15 +1,25 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.4.0.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.4.1.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.4.0.exe.sha256`. (`ClipForge-Setup-0.3.5.exe` is the previous version, kept for reference.)
+- SHA-256: see `ClipForge-Setup-0.4.1.exe.sha256`. (`ClipForge-Setup-0.4.0.exe` and `0.3.5` are earlier versions, kept for reference.)
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.4.1** was built from this source with `installer/windows/build.sh 0.4.1` on Linux (NSIS 3.09,
+Node.js 22); its contents were listed and checked (the CLIPFORGE 2.0 modules, the Hindi/Urdu fonts,
+database migration 0007, the new web app). The backend test suite passes (347 passed, 6 skipped for
+lack of a speech model in the build environment). **It has not yet been installed on Windows by me**:
+the *Windows installer* GitHub workflow builds the same setup.exe from this source, installs it on
+real Windows Server 2022/2025 and renders a real clip — it runs when this change is pushed; check that
+run before handing the installer to anyone. Not verified on Windows yet: motion effects (they need
+FFmpeg's per-frame `scale`; the Windows FFmpeg is 6.0 — CLIPFORGE checks at run time and skips them if
+unsupported), and the first download of the 1.6 GB speech model.
 
 **0.4.0** was built from this source with `installer/windows/build.sh`, and the same app (backend,
 workers and the standalone web server inside the installer) was run in its Windows-app mode
@@ -30,6 +40,25 @@ machines in GitHub Actions, run
 http://localhost:3000 without a sign-in; database, FFmpeg, workers, memory and downloader all OK;
 listening on 127.0.0.1 only; stopped and started again; updated in place keeping its data; and
 uninstalled.
+
+## Changes in 0.4.1 (CLIPFORGE 2.0, stages 1–3)
+
+- **Better speech recognition:** faster-whisper **large-v3-turbo** (about 1.6 GB; setup downloads it,
+  falling back to `medium`; an existing `small` model keeps working until then). English, Urdu and
+  Hindi, language detection ("auto"), "um/uh" detection with an optional *Cut um and uh*, protection
+  against repeated or invented lines in silence. Hindi and Urdu captions now use fonts that have their
+  letters, and Urdu reads right to left. Fixed: asking for "Urdu captions" made transcription fail.
+- **Editorial modes:** every video is split into **chapters** first. **Perfect 30-second** shorts are
+  built line by line (hook, context, development, payoff, clean ending); **Funny** clips run setup →
+  punchline → laugh, only where real laughter follows a line. Ask in Brain Chat ("make 3 perfect 30
+  second shorts", "find the funniest moments") or choose in *Settings → Editorial modes*. Each clip
+  shows how it was built.
+- **Local AI:** Qwen 3.5 9B is recommended for editing decisions (Qwen 2.5 7B with less memory); the
+  AI's second look can now move a clip's start or end to include the question or payoff.
+- **Visual editing (off until you switch it on in *Settings → Visual editing*):** smooth push-ins and
+  punch-ins with a reason each, pacing, split-screen for two-person interviews, B-roll from your own
+  licensed library, and two caption styles — *Word pop* and *Highlighter*.
+- The installer downloads about 2.8 GB in total now (the bigger speech model).
 
 ## Changes in 0.4.0
 

@@ -21,9 +21,9 @@ been run with real weights. Do this first on a machine with access:
 3. `pytest tests/test_pipeline_e2e.py` with a real ASR model installed (currently skipped:
    "BLOCKED: no local ASR model installed").
 
-4. The Windows installer in `dist/windows/` (0.4.0) was **not rebuilt**: it still contains the code
-   before this work. Its texts were updated (1.6 GB speech model). Rebuild with
-   `installer/windows/build.sh` and choose a version number (2.0.0 suggested) when releasing.
+4. The Windows installer was rebuilt as **0.4.1** (`dist/windows/ClipForge-Setup-0.4.1.exe`) from the
+   Stage 1–3 code; check the *Windows installer* workflow run for that push (install + real render on
+   Windows Server) before distributing it, and whether motion effects are supported by its FFmpeg 6.0.
 
 ## 1. Stage 3 — visual editing (done) and what it left open
 
