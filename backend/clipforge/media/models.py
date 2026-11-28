@@ -258,7 +258,43 @@ def install_vosk(source: str | None = None) -> Path:
 # ---------------------------------------------------------- faster-whisper speech model
 #: Approximate download sizes (MB), used for progress when the hub does not report sizes.
 WHISPER_SIZES_MB = {"tiny": 75, "tiny.en": 75, "base": 145, "base.en": 145, "small": 484, "small.en": 484,
-                    "medium": 1530, "medium.en": 1530}
+                    "medium": 1530, "medium.en": 1530, "large-v3-turbo": 1620, "turbo": 1620,
+                    "distil-large-v3": 1510, "distil-large-v3.5": 1510, "large-v2": 3090, "large-v3": 3090,
+                    "large": 3090}
+#: Relative accuracy of faster-whisper models (higher is better), used to pick among installed ones.
+WHISPER_RANK = {"tiny": 1, "tiny.en": 1, "base": 2, "base.en": 2, "small": 3, "small.en": 3,
+                "distil-small.en": 3, "medium": 4, "medium.en": 4, "distil-medium.en": 4, "distil-large-v2": 4,
+                "distil-large-v3": 5, "distil-large-v3.5": 5, "large-v1": 5, "large-v2": 6, "large-v3-turbo": 6,
+                "turbo": 6, "large-v3": 7, "large": 7}
+
+
+def whisper_chain() -> list[str]:
+    """Models to use, best first: the preferred one, its fallback, then any other installed model
+    (an older installation's ``small`` keeps working until a better model is downloaded)."""
+    settings = get_settings()
+    chain: list[str] = []
+    for name in (settings.faster_whisper_model, settings.faster_whisper_fallback_model,
+                 *sorted(installed_whisper_models(), key=lambda n: -WHISPER_RANK.get(n, 0))):
+        if name and name not in chain:
+            chain.append(name)
+    return chain
+
+
+def installed_whisper_models() -> list[str]:
+    root = get_settings().models_dir / "faster-whisper"
+    if not root.is_dir():
+        return []
+    return [child.name for child in root.iterdir()
+            if child.is_dir() and not child.name.endswith(".download") and faster_whisper_installed(child.name)]
+
+
+def whisper_hf_repo(size: str) -> str | None:
+    """Hugging Face repository faster-whisper downloads ``size`` from (None for a local path)."""
+    try:
+        from faster_whisper.utils import _MODELS
+    except ImportError:
+        return None
+    return _MODELS.get(size)
 
 
 def faster_whisper_dir(size: str | None = None) -> Path:

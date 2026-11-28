@@ -101,14 +101,35 @@ def _filler_sentence_cuts(words: list[dict], clip_start: float, clip_end: float)
     return cuts
 
 
+def _hesitation_cuts(words: list[dict], clip_start: float, clip_end: float, *, min_s: float = 0.12,
+                     pad_s: float = 0.03) -> list[tuple[float, float]]:
+    """Single hesitation words ("um", "uh", "ہمم" — tagged by media.speech.tag_fillers) inside the
+    clip. Never the first or last word, never shorter than ``min_s`` (a clipped "um" is worse than
+    a whole one), and the cut stays inside the gap to the neighbouring words."""
+    inside = [w for w in words if w["start"] >= clip_start - 0.01 and w["end"] <= clip_end + 0.01]
+    cuts = []
+    for i in range(1, len(inside) - 1):
+        word = inside[i]
+        if word.get("filler") != "hesitation" or word["end"] - word["start"] < min_s:
+            continue
+        a = max(inside[i - 1]["end"] + 0.01, word["start"] - pad_s)
+        b = min(inside[i + 1]["start"] - 0.01, word["end"] + pad_s)
+        if b - a >= min_s:
+            cuts.append((round(a, 3), round(b, 3)))
+    return cuts
+
+
 def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, float]], words: list[dict], *,
                remove_silences: bool = True, min_silence_s: float = 0.7, keep_pad_s: float = 0.15,
-               remove_fillers: bool = True, **options) -> EditPlan:
-    """Keep everything except internal pauses longer than ``min_silence_s`` and filler asides."""
+               remove_fillers: bool = True, remove_hesitations: bool = False, **options) -> EditPlan:
+    """Keep everything except internal pauses longer than ``min_silence_s`` and filler asides
+    (and, when ``remove_hesitations`` is on, single "um"/"uh" words)."""
     keep = [(clip_start, clip_end)]
     removed = 0.0
     notes: list[str] = []
     filler_cuts = _filler_sentence_cuts(words, clip_start, clip_end) if remove_fillers else []
+    hesitation_cuts = _hesitation_cuts(words, clip_start, clip_end) if remove_hesitations else []
+    filler_cuts = filler_cuts + hesitation_cuts
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
         cuts: list[tuple[float, float]] = []
@@ -142,7 +163,9 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
                 keep.append((round(cursor, 3), round(clip_end, 3)))
             removed = (clip_end - clip_start) - sum(b - a for a, b in keep)
             notes.append(f"removed {len(cuts)} pause(s)/aside(s), {removed:.1f}s total"
-                         + (f" incl. {len(filler_cuts)} filler aside(s)" if filler_cuts else ""))
+                         + (f" incl. {len(filler_cuts) - len(hesitation_cuts)} filler aside(s)"
+                            if len(filler_cuts) > len(hesitation_cuts) else "")
+                         + (f" and {len(hesitation_cuts)} um/uh" if hesitation_cuts else ""))
     return EditPlan(clip_start=clip_start, clip_end=clip_end, keep=keep, removed_silence_s=round(removed, 2), notes=notes,
                     **options)
 
@@ -372,7 +395,9 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     subs.info["PlayResX"], subs.info["PlayResY"] = str(width), str(height)
     lines = wrap_hook(text)
     style = pysubs2.SSAStyle()
-    style.fontname = "Anton"
+    from .speech import font_for
+
+    style.fontname = (font_for(text) or ("Anton", ""))[0]
     longest = max(len(line) for line in lines)
     # Anton capitals are about half an em wide: fit the longest line into 86 % of the width.
     style.fontsize = round(min(height * max_size_ratio, width * 0.86 / (longest * 0.5)))
@@ -384,6 +409,8 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     style.outline = round(height / 1920 * 9 * max(1.0, style.fontsize / (height * 0.075)), 1)
     style.shadow = round(height / 1920 * 4, 1)
     style.alignment = pysubs2.Alignment.MIDDLE_CENTER
+    if style.fontname == "Noto Naskh Arabic":
+        style.encoding = -1  # libass: detect the base direction (Urdu reads right to left)
     # One style per size (the text hook and a re-hook line can differ).
     name = f"{HOOK_STYLE}{style.fontsize}"
     subs.styles[name] = style
@@ -398,11 +425,29 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     return ass_path
 
 
-def caption_style_for(plan: EditPlan) -> vcaptions.CaptionStyle:
-    """The preset caption style, with the brand accent colour on the highlighted word."""
+def set_rtl(ass_path: Path) -> None:
+    """Let libass pick the base direction from the text (ASS Encoding -1): without it an Urdu line
+    is laid out left to right and reads backwards."""
+    import pysubs2
+
+    subs = pysubs2.load(str(ass_path), encoding="utf-8")
+    for style in subs.styles.values():
+        style.encoding = -1
+    subs.save(str(ass_path), encoding="utf-8")
+
+
+def caption_style_for(plan: EditPlan, text: str = "") -> vcaptions.CaptionStyle:
+    """The preset caption style, with the brand accent colour on the highlighted word. Hindi
+    (Devanagari) and Urdu (Arabic script) captions switch to a bundled Noto font that has their
+    glyphs; capitals do not exist in those scripts, so all-caps is turned off."""
+    from .speech import font_for
+
     style = vcaptions.get_style(plan.caption_style)
     if plan.caption_accent and style.accent:  # presets without a highlight stay plain
         style = dataclasses.replace(style, accent=plan.caption_accent)
+    script_font = font_for(text) if text else None
+    if script_font:
+        style = dataclasses.replace(style, font=script_font[0], font_file=script_font[1], all_caps=False)
     return style
 
 
@@ -425,7 +470,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     ass_path = None
     power_words: list[str] = []
     if plan.burn_captions and out_words:
-        style = caption_style_for(plan)
+        style = caption_style_for(plan, " ".join(w.text for w in out_words))
         emphasis = None
         if style.animation == "kinetic":
             from ..shorts import captions as scaptions
@@ -436,6 +481,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                 power_words += [group.words[i].text for i in emphasis([w.text for w in group.words])]
         ass_path = vcaptions.write_ass(workspace / "captions.ass", out_words, style, width=out_w, height=out_h,
                                        emphasis=emphasis)
+        if style.font in ("Noto Naskh Arabic",):
+            set_rtl(ass_path)
     if plan.hook_text:
         ass_path = add_text_hook(ass_path or workspace / "captions.ass", plan.hook_text, plan.hook_text_s,
                                  width=out_w, height=out_h, accent=plan.caption_accent or "#FFE500",

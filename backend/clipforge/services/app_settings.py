@@ -82,6 +82,8 @@ class ClipSettings(_Section):
     languages: list[str] = Field(default_factory=lambda: ["en"])
     remove_silences: bool = True
     min_silence_to_cut_s: float = Field(0.7, ge=0.2, le=5)
+    #: Cut single hesitation words ("um", "uh", Hindi/Urdu equivalents) found by speech recognition.
+    remove_filler_words: bool = False
     punch_in_zoom: bool = True
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)

@@ -36,7 +36,7 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
         <Toggle checked={c.burn_captions} disabled={!editable} onChange={(v) => set({ burn_captions: v })}
           label="Burn captions into the video" description="Required for Instagram Reels, which has no separate caption upload." />
         <div>
-          <Label hint="comma separated codes, e.g. en, es">Caption languages</Label>
+          <Label hint="codes such as en, ur, hi — or auto to detect the spoken language">Spoken / caption language</Label>
           <Input defaultValue={c.languages.join(", ")} disabled={!editable}
             onBlur={(e) => {
               const langs = e.target.value.split(",").map((l) => l.trim().toLowerCase()).filter(Boolean);
@@ -50,6 +50,8 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
         {c.remove_silences && (
           <NumberField label="Cut pauses longer than" value={c.min_silence_to_cut_s} min={0.2} max={5} step={0.1} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_silence_to_cut_s: v })} />
         )}
+        <Toggle checked={c.remove_filler_words} disabled={!editable} onChange={(v) => set({ remove_filler_words: v })}
+          label="Cut um and uh" description="Removes single hesitation sounds (English, Hindi, Urdu) found by speech recognition. Words like “you know” are never cut." />
         <Toggle checked={c.punch_in_zoom} disabled={!editable} onChange={(v) => set({ punch_in_zoom: v })}
           label="Subtle zoom on cuts" description="A gentle punch-in hides jump cuts and keeps the frame moving." />
         <NumberField label="Loudness target" value={c.loudness_lufs} min={-30} max={-8} step={0.5} suffix="LUFS" disabled={!editable} onCommit={(v) => set({ loudness_lufs: v })} />

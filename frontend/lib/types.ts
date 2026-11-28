@@ -293,7 +293,7 @@ export type SourceSettings = { public_downloads: boolean };
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
   caption_style: "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
-  min_silence_to_cut_s: number; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
+  min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;

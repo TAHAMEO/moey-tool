@@ -32,7 +32,7 @@ from ..db.models import (
 )
 from ..ingestion import acquire as acq
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
-from ..media import analysis, ffmpeg_tools, render, subtitles, thumbnails, transcription
+from ..media import analysis, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
 from ..services import app_settings
 from ..storage import asset_present, get_storage
 
@@ -204,7 +204,7 @@ def prepare_job(ctx: JobContext) -> dict:
 @handler("media.transcribe", queue="media")
 def transcribe_job(ctx: JobContext) -> dict:
     source_id = uuid.UUID(ctx.payload["source_id"])
-    language = ctx.payload.get("language") or "en"
+    language = speech.normalize_language(ctx.payload.get("language") or "en")  # "urdu" -> "ur", "" -> "auto"
     with session_scope() as db:
         done = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.status == "completed",
                                                    Transcript.origin == "asr").order_by(Transcript.created_at.desc())).scalars().first()
@@ -229,20 +229,24 @@ def _download_speech_model(ctx: JobContext, language: str, missing: Exception):
     if not settings.auto_download_speech_model:
         raise PermanentError(f"No speech-recognition engine is available: {missing}. Install a model "
                              "(see docs/INSTALL.md).", code="no_asr_engine")
-    size = settings.faster_whisper_model
-    ctx.progress(0.0, label="Downloading the speech model", stage="transcribe",
-                 message=f"No speech model is installed yet: downloading faster-whisper {size} (one time)")
+    errors = []
+    for size in dict.fromkeys((settings.faster_whisper_model, settings.faster_whisper_fallback_model)):
+        ctx.progress(0.0, label="Downloading the speech model", stage="transcribe",
+                     message=f"No speech model is installed yet: downloading faster-whisper {size} (one time)")
 
-    def report(done: int, total: int) -> None:
-        if total:
-            ctx.progress(min(0.99, done / total), label="Downloading the speech model",
-                         message=f"Speech model: {done >> 20} of {total >> 20} MB (one time)")
+        def report(done: int, total: int, size: str = size) -> None:
+            if total:
+                ctx.progress(min(0.99, done / total), label="Downloading the speech model",
+                             message=f"Speech model {size}: {done >> 20} of {total >> 20} MB (one time)")
 
-    try:
-        models.install_faster_whisper(size, on_progress=report)
-    except models.ModelUnavailable as exc:
-        raise RetryableError(f"No speech model is installed and downloading one failed ({exc}). Check the internet "
-                             "connection and press Retry, or run CLIPFORGE setup again.") from exc
+        try:
+            models.install_faster_whisper(size, on_progress=report)
+            break
+        except models.ModelUnavailable as exc:
+            errors.append(str(exc))  # the preferred model failed: the (smaller) fallback is tried next
+    else:
+        raise RetryableError(f"No speech model is installed and downloading one failed ({'; '.join(errors)}). Check "
+                             "the internet connection and press Retry, or run CLIPFORGE setup again.")
     try:
         return transcription.select_engine(language)
     except transcription.TranscriptionUnavailable as exc:
@@ -298,10 +302,19 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
             deduped.append(word)
         if not engine.punctuated:
             deduped = transcription.restore_punctuation(deduped)
+        # Stage 1 speech clean-up: monotonic timestamps, no repetition loops or isolated
+        # silence hallucinations, fillers tagged (never removed here).
+        detected = dict(getattr(engine, "last_detection", {}) or {})
+        resolved_language = language if language and language != "auto" else detected.get("language")
+        deduped, cleanup = speech.clean_words(deduped)
+        deduped = speech.tag_fillers(deduped, resolved_language)
+        stats = speech.speech_stats(deduped)
         key = f"transcripts/{source_id}/{transcript_id}.json"
         path = _writable(key)
-        path.write_text(json.dumps({"words": deduped, "engine": engine.name, "model": engine.model_label}),
-                        encoding="utf-8")
+        path.write_text(json.dumps({"words": deduped, "engine": engine.name, "model": engine.model_label,
+                                    "language": resolved_language, "requested_language": language,
+                                    "language_detection": detected or None, "cleanup": cleanup, "stats": stats},
+                                   ensure_ascii=False), encoding="utf-8")
         _commit(key, path)
         transcript = db.get(Transcript, transcript_id)
         transcript.status = "completed"
@@ -310,10 +323,14 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
         transcript.text_preview = " ".join(w["text"] for w in deduped[:120])
         transcript.avg_confidence = round(sum(w.get("conf", 1) for w in deduped) / len(deduped), 3) if deduped else None
         transcript.duration_s = deduped[-1]["end"] if deduped else 0.0
+        if resolved_language:
+            transcript.language = resolved_language[:16]
         db.get(Source, source_id).transcript_status = "available"
     if not deduped:
         raise PermanentError("No speech was recognised in this media.", code="no_speech")
-    return {"transcript_id": str(transcript_id), "engine": engine.name, "words": len(deduped), "reused": False}
+    return {"transcript_id": str(transcript_id), "engine": engine.name, "model": engine.model_label,
+            "words": len(deduped), "language": resolved_language, "hesitations": stats.get("hesitations", 0),
+            "cleanup": cleanup, "reused": False}
 
 
 # ------------------------------------------------------------------- analyze
@@ -366,6 +383,19 @@ def load_words(source_id: uuid.UUID) -> list[dict]:
             return []
         key = transcript.storage_key
     return json.loads(_local(key).read_text(encoding="utf-8"))["words"]
+
+
+def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
+    """The language captions are checked against: what was asked for, or (for "auto") what the
+    speech engine detected; "auto" when neither is known."""
+    wanted = speech.normalize_language(requested)
+    if wanted != "auto":
+        return wanted
+    with session_scope() as db:
+        detected = db.execute(select(Transcript.language).where(Transcript.source_id == source_id,
+                                                                Transcript.status == "completed")
+                              .order_by(Transcript.created_at.desc())).scalars().first()
+    return speech.normalize_language(detected)
 
 
 def load_analysis(source_id: uuid.UUID) -> dict:
@@ -431,6 +461,7 @@ def render_job(ctx: JobContext) -> dict:
         plan = render.plan_edits(start, end, silences, words,
                                  remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
                                  min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
+                                 remove_hesitations=options.get("remove_filler_words", clips_cfg.remove_filler_words),
                                  caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
                                  or project.request.get("caption_style") or clips_cfg.caption_style,
                                  burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
@@ -465,7 +496,7 @@ def render_job(ctx: JobContext) -> dict:
                                   loudness_target=plan.loudness_lufs)
         _commit(video_key, out_path)
         cues = subtitles.build_cues(decisions["words"])
-        sub_report = subtitles.validate(cues, expected_language=(project.request.get("languages") or ["en"])[0],
+        sub_report = subtitles.validate(cues, expected_language=spoken_language(source_id, (project.request.get("languages") or ["en"])[0]),
                                         duration=plan.output_duration)
         srt_path, vtt_path = subtitles.write_files(cues, work / "subs", slug)
         srt_key, vtt_key = f"{base_key}/{slug}.srt", f"{base_key}/{slug}.vtt"

@@ -198,7 +198,10 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
             caption_style = style
             break
     burn = False if re.search(r"\b(no|without)\s+(burned[- ]in\s+)?(captions|subtitles)\b", lower) else None
-    languages = re.findall(r"\b(english|spanish|french|german|portuguese|arabic|hindi|urdu|italian|japanese)\s+(?:subtitles|captions)\b", lower)
+    from ..media.speech import normalize_language
+
+    languages = [normalize_language(name) for name in re.findall(
+        r"\b(english|spanish|french|german|portuguese|arabic|hindi|urdu|italian|japanese)\s+(?:subtitles|captions)\b", lower)]
 
     folder = folder_name(URL_RE.sub(" ", text))
     if folder and not urls and not has_attachments and (clipish or publish or re.search(r"\b(watch|process|all videos)\b", lower)):
