@@ -265,7 +265,9 @@ def select_node(state: VideoState, config) -> VideoState:
                 db.flush()
                 clip_ids.append(str(clip.id))
     ctx.event(f"Selected {len(clip_ids)} clip(s) from {stats['candidates']} candidate windows"
-              + (f"; re-ranked with {stats['llm_model']}" if stats.get("llm_model") else " (local scoring)"), stage="select")
+              + (f"; re-ranked with {stats['llm_model']}" if stats.get("llm_model") else " (local scoring)")
+              + (f"; AI second look moved {stats['boundaries_moved']} clip boundary(ies)"
+                 if stats.get("boundaries_moved") else ""), stage="select")
     return {"clip_ids": clip_ids}
 
 

@@ -250,8 +250,8 @@ def test_language_names_become_codes_everywhere():
 def test_auto_language_never_fails_the_caption_language_check():
     from clipforge.media import subtitles
 
-    words = [{"text": t, "start": i * 0.4, "end": i * 0.4 + 0.3, "conf": 0.9}
-             for i, t in enumerate("this is a perfectly normal english sentence about the weather today".split())]
+    sentence = "this is a perfectly normal english sentence about the weather today"
+    words = [{"text": t, "start": i * 0.4, "end": i * 0.4 + 0.3, "conf": 0.9} for i, t in enumerate(sentence.split())]
     cues = subtitles.build_cues(words)
     assert subtitles.validate(cues, expected_language="auto").language_consistent
     assert not subtitles.validate(cues, expected_language="fr").language_consistent
