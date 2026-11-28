@@ -26,7 +26,8 @@ Session of 2026-11-28, branch `claude/funny-mccarthy-lqw6tx`. Plan and architect
 | After Stage 1 | 310 passed, same 1 failure, 6 skipped — no regressions |
 | After Stage 2 (full suite) | **322 passed, 0 failed, 6 skipped** (skips: no ASR model ×5 "BLOCKED", PostgreSQL refuses to run as root ×1), with `libegl1` installed |
 | After the last fixes (affected files incl. the end-to-end run) | 104 passed |
-| New tests | `test_stage1_speech.py` (24), `test_stage1_llm.py` (9), `test_stage1_second_look.py` (5), `test_stage2_editorial.py` (12), `test_stage2_e2e.py` (1, slow) |
+| After Stage 3 (full suite) | **347 passed, 0 failed, 6 skipped** (same six environment skips) — 23 new Stage 3 tests incl. two end-to-end runs with real FFmpeg |
+| New tests | `test_stage1_speech.py` (24), `test_stage1_llm.py` (9), `test_stage1_second_look.py` (5), `test_stage2_editorial.py` (12), `test_stage2_e2e.py` (1, slow), `test_stage3_visual.py` (12), `test_stage3_captions.py` (10), `test_stage3_e2e.py` (1, slow) |
 | Frontend | `tsc --noEmit` clean; browser check (below) |
 
 ## Browser check of the new UI
@@ -39,6 +40,10 @@ and lines, rationale, warnings); Settings shows *Editorial modes*. Four presenta
 this way were fixed: the clip header showed the source span instead of the edited length; Funny
 clips used the whole setup as heading; rationale lines were duplicated as badges; quoted lines were
 cut mid-word without an ellipsis. Segment rows now stack on phones.
+
+Stage 3 UI (same method): Settings → Visual editing and the clip's *Visual edits* panel (each
+effect with its time in the finished clip, size and reason; pacing before/after; B-roll and B-roll
+ideas) — no page errors, no 5xx, no horizontal scrolling at 1440 px or on a phone.
 
 ## Feature reports
 

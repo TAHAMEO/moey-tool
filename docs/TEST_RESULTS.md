@@ -4,6 +4,14 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## CLIPFORGE 2.0, Stage 3 (2026-11-28)
+
+Full backend suite: **347 passed, 0 failed, 6 skipped** (same environment skips). New: visual
+editing (12 — incl. a dot-tracking jitter measurement of the eased zoom, a split-screen render checked
+with the face detector on each half, a B-roll render checked by frame colour), captions (10 — incl.
+libass renders of the new presets) and an end-to-end run with motion, pacing and library B-roll
+switched on in Settings. Details: [plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md](plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md).
+
 ## CLIPFORGE 2.0, Stages 1–2 (2026-11-28)
 
 Full backend suite: **322 passed, 0 failed, 6 skipped** (all skips: no speech model can be downloaded
