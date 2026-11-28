@@ -162,6 +162,25 @@ class EditorialSettings(_Section):
     funny_max_setup_s: float = Field(25, ge=3, le=90)
 
 
+class VisualSettings(_Section):
+    """CLIPFORGE 2.0 Stage 3 visual editing (docs/VISUAL.md). All off by default: existing clips
+    render exactly as before until switched on."""
+
+    #: Eased push-in on the hook, punch-in on the payoff/reaction, one emphasis punch-in.
+    motion_effects: bool = False
+    motion_intensity: Literal["subtle", "normal", "strong"] = "subtle"
+    #: A visual change every 2.5-5 s where the content calls for it (tighter framing cuts in).
+    pacing: bool = False
+    #: Two people on screen together -> one above the other in 9:16.
+    split_screen: Literal["off", "auto"] = "off"
+    #: Cutaways from the media library (rights-confirmed B-roll) that match what is said.
+    broll: bool = False
+    broll_max_share: float = Field(0.3, ge=0.05, le=0.6)
+    broll_min_match: float = Field(0.65, ge=0.2, le=0.95)
+    #: Suggest B-roll prompts for lines that would benefit from a visual nobody supplied.
+    broll_prompts: bool = True
+
+
 class BrandSettings(_Section):
     accent_color: str = Field("#FFD400", pattern=r"^#[0-9A-Fa-f]{6}$")
     watermark_library_item_id: str | None = None
@@ -192,6 +211,7 @@ SECTIONS: dict[str, type[_Section]] = {
     "clips": ClipSettings,
     "shorts": ShortsSettings,
     "editorial": EditorialSettings,
+    "visual": VisualSettings,
     "brand": BrandSettings,
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,

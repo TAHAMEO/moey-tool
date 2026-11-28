@@ -438,6 +438,9 @@ def render_job(ctx: JobContext) -> dict:
             item = db.get(LibraryItem, uuid.UUID(brand.watermark_library_item_id))
             if item is not None and item.rights_confirmed and item.kind == "logo" and item.asset_id:
                 library["watermark_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
+        visual_cfg = app_settings.get_section(db, "visual")
+        visual_request = dict(project.request.get("visual") or {})
+        broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
         if clips_cfg.use_licensed_music:
             item = db.execute(select(LibraryItem).where(LibraryItem.kind == "music", LibraryItem.rights_confirmed.is_(True))
                               .order_by(LibraryItem.created_at.desc())).scalars().first()
@@ -486,6 +489,8 @@ def render_job(ctx: JobContext) -> dict:
         if shorts_cfg.rehook:
             visual = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
             shorts_plan["record"]["retention_plan"] = apply_rehook(plan, words, shorts_cfg, visual=visual, seed=str(clip_id))
+        visual_plan = build_visual(plan, words, analyses, visual_cfg, timeline=timeline, mezzanine=paths["mezzanine"],
+                                   has_video=paths["has_video"], library=broll_library, request=visual_request)
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
@@ -506,6 +511,9 @@ def render_job(ctx: JobContext) -> dict:
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)
         qc = render.quality_check(out_path, expected_duration=plan.output_duration, aspect=aspect,
                                   loudness_target=plan.loudness_lufs)
+        if visual_plan is not None:
+            decisions["visual"] = {"pacing": visual_plan.pacing, "notes": visual_plan.notes,
+                                   "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}
         _commit(video_key, out_path)
         cues = subtitles.build_cues(decisions["words"])
         sub_report = subtitles.validate(cues, expected_language=spoken_language(source_id, (project.request.get("languages") or ["en"])[0]),
@@ -574,6 +582,45 @@ def render_job(ctx: JobContext) -> dict:
                 clip.transcript_text = spoken or clip.transcript_text
     shutil.rmtree(work, ignore_errors=True)
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
+
+
+def _broll_library(db) -> list:
+    """Rights-confirmed B-roll clips from the media library whose files are present."""
+    from ..visual.broll import LibraryClip
+
+    clips = []
+    for item in db.execute(select(LibraryItem).where(LibraryItem.kind == "broll",
+                                                     LibraryItem.rights_confirmed.is_(True))).scalars():
+        asset = db.get(MediaAsset, item.asset_id) if item.asset_id else None
+        if asset is None or not asset_present(asset):
+            continue
+        clips.append(LibraryClip(id=str(item.id), title=item.title or "", tags=list(item.tags or []),
+                                 path=str(_local(asset.storage_key)), duration=float(asset.duration_s or 0.0)))
+    return clips
+
+
+def build_visual(plan, words: list[dict], analyses: dict, cfg, *, timeline, mezzanine: Path, has_video: bool,
+                 library: list, request: dict):
+    """Stage 3 visual plan (motion, pacing, split-screen, B-roll) applied to the edit plan; None
+    when every visual feature is off (the render is then exactly as before)."""
+    wanted = cfg.motion_effects or cfg.pacing or cfg.split_screen != "off" or cfg.broll or any(request.values())
+    if not wanted:
+        return None
+    from ..visual import plan as vplan
+
+    src_size = None
+    if has_video:
+        info = ffmpeg_tools.probe(mezzanine)
+        src_size = (info.width or 0, info.height or 0) if info.width and info.height else None
+    try:
+        visual = vplan.build(plan, words, analyses, cfg, segments=timeline, src_size=src_size, library=library,
+                             has_video=has_video, request=request, video=mezzanine)
+    except Exception as exc:  # noqa: BLE001 - visual polish must never block a render
+        log.warning("Visual plan failed (%s); rendering without it", exc)
+        return None
+    vplan.apply(plan, visual)
+    plan.notes += visual.notes
+    return visual
 
 
 def repoint_packages(db, clip_id: uuid.UUID) -> int:
