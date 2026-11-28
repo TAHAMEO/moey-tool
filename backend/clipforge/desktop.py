@@ -93,7 +93,14 @@ class Layout:
 def read_config(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
     if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except PermissionError:
+            if not WINDOWS:
+                raise
+            # Versions up to 0.4.0 could lock the file so tightly that its owner lost access too.
+            text = _repair_access(path)
+        for line in text.splitlines():
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 key, value = line.split("=", 1)
@@ -126,16 +133,87 @@ def ensure_config(layout: Layout) -> dict[str, str]:
     return values
 
 
-def _restrict_to_user(path: Path) -> None:
-    """Only the signed-in user may read the settings file (it holds the encryption key)."""
-    if WINDOWS:
-        user = os.environ.get("USERNAME")
-        if user:
-            subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:F"],
-                           capture_output=True, creationflags=NO_WINDOW, check=False)
-    else:
+def _restrict_to_user(path: Path) -> bool:
+    """Only the signed-in user may read the settings file (it holds the encryption key).
+
+    On Windows the file is locked to the account's security ID (SID), never to a name: a name
+    (%USERNAME%) can belong to another account, or not resolve at all, and a lock that grants
+    nobody would shut the owner out of their own settings. If locking fails, or the file can't be
+    read afterwards, the lock is undone. Returns True when the file is private to the user."""
+    if not WINDOWS:
         with contextlib.suppress(OSError):
             os.chmod(path, 0o600)
+            return True
+        return False
+    sid = _current_user_sid()
+    if sid is None:
+        return False  # no reliable identity: leave the inherited permissions alone
+    locked = _icacls(path, "/inheritance:r", "/grant:r", f"*{sid}:F")
+    if locked and _readable(path):
+        return True
+    _icacls(path, "/reset")  # back to the folder's permissions, which include this user
+    return False
+
+
+def _current_user_sid() -> str | None:
+    """The security ID of the account running this process (S-1-5-21-…), from whoami."""
+    try:
+        out = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", creationflags=NO_WINDOW, timeout=30,
+                             check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for field in reversed(out.strip().replace('"', "").split(",")):
+        field = field.strip()
+        if field.upper().startswith("S-1-"):
+            return field
+    return None
+
+
+def _icacls(path: Path, *args: str) -> bool:
+    try:
+        return subprocess.run(["icacls", str(path), *args], capture_output=True, creationflags=NO_WINDOW,
+                              timeout=30, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _read_or_none(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except PermissionError:
+        return None
+
+
+def _readable(path: Path) -> bool:
+    try:
+        path.read_bytes()
+        return True
+    except OSError:
+        return False
+
+
+def _repair_access(path: Path) -> str:
+    """Give the user back a settings file locked by an older version, then lock it properly.
+
+    The file's owner may always change its permissions, so resetting them to the folder's (which
+    include this user) works without administrator rights; taking ownership first covers a file
+    whose owner is another account."""
+    _icacls(path, "/reset")
+    text = _read_or_none(path)
+    if text is None:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(["takeown", "/f", str(path)], capture_output=True, creationflags=NO_WINDOW,
+                           timeout=30, check=False)
+        _icacls(path, "/reset")
+        text = _read_or_none(path)
+    if text is not None:
+        _restrict_to_user(path)
+        return text
+    raise RuntimeError(
+        f"CLIPFORGE can't read its settings file {path} (access denied). Fix: File Explorer → right-click "
+        "config.env → Properties → Security → Advanced → Enable inheritance (or Add → your user name → "
+        "Full control) → OK, then run setup again. Don't delete the file: it holds the database password.")
 
 
 def videos_folder() -> Path:

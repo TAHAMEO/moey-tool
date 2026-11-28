@@ -37,7 +37,16 @@ $Log = Join-Path $Root "logs\launcher.log"
 function Get-Port {
   $config = Join-Path $Root "config.env"
   if (Test-Path $config) {
-    foreach ($line in Get-Content $config) {
+    $lines = @()
+    try { $lines = @(Get-Content -LiteralPath $config -ErrorAction Stop) }
+    catch {
+      # Versions up to 0.4.0 could lock this file so tightly that its owner lost access too:
+      # reset it to the folder's permissions (the owner may always do that), then read it again.
+      # CLIPFORGE locks it again properly, to this account, when it starts.
+      Start-Process -FilePath "icacls.exe" -ArgumentList @("`"$config`"", "/reset") -Wait -WindowStyle Hidden
+      try { $lines = @(Get-Content -LiteralPath $config -ErrorAction Stop) } catch { $lines = @() }
+    }
+    foreach ($line in $lines) {
       if ($line -match '^\s*CLIPFORGE_WEB_PORT\s*=\s*(\d+)\s*$') { return $Matches[1] }
     }
   }

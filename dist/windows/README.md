@@ -1,10 +1,10 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.4.0.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.4.1.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.4.0.exe.sha256`. (`ClipForge-Setup-0.3.5.exe` is the previous version, kept for reference.)
+- SHA-256: see `ClipForge-Setup-0.4.1.exe.sha256`. (`ClipForge-Setup-0.4.0.exe` and `-0.3.5.exe` are earlier versions, kept for reference.)
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
@@ -30,6 +30,15 @@ machines in GitHub Actions, run
 http://localhost:3000 without a sign-in; database, FFmpeg, workers, memory and downloader all OK;
 listening on 127.0.0.1 only; stopped and started again; updated in place keeping its data; and
 uninstalled.
+
+## Changes in 0.4.1
+
+- **Fixed: setup stopped with "Permission denied: …\config.env"** (and CLIPFORGE wouldn't start).
+  Setup locked its settings file to the Windows user *name*; on some PCs that lock shut the owner
+  out too. It now locks the file to the account's security ID (SID), checks the file can still be
+  read, and undoes the lock if not. A file already locked this way is repaired automatically by
+  setup, by CLIPFORGE and by the Start menu shortcut: just run `ClipForge-Setup-0.4.1.exe` again
+  over the same folder. Nothing is lost (the file keeps its database password and keys).
 
 ## Changes in 0.4.0
 
