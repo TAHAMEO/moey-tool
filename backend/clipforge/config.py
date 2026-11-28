@@ -115,6 +115,14 @@ class Settings(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     #: Connect a running Ollama by itself when Brain Chat needs a model and none is connected.
     local_ai_autoconnect: bool = True
+    #: Local models preferred for editorial decisions (clip choice, openings, endings), best first.
+    #: Used only when installed and connected; otherwise the Model Hub routes as usual.
+    editorial_models: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["qwen3.5:9b", "qwen2.5:7b"])
+    #: Let "thinking" models (Qwen3/3.5, DeepSeek-R1…) reason before answering structured tasks.
+    #: Off: faster, and the JSON decisions are validated anyway.
+    ollama_think: bool = False
+    #: How long Ollama keeps a model loaded after a request (Ollama duration, e.g. "10m", "0").
+    ollama_keep_alive: str = "10m"
     live_srt_port: int = 9000
     live_srt_port_count: int = 4
     live_bind_host: str = "0.0.0.0"
@@ -162,7 +170,7 @@ class Settings(BaseSettings):
     def _absolute(cls, value: Path) -> Path:
         return value.expanduser().resolve()
 
-    @field_validator("allowed_origins", "ssrf_private_allowlist", mode="before")
+    @field_validator("allowed_origins", "ssrf_private_allowlist", "editorial_models", mode="before")
     @classmethod
     def _split_csv(cls, value):
         if isinstance(value, str):

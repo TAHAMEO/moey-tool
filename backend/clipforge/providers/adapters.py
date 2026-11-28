@@ -8,8 +8,9 @@ need one small class. All adapters are synchronous and stateless.
 from __future__ import annotations
 
 import json
+import re
 import time
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 import httpx
@@ -198,6 +199,27 @@ class OllamaAdapter(OpenAICompatibleAdapter):
     provider_type = "ollama"
     default_base_url = "http://localhost:11434/v1"
     CONTEXT_STEPS = (4096, 8192, 16384, 32768)
+    #: Families that think before answering when asked to (Ollama "thinking" capability). Used
+    #: only when /api/show cannot be asked. gpt-oss takes levels, not true/false: left alone.
+    THINKING_FAMILIES = re.compile(r"(qwen3|qwq|deepseek-r1|magistral|cogito|phi4-reasoning|exaone-deep)", re.IGNORECASE)
+    _thinking_cache: ClassVar[dict[tuple[str, str], bool]] = {}
+
+    def supports_thinking(self, model: str) -> bool:
+        key = (self._root, model)
+        if key not in OllamaAdapter._thinking_cache:
+            capable = None
+            try:
+                data, _ = _post(f"{self._root}/api/show", headers={"Content-Type": "application/json"},
+                                body={"model": model}, timeout=10.0)
+                caps = data.get("capabilities")
+                if isinstance(caps, list):
+                    capable = "thinking" in caps
+            except ProviderError:
+                capable = None
+            if capable is None:
+                capable = bool(self.THINKING_FAMILIES.search(model)) and "gpt-oss" not in model.lower()
+            OllamaAdapter._thinking_cache[key] = capable
+        return OllamaAdapter._thinking_cache[key]
 
     @property
     def _root(self) -> str:
@@ -222,8 +244,26 @@ class OllamaAdapter(OpenAICompatibleAdapter):
             body["format"] = params.json_schema
         elif params.json_mode:
             body["format"] = "json"
-        data, latency = _post(f"{self._root}/api/chat", headers={"Content-Type": "application/json"}, body=body,
-                              timeout=params.timeout_s)
+        from ..config import get_settings
+
+        settings = get_settings()
+        if settings.ollama_keep_alive:
+            body["keep_alive"] = settings.ollama_keep_alive
+        if not settings.ollama_think and self.supports_thinking(model):
+            # Reasoning models (Qwen3.5…) otherwise spend most of the token budget thinking before
+            # the JSON decision; the decision is validated, so the hidden reasoning buys little.
+            body["think"] = False
+        try:
+            data, latency = _post(f"{self._root}/api/chat", headers={"Content-Type": "application/json"}, body=body,
+                                  timeout=params.timeout_s)
+        except ProviderError as exc:
+            if "think" not in body or exc.kind != "bad_request" or "think" not in str(exc).lower():
+                raise
+            # An older Ollama, or a model without the capability, refused the flag: ask without it.
+            body.pop("think")
+            OllamaAdapter._thinking_cache[(self._root, model)] = False
+            data, latency = _post(f"{self._root}/api/chat", headers={"Content-Type": "application/json"}, body=body,
+                                  timeout=params.timeout_s)
         message = data.get("message") or {}
         return ChatResult(
             text=message.get("content") or "",

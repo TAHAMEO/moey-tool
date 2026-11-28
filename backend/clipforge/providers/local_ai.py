@@ -37,15 +37,65 @@ SERVERS: tuple[dict[str, str], ...] = (
     {"kind": "llamacpp", "label": "llama.cpp server", "provider_type": "openai_compatible", "url": "http://127.0.0.1:8080"},
 )
 
-#: Models that run on an ordinary PC without a graphics card and follow instructions well.
+#: Models for an ordinary PC without a graphics card, best editor first. Qwen 3.5 9B is the preferred
+#: editorial brain (Ollama library ``qwen3.5:9b``, 6.6 GB); Qwen 2.5 7B is the fallback; the 3B
+#: models are for PCs with 8 GB of memory. Sizes are the Ollama library's default (Q4_K_M) builds.
 RECOMMENDED: tuple[dict[str, Any], ...] = (
-    {"name": "qwen2.5:3b", "label": "Qwen 2.5 3B", "download_gb": 1.9, "memory_gb": 4,
-     "note": "Recommended: quick on most PCs and good at following instructions."},
-    {"name": "llama3.2:3b", "label": "Llama 3.2 3B", "download_gb": 2.0, "memory_gb": 4,
+    {"name": "qwen3.5:9b", "label": "Qwen 3.5 9B", "download_gb": 6.6, "memory_gb": 10, "role": "editor",
+     "note": "Recommended editor: best at choosing openings, endings and funny moments. Needs about 10 GB of "
+             "free memory (a PC with 16 GB); slower without a graphics card."},
+    {"name": "qwen2.5:7b", "label": "Qwen 2.5 7B", "download_gb": 4.7, "memory_gb": 8, "role": "editor_fallback",
+     "note": "Good editing decisions with less memory (about 8 GB free)."},
+    {"name": "qwen2.5:3b", "label": "Qwen 2.5 3B", "download_gb": 1.9, "memory_gb": 4, "role": "chat",
+     "note": "Quick on most PCs and good at following instructions; weaker editorial judgement."},
+    {"name": "llama3.2:3b", "label": "Llama 3.2 3B", "download_gb": 2.0, "memory_gb": 4, "role": "chat",
      "note": "Similar size; a good alternative."},
-    {"name": "qwen2.5:7b", "label": "Qwen 2.5 7B", "download_gb": 4.7, "memory_gb": 8,
-     "note": "Better answers; needs about 8 GB of free memory and is slower without a graphics card."},
 )
+
+
+def total_memory_gb() -> float | None:
+    """This computer's physical memory in GB (None when it cannot be read)."""
+    import os
+    import sys
+
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class _Status(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+            status = _Status()
+            status.dwLength = ctypes.sizeof(_Status)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return round(status.ullTotalPhys / 1024**3, 1)
+            return None
+        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024**3, 1)
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def recommended() -> list[dict[str, Any]]:
+    """RECOMMENDED with ``fits``: whether this PC has the memory to run each model comfortably
+    (the model plus about 6 GB for Windows, the database and video work)."""
+    memory = total_memory_gb()
+    return [{**m, "fits": None if memory is None else memory >= m["memory_gb"] + 6} for m in RECOMMENDED]
+
+
+def editorial_model(installed: list[str]) -> str | None:
+    """The best installed model for editorial decisions, from ``CLIPFORGE_EDITORIAL_MODELS``."""
+    from .hub import model_matches
+
+    for wanted in get_settings().editorial_models:
+        for name in installed:
+            if model_matches(name, wanted):
+                return name
+    return None
+
 
 OLLAMA_DOWNLOAD_URL = "https://ollama.com/download"
 #: Ollama model names: "qwen2.5:3b", "library/llama3.2", "user/model:tag" — nothing else is sent.

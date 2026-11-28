@@ -407,7 +407,8 @@ export type LocalAIServer = {
 
 export type LocalAIStatus = {
   servers: LocalAIServer[];
-  recommended: { name: string; label: string; download_gb: number; memory_gb: number; note: string }[];
+  recommended: { name: string; label: string; download_gb: number; memory_gb: number; note: string; role?: string; fits?: boolean | null }[];
+  memory_gb?: number | null; editorial_models?: string[];
   install_url: string;
   chat_ready: boolean;
   pulling: (JobSummary & { model: string }) | null;

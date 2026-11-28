@@ -57,6 +57,11 @@ class TaskSpec:
     #: not the same model reached through another connection).
     exclude_models: frozenset[str] = frozenset()
     prefer_connection: uuid.UUID | None = None
+    #: Model ids preferred for this task, best first (e.g. ("qwen3.5:9b", "qwen2.5:7b")); a
+    #: preferred model that is connected and allowed wins over the usual ranking.
+    prefer_models: tuple[str, ...] = ()
+    #: Ask the same model once more with the validation error when its JSON does not fit.
+    repair_json: bool = True
 
 
 @dataclass
@@ -139,9 +144,27 @@ def _cache_key(task: TaskSpec, messages: list[ChatMessage], schema: dict | None)
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
+def model_matches(model_id: str, wanted: str) -> bool:
+    """"qwen3.5:9b" matches "qwen3.5:9b" and "qwen3.5:9b-q4_K_M"; "qwen3.5" (no tag) any qwen3.5."""
+    model, want = model_id.lower().strip(), wanted.lower().strip()
+    if not want:
+        return False
+    if ":" not in want:
+        return model.split(":")[0] == want
+    return model == want or model.startswith(want + "-")
+
+
+def preference_bonus(model_id: str, preferred: tuple[str, ...]) -> float:
+    for rank, wanted in enumerate(preferred):
+        if model_matches(model_id, wanted):
+            return 6.0 - rank  # above local-first (1.5) and tier fit (2.0), below prefer_connection
+    return 0.0
+
+
 def extract_json(text: str) -> Any:
-    """Parse the first JSON object/array in model output (tolerates code fences)."""
-    text = text.strip()
+    """Parse the first JSON object/array in model output (tolerates code fences and a leading
+    <think>…</think> block from reasoning models)."""
+    text = re.sub(r"<think>.*?</think>", "", text.strip(), flags=re.DOTALL).strip()
     fenced = re.search(r"```(?:json)?\s*(.+?)```", text, re.DOTALL)
     if fenced:
         text = fenced.group(1).strip()
@@ -256,7 +279,8 @@ class ModelHub:
                 if model.latency_ms_ema:
                     score -= min(model.latency_ms_ema, 60000) / 20000.0
                 if task.prefer_connection and conn.id == task.prefer_connection:
-                    score += 5.0
+                    score += 8.0
+                score += preference_bonus(model.model_id, task.prefer_models)
                 result.append(
                     Candidate(conn.id, conn.name, conn.provider_type, model.model_id, conn.is_local, tier,
                               price_in, price_out, estimated, context, est_cost, score)
@@ -350,12 +374,38 @@ class ModelHub:
                 last_error = exc
                 if result.connection_id is None:  # bad cached entry
                     break
+                repaired = self._repair_json(task, messages, json_schema, schema, result, exc) if task.repair_json else None
+                if repaired is not None:
+                    return repaired
                 with session_scope() as db:
                     db.add(AIUsage(connection_id=result.connection_id, provider_type=result.provider_type,
                                    model=result.model, task=task.name, success=False, error_kind="invalid_output",
                                    job_id=task.job_id, project_id=task.project_id))
                 excluded.add(result.connection_id)
         raise NoProviderAvailable(f"No provider returned valid structured output ({last_error})")
+
+    def _repair_json(self, task: TaskSpec, messages: list[ChatMessage], json_schema: dict, schema: type[T],
+                     bad: HubResult, error: Exception) -> tuple[T, HubResult] | None:
+        """One more try on the same model with the validation error (small local models often
+        get a field name or range wrong once). Not cached; still validated."""
+        detail = str(error)
+        if isinstance(error, ValidationError):
+            detail = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in error.errors()[:8])
+        retry = [*messages, ChatMessage("assistant", bad.text[:6000]),
+                 ChatMessage("user", "That output does not match the required JSON schema (" + detail[:800] +
+                             "). Reply with only the corrected JSON object, nothing else.")]
+        repair_task = TaskSpec(**{**task.__dict__, "name": f"{task.name}:repair", "cache_ttl_s": None,
+                                  "prefer_connection": bad.connection_id, "max_providers": 1})
+        try:
+            result = self.complete(repair_task, retry, json_schema=json_schema)
+        except NoProviderAvailable:
+            return None
+        if result.connection_id != bad.connection_id or result.model != bad.model:
+            return None  # only the same model may repair its own answer
+        try:
+            return schema.model_validate(extract_json(result.text)), result
+        except (ValueError, ValidationError):
+            return None
 
     # --------------------------------------------------------------- records
     def _record_success(self, cand: Candidate, task: TaskSpec, res: HubResult) -> None:
