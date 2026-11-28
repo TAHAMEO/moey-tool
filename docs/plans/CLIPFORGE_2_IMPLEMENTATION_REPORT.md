@@ -1,4 +1,4 @@
-# CLIPFORGE 2.0 — implementation report (Stages 1 and 2)
+# CLIPFORGE 2.0 — implementation report (Stages 1, 2 and 3)
 
 Session of 2026-11-28, branch `claude/funny-mccarthy-lqw6tx`. Plan and architecture:
 [CLIPFORGE_2_AUDIT_AND_ROADMAP.md](CLIPFORGE_2_AUDIT_AND_ROADMAP.md). Next steps:
@@ -151,8 +151,58 @@ cut mid-word without an ellipsis. Segment rows now stack on phones.
   thresholds tuned on synthetic/TTS data only; Funny needs audible laughter; cold-open hook score
   measured on the span start; manual trims flatten a timeline.
 
+### 3. Visual editing — implemented (all switches off by default)
+
+- **Architecture:** `clipforge/visual/` — `contracts.py` (MotionEffect with a required reason,
+  SplitLayout, BrollPlacement, VisualPlan), `motion.py` (role-based effects, pacing engine, FFmpeg
+  expressions, capability probe), `split.py` (960 px tile-grid face sampling, two-person detection,
+  face-safe 9:8 boxes), `broll.py` (eligible lines, library matching, placement, prompt ideas),
+  `plan.py` (output-timeline mapping of keeps, cuts and editorial roles; one plan per render). The
+  renderer gained `motion_chain` (per-frame `scale` + fixed `crop` about the face, 2× supersampled),
+  `split_piece_chain` (two crops `vstack`ed with a divider; captions on the divider) and
+  `broll_chain` (cover-scaled library clips overlaid in their windows; audio untouched). Settings
+  section `visual`; per-project overrides from chat ("with b-roll", "split screen", "zoom effects",
+  "no b-roll") and batch recipes. Caption presets `word_pop` and `highlight`; the caption style
+  names moved into `media/caption_styles.py` (previously duplicated in 7 places).
+- **Files:** `visual/*` (new), `media/render.py`, `media/caption_styles.py` (new),
+  `vendor/autoclip/captions.py`, `handlers/media_jobs.py`, `services/app_settings.py`,
+  `services/clip_edits.py`, `brain/intents.py`, `brain/chat.py`, `brain/assistant.py`,
+  `batches/recipe.py`, `api/routes/projects.py`, frontend `VisualSection.tsx`, `EditorialPanel.tsx`
+  (`VisualPanel`), `ClipCard.tsx`, `ClipsSection.tsx`, settings page, `types.ts`; docs `VISUAL.md`.
+- **Dependencies:** none.
+- **Tests:** `test_stage3_visual.py` (12): role-based effects, ease-back rule, pacing fills long shots
+  at word boundaries within caps, content-aware intervals, smooth bounded zoom curve, **dot-tracking
+  render** (no backward steps, acceleration < 1.2 px), render with motion passes QC, split
+  detection rules, **split render checked with the face detector: one face in each half**, B-roll
+  matching/protection, **B-roll render checked by frame colour** (only inside its window; audio and
+  duration intact), output-timeline mapping, everything-off = unchanged. `test_stage3_captions.py`
+  (10): one style list, word-pop markup, highlighter markup, chat names, libass renders.
+  `test_stage3_e2e.py` (1): settings + library upload API + chat link → Perfect 30 clip rendered with
+  motion, pacing and B-roll.
+- **Actual results (end-to-end, TTS test video):** push-in 0–3 s on "Here is the biggest mistake
+  most small…", two pacing cuts where a shot had held 9.1 s and 9.6 s, payoff punch-in on "If you
+  remember one thing from this video…"; the library clip "Designer at her desk with clients" placed at
+  9.5–12.2 s on "A designer I worked with doubled her rates last year." (match 0.98). QC passed.
+- **Found and fixed while testing:** the per-source face analysis (640 px proxy) missed two 140 px
+  faces in a 1080p interview — split-screen samples at 960 px on a tile grid (both faces found at 0.96
+  confidence, ~40 ms per frame); the off-screen-content guard switched two-person shots to the blurred
+  "fit" layout before the split layout could apply — the layout now takes priority; captions covered
+  the lower person — moved to the divider; pacing punches eased back (so their end was no visual
+  change) and gave up after one blocked word; the B-roll threshold 0.5 accepted a weakly related line
+  (0.58) — calibrated to 0.65 (unrelated ≈ 0.53 with the local embedder); "highlights" in a chat
+  message could have selected the highlighter caption style.
+- **Limitations:** see [../VISUAL.md](../VISUAL.md) and continuation §1 — no stock search, static split
+  boxes, no active-speaker highlight, no beat sync, no motion graphics; FFmpeg 6.0 (Windows) per-frame
+  `scale` not verified here (run-time probe, skipped if unsupported).
+- **Performance (measured here):** 2× supersampled zoom ≈ 2.8× the cost of 1× inside effect windows
+  only (90 frames 1080×1920: 4.8 s vs 1.7 s incl. PNG writes); split face sampling ≈ 40 ms per sampled
+  frame (1 per second, at most 90); B-roll matching is one embedding batch per clip. Stage 3
+  end-to-end test (95 s source, one clip, all features on) ≈ 91 s wall time vs ≈ 100 s for the Stage 2
+  run with two clips.
+
 ## Not implemented (by design of the staged plan)
 
-Stages 3–7: motion effects, split-screen, B-roll, motion graphics, dialogue enhancement, sound design,
-colour, self-evaluation/feedback learning/editorial memory UI, editable multitrack timeline, recipes
-library, translation/dubbing, media search, API/MCP (designed only), TalkNet. See the roadmap.
+Stages 4–7: dialogue enhancement, sound design, colour, export presets, self-evaluation/feedback
+learning/editorial memory UI, editable multitrack timeline, recipes library, translation/dubbing, media
+search, API/MCP (designed only), TalkNet; from Stage 3: stock B-roll, motion graphics, beat sync,
+active-speaker highlight. See the roadmap.

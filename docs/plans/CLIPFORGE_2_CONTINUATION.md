@@ -1,7 +1,7 @@
 # CLIPFORGE 2.0 — where development continues
 
-State at the end of the session of 2026-11-28 (branch `claude/funny-mccarthy-lqw6tx`). Stages 1 and 2
-of the roadmap are done; Stage 3 is next. Read [CLIPFORGE_2_AUDIT_AND_ROADMAP.md](CLIPFORGE_2_AUDIT_AND_ROADMAP.md)
+State at the end of the session of 2026-11-28 (branch `claude/funny-mccarthy-lqw6tx`). Stages 1, 2 and 3
+of the roadmap are done; Stage 4 is next. Read [CLIPFORGE_2_AUDIT_AND_ROADMAP.md](CLIPFORGE_2_AUDIT_AND_ROADMAP.md)
 for the architecture and [CLIPFORGE_2_IMPLEMENTATION_REPORT.md](CLIPFORGE_2_IMPLEMENTATION_REPORT.md) for what
 exists and how it was tested.
 
@@ -25,17 +25,22 @@ been run with real weights. Do this first on a machine with access:
    before this work. Its texts were updated (1.6 GB speech model). Rebuild with
    `installer/windows/build.sh` and choose a version number (2.0.0 suggested) when releasing.
 
-## 1. Stage 3 — visual editing (next)
+## 1. Stage 3 — visual editing (done) and what it left open
+
+Built: motion effects, pacing engine, split-screen, library B-roll, word-pop and highlighter captions
+([../VISUAL.md](../VISUAL.md)). Open items, in order of value:
 
 | Item | Plan | Hooks in the code |
 |---|---|---|
-| Motion effects | eased punch-in/out (`zoompan`-free: animated `crop` with expressions over the existing per-piece crop), decided per segment role (hook punch-in, payoff emphasis) with an editorial justification string; anti-jitter = reuse One-Euro smoothing | `media/render.py::build_filtergraph` (`zoom_windows`), `EditPlan.overlays` |
-| Pacing engine | target a visual change every 2–4 s where content allows: alternate punch-in on cuts already exists; add cut-on-sentence-boundary variety and slower holds for high-emotion rows (`SentenceRow.emotion`) | `editorial/signals.py`, `render.plan_timeline` |
-| Split-screen | two tracked faces → top/bottom 9:16 layout; requires per-face crop paths from `vendor/autoclip/reframe` tracks and a `vstack` branch | `render.crop_path_for`, `vendor/autoclip/reframe/__init__.py` |
-| B-roll | concepts from the transcript (`textutils.keywords` + model), owner library first (`LibraryItem.kind == "broll"`, rights confirmed), optional stock search behind an integration switch; insert as overlay segments that keep the dialogue audio | `LibraryItem`, `Segment` (add role `broll` with `asset_id`) |
-| Dynamic captions | active-word highlight exists; add phrase highlight and emphasis colour from power words | `vendor/autoclip/captions.py`, `shorts/captions.py` |
+| Verify motion on the Windows FFmpeg 6.0 | run `eased_zoom_supported()` and one render in the Windows CI job (`installer/windows/tests`) | `visual/motion.py` |
+| Small faces in the general analysis | move `split.sample_faces`' tile grid (960 px, half-height tiles) into `media/analysis.visual_features` and the reframer, re-baseline highlight visual scores | `media/analysis.py`, `vendor/autoclip/reframe/faces.py` |
+| Stock B-roll | implement `visual.broll.StockSource` for one provider behind an integration switch + API key, licence recorded per placement, downloads through `ingestion` SSRF-safe code | `visual/broll.py` |
+| Model-chosen B-roll concepts | optional validated JSON (line → visual query) when a model is connected | `visual/broll.py::plan` |
+| Active-speaker highlight in split-screen | per-face mouth activity (Face Landmarker MAR, already used by the reframer) per half → accent border on the speaking half | `visual/split.py`, `vendor/autoclip/reframe/speaker.py` |
+| Beat-synced cuts | onset/beat detection on the music track; snap pacing cuts within ±120 ms | `visual/motion.py::_pace` |
+| Motion graphics (animated numbers, icons, charts, lower thirds) | ASS/drawtext templates triggered by numbers and names in the transcript | `media/render.py`, `vendor/autoclip/captions.py` |
 
-## 2. Stage 4 — audio & finishing
+## 2. Stage 4 — audio & finishing (next)
 
 Dialogue chain (FFmpeg only: `highpass`, `afftdn`/`arnndn` with a bundled RNNoise model, `deesser`,
 `dynaudnorm` limited), presets in `clips` settings; ducking already exists (`sidechaincompress`).
@@ -75,5 +80,6 @@ pgvector; "find where the speaker talks about AI"); API/MCP per the design in th
 - Manual trims turn an editorial clip into a plain clip (by design for now); the assistant's
   "cut the first 3 s" therefore applies to the span, not to the timeline.
 - The chapter cache is keyed by source and sentence count, not by transcript id.
-- Rule thresholds (hook ≥ 0.6 for cold opens, 2.2 × target payoff reach, laughter 0.3) were tuned on
-  synthetic and TTS recordings only — revisit with the Phase 15 footage set.
+- Rule thresholds (hook ≥ 0.6 for cold opens, 2.2 × target payoff reach, laughter 0.3, B-roll match
+  0.65, pacing 2.5/3.5/5 s) were tuned on synthetic and TTS recordings only — revisit with the Phase 15
+  footage set.

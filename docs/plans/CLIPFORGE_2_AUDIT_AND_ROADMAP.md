@@ -146,7 +146,7 @@ Sources: [OpusClip ClipAnything help](https://help.opus.pro/docs/article/how-to-
 |---|---|---|
 | 1 | Speech upgrade, LLM integration, AI second look, config | **done** (tested; real-model runs blocked here — see report) |
 | 2 | Chapter-first analysis, multimodal sentence signals, Perfect 30, Funny, hook/payoff/ending rules | **done** for the rule-based and model-validated paths (tested end to end with real media and a stand-in ASR) |
-| 3 | Motion effects (eased punch-ins), face-following refinements, split-screen, B-roll engine, dynamic captions, content-aware pacing | not started |
+| 3 | Motion effects (eased punch-ins), face-following refinements, split-screen, B-roll engine, dynamic captions, content-aware pacing | **done** (motion, pacing, split-screen, library B-roll, word-pop/highlighter captions; tested with real FFmpeg renders) — stock B-roll search, beat sync and active-speaker highlight not done |
 | 4 | Dialogue enhancement, ducking presets, sound design, colour correction, export presets + extended ffprobe verification | not started (loudnorm, ducking, QC already exist) |
 | 5 | Self-evaluation report, weakness detection, improvement suggestions, approve/reject feedback, editorial memory, before/after | not started (the editorial timeline already records rules/warnings per clip — the evaluation input) |
 | 6 | Editable multitrack timeline UI, recipes library, translation/dubbing, searchable media library, API/MCP | not started (design in §9) |
@@ -183,20 +183,20 @@ by nature (documented, not automated).
 | # | Skill | | Where / note |
 |---|---|---|---|
 | 1 | Story structure | ✅ | Perfect 30 roles hook→context→development→payoff→resolution |
-| 2 | Pacing | 🟡 | pause/filler removal, pacing score; no beat-synced cutting |
+| 2 | Pacing | ✅ | content-aware pacing engine (2.5/3.5/5 s), pause/filler removal; no beat sync |
 | 3 | Emotional arc | 🟡 | emotion signal per sentence; no arc model |
 | 4 | Selects | ✅ | candidate windows, chapters, editorial timelines |
 | 5 | Narrative economy | ✅ | lowest-value middle lines dropped without breaking references |
 | 6 | Tone | 🟡 | LLM reads context; no tone controls |
 | 7 | Music to emotion | ⬜ | licensed music is a single library track |
 | 8 | Sound design | ⬜ | Stage 4 |
-| 9 | B-roll / montage | ⬜ | Stage 3 |
-| 10 | J/L cuts | ⬜ | renderer cuts audio and video together |
+| 9 | B-roll / montage | 🟡 | library B-roll matched to the dialogue + prompt ideas; no stock search, no montage |
+| 10 | J/L cuts | 🟡 | B-roll cutaways keep the dialogue running (L-cut style); speaker cuts still cut both |
 | 11 | Match cuts | ⬜ | |
-| 12 | Cutaways / reactions | 🟡 | Funny mode keeps reactions; no visual cutaway |
-| 13 | Purposeful transitions | 🟡 | fades, punch-ins on cuts; no transition library |
+| 12 | Cutaways / reactions | ✅ | Funny reactions + reaction punch-in; B-roll cutaways |
+| 13 | Purposeful transitions | 🟡 | eased push/punch-ins with reasons, pacing cuts; no transition library |
 | 14 | Scene reconstruction | ✅ | cold open (payoff first), re-ordered segments |
-| 15 | Interview editing | 🟡 | Q→A pairing in rules; no speaker-aware split-screen |
+| 15 | Interview editing | ✅ | Q→A pairing, two-person split-screen |
 | 16 | Documentary structure | ⬜ | |
 | 17 | Commercial storytelling | ⬜ | |
 | 18 | Social-first | ✅ | Shorts hook/loop/re-hook, 9:16 reframing |
@@ -220,12 +220,12 @@ by nature (documented, not automated).
 | 66 | Typography | ✅ | 5 caption presets + Noto for Hindi/Urdu |
 | 67 | Lower thirds | 🟡 | `clean_lower` caption style |
 | 68 | Motion graphics | ⬜ | Stage 3 |
-| 69 | Keyframing / easing | 🟡 | One-Euro smoothed crop paths; no eased zooms |
+| 69 | Keyframing / easing | ✅ | eased zoom curves (smoothstep/ease-out), smoothed crop paths |
 | 70 | Green screen | ⬜ | |
 | 71 | Spill suppression | ⬜ | |
 | 72 | Tracking | 🟡 | face tracking for reframing |
 | 73 | Screen replacement | ⬜ | |
-| 74 | Captions | ✅ | word-synced, kinetic, multilingual fonts, RTL |
+| 74 | Captions | ✅ | word-synced, kinetic, word-pop, highlighter, multilingual fonts, RTL |
 | 75 | Caption timing | ✅ | monotonic word timings, CPS checks |
 | 76 | Social ratios | ✅ | 9:16, 1:1, 16:9 |
 | 77 | Vertical/square reframing | ✅ | face/speaker-aware crop paths |
@@ -254,8 +254,9 @@ with typed contracts, not new processes.
 | Storytelling / hook / funny | `editorial/*`, `shorts/hook.py` | roles, `LLMTimeline`, `LLMJokeVerdict` |
 | Editorial decision | `editorial/service.py` | `check_timeline` rules |
 | Pacing | `media/render.py::plan_edits/plan_timeline` | `EditPlan.keep` |
-| Reframing / split-screen | `media/render.py::crop_path_for` + AutoClip | `CropPath` (split-screen ⬜) |
-| B-roll / motion / colour / sound design | — | Stage 3–4 |
+| Reframing / split-screen | `media/render.py::crop_path_for` + AutoClip, `visual/split.py` | `CropPath`, `SplitLayout` |
+| B-roll / motion / pacing | `visual/broll.py`, `visual/motion.py`, `visual/plan.py` | `BrollPlacement`, `MotionEffect`, `VisualPlan` |
+| Colour / sound design | — | Stage 4 |
 | Caption generation / translation | `vendor/autoclip/captions.py`, `media/subtitles.py` | ASS/SRT/VTT (translation ⬜) |
 | Audio enhancement | `media/render.py` (loudnorm, ducking) | |
 | Timeline management | `Clip.editorial` | `EditorialTimeline` JSON |

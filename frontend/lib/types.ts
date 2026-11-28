@@ -90,7 +90,14 @@ export type Render = {
   captions_burned: boolean;
   quality: { passed?: boolean; checks: { name: string; ok: boolean; detail: string; blocking: boolean }[]; loudness?: Record<string, number> };
   subtitles: { passed?: boolean; issues?: { type: string; detail: string }[]; review_words?: { word: string; reason: string; time: number }[]; max_cps?: number; misspelled?: string[]; language?: string };
-  edits: { removed_silence_s?: number; crop_strategies?: string[]; punch_in_cuts?: number; notes?: string[] };
+  edits: {
+    removed_silence_s?: number; crop_strategies?: string[]; punch_in_cuts?: number; notes?: string[];
+    motion?: { kind: string; start: number; end: number; scale: number; reason: string }[];
+    layout?: { kind: string; reason?: string; coverage?: number } | null;
+    broll?: { start: number; end: number; title: string; reason: string; match: number }[];
+    visual?: { pacing?: { longest_static_before_s?: number; longest_static_after_s?: number; pacing_effects?: number };
+               notes?: string[]; broll_suggestions?: { start: number; end: number; concept: string; prompt: string }[] };
+  };
 };
 
 export type Publication = {
@@ -173,6 +180,10 @@ export type EditorialTimeline = {
 export type Chapter = {
   index: number; first: number; last: number; start_s: number; end_s: number; title: string; summary: string;
   keywords: string[]; method: string;
+};
+export type VisualSettings = {
+  motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto";
+  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean;
 };
 export type EditorialSettings = {
   default_mode: "standard" | "perfect30" | "funny"; chapters: boolean; min_chapter_s: number; use_llm: boolean;
@@ -333,7 +344,7 @@ export type BrandSettings = { accent_color: string; watermark_library_item_id: s
 export type RetentionSettings = { source_media_days: number; work_files_days: number; live_buffer_minutes: number; keep_renders_days: number };
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
-  clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
+  clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
 };
 
 export type SocialAccount = {

@@ -9,7 +9,7 @@ import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Clip } from "@/lib/types";
-import { EditorialPanel } from "./EditorialPanel";
+import { EditorialPanel, VisualPanel } from "./EditorialPanel";
 import { PackageEditor } from "./PackageEditor";
 import { ScoreBars } from "./ScoreBars";
 
@@ -90,6 +90,7 @@ export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; o
           )}
 
           <EditorialPanel clip={clip} />
+          {render && <VisualPanel render={render} />}
           <ShortsStatus clip={clip} />
           <Variants clip={clip} onChanged={onChanged} />
 

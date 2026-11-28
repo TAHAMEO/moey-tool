@@ -99,8 +99,14 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   diarisation with faster-whisper or Vosk.
 - **Editorial modes**: Funny mode needs audible laughter after a line (no text-only joke finder yet).
   A Perfect 30 clip that cannot reach the target inside its topic is delivered with a visible warning.
-  Changing an editorial clip's start/end by hand turns it into a plain clip. No B-roll, split-screen,
-  motion graphics, colour correction or self-evaluation yet (roadmap Stages 3–5).
+  Changing an editorial clip's start/end by hand turns it into a plain clip. No motion graphics,
+  colour correction, dialogue enhancement or self-evaluation yet (roadmap Stages 4–5).
+- **Visual editing** (all off by default): B-roll only from your own media library (no stock search,
+  nothing generated); split-screen boxes are static (no following a person who moves) and there is no
+  active-speaker highlight; no beat-synced cuts; motion needs an FFmpeg that evaluates `scale` per
+  frame (checked at run time; skipped otherwise — FFmpeg 6.1 verified, the Windows build's 6.0 not yet).
+  The general face analysis (640 px proxy) misses faces smaller than about a tenth of the frame width;
+  split-screen samples at 960 px for that reason, the single-subject reframer does not yet.
 - **Caption accuracy** is automatic. Uncertain and sensitive words are flagged for review, but
   nothing is corrected automatically; check flagged words before publishing. No translation.
 - **Local language models on a CPU are slow** (1–3B models: seconds for short answers, ~1 minute

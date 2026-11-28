@@ -122,7 +122,9 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db), _: Prin
                             "subtitles": {k: r.subtitle_report.get(k) for k in ("passed", "issues", "review_words", "max_cps",
                                                                                  "misspelled", "language")},
                             "edits": {k: (r.edit_decisions or {}).get(k) for k in ("removed_silence_s", "crop_strategies",
-                                                                                   "punch_in_cuts", "notes", "kept_intervals")}})
+                                                                                   "punch_in_cuts", "notes", "kept_intervals",
+                                                                                   "motion", "layout", "broll", "visual",
+                                                                                   "caption_style")}})
         packages = []
         for pkg in db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip.id)).scalars():
             pubs = []

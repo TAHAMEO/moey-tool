@@ -101,6 +101,8 @@ class ParsedRequest:
     #: Perfect-mode target length.
     mode: str | None = None
     target_seconds: float | None = None
+    #: Stage 3 visual features asked for in this request ({"broll", "split", "motion", "pacing"}).
+    visual: dict = field(default_factory=dict)
     confidence: float = 0.9
 
     def to_dict(self) -> dict:
@@ -110,6 +112,25 @@ class ParsedRequest:
 PERFECT_RE = re.compile(r"\bperfect\b(?:\s+(\d{2})(?:[- ]?(?:s|sec|secs|second|seconds))?)?|\b(\d{2})[- ]?(?:s|sec|second)s?\s+"
                         r"(?:story|stories|edit|edits)\b|\bpolished\s+(?:short|clip|reel)s?\b", re.IGNORECASE)
 FUNNY_RE = re.compile(r"\b(funny|funniest|hilarious|comedy|comedic|jokes?|laughs?|laughing|lol)\b", re.IGNORECASE)
+
+
+VISUAL_PHRASES = {
+    "broll": r"\bb[- ]?roll\b|\bcutaways?\b",
+    "split": r"\bsplit[- ]?screen\b",
+    "motion": r"\bzoom(s| effects?)\b|\bpunch[- ]ins?\b|\bmotion effects?\b|\bdynamic (edit|zooms?)\b",
+    "pacing": r"\bfast[- ]pac(ed|ing)\b|\bkeep it moving\b|\bpacing\b",
+}
+
+
+def visual_features(lower: str) -> dict:
+    """{"broll": True, …} for the Stage 3 features a request names ("with b-roll and split screen");
+    "no b-roll" switches one off for this request."""
+    found: dict = {}
+    for key, pattern in VISUAL_PHRASES.items():
+        if m := re.search(pattern, lower):
+            negated = re.search(r"\b(no|without|don'?t (add|use))\s+(any\s+)?$", lower[:m.start()])
+            found[key] = not negated
+    return found
 
 
 def editorial_mode(lower: str) -> tuple[str | None, float | None]:
@@ -226,6 +247,8 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
 
     mode, target_seconds = editorial_mode(lower)
     base = {**base, "mode": mode, "target_seconds": target_seconds} if mode else base
+    visual = visual_features(lower)
+    base = {**base, "visual": visual} if visual else base
 
     folder = folder_name(URL_RE.sub(" ", text))
     if folder and not urls and not has_attachments and (clipish or publish or re.search(r"\b(watch|process|all videos)\b", lower)):

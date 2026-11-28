@@ -185,6 +185,7 @@ def _request_params(parsed: dict, clips) -> dict[str, Any]:
         "live_hint": bool(parsed.get("live_hint")),
         **({"mode": parsed["mode"]} if parsed.get("mode") else {}),
         **({"target_seconds": parsed["target_seconds"]} if parsed.get("target_seconds") else {}),
+        **({"visual": parsed["visual"]} if parsed.get("visual") else {}),
     }
 
 
