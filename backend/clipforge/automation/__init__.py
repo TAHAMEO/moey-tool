@@ -105,8 +105,12 @@ def run(*, trigger: str = "schedule", user_id: uuid.UUID | None = None) -> dict[
                 candidates = [c for c in candidates if c.rights == "owned"]
                 summary["notes"].append("Other creators' videos need “Download public videos” on (Settings → Sources); "
                                         "only your own videos were used.")
+            trending_on = "trending_videos" in cfg.sources
             picks = sources.choose(candidates, cfg.videos_per_run, used=sources.recently_used(db, cfg.reuse_after_days),
-                                   busy=sources.busy_sources(db))
+                                   busy=sources.busy_sources(db), prefer_trending=trending_on and cfg.prefer_trending)
+            if trending_on and picks and not any(p.meta.get("trending") for p in picks):
+                summary["notes"].append("No trending video could be used this time (see the notes above), so your own "
+                                        "videos were used.")
             summary["candidates"] = len(candidates)
             summary["picks"] = [p.to_dict() for p in picks]
             if candidates and not picks:

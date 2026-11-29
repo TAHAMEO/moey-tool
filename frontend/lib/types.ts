@@ -477,7 +477,7 @@ export type EditingSkill = {
 export type AutomationSource = "own_videos" | "creative_commons" | "permission_channels" | "trending_videos";
 export type AutomationSettings = {
   enabled: boolean; scan_platforms: ("youtube" | "pinterest")[]; region: string; topics: string[];
-  sources: AutomationSource[]; permission_channels: string[]; trending_min_seconds: number; skip_music: boolean;
+  sources: AutomationSource[]; permission_channels: string[]; trending_min_seconds: number; skip_music: boolean; prefer_trending: boolean;
   run_every_hours: number; videos_per_run: number; clips_per_video: number; auto_publish: boolean;
   auto_publish_licensed: boolean; reuse_after_days: number;
 };
