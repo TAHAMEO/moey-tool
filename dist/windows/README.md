@@ -18,7 +18,7 @@ automation, with *Trending videos & Shorts* on, trending videos are now used fir
 videos only fill the places left over (new switch *Use trending videos first*, on). Before this, your
 own videos counted 1.5x and won. *Shortest trending video* now defaults to 20 s, so trending Shorts
 are used. Previously most of them were skipped as shorter than 60 s. The payload was checked for the
-new code and page. The backend suite passes (432 passed, 6 environment-only skips; automation tests: 17 passed). Windows CI: being run.
+new code and page. The backend suite passes (432 passed, 6 environment-only skips; automation tests: 17 passed). The *Windows installer* workflow built a setup.exe from the same source and passed every check on real Windows Server 2022 and 2025 ([run 46317783206](https://github.com/TAHAMEO/moey-tool/actions/runs/46317783206)). Not covered: real trending data and real posting (they need your YouTube API key and accounts).
 
 **0.5.1** was built with `installer/windows/build.sh 0.5.1` from this source (SHA-256 in
 `ClipForge-Setup-0.5.1.exe.sha256`); the payload was checked for the new Full automation code and
