@@ -17,6 +17,12 @@ from typing import Self
 from urllib.parse import parse_qs, urlsplit
 
 
+
+def _iso_seconds(value: str) -> float:
+    """ISO 8601 duration (PT1H2M3S) in seconds, as YouTube's videoDuration filter reads it."""
+    m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", value or "")
+    return float(int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3) or 0)) if m else 0.0
+
 class FakePlatforms:
     def __init__(self) -> None:
         self.videos: dict[str, dict] = {}
@@ -95,7 +101,8 @@ class FakePlatforms:
                              if all(w in (v["snippet"]["title"] + " " + v["snippet"].get("description", "")).lower()
                                     for w in q.get("q", "").lower().split())
                              and (q.get("videoLicense") != "creativeCommon" or v["status"]["license"] == "creativeCommon")
-                             and (not q.get("channelId") or v["snippet"]["channelId"] == q["channelId"])]
+                             and (not q.get("channelId") or v["snippet"]["channelId"] == q["channelId"])
+                             and (q.get("videoDuration") != "short" or _iso_seconds(v["contentDetails"]["duration"]) < 240)]
                     return self._send(200, {"items": [{"id": {"kind": "youtube#video", "videoId": v["id"]},
                                                        "snippet": v["snippet"]} for v in items]})
                 if path == "/youtube/v3/playlistItems":

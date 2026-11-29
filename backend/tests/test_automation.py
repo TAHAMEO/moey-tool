@@ -37,10 +37,10 @@ pytestmark = pytest.mark.contract
 
 
 def _video(vid: str, title: str, *, views: int = 200_000, hours: float = 10, tags=(), license: str = "youtube",
-           channel: str = "Other Channel", channel_id: str = "UC_OTHER", duration: str = "PT8M") -> dict:
+           channel: str = "Other Channel", channel_id: str = "UC_OTHER", duration: str = "PT8M", category: str = "22") -> dict:
     published = (utcnow() - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"id": vid, "snippet": {"title": title, "description": "", "channelTitle": channel, "channelId": channel_id,
-                                   "publishedAt": published, "tags": list(tags)},
+                                   "publishedAt": published, "tags": list(tags), "categoryId": category},
             "statistics": {"viewCount": str(views), "likeCount": "900", "commentCount": "40"},
             "contentDetails": {"duration": duration}, "status": {"license": license, "privacyStatus": "public"}}
 
@@ -254,11 +254,127 @@ def test_learning_prefers_topics_and_hours_that_worked(db):
     assert learned["hours"][str(account_id)][0] == 18
 
 
+# ------------------------------------------------------------------ trending videos by other creators
+def test_trending_videos_and_shorts_are_used_credited_and_wait_for_your_ok(platforms, db):
+    connect("youtube", "UC_OWNER")
+    platforms.trending["US"] = [
+        _video("TRENDVID001", "Pricing mistakes that cost me $10k #shorts", views=2_000_000, channel="Big Creator",
+               channel_id="UC_BIG", duration="PT9M", tags=["pricing", "shorts", "viral"]),
+        _video("TRENDMUS001", "Pricing (Official Music Video)", category="10", duration="PT3M30S"),
+        _video("TRENDSHT001", "pricing tip", duration="PT25S"),
+        _video("TRENDALW001", "pricing negotiation live", channel="Clip Me Please", channel_id="UC_ALLOW", duration="PT40M"),
+        {**_video("TRENDAGE001", "pricing horror story", duration="PT12M"),
+         "contentDetails": {"duration": "PT12M", "contentRating": {"ytRating": "ytAgeRestricted"}}},
+    ]
+    platforms.searchable = [_video("SHORTS00001", "Pricing in 90 seconds #shorts", duration="PT1M30S", views=900_000,
+                                   hours=20, channel="Shorts Maker", channel_id="UC_SHORTS")]
+    app_settings.update_section(db, "automation", {
+        "enabled": True, "topics": ["pricing"], "sources": ["trending_videos"], "permission_channels": ["UC_ALLOW"],
+        "videos_per_run": 5, "auto_publish": True, "auto_publish_licensed": True})
+    db.commit()
+    result = automation.run(trigger="manual")
+    assert result["status"] == "done", result
+    picked = {p["source"]: p for p in result["picks"]}
+    # Trending chart + the week's most viewed Shorts; music and too-short videos are skipped, and said so.
+    assert set(picked) == {"youtube:TRENDVID001", "youtube:TRENDALW001", "youtube:SHORTS00001"}
+    assert any("music video" in n for n in result["notes"]) and any("shorter than 60 s" in n for n in result["notes"])
+    assert any("age-restricted" in n for n in result["notes"])
+    shorts_search = [q for q in platforms.searches if q.get("videoDuration") == "short"]
+    assert len(shorts_search) == 1 and shorts_search[0]["q"] == "pricing #shorts"
+    assert "shorts" not in [t["name"] for t in result["topics"]] and "viral" not in [t["name"] for t in result["topics"]]
+    assert picked["youtube:TRENDVID001"]["rights"] == "third_party" and "views/hour" in picked["youtube:TRENDVID001"]["reason"]
+    assert picked["youtube:TRENDALW001"]["rights"] == "permission"
+    with session_scope() as s:
+        projects = {p.request["automation"]["rights"] + ":" + p.title[:12]: p for p in s.execute(select(Project)).scalars()}
+        other = next(p for k, p in projects.items() if k.startswith("third_party:Pricing mist"))
+        allowed = next(p for k, p in projects.items() if k.startswith("permission:"))
+        # Someone else's trending video: credited, asked to publish but never by itself — it waits for your OK.
+        assert other.request["publish_requested"] is True and other.request["auto_publish"] is False
+        assert "rights_cleared" not in other.request
+        assert "Big Creator" in other.request["credit"] and "watch?v=TRENDVID001" in other.request["credit"]
+        assert other.request["focus"] == "pricing"
+        # A creator who allows clipping: published by itself once you allowed that (both switches on).
+        assert allowed.request["auto_publish"] is True and allowed.request["rights_cleared"] == "permission"
+        assert "used with permission" in allowed.request["credit"]
+    # Another creator's video isn't used again (for any topic) within the reuse window.
+    again = automation.run(trigger="manual")
+    assert again["picks"] == [] and any("used in the last 30 days" in n for n in again["notes"])
+
+
+def test_other_creators_videos_need_public_downloads(platforms, db):
+    connect("youtube", "UC_OWNER")
+    platforms.trending["US"] = [_video("TRENDVID001", "Robot build", views=2_000_000, tags=["robot"]),
+                                _video("TRENDVID002", "Robot race", views=900_000, tags=["robot"])]
+    app_settings.update_section(db, "sources", {"public_downloads": False})
+    app_settings.update_section(db, "automation", {"enabled": True, "sources": ["own_videos", "trending_videos"]})
+    db.commit()
+    result = automation.run(trigger="manual")
+    assert result["status"] == "done" and result["picks"] == [] and result["projects"] == []
+    assert any("Download public videos" in n for n in result["notes"])
+
+
+def test_without_a_niche_the_hottest_trending_videos_win():
+    hot = trends.Signal(platform="youtube", kind="video", external_id="HOT00000001", title="Giant robot build",
+                        url="https://www.youtube.com/watch?v=HOT00000001", channel="Maker", channel_id="UC_M",
+                        velocity=400_000, duration_s=900, keywords=["robot", "build"])
+    warm = trends.Signal(platform="youtube", kind="video", external_id="WARM0000001", title="Desk tour",
+                         url="https://www.youtube.com/watch?v=WARM0000001", channel="Desk", channel_id="UC_D",
+                         velocity=3_000, duration_s=600, keywords=["desk"], license="creativeCommon")
+    found, notes = sources.trending([warm, hot], [], niche=False, permission_channels=[])
+    assert notes == []
+    picked = sources.choose(found, 2, used=set(), busy=set())
+    assert [c.source_key for c in picked] == ["youtube:HOT00000001", "youtube:WARM0000001"]
+    assert picked[0].rights == "third_party" and picked[0].topic == "robot" and picked[0].meta["focus"] is False
+    assert picked[1].rights == "cc_by" and "licensed CC BY" in picked[1].credit
+    # Too short or music: skipped (both are settings).
+    short = trends.Signal(platform="youtube", kind="video", external_id="SHORT000001", title="30 s clip",
+                          url="https://www.youtube.com/watch?v=SHORT000001", duration_s=30, velocity=9e5)
+    assert sources.trending([short], [], niche=False, permission_channels=[], min_seconds=20)[0]
+    assert not sources.trending([short], [], niche=False, permission_channels=[])[0]
+    # Age-restricted: can't be downloaded without signing in, so not even tried.
+    adult = trends.Signal(platform="youtube", kind="video", external_id="ADULT000001", title="Horror trailer",
+                          url="https://www.youtube.com/watch?v=ADULT000001", duration_s=300, velocity=9e5,
+                          age_restricted=True)
+    found, notes = sources.trending([adult], [], niche=False, permission_channels=[])
+    assert found == [] and "age-restricted" in notes[0]
+    # Your own video in the trending chart is yours: no credit, may post by itself.
+    mine = trends.Signal(platform="youtube", kind="video", external_id="MINE0000001", title="My big video",
+                         url="https://www.youtube.com/watch?v=MINE0000001", channel="Me", channel_id="UC_OWNER",
+                         duration_s=600, velocity=5e4, keywords=["big"])
+    found, _ = sources.trending([mine], [], niche=False, permission_channels=[], own_channels={"UC_OWNER"})
+    assert found[0].rights == "owned" and found[0].credit == ""
+
+
+def test_gate_always_holds_shorts_made_from_other_creators_trending_videos(tmp_path):
+    from clipforge.handlers.video_workflow import publish_gate_node
+    from tests.test_publishing import _make_package
+
+    package_id = _make_package(tmp_path, "youtube")
+    with session_scope() as s:
+        package = s.get(OutputPackage, package_id)
+        clip = s.get(Clip, package.clip_id)
+        project = s.get(Project, clip.project_id)
+        project.request = {"publish_requested": True, "auto_publish": True,
+                           "automation": {"run_id": str(uuid.uuid4()), "topic": "pricing", "rights": "third_party"}}
+        app_settings.update_section(s, "publishing", {"policy": "auto_publish"})
+        state = {"project_id": str(project.id), "access": {"method": "upload", "owned": True},
+                 "packages": [{"package_id": str(package_id), "platform": "youtube", "rank": 1, "qc_passed": True,
+                               "review_words": 0, "clip_id": str(clip.id)}]}
+    # Even with auto-publish everywhere and an access check that looks like your own file: it waits for you.
+    with pytest.raises(Exception):  # noqa: B017 - langgraph's interrupt outside a graph run = waits for you
+        publish_gate_node(state, {"configurable": {"thread_id": "x"}})
+    with session_scope() as s:
+        gate = s.get(Clip, s.get(OutputPackage, package_id).clip_id).shorts["publish_gate_result"]
+    assert gate["result"] == "held" and any("another creator's video" in r for r in gate["reasons"])
+
+
 # ------------------------------------------------------------------ switching it on, the page
 def test_switching_on_automation_always_asks_first():
     assert settings_catalog.needs_confirmation("automation", "enabled", False, True)
     assert settings_catalog.needs_confirmation("automation", "auto_publish_licensed", False, True)
     assert settings_catalog.needs_confirmation("automation", "enabled", True, False) is None
+    # Using other creators' trending videos changes whose videos are used: asked first too.
+    assert settings_catalog.needs_confirmation("automation", "sources", ["own_videos"], ["own_videos", "trending_videos"])
 
 
 def test_autopilot_page_api(owner_client, platforms):
@@ -272,3 +388,32 @@ def test_autopilot_page_api(owner_client, platforms):
     assert job["job_id"]
     with session_scope() as s:
         assert s.execute(select(AutomationPick)).scalars().all() == []
+
+
+def test_shorts_waiting_for_your_ok_are_listed_and_approved_in_one_click(owner_client):
+    from clipforge.db.models import Job
+
+    package_id = str(uuid.uuid4())
+    with session_scope() as s:
+        source = Source(platform="youtube", source_type="video", external_id="TRENDVID001",
+                        normalized_url="https://www.youtube.com/watch?v=TRENDVID001")
+        s.add(source)
+        s.flush()
+        project = Project(source_id=source.id, title="Pricing mistakes", status="awaiting_approval",
+                          request={"automation": {"topic": "pricing", "rights": "third_party"},
+                                   "credit": "Original video: “Pricing mistakes” by Big Creator (https://www.youtube.com/watch?v=TRENDVID001)."})
+        s.add(project)
+        s.flush()
+        job = Job(type="workflow.video", queue="default", status="waiting", project_id=project.id,
+                  checkpoint={"waiting": {"type": "approval", "label": "Waiting for your approval",
+                                          "packages": [{"package_id": package_id, "platform": "youtube", "title": "Pricing mistakes"}],
+                                          "flags": [{"package_id": package_id,
+                                                     "reason": "made from another creator's video — confirm you may republish it"}]}})
+        s.add(job)
+        s.flush()
+        job_id = str(job.id)
+    waiting = owner_client.get("/api/automation").json()["waiting"]
+    assert len(waiting) == 1 and waiting[0]["job_id"] == job_id and waiting[0]["rights"] == "third_party"
+    assert "Big Creator" in waiting[0]["credit"] and "another creator" in waiting[0]["shorts"][0]["reason"]
+    approved = owner_client.post(f"/api/jobs/{job_id}/approve", json={"approved": [package_id]})
+    assert approved.status_code == 200 and approved.json()["approved"] == [package_id]

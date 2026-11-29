@@ -1,6 +1,6 @@
 "use client";
 
-import { Play, Radar, Rocket, ShieldCheck } from "lucide-react";
+import { Check, Play, Radar, Rocket, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Chips } from "@/components/settings/shared";
@@ -10,9 +10,12 @@ import { Button, Card, EmptyState, Input, Label, Modal, PageHeader, SectionHeade
 import { api, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { AutomationSettings, AutomationStatus } from "@/lib/types";
+import type { AutomationSettings, AutomationStatus, AutomationWaiting } from "@/lib/types";
 
-const RIGHTS: Record<string, string> = { owned: "your video", cc_by: "Creative Commons (credited)", permission: "with permission" };
+const RIGHTS: Record<string, string> = {
+  owned: "your video", cc_by: "Creative Commons (credited)", permission: "creator allows clipping (credited)",
+  third_party: "another creator's video (credited, waits for your OK)",
+};
 
 function TagInput({ value, onChange, placeholder, disabled }: { value: string[]; onChange: (v: string[]) => void; placeholder: string; disabled?: boolean }) {
   return (
@@ -28,6 +31,8 @@ export default function AutopilotPage() {
   const toast = useToast();
   const { can } = useAuth();
   const admin = can("admin");
+  const editor = can("editor");
+  const [deciding, setDeciding] = useState<string | null>(null);
   const { data, reload } = useResource<AutomationStatus>("/automation", { poll: 20000 });
   const [confirm, setConfirm] = useState<Partial<AutomationSettings> | null>(null);
   const [running, setRunning] = useState(false);
@@ -58,6 +63,21 @@ export default function AutopilotPage() {
     }
   }
 
+  // One click: approve all of a video's Shorts (posted at each account's best free hour) or skip them.
+  async function decide(w: AutomationWaiting, ok: boolean) {
+    setDeciding(w.job_id);
+    try {
+      const ids = w.shorts.map((x) => x.package_id);
+      await api(`/jobs/${w.job_id}/approve`, { method: "POST", body: ok ? { approved: ids } : { approved: [], rejected: ids } });
+      toast("success", ok ? "Approved — they go out at each account's best time." : "Skipped — nothing was posted.");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setDeciding(null);
+    }
+  }
+
   async function account(id: string, patch: { enabled?: boolean; topics?: string[] }) {
     try {
       await api(`/automation/accounts/${id}`, { method: "PATCH", body: patch });
@@ -70,7 +90,7 @@ export default function AutopilotPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <PageHeader title="Full automation"
-        description="Finds what's trending, makes Shorts from videos you may use, posts them across your accounts — different Shorts on each — and learns what gets you views."
+        description="Finds what's trending, makes Shorts from your videos or from the trending videos themselves, posts them across your accounts — different Shorts on each — and learns what gets you views."
         action={admin && s ? <Button icon={<Play className="size-4" />} loading={running} onClick={runNow}>Run now</Button> : undefined} />
 
       {s && (
@@ -90,8 +110,9 @@ export default function AutopilotPage() {
           </div>
           <div className="mt-4 flex items-start gap-2 rounded-xl bg-surface-2 p-3 text-[12px] text-muted">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
-            <p>Only videos you may use: your own first; Creative Commons videos (credited) and channels that gave you written permission only if you switch them on.
-              Other creators' videos are never downloaded and reposted. Trends come from official APIs (YouTube, Pinterest) — TikTok and Instagram give apps no trending feed.</p>
+            <p>Your own videos come first. Shorts made from other creators' trending videos credit the creator and wait for your OK before posting
+              (YouTube can claim the views or give a copyright strike for reposts). Creators who allow clipping can post by themselves.
+              Trends come from official APIs (YouTube, Pinterest) — TikTok and Instagram give apps no trending feed.</p>
           </div>
         </Card>
       )}
@@ -120,11 +141,31 @@ export default function AutopilotPage() {
           <div className="space-y-4 p-4">
             <SectionHeader title="Where videos come from" />
             <Chips value={s.sources} disabled={!admin} onChange={(sources) => sources.length && guarded({ sources })}
-              options={[{ value: "own_videos", label: "My own videos" }, { value: "creative_commons", label: "Creative Commons (credited)" },
-                { value: "permission_channels", label: "Channels that gave me permission" }]} />
-            {s.sources.includes("permission_channels") && (
+              options={[{ value: "own_videos", label: "My own videos" },
+                { value: "trending_videos", label: "Trending videos & Shorts (you OK each)" },
+                { value: "creative_commons", label: "Creative Commons (credited)" },
+                { value: "permission_channels", label: "Creators who allow clipping" }]} />
+            {s.sources.includes("trending_videos") && (
+              <div className="space-y-3 rounded-xl bg-surface-2 p-3">
+                <p className="text-[12px] text-muted">
+                  Uses YouTube's trending videos and the week's most viewed Shorts{s.topics.length ? " in your niche" : ""}. Each Short credits the
+                  creator and waits below for your OK. Needs “Download public videos” on (Settings → Sources).
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label hint="a Short cut from a shorter one is just a copy">Shortest trending video</Label>
+                    <Select value={String(s.trending_min_seconds)} onChange={(v) => save({ trending_min_seconds: Number(v) })}
+                      options={[...new Set([30, 60, 120, 300, s.trending_min_seconds])].sort((a, b) => a - b)
+                        .map((n) => ({ value: String(n), label: n < 60 ? `${n} seconds` : `${+(n / 60).toFixed(1)} minute${n > 60 ? "s" : ""}` }))} />
+                  </div>
+                  <Toggle checked={s.skip_music} disabled={!admin} onChange={(v) => save({ skip_music: v })}
+                    label="Skip music videos" description="Record labels block or claim clips of them almost every time." />
+                </div>
+              </div>
+            )}
+            {(s.sources.includes("permission_channels") || s.sources.includes("trending_videos")) && (
               <div>
-                <Label hint="YouTube channel IDs (UC…) — only channels whose owners gave you written permission">Permission channels</Label>
+                <Label hint="YouTube channel IDs (UC…) of creators who let you clip their videos — their Shorts can post by themselves">Creators who allow clipping</Label>
                 <TagInput value={s.permission_channels} disabled={!admin} placeholder="UCxxxxxxxx, UCyyyyyyyy" onChange={(permission_channels) => guarded({ permission_channels })} />
               </div>
             )}
@@ -149,13 +190,46 @@ export default function AutopilotPage() {
               </div>
             </div>
             <Toggle checked={s.auto_publish} disabled={!admin} onChange={(v) => guarded({ auto_publish: v })}
-              label="Publish by itself" description="Off: Shorts wait in My Videos for your approval. On: they go out at each account's best free hour, within its daily limit." />
+              label="Publish by itself" description="Off: Shorts wait for your approval (below and in My Videos). On: they go out at each account's best free hour, within its daily limit. Shorts from other creators' trending videos always wait for your OK." />
             {s.sources.some((x) => x !== "own_videos") && (
               <Toggle checked={s.auto_publish_licensed} disabled={!admin || !s.auto_publish} onChange={(v) => guarded({ auto_publish_licensed: v })}
-                label="…also Shorts from Creative Commons and permission videos" description="Always credited to the creator. Off: you confirm each one." />
+                label="…also Shorts from Creative Commons videos and creators who allow clipping" description="Always credited to the creator. Off: you confirm each one." />
             )}
           </div>
         </Card>
+      )}
+
+      {data && (data.waiting ?? []).length > 0 && (
+        <div className="mb-6">
+          <SectionHeader title="Waiting for your OK" description="Shorts Full automation made. Approve to post them at each account's best time, or skip." />
+          <div className="space-y-2">
+            {data.waiting.map((w) => (
+              <Card key={w.job_id} className="p-3">
+                <div className="flex flex-wrap items-start gap-3">
+                  <div className="min-w-[200px] flex-1">
+                    <p className="truncate text-[13px] font-medium">
+                      <Link href={`/videos/${w.project_id}`} className="hover:underline">{w.title}</Link>
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-muted">
+                      {w.shorts.length} Short{w.shorts.length === 1 ? "" : "s"} · {[...new Set(w.shorts.map((x) => platformName(x.platform)))].join(", ")}
+                      {w.rights ? ` · ${RIGHTS[w.rights] ?? w.rights}` : ""}{w.topic ? ` · “${w.topic}”` : ""}
+                    </p>
+                    {/* Other flags (weak opening, caption words, quality) — "another creator's video" is already said above. */}
+                    {[...new Set(w.shorts.map((x) => x.reason).filter((r): r is string => !!r && !(w.rights === "third_party" && r.startsWith("made from another creator"))))]
+                      .map((r) => <p key={r} className="mt-0.5 text-[12px] text-warning">{r}</p>)}
+                    {w.credit && <p className="mt-0.5 line-clamp-1 text-[12px] text-faint">{w.credit}</p>}
+                  </div>
+                  {editor && (
+                    <div className="ml-auto flex gap-2">
+                      <Button variant="ghost" icon={<X className="size-4" />} disabled={deciding !== null} onClick={() => decide(w, false)}>Skip</Button>
+                      <Button icon={<Check className="size-4" />} loading={deciding === w.job_id} disabled={deciding !== null} onClick={() => decide(w, true)}>Approve</Button>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
       )}
 
       {data && (
@@ -241,7 +315,9 @@ export default function AutopilotPage() {
 
       {data && data.trends.length > 0 && (
         <div className="mb-6">
-          <SectionHeader title="Trending now" description="From the last scan (metadata only — nothing is downloaded from these)." />
+          <SectionHeader title="Trending now" description={s?.sources.includes("trending_videos")
+            ? "From the last scan. Videos chosen above are downloaded to make Shorts; the rest are only read."
+            : "From the last scan (metadata only — nothing is downloaded from these)."} />
           <div className="grid gap-2 sm:grid-cols-2">
             {data.trends.slice(0, 12).map((t, i) => (
               <Card key={i} className="p-3 text-[12px]">

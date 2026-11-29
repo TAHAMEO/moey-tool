@@ -41,12 +41,19 @@ the real platforms or a real local model here):
 - Platforms ([../ONE_CLICK_CONNECT.md](../ONE_CLICK_CONNECT.md)): TikTok (inbox drafts / direct
   posts), Facebook Page Reels, Pinterest video Pins; one relay page for every HTTPS-only sign-in;
   downloads from TikTok, Facebook, Twitch, Pinterest, X, Vimeo, Reddit, Dailymotion.
-- Full automation and several accounts ([../AUTOMATION.md](../AUTOMATION.md)).
+- Full automation and several accounts ([../AUTOMATION.md](../AUTOMATION.md)); since 0.5.1 also
+  the trending videos and Shorts themselves as a source (credited; each Short waits for the owner's
+  OK on the Full automation page; creators who allow clipping can post by themselves).
 
 To verify with real accounts: register each app (Settings → Accounts walks through it), post one
 Short per platform, check the TikTok draft arrives in the inbox, the Facebook Reel and the Pin
-appear; run Full automation once with a YouTube API key and your niche; render a 60 fps and a square
-clip on the Windows PC and check that no console window appears.
+appear; run Full automation once with a YouTube API key and your niche (and once with *Trending
+videos & Shorts* on: check the picks, the skipped music/short videos and the Approve button); render
+a 60 fps and a square clip on the Windows PC and check that no console window appears.
+
+Open for the trending source: YouTube's API has no Shorts chart (the week's most viewed #shorts
+search stands in); a per-creator "already clipped by many channels" signal (saturation) and asking a
+creator for permission from the page are not built.
 
 ## 1. Stage 3 — visual editing (done) and what it left open
 

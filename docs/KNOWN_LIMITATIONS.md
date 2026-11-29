@@ -58,8 +58,11 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   clips work as sources).
 - **90 fps**: Instagram, TikTok and YouTube Shorts play at most 60 fps (Instagram and TikTok refuse
   more); a 90 fps render is uploaded as a 60 fps copy.
-- **Full automation** never downloads and reposts other creators' videos: only your own, Creative
-  Commons BY (credited) and channels that gave you written permission.
+- **Full automation** uses other creators' trending videos only when you switch that source on;
+  every Short made from one credits the creator and waits for your OK (YouTube can claim the views,
+  block the Short or give a copyright strike for reposts; whether you may reuse a video is your call).
+  YouTube's API has no Shorts chart: "trending Shorts" are the week's most viewed short videos tagged
+  #shorts. Music videos and videos under a minute are skipped by default.
 
 - **Other people's videos** are downloaded only when anyone can watch them without signing in,
   and only while *Settings → Sources → public downloads* is on. Whether you may reuse them is your

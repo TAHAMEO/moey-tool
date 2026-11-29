@@ -61,7 +61,8 @@ _KEYWORDS: dict[str, tuple[str, ...]] = {
     "brand": ("brand", "colour", "color", "accent", "watermark", "logo", "channel name"),
     "analytics": ("analytics", "metrics", "stats"),
     "retention": ("keep", "storage", "delete", "clean", "days"),
-    "automation": ("automation", "autopilot", "automatic", "trend", "trending", "niche", "creative commons", "permission"),
+    "automation": ("automation", "autopilot", "automatic", "trend", "trending", "niche", "creative commons", "permission",
+                   "allow clipping", "clipping", "other creators", "music videos"),
     "ui": ("diagnostics", "display"),
 }
 

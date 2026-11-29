@@ -66,9 +66,10 @@ Instagram accounts, then learns from the results.
   confirms it; duplicate uploads are blocked. Also TikTok (inbox drafts or direct posts), Facebook
   Page Reels and Pinterest video Pins, with several accounts per platform. Accounts connect with one
   click (sign-in pop-up); see [ONE_CLICK_CONNECT.md](docs/ONE_CLICK_CONNECT.md).
-- **Full automation.** Reads trends (YouTube, Pinterest), makes Shorts from videos you may use,
-  posts different Shorts on each account at its best hours and learns from your own numbers —
-  every run explained ([AUTOMATION.md](docs/AUTOMATION.md)).
+- **Full automation.** Reads trends (YouTube, Pinterest), makes Shorts from your videos or from
+  the trending videos and Shorts themselves (credited; you OK each one), posts different Shorts on
+  each account at its best hours and learns from your own numbers — every run explained
+  ([AUTOMATION.md](docs/AUTOMATION.md)).
 - **Editing skills.** 42 built-in editing skills the AI follows, plus your own
   ([LOCAL_AI_AND_SKILLS.md](docs/LOCAL_AI_AND_SKILLS.md)).
 - **Learning without fake numbers.** Only metrics the platforms return are stored; patterns are

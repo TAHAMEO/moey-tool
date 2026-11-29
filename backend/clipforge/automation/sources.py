@@ -1,14 +1,20 @@
-"""Where Full automation finds videos for a trending topic — only videos the owner may use:
+"""Where Full automation finds videos for a trending topic:
 
 * ``own_videos``: the owner's own sources already in CLIPFORGE (uploads, Google Drive, their own
   channel's videos), searched through their transcripts, and the newest uploads on the connected
   YouTube channel (by title and description);
 * ``creative_commons``: YouTube videos licensed Creative Commons BY (the license is checked on the
   video itself, not just the search filter); every Short made from one credits the creator;
-* ``permission_channels``: YouTube channels whose owners gave written permission (listed by the
-  owner in Settings → Full automation).
+* ``permission_channels``: creators who allow clipping — YouTube channels whose owners gave
+  permission (listed by the owner on the Full automation page);
+* ``trending_videos``: the trending YouTube videos and Shorts themselves, by any creator. Every Short
+  made from one credits the creator and waits for the owner's OK before it is posted (the publish
+  gate holds it: reposting someone else's video can bring a Content ID claim or a copyright strike).
+  A trending video from a creator who allows clipping counts as ``permission``; one licensed CC BY
+  as ``cc_by``.
 
-A source is not used again for the same topic within ``reuse_after_days``.
+A source is not used again for the same topic within ``reuse_after_days`` (another creator's video:
+not at all within that time).
 """
 
 from __future__ import annotations
@@ -31,9 +37,9 @@ from .topics import Topic, mentions
 
 log = logging.getLogger(__name__)
 
-RIGHTS_ORDER = {"owned": 0, "permission": 1, "cc_by": 2}
+RIGHTS_ORDER = {"owned": 0, "permission": 1, "cc_by": 2, "third_party": 3}
 #: Preference by rights: your own videos are original (what platforms reward) and need no credit.
-RIGHTS_WEIGHT = {"owned": 1.5, "permission": 1.2, "cc_by": 1.0}
+RIGHTS_WEIGHT = {"owned": 1.5, "permission": 1.2, "cc_by": 1.0, "third_party": 1.0}
 
 
 @dataclass
@@ -42,11 +48,11 @@ class Candidate:
     url: str | None
     title: str
     topic: str
-    rights: str                   # owned | permission | cc_by
+    rights: str                   # owned | permission | cc_by | third_party
     score: float
     reason: str
     source_id: str | None = None  # an existing Source row
-    credit: str = ""              # attribution for licensed videos
+    credit: str = ""              # attribution for videos by other creators
     meta: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -164,6 +170,70 @@ def permission(db: Session, auth: youtube.Auth, topics: list[Topic], channels: l
     return out
 
 
+def trending(signals: list[trends.Signal], topics: list[Topic], *, niche: bool, permission_channels: list[str],
+             min_seconds: float = 60, skip_music: bool = True,
+             own_channels: set[str] | None = None) -> tuple[list[Candidate], list[str]]:
+    """The trending YouTube videos and Shorts themselves (from the scan), best first: how fast they
+    grow, and how hot their topic is. With a niche, only videos inside it. Returns the candidates
+    and what was skipped and why. A trending video on one of ``own_channels`` is the owner's own."""
+    out: list[Candidate] = []
+    skipped = {"music": 0, "short": 0, "niche": 0, "age": 0}
+    allowed = {c.strip() for c in permission_channels if c.strip()}
+    own_channels = own_channels or set()
+    for s in signals:
+        if s.platform != "youtube" or s.kind != "video" or not s.url:
+            continue
+        if s.age_restricted:
+            skipped["age"] += 1
+            continue
+        if skip_music and s.category == trends.MUSIC_CATEGORY:
+            skipped["music"] += 1
+            continue
+        if (s.duration_s or 0) < min_seconds:
+            skipped["short"] += 1
+            continue
+        text = f"{s.title} {' '.join(s.keywords)}"
+        matched = [t for t in topics if mentions(t.name, text)]
+        if niche and not matched:
+            skipped["niche"] += 1
+            continue
+        topic = max(matched, key=lambda t: t.score) if matched else None
+        hot = trends.weight(s)
+        channel = s.channel or "its creator"
+        # The rights (shown next to the reason) say how it may be used; the credit goes in every description.
+        if s.channel_id and s.channel_id in own_channels:
+            rights, credit = "owned", ""
+        elif s.license == "creativeCommon":
+            rights, credit = "cc_by", f"Original video: “{s.title}” by {channel} ({s.url}), licensed CC BY."
+        elif s.channel_id and s.channel_id in allowed:
+            rights, credit = "permission", f"Original video: “{s.title}” by {channel} ({s.url}), used with permission."
+        else:
+            rights, credit = "third_party", f"Original video: “{s.title}” by {channel} ({s.url})."
+        speed = f"{s.velocity:,.0f} views/hour" if s.velocity else f"{(s.views or 0):,.0f} views"
+        out.append(Candidate(
+            source_key=f"youtube:{s.external_id}", url=s.url, title=s.title[:200],
+            topic=topic.name if topic else (s.keywords[0] if s.keywords else "trending"),
+            rights=rights,
+            # On a trending topic: as hot as the topic, more for a fast-growing video. Otherwise: the video alone.
+            score=topic.score * (1.0 + hot / 20) if topic else hot,
+            reason=f"trending on YouTube ({speed}) by {channel}" + (f"; about “{topic.name}”" if topic else ""),
+            credit=credit,
+            meta={"channel": channel, "channel_id": s.channel_id, "trending": True, "focus": topic is not None}))
+    notes = []
+    if skipped["music"]:
+        notes.append(f"Skipped {skipped['music']} trending music video(s): labels block or claim clips of them "
+                     "(setting: skip music videos).")
+    if skipped["short"]:
+        notes.append(f"Skipped {skipped['short']} trending video(s) shorter than {min_seconds:.0f} s: a Short cut from "
+                     "them would just be a copy (setting: shortest trending video).")
+    if skipped["niche"]:
+        notes.append(f"Skipped {skipped['niche']} trending video(s) outside your niche.")
+    if skipped["age"]:
+        notes.append(f"Skipped {skipped['age']} age-restricted trending video(s): YouTube shows them only to signed-in "
+                     "adults, and CLIPFORGE doesn't sign in to download them.")
+    return out, notes
+
+
 def recently_used(db: Session, days: int) -> set[tuple[str, str]]:
     since = utcnow() - timedelta(days=days)
     return {(p.source_key, p.topic) for p in db.execute(select(AutomationPick).where(AutomationPick.created_at >= since))
@@ -179,13 +249,16 @@ def busy_sources(db: Session) -> set[str]:
 
 def choose(candidates: list[Candidate], count: int, *, used: set[tuple[str, str]], busy: set[str]) -> list[Candidate]:
     """The best ``count`` candidates: one per source, your own videos preferred (x1.5; permission x1.2),
-    no recent repeats."""
+    no recent repeats (another creator's video: not again for any topic)."""
     ranked = sorted(candidates, key=lambda c: (-c.score * RIGHTS_WEIGHT[c.rights], RIGHTS_ORDER[c.rights]))
     picked: list[Candidate] = []
     seen_sources: set[str] = set()
+    used_sources = {key for key, _ in used}
     for c in ranked:
         if c.source_key in seen_sources or c.source_key in busy or (c.source_key, c.topic) in used:
             continue
+        if c.rights != "owned" and c.source_key in used_sources:
+            continue  # Shorts from the same video of someone else's, for another topic, would be near-copies
         picked.append(c)
         seen_sources.add(c.source_key)
         if len(picked) >= count:

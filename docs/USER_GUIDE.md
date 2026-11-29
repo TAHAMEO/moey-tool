@@ -203,13 +203,15 @@ titles come from templates.
 ## Full automation
 
 The **Full automation** page runs CLIPFORGE by itself: every few hours it reads what's trending
-(YouTube's trending chart and your niche searches, Pinterest Trends), finds videos **you may use**
-about those topics (your own first; Creative Commons and channels that gave you permission only if
-you switch them on, always credited), makes Shorts from them, and — if you let it — publishes them
-across your accounts, giving each account different Shorts that fit its topics, at its best hours.
-It learns from your own numbers which topics and hours work. Every run lists what it found, chose
-and skipped, and why. Switching it on (and letting it publish by itself) always asks first; pause
-and the emergency stop work as everywhere. Details: [AUTOMATION.md](AUTOMATION.md).
+(YouTube's trending chart, your niche searches and the week's most viewed Shorts, Pinterest Trends),
+finds videos about those topics (your own first; if you switch them on: the **trending videos and
+Shorts themselves**, Creative Commons videos and creators who allow clipping — always credited),
+makes Shorts from them, and — if you let it — publishes them across your accounts, giving each
+account different Shorts that fit its topics, at its best hours. Shorts made from other creators'
+trending videos always wait under **Waiting for your OK**: one click on **Approve** posts them,
+**Skip** drops them. It learns from your own numbers which topics and hours work. Every run lists
+what it found, chose and skipped, and why. Switching it on (and letting it publish by itself) always
+asks first; pause and the emergency stop work as everywhere. Details: [AUTOMATION.md](AUTOMATION.md).
 
 ## Skills
 

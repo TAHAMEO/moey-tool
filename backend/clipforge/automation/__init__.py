@@ -1,5 +1,5 @@
-"""Full automation (the "Autopilot"): find what's trending, make Shorts from videos the owner may use,
-publish them across the owner's accounts and learn what works — on a schedule, explainably.
+"""Full automation (the "Autopilot"): find what's trending, make Shorts from it, publish them across
+the owner's accounts and learn what works — on a schedule, explainably.
 
 One run (:func:`run`):
 
@@ -8,13 +8,14 @@ One run (:func:`run`):
 2. **Topics** (``topics.py``): what many trending items are about, weighted by growth, matched to the
    owner's niche and to what worked on their own posts (``learn.py``).
 3. **Sources** (``sources.py``): the owner's own videos first (transcripts, their YouTube channel),
-   then — if switched on — Creative Commons BY videos (credited) and channels that gave written
-   permission. Never other creators' videos without a licence or permission.
+   then — if switched on — Creative Commons BY videos (credited), creators who allow clipping, and the
+   trending videos and Shorts themselves (credited; each Short waits for the owner's OK).
 4. **Projects**: each picked video becomes a normal project (same editing, skills and quality
    checks) with the topic as its focus.
 5. **Publishing** (``distribute.py``): finished Shorts go to the account that fits each best, at its
    best free hour, within daily limits — different Shorts per account. Without auto-publish they
-   wait for approval; licensed videos only auto-publish when the owner allows it separately.
+   wait for approval; licensed videos only auto-publish when the owner allows it separately, and
+   Shorts from other creators' trending videos always wait for the owner's OK.
 6. **Learning**: topic weights and best hours from the owner's own analytics feed the next run.
 
 Every run is stored (``AutomationRun``) with its trends, topics, picks, reasons and what it skipped.
@@ -31,7 +32,7 @@ from typing import Any
 from sqlalchemy import select
 
 from ..db.base import session_scope, utcnow
-from ..db.models import AutomationPick, AutomationRun, Project, Source, User
+from ..db.models import AutomationPick, AutomationRun, Project, SocialAccount, Source, User
 from ..services import app_settings, control
 
 log = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ def due(db) -> bool:
 
 
 def run(*, trigger: str = "schedule", user_id: uuid.UUID | None = None) -> dict[str, Any]:
+    from ..ingestion import resolver
     from . import learn, sources, topics, trends
 
     with session_scope() as db:
@@ -87,12 +89,31 @@ def run(*, trigger: str = "schedule", user_id: uuid.UUID | None = None) -> dict[
                     candidates += sources.licensed(db, auth, ranked, cfg.region)
                 if "permission_channels" in cfg.sources and cfg.permission_channels:
                     candidates += sources.permission(db, auth, ranked, cfg.permission_channels, cfg.region)
+            if "trending_videos" in cfg.sources and "youtube" not in cfg.scan_platforms:
+                summary["notes"].append("Trending videos come from YouTube: switch on YouTube under “Read trends from”.")
+            if "trending_videos" in cfg.sources:
+                own = set(db.execute(select(SocialAccount.external_account_id).where(
+                    SocialAccount.platform == "youtube", SocialAccount.status == "connected")).scalars())
+                found, skipped = sources.trending(signals, ranked, niche=bool(cfg.topics),
+                                                  permission_channels=cfg.permission_channels,
+                                                  min_seconds=cfg.trending_min_seconds, skip_music=cfg.skip_music,
+                                                  own_channels=own)
+                candidates += found
+                summary["notes"] += skipped
+            if not resolver.public_downloads_enabled(db) and any(c.rights != "owned" for c in candidates):
+                # Other creators' videos are fetched like any public video: without downloads they can't be cut.
+                candidates = [c for c in candidates if c.rights == "owned"]
+                summary["notes"].append("Other creators' videos need “Download public videos” on (Settings → Sources); "
+                                        "only your own videos were used.")
             picks = sources.choose(candidates, cfg.videos_per_run, used=sources.recently_used(db, cfg.reuse_after_days),
                                    busy=sources.busy_sources(db))
             summary["candidates"] = len(candidates)
             summary["picks"] = [p.to_dict() for p in picks]
-            if ranked and not picks:
-                summary["notes"].append("No new video of yours (or licensed one) matched the trending topics.")
+            if candidates and not picks:
+                summary["notes"].append(f"Every matching video was used in the last {cfg.reuse_after_days} days or is "
+                                        "still being made.")
+            elif (ranked or "trending_videos" in cfg.sources) and not picks:
+                summary["notes"].append("No video matched the trending topics this time.")
         started = []
         for pick in picks:
             project_id = _start(pick, cfg, run_id, user_id)
@@ -136,20 +157,27 @@ def _start(pick, cfg, run_id: uuid.UUID, user_id: uuid.UUID | None) -> str | Non
             if source is None:
                 source = Source(original_url=found.original_url, normalized_url=found.normalized_url, platform=found.platform,
                                 source_type=found.source_type, external_id=found.external_id, owner_user_id=user_id,
-                                source_metadata={"title": pick.title, **pick.meta})
+                                source_metadata={"title": pick.title, **{k: v for k, v in pick.meta.items()
+                                                                          if k in ("channel", "channel_id", "license")}})
                 db.add(source)
                 db.flush()
-        licensed = pick.rights in ("cc_by", "permission")
-        auto = cfg.auto_publish and (not licensed or cfg.auto_publish_licensed)
+        # Your own videos publish by themselves when you allow it; Creative Commons and creators who
+        # allow clipping only with the second switch; other creators' trending videos never — their
+        # Shorts always wait for your OK (the publish gate holds them, see video_workflow).
+        cleared = pick.rights in ("cc_by", "permission") and cfg.auto_publish and cfg.auto_publish_licensed
+        auto = cfg.auto_publish and (pick.rights == "owned" or cleared)
         request = {
             "count": cfg.clips_per_video, "platforms": list(publishing.platforms), "aspects": ["9:16"],
-            "min_seconds": clips.min_seconds, "max_seconds": clips.max_seconds, "focus": pick.topic,
+            "min_seconds": clips.min_seconds, "max_seconds": clips.max_seconds,
+            # A trending video on no particular topic: its best moments, whatever they are about.
+            "focus": pick.topic if pick.meta.get("focus", True) else None,
             "caption_style": clips.caption_style, "burn_captions": clips.burn_captions, "languages": clips.languages,
-            "publish_requested": auto, "auto_publish": auto,
+            # Always asked to publish: what isn't published by itself waits for your approval (not a draft).
+            "publish_requested": True, "auto_publish": auto,
             "automation": {"run_id": str(run_id), "topic": pick.topic, "rights": pick.rights, "reason": pick.reason},
-            # Licensed sources are always credited; only the owner's separate switch lets them skip approval.
-            **({"credit": pick.credit} if licensed else {}),
-            **({"rights_cleared": pick.rights} if licensed and cfg.auto_publish_licensed else {}),
+            # Other creators' videos are always credited in every description.
+            **({"credit": pick.credit} if pick.rights != "owned" and pick.credit else {}),
+            **({"rights_cleared": pick.rights} if cleared else {}),
         }
         project = Project(user_id=user_id, source_id=source.id, title=pick.title or "Automated video",
                           instruction=f"Full automation: Shorts about “{pick.topic}”", request=request,

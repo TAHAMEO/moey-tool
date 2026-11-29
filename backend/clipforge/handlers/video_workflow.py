@@ -408,7 +408,7 @@ def package_node(state: VideoState, config) -> VideoState:
 
 def _credit(source, owned: bool, request: dict | None = None) -> str:
     if (request or {}).get("credit"):
-        return "\n\n" + request["credit"]  # licensed (CC BY) or permission: the creator is always credited
+        return "\n\n" + request["credit"]  # Full automation: CC BY, allows clipping or a trending video — always credited
     if owned or not source.normalized_url:
         return ""
     return f"\n\nSource: {(source.source_metadata or {}).get('title') or 'original video'} — {source.normalized_url}"
@@ -522,11 +522,15 @@ def publish_gate_node(state: VideoState, config) -> VideoState:
         return {"approved": []}
     access = state.get("access") or {}
     # A video someone else made: held for approval — unless Full automation picked it under a licence
-    # (Creative Commons BY) or written permission AND the owner allowed licensed videos to publish by
-    # themselves (automation.auto_publish_licensed; the credit is in every description).
+    # (Creative Commons BY) or from a creator who allows clipping AND the owner allowed those to publish
+    # by themselves (automation.auto_publish_licensed; the credit is in every description). Shorts that
+    # Full automation made from other creators' trending videos are always held, however they were fetched.
     with session_scope() as db:
-        cleared = (db.get(Project, uuid.UUID(state["project_id"])).request or {}).get("rights_cleared")
-    third_party = access.get("method") == "public_download" and not access.get("owned") and not cleared
+        request = db.get(Project, uuid.UUID(state["project_id"])).request or {}
+    cleared = request.get("rights_cleared")
+    picked_third_party = (request.get("automation") or {}).get("rights") == "third_party"
+    third_party = (access.get("method") == "public_download" and not access.get("owned") and not cleared) \
+        or picked_third_party
     with session_scope() as db:
         hook_gate = app_settings.get_section(db, "shorts").hook_gate
     hook_held = [p for p in packages if hook_gate and p.get("hook_held")]

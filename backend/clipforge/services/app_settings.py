@@ -234,18 +234,26 @@ class AutomationSettings(_Section):
     #: Your niche: topics to look for (empty = whatever trends).
     topics: list[str] = Field(default_factory=list, max_length=30)
     #: Where videos come from: your own videos (processed before, your YouTube channel, Drive, library);
-    #: Creative Commons (CC BY) YouTube videos, credited; channels you have written permission from.
-    sources: list[Literal["own_videos", "creative_commons", "permission_channels"]] = Field(
+    #: Creative Commons (CC BY) YouTube videos, credited; creators who allow clipping (listed below);
+    #: trending YouTube videos and Shorts by other creators — credited, and each Short waits for
+    #: your OK before it is posted.
+    sources: list[Literal["own_videos", "creative_commons", "permission_channels", "trending_videos"]] = Field(
         default_factory=lambda: ["own_videos"])
-    #: YouTube channel IDs (UC…) whose owners gave you written permission to reuse their videos.
+    #: YouTube channel IDs (UC…) of creators who allow clipping (gave you permission to reuse their videos).
     permission_channels: list[str] = Field(default_factory=list, max_length=50)
+    #: Trending videos: skip ones shorter than this (a Short cut from a shorter one is just a copy).
+    trending_min_seconds: int = Field(60, ge=20, le=1200)
+    #: Trending videos: skip music videos (labels block or claim clips of them almost always).
+    skip_music: bool = True
     run_every_hours: int = Field(6, ge=1, le=72)
     #: New source videos per run, and Shorts made from each.
     videos_per_run: int = Field(2, ge=1, le=10)
     clips_per_video: int = Field(3, ge=1, le=10)
-    #: Publish the Shorts by itself (otherwise they wait for your approval).
+    #: Publish the Shorts by itself (otherwise they wait for your approval). Shorts made from other
+    #: creators' trending videos always wait for your OK.
     auto_publish: bool = False
-    #: Also publish Shorts from Creative Commons / permission videos by themselves (always credited).
+    #: Also publish Shorts from Creative Commons videos and creators who allow clipping by themselves
+    #: (always credited).
     auto_publish_licensed: bool = False
     #: Use a source again for the same topic only after this many days.
     reuse_after_days: int = Field(30, ge=1, le=365)

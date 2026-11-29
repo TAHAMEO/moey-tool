@@ -1,5 +1,6 @@
 """Full automation (Autopilot page): its state, runs and their reasons, trends, what it learned,
-"Run now", and each account's part (on/off, topics)."""
+"Run now", each account's part (on/off, topics) and the Shorts waiting for the owner's OK (approved
+or skipped with one click through ``POST /jobs/{job_id}/approve``)."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ...automation import learn
 from ...db.base import get_db
-from ...db.models import AutomationRun, SocialAccount, TrendSignal
+from ...db.models import AutomationRun, Job, Project, SocialAccount, TrendSignal
 from ...jobs import queue
 from ...security.audit import audit
 from ...services import app_settings
@@ -33,6 +34,30 @@ def _run(row: AutomationRun) -> dict:
             "started_at": row.started_at, "finished_at": row.finished_at}
 
 
+def _waiting(db: Session) -> list[dict]:
+    """Automated projects whose Shorts wait for the owner's OK, with the job to approve and why each waits."""
+    projects = db.execute(select(Project).where(Project.status == "awaiting_approval")
+                          .order_by(Project.created_at.desc()).limit(30)).scalars().all()
+    out = []
+    for project in projects:
+        request = project.request or {}
+        info = request.get("automation")
+        if not info:
+            continue
+        job = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None), Job.status == "waiting")
+                         .order_by(Job.created_at.desc())).scalars().first()
+        waiting = ((job.checkpoint or {}).get("waiting") or {}) if job else {}
+        if waiting.get("type") != "approval":
+            continue
+        flags = {f.get("package_id"): f.get("reason") for f in waiting.get("flags") or []}
+        out.append({"project_id": str(project.id), "job_id": str(job.id), "title": project.title,
+                    "topic": info.get("topic"), "rights": info.get("rights"), "credit": request.get("credit"),
+                    "created_at": project.created_at,
+                    "shorts": [{"package_id": p["package_id"], "platform": p["platform"], "title": p.get("title"),
+                                "reason": flags.get(p["package_id"])} for p in waiting.get("packages") or []]})
+    return out
+
+
 @router.get("")
 def status(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
     runs = db.execute(select(AutomationRun).order_by(AutomationRun.started_at.desc()).limit(10)).scalars().all()
@@ -50,6 +75,7 @@ def status(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dic
                     "views": s.views, "velocity": s.velocity, "keywords": s.keywords[:6], "license": s.license,
                     "scanned_at": s.scanned_at} for s in signals],
         "learned": learn.load(db),
+        "waiting": _waiting(db),
     }
 
 

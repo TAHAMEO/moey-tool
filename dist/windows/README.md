@@ -1,16 +1,21 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.5.0.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.1.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.5.0.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.1.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.1** was built with `installer/windows/build.sh 0.5.1` from this source (SHA-256 in
+`ClipForge-Setup-0.5.1.exe.sha256`); the payload was checked for the new Full automation code and
+page. Its Full automation tests pass (15). The *Windows installer* workflow runs on real Windows
+Server 2022 and 2025 when this change is pushed; its result is added here when it finishes.
 
 **0.5.0** was built with `installer/windows/build.sh 0.5.0` from this source (SHA-256 in
 `ClipForge-Setup-0.5.0.exe.sha256`). The *Windows installer* workflow built the same setup.exe and,
@@ -54,6 +59,20 @@ machines in GitHub Actions, run
 http://localhost:3000 without a sign-in; database, FFmpeg, workers, memory and downloader all OK;
 listening on 127.0.0.1 only; stopped and started again; updated in place keeping its data; and
 uninstalled.
+
+## Changes in 0.5.1 (Full automation: trending videos as a source)
+
+- **Full automation can now use the trending videos and Shorts themselves** (switch on *Trending
+  videos & Shorts* on the Full automation page): YouTube's trending chart, your niche searches and the
+  week's most viewed Shorts. The hottest videos on trending topics go first; music videos and videos
+  under a minute are skipped (both are settings), and each run says what it skipped and why.
+- **Credited, and you OK each one:** every Short made from another creator's video names the creator
+  with a link in its description, and waits under **Waiting for your OK** on the Full automation
+  page — one click on **Approve** posts it at each account's best time, **Skip** drops it. Creators you
+  add to **Creators who allow clipping** (and Creative Commons videos) can post by themselves once
+  you allow that.
+- Without *Publish by itself*, automated Shorts now wait for your approval (they were left as drafts).
+- Hashtags like #shorts, #viral and #fyp no longer count as trending topics.
 
 ## Changes in 0.5.0 (owner feedback round: quality, local AI, skills, platforms, Full automation)
 

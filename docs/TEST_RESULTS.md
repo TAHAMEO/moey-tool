@@ -4,6 +4,23 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Trending videos as a Full automation source (2026-11-29, 0.5.1)
+
+`test_automation.py`: **15 passed** (5 new, below). Full backend suite: re-run in progress; its result is
+added here when it finishes.
+
+| Test | What |
+|---|---|
+| `test_trending_videos_and_shorts_are_used_credited_and_wait_for_your_ok` | a run with the trending chart and the week's most viewed Shorts (one `search.list` with `videoDuration=short`, "pricing #shorts"): music, under-a-minute and age-restricted videos skipped with notes; #shorts/#viral not topics; another creator's video credited, asked to publish but never by itself and never `rights_cleared`; a creator who allows clipping posting by itself with both switches on; no reuse in the next run |
+| `test_other_creators_videos_need_public_downloads` | with *Download public videos* off, other creators' videos are not picked and the run says why |
+| `test_without_a_niche_the_hottest_trending_videos_win` | ranking by views per hour without a niche; Creative Commons kept as `cc_by`; length and age-restriction filters; the owner's own trending video counted as theirs |
+| `test_gate_always_holds_shorts_made_from_other_creators_trending_videos` | the publish gate holds them even with auto-publish everywhere and an access check that looks like the owner's file |
+| `test_shorts_waiting_for_your_ok_are_listed_and_approved_in_one_click` | the page's *Waiting for your OK* list (job, credit, reasons) and approving through `POST /jobs/{id}/approve` |
+
+The Full automation page was built (`next build`) and rendered in Chromium against sample data at
+desktop and phone width (no console errors, no sideways scrolling on a phone). Not run here: real
+trending data (needs the owner's YouTube API key) and real downloads/posting.
+
 ## Owner feedback round (2026-11-29)
 
 Full backend suite: **424 passed, 0 failed, 6 skipped** (the same environment-only skips: no speech

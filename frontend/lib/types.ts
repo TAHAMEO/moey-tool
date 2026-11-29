@@ -474,11 +474,17 @@ export type EditingSkill = {
   enabled: boolean; uses: number; last_used_at: string | null;
 };
 
+export type AutomationSource = "own_videos" | "creative_commons" | "permission_channels" | "trending_videos";
 export type AutomationSettings = {
   enabled: boolean; scan_platforms: ("youtube" | "pinterest")[]; region: string; topics: string[];
-  sources: ("own_videos" | "creative_commons" | "permission_channels")[]; permission_channels: string[];
+  sources: AutomationSource[]; permission_channels: string[]; trending_min_seconds: number; skip_music: boolean;
   run_every_hours: number; videos_per_run: number; clips_per_video: number; auto_publish: boolean;
   auto_publish_licensed: boolean; reuse_after_days: number;
+};
+/** Shorts Full automation made that wait for your OK (approved or skipped with one click). */
+export type AutomationWaiting = {
+  project_id: string; job_id: string; title: string; topic: string | null; rights: string | null; credit: string | null;
+  created_at: string; shorts: { package_id: string; platform: string; title: string | null; reason: string | null }[];
 };
 export type AutomationRunRow = {
   id: string; trigger: string; status: string; error: string | null; started_at: string; finished_at: string | null;
@@ -495,4 +501,5 @@ export type AutomationStatus = {
   trends: { platform: string; kind: string; title: string; url: string | null; channel: string | null; views: number | null;
     velocity: number | null; keywords: string[]; license: string | null; scanned_at: string }[];
   learned: { topics?: Record<string, number>; hours?: Record<string, number[]>; posts?: number; updated_at?: string };
+  waiting: AutomationWaiting[];
 };
