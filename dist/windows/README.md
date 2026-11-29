@@ -12,10 +12,16 @@ it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WI
 
 ## Tested
 
-**0.5.0** was built with `installer/windows/build.sh 0.5.0` from this source. See below for what the
-*Windows installer* workflow checks on real Windows Server 2022 and 2025 (now also: no console
-window for child processes, 60 and 90 fps renders and the 60 fps upload copy, a 60 fps edit copy, and
-a square video framed through a 4:5 window).
+**0.5.0** was built with `installer/windows/build.sh 0.5.0` from this source (SHA-256 in
+`ClipForge-Setup-0.5.0.exe.sha256`). The *Windows installer* workflow built the same setup.exe and,
+on real Windows Server 2022 and 2025
+([run 46268266758](https://github.com/TAHAMEO/moey-tool/actions/runs/46268266758)), installed it
+silently, answered without sign-in, and with the FFmpeg 6.0 it ships: hid the console window of every
+child process, kept a 60 fps video at 60 fps, rendered 60 and 90 fps clips (cuts checked on the
+waveform) and made the 60 fps upload copy, showed a square video through the 4:5 window, rendered the
+caption, motion, B-roll and split-screen clips, took a live stream, repaired a locked `config.env`,
+then stopped, started, updated and uninstalled it. Not covered: Windows 10/11 desktop editions, real
+TikTok/Facebook/Pinterest posting, and the first real speech-model download.
 
 **0.4.1** was built with `installer/windows/build.sh 0.4.1` (NSIS 3.09, Node.js 22) from the merged
 source: CLIPFORGE 2.0 stages 1–3 **and** the "Permission denied: config.env" setup fix (one installer
