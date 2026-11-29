@@ -4,26 +4,25 @@
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.4.1.exe.sha256`. (`ClipForge-Setup-0.4.0.exe` and `0.3.5` are earlier versions, kept for reference.)
+- SHA-256: see `ClipForge-Setup-0.4.1.exe.sha256`. Earlier installers are not kept here (they remain in the git
+  history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
 
-**0.4.1** was built from this source with `installer/windows/build.sh 0.4.1` on Linux (NSIS 3.09,
-Node.js 22); its contents were listed and checked (the CLIPFORGE 2.0 modules, the Hindi/Urdu fonts,
-database migration 0007, the new web app). The backend test suite passes (347 passed, 6 skipped for
-lack of a speech model in the build environment). The *Windows installer* GitHub workflow built the
-same setup.exe from this source and, on real Windows Server 2022 and 2025, installed it silently,
-answered without sign-in, uploaded a video through the web app, rendered real clips with the FFmpeg
-the app ships (6.0) — including the new motion effects (per-frame zoom supported), a B-roll cutaway
-with word-pop captions and a split-screen clip with highlighter captions, all passing quality checks —
-then stopped, started, updated and uninstalled it: runs
-[46191166057](https://github.com/TAHAMEO/moey-tool/actions/runs/46191166057) (this commit) and
-[46191412830](https://github.com/TAHAMEO/moey-tool/actions/runs/46191412830) (with the Stage 3 render
-checks). Not covered: Windows 10/11 desktop editions, and the first real download of the 1.6 GB speech
-model (skipped in the workflow).
+**0.4.1** was built with `installer/windows/build.sh 0.4.1` (NSIS 3.09, Node.js 22) from the merged
+source: CLIPFORGE 2.0 stages 1–3 **and** the "Permission denied: config.env" setup fix (one installer
+for both — the two separate 0.4.1 builds made earlier were replaced by this one). Its contents were
+checked (the SID-based lock and repair in `desktop.py` and the launcher, the editorial and visual
+modules, migration 0007, the new web app). The backend test suite passes (347 passed before the merge;
+the setup fix's own tests pass after it). The *Windows installer* GitHub workflow builds the same
+setup.exe from this source and, on real Windows Server 2022 and 2025, installs it silently, answers
+without sign-in, uploads a video, renders real clips with the app's FFmpeg 6.0 — including motion
+effects, a B-roll cutaway, split-screen and the new caption styles — locks `config.env` the way 0.4.0
+did and checks the app and the launcher repair it, then stops, starts, updates and uninstalls it.
+Not covered: Windows 10/11 desktop editions, and the first real download of the 1.6 GB speech model.
 
 **0.4.0** was built from this source with `installer/windows/build.sh`, and the same app (backend,
 workers and the standalone web server inside the installer) was run in its Windows-app mode
@@ -45,8 +44,14 @@ http://localhost:3000 without a sign-in; database, FFmpeg, workers, memory and d
 listening on 127.0.0.1 only; stopped and started again; updated in place keeping its data; and
 uninstalled.
 
-## Changes in 0.4.1 (CLIPFORGE 2.0, stages 1–3)
+## Changes in 0.4.1 (CLIPFORGE 2.0, stages 1–3, and the setup fix)
 
+- **Fixed: setup stopped with "Permission denied: …\config.env"** (and CLIPFORGE wouldn't start).
+  Setup locked its settings file to the Windows user *name*; on some PCs that lock shut the owner
+  out too. It now locks the file to the account's security ID (SID), checks the file can still be
+  read, and undoes the lock if not. A file already locked this way is repaired automatically by
+  setup, by CLIPFORGE and by the Start menu shortcut: just run `ClipForge-Setup-0.4.1.exe` again
+  over the same folder. Nothing is lost (the file keeps its database password and keys).
 - **Better speech recognition:** faster-whisper **large-v3-turbo** (about 1.6 GB; setup downloads it,
   falling back to `medium`; an existing `small` model keeps working until then). English, Urdu and
   Hindi, language detection ("auto"), "um/uh" detection with an optional *Cut um and uh*, protection

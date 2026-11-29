@@ -203,6 +203,25 @@ jobs:
           ($render -split "`n" | Where-Object { $_ -match "^(ffmpeg|render|live|mezzanine|Traceback|  File|\S+Error)" }) | ForEach-Object { Write-Host $_ }
           if ($renderCode -ne 0) { $problems += "rendering a clip failed (see above)" }
 
+          # The settings file locked so its owner lost access (what 0.4.0 left behind on some PCs):
+          # CLIPFORGE gives it back, through the app and through the Start menu launcher.
+          $configFile = Join-Path $dir "config.env"
+          $locked = 0
+          $ErrorActionPreference = "Continue"
+          foreach ($repairWith in @("app", "launcher")) {
+            & icacls.exe $configFile /inheritance:r /grant:r "*S-1-5-18:F" | Out-Null   # only SYSTEM may read it
+            try { [void](Get-Content -LiteralPath $configFile -ErrorAction Stop) } catch { $locked++ }
+            if ($repairWith -eq "app") {
+              & $py -m clipforge.cli desktop status --root $dir 2>&1 | Out-String | Write-Host
+            } else {
+              [void](Launcher "status")
+            }
+            try { [void](Get-Content -LiteralPath $configFile -ErrorAction Stop); "config.env readable again (repaired by the $repairWith)" }
+            catch { $problems += "a locked config.env was not repaired by the $repairWith" }
+          }
+          $ErrorActionPreference = "Stop"
+          if ($locked -ne 2) { $problems += "the test could not lock config.env (the repair check proved nothing)" }
+
           # 3. Stop and start again with the launcher (what the shortcuts do).
           if ((Launcher "stop") -ne 0) { $problems += "the launcher couldn't stop CLIPFORGE" }
           Start-Sleep -Seconds 3

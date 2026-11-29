@@ -92,3 +92,82 @@ def test_full_start_and_stop(tmp_path):
         run.wait(timeout=60)
     assert (root / "run" / "status.txt").read_text() == "stopped"
     assert Path(root / "data" / "postgres" / "PG_VERSION").exists()
+
+
+# ------------------------------------------------- config.env permissions on Windows (simulated)
+class FakeWindows:
+    """icacls/whoami/takeown as Windows answers them, and a config.env that can be locked."""
+
+    def __init__(self, sid="S-1-5-21-1111-2222-3333-1001", lock_works=True, reset_works=True):
+        self.sid, self.lock_works, self.reset_works = sid, lock_works, reset_works
+        self.locked_out = False
+        self.calls: list[list[str]] = []
+
+    def run(self, args, **kwargs):
+        self.calls.append([str(a) for a in args])
+        name, out, code = args[0], "", 0
+        if name == "whoami":
+            out = f'"desktop-pc\\\\bente","{self.sid}"\r\n' if self.sid else ""
+        elif name == "icacls" and "/reset" in args:
+            code = 0 if self.reset_works else 5
+            if self.reset_works:
+                self.locked_out = False
+        elif name == "icacls":
+            code = 0 if self.lock_works else 1332  # "No mapping between account names and security IDs"
+        return subprocess.CompletedProcess(args, code, stdout=out, stderr="")
+
+
+@pytest.fixture
+def windows(monkeypatch):
+    fake = FakeWindows()
+    monkeypatch.setattr(desktop, "WINDOWS", True)
+    monkeypatch.setattr(desktop.subprocess, "run", fake.run)
+    real_read_text, real_read_bytes = Path.read_text, Path.read_bytes
+
+    def guard(real):
+        def read(self, *args, **kwargs):
+            if fake.locked_out and self.name == "config.env":
+                raise PermissionError(13, "Permission denied", str(self))
+            return real(self, *args, **kwargs)
+        return read
+
+    monkeypatch.setattr(Path, "read_text", guard(real_read_text))
+    monkeypatch.setattr(Path, "read_bytes", guard(real_read_bytes))
+    return fake
+
+
+def test_settings_are_locked_to_the_account_sid_not_a_name(tmp_path, windows):
+    desktop.ensure_config(desktop.Layout(tmp_path))
+    lock = next(c for c in windows.calls if c[0] == "icacls")
+    assert lock[2:] == ["/inheritance:r", "/grant:r", "*S-1-5-21-1111-2222-3333-1001:F"]
+    assert not any(c[0] == "icacls" and "/reset" in c for c in windows.calls)
+
+
+def test_a_lock_that_fails_is_undone_instead_of_locking_the_owner_out(tmp_path, windows):
+    windows.lock_works = False
+    desktop.ensure_config(desktop.Layout(tmp_path))
+    assert windows.calls[-1][-1] == "/reset"
+    windows.calls.clear()
+    windows.sid = None  # no identity at all: the folder's permissions are left as they are
+    assert desktop._restrict_to_user(tmp_path / "config.env") is False
+    assert not any(c[0] == "icacls" for c in windows.calls)
+
+
+def test_a_file_locked_by_an_older_version_is_repaired(tmp_path, windows):
+    layout = desktop.Layout(tmp_path)
+    first = desktop.ensure_config(layout)
+    windows.locked_out = True  # what 0.4.0 left behind on some PCs
+    windows.calls.clear()
+    again = desktop.ensure_config(layout)
+    assert again["CLIPFORGE_DB_PASSWORD"] == first["CLIPFORGE_DB_PASSWORD"]  # same settings, nothing recreated
+    assert ["icacls", str(layout.config), "/reset"] in windows.calls
+    assert windows.calls[-1][-1] == "*S-1-5-21-1111-2222-3333-1001:F"  # and locked properly again
+
+
+def test_unrepairable_settings_say_how_to_fix_them(tmp_path, windows):
+    layout = desktop.Layout(tmp_path)
+    desktop.ensure_config(layout)
+    windows.locked_out, windows.reset_works = True, False
+    with pytest.raises(RuntimeError, match="Enable inheritance"):
+        desktop.read_config(layout.config)
+    assert any(c[0] == "takeown" for c in windows.calls)
