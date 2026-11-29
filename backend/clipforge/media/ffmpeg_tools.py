@@ -127,7 +127,11 @@ def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None
         # The source's own frame rate, up to 60 (above that, every other frame is dropped): a 25 or
         # 60 fps video keeps its motion instead of being forced to 30 (which made it judder).
         fps = min(MAX_MEZZANINE_FPS, info.fps or 30.0) if (info.fps or 0) > 1 else 30.0
-        vf = f"scale='if(gt(ih,1080),-2,iw)':'min(1080,ih)':flags=lanczos,fps={fps:.3f},format=yuv420p,setsar=1"
+        # At most 1080 on the SHORT side: 4K -> 1920x1080 and a vertical 1080x1920 stays Full HD (capping
+        # the height made it 608x1080, then blown back up for the Short). Even sizes for yuv420p.
+        vf = ("scale='if(gt(min(iw,ih),1080),if(gt(iw,ih),-2,1080),trunc(iw/2)*2)'"
+              ":'if(gt(min(iw,ih),1080),if(gt(iw,ih),1080,-2),trunc(ih/2)*2)':flags=lanczos,"
+              f"fps={fps:.3f},format=yuv420p,setsar=1")
         args = [*SAFE_INPUT, "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf,
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-g", str(round(fps * 2)),
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart",

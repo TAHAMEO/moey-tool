@@ -1,15 +1,15 @@
 "use client";
 
 import clsx from "clsx";
-import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, PlayCircle } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, Pin, PlayCircle, Tv, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Input, Label, Modal } from "@/components/ui";
+import { Button, Input, Label, Modal, Select } from "@/components/ui";
 import { api, formatDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { ConnectionsResponse, SocialAccount } from "@/lib/types";
+import type { ConnectionsResponse, SocialAccount, SocialAppStatus } from "@/lib/types";
 import { Row, SettingsSection } from "./shared";
 
 const PLATFORMS = [
@@ -17,9 +17,18 @@ const PLATFORMS = [
     blurb: "Publish Shorts, upload caption tracks, read your analytics and fetch your own videos in full quality." },
   { key: "instagram", label: "Instagram", icon: Film, app: "instagram", purpose: null,
     blurb: "Publish Reels and read their insights. Needs a Business or Creator account." },
+  { key: "tiktok", label: "TikTok", icon: Music2, app: "tiktok", purpose: null,
+    blurb: "Post videos: as drafts in your TikTok inbox (you tap Post), or directly once your TikTok app passed TikTok's review." },
+  { key: "facebook", label: "Facebook Pages", icon: Users, app: "facebook", purpose: null,
+    blurb: "Post Reels to the Pages you manage. Every Page is connected as its own account." },
+  { key: "pinterest", label: "Pinterest", icon: Pin, app: "pinterest", purpose: null,
+    blurb: "Post video Pins to the board you pick, linked to the full video." },
   { key: "google_drive", label: "Google Drive", icon: HardDrive, app: "google", purpose: "google_drive",
     blurb: "Read-only access to fetch your original video files when a platform only gives a lower-quality copy." },
 ] as const;
+type SocialProvider = "tiktok" | "facebook" | "pinterest";
+const SOCIAL: SocialProvider[] = ["tiktok", "facebook", "pinterest"];
+const isSocial = (app: string): app is SocialProvider => (SOCIAL as string[]).includes(app);
 type Platform = (typeof PLATFORMS)[number];
 
 const SOURCE_LABEL = { saved: "set up in CLIPFORGE", built_in: "built into this copy", env: "from the server settings" } as const;
@@ -124,7 +133,7 @@ function AppSetup({ provider, data, onClose, onSaved }: {
                 ? <CopyLine value={ig.direct_redirect_uri} />
                 : <>
                     <p>Instagram only returns to https:// addresses, and this copy runs on http://. Publish the small relay page
-                      <span className="font-mono"> deploy/oauth-relay/instagram.html</span> on any HTTPS host (for example GitHub Pages), enter its address
+                      <span className="font-mono"> deploy/oauth-relay/connect.html</span> (one page for Instagram, TikTok, Facebook and Pinterest) on any HTTPS host (for example GitHub Pages), enter its address
                       below, and register that address as the redirect URI. It only ever forwards the sign-in to CLIPFORGE on this computer.</p>
                     <Label>Relay page address (https://…)</Label>
                     <Input value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="https://you.github.io/clipforge/instagram.html" />
@@ -150,6 +159,91 @@ function AppSetup({ provider, data, onClose, onSaved }: {
   );
 }
 
+const SOCIAL_STEPS: Record<SocialProvider, (redirect: React.ReactNode) => React.ReactNode[]> = {
+  tiktok: (redirect) => [
+    <p key="1">{ext("https://developers.tiktok.com/apps", "Open TikTok for Developers")} → <em>Manage apps</em> → <em>Connect an app</em> (any name; category: video tools).</p>,
+    <p key="2">Add the products <em>Login Kit</em> and <em>Content Posting API</em> (turn on <em>Direct Post</em> if you want to post without the TikTok app). Scopes: <em>user.info.basic, video.upload, video.publish, video.list</em>.</p>,
+    <div key="3" className="space-y-1.5"><p>In <em>Login Kit</em>, add this <em>Redirect URI</em>:</p>{redirect}</div>,
+    <p key="4">Copy the <em>Client key</em> and <em>Client secret</em> from the app page. Until TikTok reviews your app, keep <em>Send to my TikTok inbox</em> (Settings → Publishing) — direct posts would be private.</p>,
+  ],
+  facebook: (redirect) => [
+    <p key="1">{ext("https://developers.facebook.com/apps/creation/", "Create a Meta app")} (use case: <em>Manage everything on your Page</em>).</p>,
+    <div key="2" className="space-y-1.5"><p>Add <em>Facebook Login for Business</em> (or <em>Facebook Login</em>) → <em>Settings</em> → <em>Valid OAuth Redirect URIs</em>:</p>{redirect}</div>,
+    <p key="3">Permissions: <em>pages_show_list, pages_read_engagement, pages_manage_posts, read_insights</em>. While the app is in development mode they work for your own Pages without Meta's review.</p>,
+    <p key="4">Copy the <em>App ID</em> and <em>App secret</em> (App settings → Basic).</p>,
+  ],
+  pinterest: (redirect) => [
+    <p key="1">{ext("https://developers.pinterest.com/apps/", "Open Pinterest for Developers")} → <em>Connect app</em> (Trial access is enough to start).</p>,
+    <div key="2" className="space-y-1.5"><p>In the app's settings, add this <em>Redirect URI</em>:</p>{redirect}</div>,
+    <p key="3">Copy the <em>App id</em> and <em>App secret key</em>.</p>,
+  ],
+};
+
+/** One-time setup of the TikTok, Facebook or Pinterest app (saved encrypted; no files, no restart). */
+function SocialAppSetup({ provider, app, onClose, onSaved }: {
+  provider: SocialProvider; app: SocialAppStatus; onClose: () => void; onSaved: (popup: Window | null) => void;
+}) {
+  const toast = useToast();
+  const [id, setId] = useState("");
+  const [secret, setSecret] = useState("");
+  const [relay, setRelay] = useState(app.relay_url ?? "");
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    setSaving(true);
+    const popup = window.open("about:blank", "clipforge-signin", "popup,width=520,height=720");
+    try {
+      const result = await api<{ detail: string }>(`/connections/apps/${provider}`, { method: "PUT",
+        body: { client_id: id, client_secret: secret, relay_url: relay || null } });
+      toast("success", result.detail);
+      onSaved(popup);
+    } catch (err) {
+      popup?.close();
+      toast("error", err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const redirect = app.https ? <CopyLine value={app.direct_redirect_uri} /> : (
+    <div className="space-y-1.5">
+      <p>{app.label} only returns to https:// addresses, and this copy runs on http://. {" "}
+        <a href="/api/connections/relay-page" download className="font-medium text-primary hover:underline">Download the relay page</a>{" "}
+        (<span className="font-mono">connect.html</span>), publish it once on any HTTPS host (for example GitHub Pages — the same page
+        serves Instagram, TikTok, Facebook and Pinterest), enter its address below and register that address here. It only ever forwards the
+        sign-in to CLIPFORGE on this computer.</p>
+      <Label>Relay page address (https://…)</Label>
+      <Input value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="https://you.github.io/clipforge/connect.html" />
+    </div>
+  );
+  return (
+    <Modal open onClose={onClose} wide title={`Set up ${app.label} sign-in (once)`}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button loading={saving} disabled={!id.trim() || !secret.trim() || (!app.https && !relay.trim())} onClick={save}>Save and connect</Button></>}>
+      <div className="space-y-4 text-muted">
+        <p className="text-[13px]">
+          {app.label} only lets registered apps post for you. You register CLIPFORGE once (about 5 minutes); after that, connecting is one click.
+          {app.source === null && " Whoever gives you CLIPFORGE can also build this in — then nobody has to do this step."}
+        </p>
+        <ol className="space-y-3">
+          {SOCIAL_STEPS[provider](redirect).map((step, i) => <Step key={i} n={i + 1}>{step}</Step>)}
+        </ol>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>{app.id_name[0].toUpperCase() + app.id_name.slice(1)}</Label>
+            <Input value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" spellCheck={false} />
+          </div>
+          <div>
+            <Label>App secret</Label>
+            <Input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="off" />
+          </div>
+        </div>
+        <p className="flex items-center gap-1.5 text-[12px]"><KeyRound className="size-3.5" /> Stored encrypted with your master key. Only admins can change it.</p>
+      </div>
+    </Modal>
+  );
+}
+
 export function AccountsSection() {
   const toast = useToast();
   const { can } = useAuth();
@@ -157,7 +251,7 @@ export function AccountsSection() {
   useEffect(() => setOrigin(window.location.origin), []);
   const { data, reload } = useResource<ConnectionsResponse>(origin ? `/connections?origin=${encodeURIComponent(origin)}` : null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [setup, setSetup] = useState<{ provider: "google" | "instagram"; then: Platform } | null>(null);
+  const [setup, setSetup] = useState<{ provider: "google" | "instagram" | SocialProvider; then: Platform } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SocialAccount | null>(null);
   const pending = useRef<string | null>(null);
@@ -197,7 +291,7 @@ export function AccountsSection() {
     try {
       const res = platform.app === "google"
         ? await api<{ auth_url: string }>("/connections/google/start", { body: { purpose: platform.purpose, origin } })
-        : await api<{ auth_url: string }>("/connections/instagram/start", { body: { origin } });
+        : await api<{ auth_url: string }>(`/connections/${platform.app}/start`, { body: { origin } });
       pending.current = platform.key;
       if (popup && !popup.closed) popup.location.href = res.auth_url;
       else window.location.href = res.auth_url; // pop-ups blocked: sign in in this tab
@@ -218,7 +312,16 @@ export function AccountsSection() {
     reload();
   }
 
-  async function forgetApp(provider: "google" | "instagram") {
+  async function updateAccount(account: SocialAccount, patch: { board_id?: string; default?: boolean }) {
+    try {
+      await api(`/connections/${account.id}`, { method: "PATCH", body: patch });
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not save");
+    }
+  }
+
+  async function forgetApp(provider: "google" | "instagram" | SocialProvider) {
     await api(`/connections/apps/${provider}`, { method: "DELETE" });
     toast("success", "Removed. Connected accounts keep working until their access needs renewing.");
     reload();
@@ -226,7 +329,7 @@ export function AccountsSection() {
 
   return (
     <SettingsSection id="connections" title="Connected accounts"
-      description="One click: you sign in on Google's or Instagram's own page — CLIPFORGE never sees your password and stores only encrypted access tokens.">
+      description="One click: you sign in on the platform's own page — CLIPFORGE never sees your password and stores only encrypted access tokens. Connect several accounts per platform; the default one is used unless a post names another.">
       {PLATFORMS.map((platform) => {
         const accounts = (data?.accounts ?? []).filter((a) => a.platform === platform.key);
         const Icon = platform.icon;
@@ -242,7 +345,15 @@ export function AccountsSection() {
                     <CheckCircle2 className="size-4 text-success" />
                     <span className="font-medium">{a.display_name}</span>
                     {a.status !== "connected" && <Badge tone="warning">{a.status.replace(/_/g, " ")}</Badge>}
+                    {accounts.length > 1 && (a.meta?.default ? <Badge tone="primary">Default</Badge>
+                      : can("admin") && <button className="text-[12px] text-primary underline-offset-2 hover:underline" onClick={() => updateAccount(a, { default: true })}>Make default</button>)}
                     <span className="text-[12px] text-faint">since {formatDate(a.connected_at)}</span>
+                    {a.platform === "pinterest" && (a.meta?.boards?.length ?? 0) > 0 && (
+                      <span className="flex items-center gap-1.5 text-[12px] text-muted">board
+                        <Select value={a.meta?.board_id ?? ""} onChange={(v) => updateAccount(a, { board_id: v })}
+                          options={(a.meta?.boards ?? []).map((b) => ({ value: b.id, label: b.name }))} className="h-7 w-40" />
+                      </span>
+                    )}
                     {can("admin") && <button className="text-[12px] text-muted underline-offset-2 hover:text-danger hover:underline" onClick={() => setRemoving(a)}>Disconnect</button>}
                   </div>
                 ))}
@@ -258,9 +369,10 @@ export function AccountsSection() {
       })}
       {data && can("admin") && (
         <Row className="space-y-1.5 text-[12px] text-muted">
-          {(["google", "instagram"] as const).map((provider) => {
+          {(["google", "instagram", "tiktok", "facebook", "pinterest"] as const).map((provider) => {
             const app = data.apps[provider];
-            const name = provider === "google" ? "Google (YouTube, Drive)" : "Instagram";
+            if (!app) return null;
+            const name = provider === "google" ? "Google (YouTube, Drive)" : provider === "instagram" ? "Instagram" : data.apps[provider].label;
             return (
               <p key={provider} className="flex flex-wrap items-center gap-x-2">
                 <span>{name} sign-in: {app.configured ? SOURCE_LABEL[app.source ?? "env"] : "not set up yet"}</span>
@@ -281,9 +393,21 @@ export function AccountsSection() {
         </Row>
       )}
 
-      {setup && data && (
-        <AppSetup provider={setup.provider} data={data} onClose={() => setSetup(null)}
-          onSaved={(popup) => { const then = setup.then; setSetup(null); reload(); void connect(then, popup); }} />
+      <Row>
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-2"><Tv className="size-5" /></div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Twitch</p>
+            <p className="mt-0.5 text-[12px] text-muted">Twitch has no way for apps to upload videos, so CLIPFORGE can't post there. Paste links of past
+              broadcasts (twitch.tv/videos/…) or clips in Brain Chat to make Shorts from them (Settings → Sources → public downloads).</p>
+          </div>
+        </div>
+      </Row>
+      {setup && data && (isSocial(setup.provider)
+        ? <SocialAppSetup provider={setup.provider} app={data.apps[setup.provider]} onClose={() => setSetup(null)}
+            onSaved={(popup) => { const then = setup.then; setSetup(null); reload(); void connect(then, popup); }} />
+        : <AppSetup provider={setup.provider} data={data} onClose={() => setSetup(null)}
+            onSaved={(popup) => { const then = setup.then; setSetup(null); reload(); void connect(then, popup); }} />
       )}
       <Modal open={problem !== null} onClose={() => setProblem(null)} title="Can't connect from here" footer={<Button onClick={() => setProblem(null)}>OK</Button>}>
         <p className="text-sm text-muted">{problem}</p>

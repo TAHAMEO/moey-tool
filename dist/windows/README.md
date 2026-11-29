@@ -1,16 +1,21 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.4.1.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.0.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.4.1.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.0.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.0** was built with `installer/windows/build.sh 0.5.0` from this source. See below for what the
+*Windows installer* workflow checks on real Windows Server 2022 and 2025 (now also: no console
+window for child processes, 60 and 90 fps renders and the 60 fps upload copy, a 60 fps edit copy, and
+a square video framed through a 4:5 window).
 
 **0.4.1** was built with `installer/windows/build.sh 0.4.1` (NSIS 3.09, Node.js 22) from the merged
 source: CLIPFORGE 2.0 stages 1–3 **and** the "Permission denied: config.env" setup fix (one installer
@@ -43,6 +48,29 @@ machines in GitHub Actions, run
 http://localhost:3000 without a sign-in; database, FFmpeg, workers, memory and downloader all OK;
 listening on 127.0.0.1 only; stopped and started again; updated in place keeping its data; and
 uninstalled.
+
+## Changes in 0.5.0 (owner feedback round: quality, local AI, skills, platforms, Full automation)
+
+- **No more black windows** while videos are processed: every tool CLIPFORGE starts runs hidden.
+- **Cleaner cuts:** every cut is checked on the audio so no word is clipped; very short pieces are
+  joined or removed. **Smoother Shorts:** no zoom jump in the first 2 seconds or where nothing was
+  cut, a steadier auto-framing start, and zoom effects that stay centred on the person (they used to
+  drift to the top-left) with sub-pixel smoothness.
+- **Frame rate:** videos keep their own rate (up to 60 fps); renders at 30, 60 or 90 fps (platforms
+  get a 60 fps copy of a 90 fps render — they play at most 60). Vertical Full HD videos stay 1080×1920.
+- **Square videos and close-ups** are no longer blown up: shown through a wider 4:5 window over a
+  blurred background (Settings → Clips & editing → Framing).
+- **Local AI that finishes:** thinking mode on, a 15-minute limit per answer on a laptop CPU (was
+  90–240 s, which made it give up), and a list of what it did. **Brain Chat can change any setting**
+  (with Undo); spending money and publishing without asking still ask first.
+- **Editing skills:** 42 built-in skills the AI follows (hooks, story, comedy timing, clean cuts,
+  captions, titles, every platform…), a Skills page to switch, rewrite or add your own.
+- **TikTok, Facebook Pages and Pinterest** publishing; guided one-time setup with copy-paste steps
+  and one relay page for every HTTPS-only sign-in; several accounts per platform.
+- **Downloads** from TikTok, Facebook, Twitch (past broadcasts, clips), Pinterest, X, Vimeo, Reddit and
+  Dailymotion, up to Full HD.
+- **Full automation:** reads trends, makes Shorts from videos you may use, posts different Shorts on
+  each account at its best hours and learns what works (docs/AUTOMATION.md).
 
 ## Changes in 0.4.1 (CLIPFORGE 2.0, stages 1–3, and the setup fix)
 

@@ -1,4 +1,5 @@
-"""OAuth app credentials for Google (YouTube, Google Drive) and Meta (Instagram).
+"""OAuth app credentials for Google (YouTube, Google Drive), Meta (Instagram), TikTok, Facebook
+(Pages) and Pinterest.
 
 Signing in with Google or Instagram needs an "app" registered with them once.
 Where CLIPFORGE finds it, first match wins:
@@ -208,6 +209,7 @@ def instagram_redirect(app: MetaApp | None, origin: str | None) -> tuple[str | N
 
 
 def status(db: Session, origin: str | None = None) -> dict:
+    """Sign-in apps for every platform (Google, Instagram, and TikTok/Facebook/Pinterest)."""
     google = google_app(db)
     meta = meta_app(db)
     g_redirect, g_problem = google_redirect(google, origin)
@@ -223,8 +225,109 @@ def status(db: Session, origin: str | None = None) -> dict:
                       "redirect_uri": i_redirect, "relay_target": i_target, "problem": i_problem if meta else None,
                       "direct_redirect_uri": public_origin() + INSTAGRAM_CALLBACK,
                       "https": public_origin().startswith("https://")},
+        **social_status(db, origin),
     }
 
 
 def new_state_id() -> str:
     return uuid.uuid4().hex
+
+
+# ------------------------------------------------- TikTok, Facebook, Pinterest
+@dataclass
+class OAuthApp:
+    """A sign-in app for TikTok (client key), Facebook (Meta app with Facebook Login) or Pinterest."""
+
+    provider: str
+    client_id: str
+    client_secret: str
+    relay_url: str | None
+    source: str  # saved | built_in | env
+
+
+#: provider -> (label, how its id looks, where the app is made, setting names for the env pair)
+SOCIAL_APPS: dict[str, dict] = {
+    "tiktok": {"label": "TikTok", "id_re": re.compile(r"^[A-Za-z0-9]{8,40}$"), "id_name": "client key",
+               "console": "https://developers.tiktok.com/apps", "env": ("tiktok_client_key", "tiktok_client_secret")},
+    "facebook": {"label": "Facebook", "id_re": META_ID_RE, "id_name": "app ID",
+                 "console": "https://developers.facebook.com/apps", "env": ("facebook_app_id", "facebook_app_secret")},
+    "pinterest": {"label": "Pinterest", "id_re": re.compile(r"^[0-9]{4,20}$"), "id_name": "app ID",
+                  "console": "https://developers.pinterest.com/apps/", "env": ("pinterest_app_id", "pinterest_app_secret")},
+}
+
+
+def callback_path(provider: str) -> str:
+    return f"/api/connections/{provider}/callback"
+
+
+def oauth_app(db: Session | None, provider: str) -> OAuthApp | None:
+    """The app for a provider: saved in CLIPFORGE, built into this copy, or from the environment."""
+    if provider not in SOCIAL_APPS:
+        return None
+    purpose = f"oauth-app:{provider}"
+    if db is not None and (saved := _saved(db, purpose)):
+        return OAuthApp(provider, saved["client_id"], saved["client_secret"], saved.get("relay_url") or None, "saved")
+    built = _built_in().get(provider) or {}
+    if built.get("client_id") and built.get("client_secret"):
+        return OAuthApp(provider, str(built["client_id"]), built["client_secret"],
+                        built.get("relay_url") or _built_in().get("relay_url") or None, "built_in")
+    settings = get_settings()
+    id_name, secret_name = SOCIAL_APPS[provider]["env"]
+    client_id, secret = getattr(settings, id_name), getattr(settings, secret_name)
+    if client_id and secret:
+        return OAuthApp(provider, client_id, secret.get_secret_value(), settings.oauth_relay_url, "env")
+    return None
+
+
+def save_oauth_app(db: Session, provider: str, *, client_id: str, client_secret: str,
+                   relay_url: str | None) -> OAuthApp:
+    spec = SOCIAL_APPS[provider]
+    client_id, client_secret = client_id.strip(), client_secret.strip()
+    if not spec["id_re"].match(client_id):
+        raise ValueError(f"That doesn't look like a {spec['label']} {spec['id_name']} (copy it from {spec['console']}).")
+    if len(client_secret) < 12:
+        raise ValueError(f"Paste the {spec['label']} app secret shown next to the {spec['id_name']}.")
+    relay = validate_relay_url(relay_url)
+    forget_oauth_app(db, provider)
+    store_secret(db, f"oauth-app:{provider}", {"client_id": client_id, "client_secret": client_secret,
+                                               "relay_url": relay}, hint=client_id[:12])
+    return OAuthApp(provider, client_id, client_secret, relay, "saved")
+
+
+def forget_oauth_app(db: Session, provider: str) -> None:
+    for row in db.execute(select(Secret).where(Secret.purpose == f"oauth-app:{provider}")).scalars().all():
+        delete_secret(db, row.id)
+
+
+def oauth_redirect(app: OAuthApp | None, origin: str | None) -> tuple[str | None, str | None, str | None]:
+    """(redirect URI registered with the platform, where a relay forwards to, problem). These platforms
+    only return to https:// addresses: CLIPFORGE's own public HTTPS address, or the relay page that
+    forwards to CLIPFORGE on this computer."""
+    if app is None:
+        return None, None, None
+    if app.relay_url:
+        local = loopback_origin(origin)
+        if local is None:
+            return None, None, ("Connecting through the sign-in relay works from the computer CLIPFORGE runs on. "
+                                "Open CLIPFORGE at http://localhost there to connect.")
+        return app.relay_url, local + callback_path(app.provider), None
+    base = public_origin()
+    if not base.startswith("https://"):
+        return None, None, (f"{SOCIAL_APPS[app.provider]['label']} only returns to https:// addresses. Add the sign-in "
+                            "relay page (one copy serves Instagram, TikTok, Facebook and Pinterest — see "
+                            "docs/ONE_CLICK_CONNECT.md) or run CLIPFORGE on a server with HTTPS.")
+    return base + callback_path(app.provider), None, None
+
+
+def social_status(db: Session, origin: str | None = None) -> dict:
+    out = {}
+    for provider, spec in SOCIAL_APPS.items():
+        app = oauth_app(db, provider)
+        redirect, target, problem = oauth_redirect(app, origin)
+        out[provider] = {"configured": app is not None, "source": app.source if app else None,
+                         "client_id": app.client_id if app else None, "relay_url": app.relay_url if app else None,
+                         "redirect_uri": redirect, "relay_target": target, "problem": problem,
+                         "direct_redirect_uri": public_origin() + callback_path(provider),
+                         "https": public_origin().startswith("https://"), "console": spec["console"],
+                         "label": spec["label"], "id_name": spec["id_name"]}
+    return out

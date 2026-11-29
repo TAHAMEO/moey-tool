@@ -531,6 +531,23 @@ def _resolve_live_ingest(db: Session, source: Source) -> AccessResult:
     return res
 
 
+def _resolve_social(db: Session, source: Source) -> AccessResult:
+    """TikTok, Facebook, Twitch, Pinterest, X, Vimeo, Reddit, Dailymotion: no official API gives
+    their media, so public videos are downloaded (when allowed) without signing in."""
+    from .urls import display_name
+
+    res = AccessResult(state=PERMISSION_REQUIRED, platform=source.platform, source_type=source.source_type)
+    name = display_name(source.platform)
+    if public_downloads_enabled(db):
+        res.reasons.append(f"{name} only shows some videos to signed-in users; if this one needs a sign-in I'll tell you "
+                           "rather than work around it.")
+        return _use_public_download(res, source, why=f"This looks like a public {name} video, so")
+    res.reasons.append(f"{name} has no official way for apps to fetch videos, and downloading public videos is switched "
+                       "off in Settings → Sources.")
+    res.alternatives += [ALT["enable_downloads"], ALT["upload"]]
+    return res
+
+
 def resolve(db: Session, source: Source) -> AccessResult:
     if source.platform == "upload":
         res = AccessResult(state=FULL_MEDIA_ACCESS, platform="upload", source_type="file", method="upload",
@@ -539,17 +556,20 @@ def resolve(db: Session, source: Source) -> AccessResult:
         res.acquire = {"asset_id": str(source.media_asset_id)}
         return res
     from ..services import control
+    from .urls import SOCIAL_SOURCES
 
-    if source.platform in ("youtube", "instagram", "gdrive", "direct") and \
-            control.integration_disabled_by_owner(db, f"source:{source.platform}"):
+    switch = "source:social" if source.platform in SOCIAL_SOURCES else f"source:{source.platform}"
+    if source.platform in ("youtube", "instagram", "gdrive", "direct", *SOCIAL_SOURCES) and \
+            control.integration_disabled_by_owner(db, switch):
         res = AccessResult(state=ACCESS_DENIED, platform=source.platform, source_type=source.source_type)
-        res.reasons.append(f"{control.INTEGRATIONS[f'source:{source.platform}']} is turned off in Settings → Automation & safety.")
+        res.reasons.append(f"{control.INTEGRATIONS[switch]} is turned off in Settings → Automation & safety.")
         res.checks.append({"check": "integration_switch", "result": "disabled by owner"})
         res.alternatives.append({"action": "enable_integration", "label": "Turn it back on in Settings",
                                  "href": "/settings#automation"})
         return res
     resolver = {"youtube": _resolve_youtube, "instagram": _resolve_instagram, "gdrive": _resolve_drive,
-                "direct": _resolve_direct, "live_ingest": _resolve_live_ingest}.get(source.platform)
+                "direct": _resolve_direct, "live_ingest": _resolve_live_ingest,
+                **dict.fromkeys(SOCIAL_SOURCES, _resolve_social)}.get(source.platform)
     if resolver is None:
         return AccessResult(state=UNSUPPORTED_SOURCE, platform=source.platform, source_type=source.source_type,
                             reasons=["This kind of link isn't supported."])

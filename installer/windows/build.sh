@@ -8,12 +8,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd ../.. && pwd)"
-VERSION="${1:-0.4.1}"
+VERSION="${1:-0.5.0}"
 BUILD="$PWD/build"
 PAYLOAD="$BUILD/payload"
 rm -rf "$PAYLOAD"
 mkdir -p "$PAYLOAD"
-( cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- backend installer/windows/scripts docs config \
+( cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- backend installer/windows/scripts docs config deploy/oauth-relay \
     README.md LICENSE* THIRD_PARTY_NOTICES* | grep -zv '^backend/tests/' | tar --null -T - -cf - ) | tar -xf - -C "$PAYLOAD"
 if [[ -f "$ROOT/config/oauth-apps.json" ]]; then
   echo "Including config/oauth-apps.json (one-click Connect for everyone using this build)"

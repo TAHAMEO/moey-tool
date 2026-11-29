@@ -1,0 +1,289 @@
+"""TikTok, Facebook Pages and Pinterest: sign-in, publishing and new download sources.
+
+CONTRACT tests against a local fake of the documented APIs (tests/fakes/social_server.py) — real
+posting needs the owner's own platform apps and is not claimed here.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from sqlalchemy import select
+
+from clipforge.config import get_settings
+from clipforge.db.base import session_scope, utcnow
+from clipforge.db.models import Job, Publication, SocialAccount, Source
+from clipforge.ingestion import public_download, resolver
+from clipforge.ingestion.urls import detect
+from clipforge.media import metadata
+from clipforge.platforms import tiktok
+from clipforge.publishing import social_publish
+from clipforge.security.crypto import read_secret_json, store_secret
+from clipforge.services import app_settings
+from tests.fakes.social_server import FakeSocial
+from tests.test_publishing import _make_package, _publish
+
+pytestmark = pytest.mark.contract
+
+
+@pytest.fixture
+def social(monkeypatch):
+    with FakeSocial() as fake:
+        for key in ("TIKTOK_AUTH_BASE", "TIKTOK_API_BASE", "FACEBOOK_AUTH_BASE", "FACEBOOK_GRAPH_BASE",
+                    "FACEBOOK_UPLOAD_BASE", "PINTEREST_AUTH_BASE", "PINTEREST_API_BASE"):
+            monkeypatch.setenv(f"CLIPFORGE_{key}", fake.base)
+        monkeypatch.setenv("CLIPFORGE_PUBLIC_BASE_URL", "https://clips.example.com")
+        monkeypatch.setattr(social_publish, "POLL_S", 0.05)
+        get_settings.cache_clear()
+        yield fake
+    get_settings.cache_clear()
+
+
+def _account(platform: str, external_id: str, tokens: dict, meta: dict | None = None) -> uuid.UUID:
+    with session_scope() as db:
+        account = SocialAccount(platform=platform, external_account_id=external_id, display_name=platform, meta=meta or {},
+                                status="connected")
+        db.add(account)
+        db.flush()
+        account.secret_id = store_secret(db, f"oauth:{platform}:{account.id}", tokens).id
+        return account.id
+
+
+def _later(days: float = 30) -> str:
+    return (utcnow() + timedelta(days=days)).isoformat()
+
+
+def _publication() -> Publication:
+    with session_scope() as db:
+        row = db.execute(select(Publication)).scalar_one()
+        db.expunge(row)
+        return row
+
+
+# ------------------------------------------------------------------ connecting (one-time app + one click)
+def _sign_in(owner_client, provider: str, client_id: str, secret: str, code: str):
+    saved = owner_client.put(f"/api/connections/apps/{provider}", json={"client_id": client_id, "client_secret": secret})
+    assert saved.status_code == 200, saved.text
+    started = owner_client.post(f"/api/connections/{provider}/start", json={"origin": "https://clips.example.com"})
+    assert started.status_code == 200, started.text
+    query = parse_qs(urlsplit(started.json()["auth_url"]).query)
+    assert query["redirect_uri"] == [f"https://clips.example.com/api/connections/{provider}/callback"]
+    done = owner_client.get(f"/api/connections/{provider}/callback", params={"state": query["state"][0], "code": code},
+                            follow_redirects=False)
+    assert done.status_code in (302, 307) and f"connected={provider}" in done.headers["location"], done.headers.get("location")
+    return query
+
+
+def test_connect_tiktok_facebook_and_pinterest(owner_client, social):
+    query = _sign_in(owner_client, "tiktok", "ttkey12345", "tt-secret-value-1", social.tiktok_code)
+    assert query["client_key"] == ["ttkey12345"] and "video.publish" in query["scope"][0]
+    _sign_in(owner_client, "facebook", "1234567890", "fb-secret-value-1", social.facebook_code)
+    _sign_in(owner_client, "pinterest", "1234567", "pin-secret-value-1", social.pinterest_code)
+    accounts = owner_client.get("/api/connections").json()["accounts"]
+    by_platform = {}
+    for a in accounts:
+        by_platform.setdefault(a["platform"], []).append(a)
+    assert by_platform["tiktok"][0]["display_name"] == "Moey"
+    assert sorted(a["display_name"] for a in by_platform["facebook"]) == ["Moey Clips", "Moey Gaming"]  # one per Page
+    pin = by_platform["pinterest"][0]
+    assert pin["meta"]["board_id"] == "b-1" and len(pin["meta"]["boards"]) == 2
+    picked = owner_client.patch(f"/api/connections/{pin['id']}", json={"board_id": "b-2"}).json()
+    assert picked["meta"]["board_id"] == "b-2"
+    assert owner_client.patch(f"/api/connections/{pin['id']}", json={"board_id": "nope"}).status_code == 400
+    with session_scope() as db:
+        page = db.execute(select(SocialAccount).where(SocialAccount.external_account_id == "111")).scalar_one()
+        assert read_secret_json(db, page.secret_id)["access_token"] == "fb-page-111"  # the Page's own token
+    apps_status = owner_client.get("/api/connections").json()["apps"]
+    assert apps_status["tiktok"]["configured"] and apps_status["tiktok"]["source"] == "saved"
+
+
+def test_sign_in_needs_https_or_the_relay(owner_client, social, monkeypatch):
+    monkeypatch.setenv("CLIPFORGE_PUBLIC_BASE_URL", "http://localhost:3000")
+    get_settings.cache_clear()
+    owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1"})
+    refused = owner_client.post("/api/connections/tiktok/start", json={"origin": "http://localhost:3000"})
+    assert refused.status_code == 400 and "relay" in refused.json()["error"]["message"]
+    owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1",
+                                                           "relay_url": "https://moey.github.io/relay/connect.html"})
+    started = owner_client.post("/api/connections/tiktok/start", json={"origin": "http://localhost:3000"}).json()
+    query = parse_qs(urlsplit(started["auth_url"]).query)
+    assert query["redirect_uri"] == ["https://moey.github.io/relay/connect.html"]
+    assert query["state"][0].startswith("tiktok.") and query["state"][0].endswith(".l3000")  # where the relay forwards
+    bad = owner_client.put("/api/connections/apps/tiktok", json={"client_id": "not valid!", "client_secret": "x" * 20})
+    assert bad.status_code == 422
+
+
+# ------------------------------------------------------------------ TikTok
+def test_tiktok_draft_goes_to_the_inbox_in_chunks(social, tmp_path):
+    _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh", "expires_at": _later()},
+             {"username": "moey"})
+    job = _publish(_make_package(tmp_path, "tiktok"))
+    assert job.status == "completed", job.error
+    upload = next(iter(social.tiktok_uploads.values()))
+    assert upload["direct"] is False and upload["post_info"] is None  # inbox: the creator finishes in TikTok
+    assert upload["received"] == upload["source"]["video_size"] and upload["ranges"][0].startswith("bytes 0-")
+    pub = _publication()
+    assert pub.status == "published" and pub.verification["draft"] is True
+    with session_scope() as db:
+        assert not db.execute(select(Job).where(Job.type == "analytics.collect")).scalars().all()  # nothing to measure yet
+
+
+def test_tiktok_direct_post_with_the_owners_privacy_choice(social, tmp_path):
+    _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh", "expires_at": _later()},
+             {"username": "moey"})
+    with session_scope() as db:
+        app_settings.update_section(db, "publishing", {"tiktok_mode": "direct", "tiktok_privacy": "PUBLIC_TO_EVERYONE",
+                                                       "tiktok_allow_comments": False})
+    job = _publish(_make_package(tmp_path, "tiktok"))
+    assert job.status == "completed", job.error
+    upload = next(iter(social.tiktok_uploads.values()))
+    info = upload["post_info"]
+    assert upload["direct"] and info["privacy_level"] == "PUBLIC_TO_EVERYONE"
+    assert info["disable_comment"] is True and info["disable_stitch"] is True  # owner's choice; creator has stitch off
+    assert info["title"].startswith("Never compete on price.") and info["video_cover_timestamp_ms"] == 500
+    pub = _publication()
+    assert pub.external_url == "https://www.tiktok.com/@moey/video/7400000000000000001"
+    with session_scope() as db:
+        assert db.execute(select(Job).where(Job.type == "analytics.collect")).scalars().all()
+
+
+def test_tiktok_refuses_what_the_account_cannot_post(social, tmp_path):
+    _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh", "expires_at": _later()})
+    with session_scope() as db:
+        app_settings.update_section(db, "publishing", {"tiktok_mode": "direct", "tiktok_privacy": "MUTUAL_FOLLOW_FRIENDS"})
+    job = _publish(_make_package(tmp_path, "tiktok"))
+    assert job.status == "failed" and "can't post as mutual follow friends" in job.error["message"]
+    social.tiktok_max_duration = 1
+    with session_scope() as db:
+        app_settings.update_section(db, "publishing", {"tiktok_privacy": "SELF_ONLY"})
+    job = _publish(_make_package(tmp_path, "tiktok", seconds=3))
+    assert job.status == "failed" and "up to 1 s" in job.error["message"]
+    assert social.tiktok_uploads == {}
+
+
+def test_tiktok_posting_limit_moves_the_post_later(social, tmp_path):
+    _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh", "expires_at": _later()})
+    social.tiktok_spam_limit = True
+    job = _publish(_make_package(tmp_path, "tiktok"))
+    assert job.status == "completed" and job.status_label == "Scheduled", job.error
+
+
+def test_tiktok_refreshes_an_expired_access_token(social):
+    account_id = _account("tiktok", "tt-open-1", {"access_token": "tt-old", "refresh_token": "tt-refresh",
+                                                  "expires_at": (utcnow() - timedelta(minutes=5)).isoformat()})
+    with session_scope() as db:
+        store_secret(db, "oauth-app:tiktok", {"client_id": "ttkey12345", "client_secret": "tt-secret-value-1"})
+    with session_scope() as db:
+        token = tiktok.access_token(db, db.get(SocialAccount, account_id))
+        assert token == "tt-access-2"
+        assert read_secret_json(db, db.get(SocialAccount, account_id).secret_id)["access_token"] == "tt-access-2"
+
+
+def test_tiktok_chunk_plan():
+    assert tiktok.chunk_plan(4 * 1024 * 1024) == (4 * 1024 * 1024, 1)  # under 5 MB: one chunk
+    chunk, count = tiktok.chunk_plan(25 * 1024 * 1024)
+    assert chunk == 10 * 1024 * 1024 and count == 2  # the last chunk takes the remaining 15 MB
+
+
+# ------------------------------------------------------------------ Facebook
+def test_facebook_reel_on_a_page(social, tmp_path):
+    _account("facebook", "111", {"access_token": "fb-page-111"}, {"page_name": "Moey Clips"})
+    job = _publish(_make_package(tmp_path, "facebook"))
+    assert job.status == "completed", job.error
+    reel = next(iter(social.facebook_reels.values()))
+    assert reel["page"] == "111" and reel["finished"] and reel["description"].startswith("Never compete on price.")
+    pub = _publication()
+    assert pub.external_url.startswith("https://www.facebook.com/reel/") and pub.verification["page_id"] == "111"
+
+
+# ------------------------------------------------------------------ Pinterest
+def test_pinterest_video_pin_on_the_chosen_board(social, tmp_path):
+    _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()},
+             {"board_id": "b-2", "boards": [{"id": "b-2", "name": "Tips"}]})
+    job = _publish(_make_package(tmp_path, "pinterest"))
+    assert job.status == "completed", job.error
+    pin = social.pins[0]
+    assert pin["board_id"] == "b-2" and pin["title"] == "Never compete on price #shorts"[:100]
+    assert pin["media_source"]["cover_image_key_frame_time"] == 0
+    assert _publication().external_url == f"https://www.pinterest.com/pin/{pin['id']}/"
+
+
+def test_pinterest_needs_a_board(social, tmp_path):
+    _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()})
+    job = _publish(_make_package(tmp_path, "pinterest"))
+    assert job.status == "failed" and "Pinterest board" in job.error["message"]
+
+
+# ------------------------------------------------------------------ copy per platform
+def test_copy_for_every_platform():
+    copy = metadata.local_copy("The biggest pricing mistake is charging by the hour. Charge for the result instead. "
+                               "Clients pay for outcomes.", "The biggest pricing mistake is charging by the hour.")
+    tik = copy.for_platform("tiktok")
+    assert tik["caption"].startswith("The biggest pricing mistake") and len(tik["hashtags"]) <= 4
+    pin = copy.for_platform("pinterest")
+    assert "#shorts" not in pin["title"] and len(pin["title"]) <= 100 and pin["description"]
+    fb = copy.for_platform("facebook")
+    assert "#reels" not in fb["caption"] and fb["title"]
+    assert copy.for_platform("youtube")["title"].endswith("#shorts")
+
+
+# ------------------------------------------------------------------ downloading from more sites
+@pytest.mark.parametrize(("url", "platform", "external_id"), [
+    ("https://www.tiktok.com/@moey/video/7312345678901234567", "tiktok", "7312345678901234567"),
+    ("https://www.facebook.com/reel/112233445566", "facebook", "112233445566"),
+    ("https://www.twitch.tv/videos/2134567890", "twitch", "2134567890"),
+    ("https://clips.twitch.tv/FunnySlug-abc", "twitch", "clip:FunnySlug-abc"),
+    ("https://www.pinterest.com/pin/123456789012345678/", "pinterest", "123456789012345678"),
+    ("https://x.com/user/status/1790000000000000000", "x", "1790000000000000000"),
+    ("https://vimeo.com/76979871", "vimeo", "76979871"),
+    ("https://www.reddit.com/r/videos/comments/abc123/title/", "reddit", "abc123"),
+    ("https://www.dailymotion.com/video/x8abc12", "dailymotion", "x8abc12"),
+])
+def test_links_from_more_sites_are_recognised(url, platform, external_id):
+    found = detect(url)
+    assert found.valid and found.platform == platform and found.external_id == external_id
+
+
+def test_a_twitch_channel_is_explained_not_downloaded():
+    found = detect("https://www.twitch.tv/somestreamer")
+    assert not found.valid and "past broadcast" in found.hint
+
+
+def test_social_sources_download_publicly_or_explain(db):
+    source = Source(platform="tiktok", source_type="short", external_id="7312345678901234567",
+                    normalized_url="https://www.tiktok.com/@moey/video/7312345678901234567",
+                    original_url="https://www.tiktok.com/@moey/video/7312345678901234567")
+    db.add(source)
+    db.flush()
+    result = resolver.resolve(db, source)
+    assert result.method == "public_download" and result.acquire["url"].startswith("https://www.tiktok.com/")
+    app_settings.update_section(db, "sources", {"public_downloads": False})
+    result = resolver.resolve(db, source)
+    assert result.method is None and any(a["action"] == "enable_downloads" for a in result.alternatives)
+    for name in ("tiktok", "facebook", "twitch:vod", "twitch:clips", "pinterest", "twitter", "vimeo", "reddit"):
+        assert name in public_download.ALLOWED_EXTRACTORS
+
+
+def test_tiktok_numbers_are_collected_for_learning(social, tmp_path):
+    from clipforge.analytics import collect
+
+    _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh", "expires_at": _later()},
+             {"username": "moey"})
+    with session_scope() as db:
+        app_settings.update_section(db, "publishing", {"tiktok_mode": "direct", "tiktok_privacy": "SELF_ONLY"})
+    assert _publish(_make_package(tmp_path, "tiktok")).status == "completed"
+    with session_scope() as db:
+        publication = db.execute(select(Publication)).scalar_one()
+        snapshot = collect.collect(db, publication)
+        assert snapshot.metrics == {"views": 1200.0, "likes": 80.0, "comments": 4.0, "shares": 9.0}
+        assert "watch_time" in snapshot.unavailable  # reported as unavailable, never invented
+
+
+def test_the_relay_page_can_be_downloaded_from_the_app(owner_client):
+    page = owner_client.get("/api/connections/relay-page")
+    assert page.status_code == 200 and "text/html" in page.headers["content-type"]
+    assert 'PROVIDERS = ["instagram", "tiktok", "facebook", "pinterest"]' in page.text
+    assert "connect.html" in page.headers.get("content-disposition", "")

@@ -171,6 +171,16 @@ no cost, nothing leaves the PC.
    *Qwen 2.5 7B* answers better but needs about 8 GB of free memory. The card shows the download's
    progress (size, speed, time left); when it finishes the model is connected by itself.
 
+Once a model is connected, the card also sets how it works:
+
+- **Think before answering** (on): models that can reason work the problem through first —
+  better decisions, longer answers on a CPU. **Thinking length** sets how far.
+- **Time limit per answer** (15 minutes): a model on a laptop CPU needs minutes, not seconds.
+- **What Brain Chat may do**: *Full access* (change any setting and act; every change has
+  **Undo**) or *Ask me first*. Spending money, publishing without asking and deleting files sooner
+  always ask first.
+- **What it did lately**: each answer, how long it took, and whether it ran out of time.
+
 LM Studio, Jan and a llama.cpp server are found too (*Use it*). On the Windows app a running
 Ollama that already has a model is connected automatically the first time Brain Chat needs one.
 Docker installs: start the optional server with `docker compose --profile local-ai up -d`
@@ -189,6 +199,25 @@ CLIPFORGE picks a model per task automatically and moves to the next connection 
 runs out of credit; a failing connection is paused briefly and retried later. Without any AI
 connection CLIPFORGE still works: transcription, analysis, editing and captions are local, and
 titles come from templates.
+
+## Full automation
+
+The **Full automation** page runs CLIPFORGE by itself: every few hours it reads what's trending
+(YouTube's trending chart and your niche searches, Pinterest Trends), finds videos **you may use**
+about those topics (your own first; Creative Commons and channels that gave you permission only if
+you switch them on, always credited), makes Shorts from them, and — if you let it — publishes them
+across your accounts, giving each account different Shorts that fit its topics, at its best hours.
+It learns from your own numbers which topics and hours work. Every run lists what it found, chose
+and skipped, and why. Switching it on (and letting it publish by itself) always asks first; pause
+and the emergency stop work as everywhere. Details: [AUTOMATION.md](AUTOMATION.md).
+
+## Skills
+
+The editing know-how the AI applies: 42 shipped skills (hooks, story, comedy timing, clean cuts,
+framing, captions, titles, one per platform, posting strategy) plus your own. Switch skills off,
+rewrite them, add your own (or describe one and let the AI draft it), and apply a skill's
+recommended settings in one click. In Brain Chat: “make a skill: gaming clips always end on the
+kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 
 ## Learning Center
 
@@ -209,9 +238,9 @@ titles come from templates.
 
 | Section | |
 |---|---|
-| Publishing | Ask me first / Publish automatically / Drafts only; platforms; time zone; late-post limit; daily limits; YouTube visibility, playlist, caption track; Instagram feed sharing; made-for-kids |
-| Accounts | Connect or disconnect YouTube, Instagram and Google Drive with one click (sign-in on the platform's own page in a pop-up); a guided one-time set-up if this copy doesn't have its Google/Instagram app built in |
-| Sources | Download public YouTube/Instagram videos (on/off) |
+| Publishing | Ask me first / Publish automatically / Drafts only; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels, Pinterest); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); Pinterest link to the full video; made-for-kids |
+| Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages, Pinterest and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; the Pinterest board; a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
+| Sources | Download public videos (on/off): YouTube, Instagram, TikTok, Facebook, Twitch past broadcasts and clips, Pinterest, X, Vimeo, Reddit, Dailymotion — up to Full HD |
 | Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
 | Brand | Channel name, accent colour (highlighted caption word), watermark and its position |
 | Live streams | Create live sessions and get the SRT address for OBS |

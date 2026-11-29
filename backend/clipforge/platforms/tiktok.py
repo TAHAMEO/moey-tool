@@ -1,0 +1,208 @@
+"""TikTok (Login Kit + Content Posting API v2, open.tiktokapis.com).
+
+* OAuth: authorization code -> access token (24 h) + refresh token (365 d), refreshed before expiry.
+* Posting: ``creator_info`` first (privacy options, max duration), then either
+  - **direct post** (``video.publish``): the video goes live with the chosen privacy — TikTok only
+    lets apps that passed its audit post publicly; an unaudited app's posts are private
+    ("SELF_ONLY"), and TikTok may require the account itself to be private; or
+  - **draft** (``video.upload``, default): the video lands in the creator's TikTok inbox and they
+    finish posting in the TikTok app — works for every app.
+* Upload: ``FILE_UPLOAD`` in chunks (5-64 MB each, the last one takes the remainder) with
+  ``Content-Range``; then the publish status is polled.
+* Numbers: ``video.list`` (views, likes, comments, shares) for posted videos.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+import uuid
+from datetime import timedelta
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from ..config import get_settings
+from ..db.models import SocialAccount
+from . import social
+from .http import PlatformError, request
+
+SCOPES = ["user.info.basic", "video.publish", "video.upload", "video.list"]
+PRIVACY = ("PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY")
+MIN_CHUNK = 5 * 1024 * 1024
+MAX_CHUNK = 64 * 1024 * 1024
+TOKEN_ERRORS = ("access_token_invalid", "token_not_authorized_for_specified_open_id", "invalid_grant")
+QUOTA_ERRORS = ("rate_limit_exceeded", "spam_risk_too_many_posts", "spam_risk_user_banned_from_posting",
+                "reached_active_user_cap")
+
+
+def _api(path: str) -> str:
+    return f"{get_settings().tiktok_api_base.rstrip('/')}{path}"
+
+
+def _error(response) -> PlatformError:
+    return social.api_error("tiktok", response, token_codes=TOKEN_ERRORS, quota_codes=QUOTA_ERRORS)
+
+
+def _ok(response) -> dict:
+    """TikTok answers 200 with ``error.code == "ok"`` on success."""
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    code = ((body.get("error") or {}).get("code") or "ok") if isinstance(body, dict) else "ok"
+    if response.status_code not in (200, 201) or code != "ok":
+        raise _error(response)
+    return body.get("data") or {}
+
+
+# ------------------------------------------------------------------ sign-in
+def start(db: Session, user_id: uuid.UUID, *, origin: str | None = None) -> str:
+    app = social.app_or_fail(db, "tiktok")
+    return social.start(db, "tiktok", user_id, f"{get_settings().tiktok_auth_base.rstrip('/')}/v2/auth/authorize/",
+                        {"client_key": app.client_id, "scope": ",".join(SCOPES), "response_type": "code"},
+                        origin=origin)
+
+
+def _token(data: dict) -> dict:
+    response = request("tiktok", "POST", _api("/v2/oauth/token/"), data=data,
+                       headers={"Content-Type": "application/x-www-form-urlencoded"})
+    body = response.json() if response.content else {}
+    if response.status_code != 200 or "access_token" not in body:
+        raise PlatformError("tiktok", f"TikTok sign-in failed: {body.get('error_description') or body.get('error') or response.text[:200]}",
+                            status=response.status_code, reason="token")
+    return {"access_token": body["access_token"], "refresh_token": body.get("refresh_token"),
+            "open_id": body.get("open_id"), "scope": body.get("scope", ""),
+            "expires_at": social.expires(body.get("expires_in"), 86_400),
+            "refresh_expires_at": social.expires(body.get("refresh_expires_in"), 31_536_000)}
+
+
+def finish(db: Session, state: str, code: str, user_id: uuid.UUID) -> dict:
+    row = social.take_state(db, "tiktok", state, user_id)
+    app = social.app_or_fail(db, "tiktok")
+    return _token({"client_key": app.client_id, "client_secret": app.client_secret, "code": code,
+                   "grant_type": "authorization_code", "redirect_uri": row.redirect_uri})
+
+
+def access_token(db: Session, account: SocialAccount) -> str:
+    data = social.tokens(db, account)
+    if social.needs_refresh(data, margin=timedelta(minutes=30)):
+        app = social.app_or_fail(db, "tiktok")
+        try:
+            fresh = _token({"client_key": app.client_id, "client_secret": app.client_secret,
+                            "grant_type": "refresh_token", "refresh_token": data.get("refresh_token") or ""})
+        except PlatformError as exc:
+            account.status = "reauth_required"
+            raise PlatformError("tiktok", "TikTok access expired. Reconnect the account.", reason="token") from exc
+        data.update({k: v for k, v in fresh.items() if v})
+        social.update_tokens(db, account, data)
+    return data["access_token"]
+
+
+def me(token: str) -> dict:
+    response = request("tiktok", "GET", _api("/v2/user/info/"), headers={"Authorization": f"Bearer {token}"},
+                       params={"fields": "open_id,union_id,avatar_url,display_name,username"})
+    return _ok(response).get("user") or {}
+
+
+def revoke(db: Session, account: SocialAccount) -> None:
+    app = social.app_or_fail(db, "tiktok")
+    try:
+        request("tiktok", "POST", _api("/v2/oauth/revoke/"), max_attempts=2,
+                data={"client_key": app.client_id, "client_secret": app.client_secret,
+                      "token": social.tokens(db, account).get("access_token", "")})
+    except PlatformError:
+        pass  # disconnecting locally must work even if TikTok can't be reached
+
+
+# ------------------------------------------------------------------ posting
+def creator_info(token: str) -> dict:
+    response = request("tiktok", "POST", _api("/v2/post/publish/creator_info/query/"), json={},
+                       headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"})
+    return _ok(response)
+
+
+def chunk_plan(size: int) -> tuple[int, int]:
+    """(chunk size, chunk count): one chunk under 5 MB; else 10 MB chunks (the last one takes the rest)."""
+    if size <= MIN_CHUNK:
+        return size, 1
+    chunk = min(MAX_CHUNK, max(MIN_CHUNK, 10 * 1024 * 1024))
+    return chunk, max(1, math.floor(size / chunk))
+
+
+def init_upload(token: str, size: int, *, mode: str, caption: str = "", privacy: str = "SELF_ONLY",
+                disable_comment: bool = False, disable_duet: bool = False, disable_stitch: bool = False,
+                cover_ms: int | None = None) -> dict:
+    """Start a direct post (``mode="direct"``) or a draft in the creator's inbox (``"draft"``)."""
+    chunk, count = chunk_plan(size)
+    body: dict = {"source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": chunk,
+                                  "total_chunk_count": count}}
+    path = "/v2/post/publish/inbox/video/init/"
+    if mode == "direct":
+        path = "/v2/post/publish/video/init/"
+        body["post_info"] = {"title": caption[:2200], "privacy_level": privacy, "disable_comment": disable_comment,
+                             "disable_duet": disable_duet, "disable_stitch": disable_stitch,
+                             **({"video_cover_timestamp_ms": int(cover_ms)} if cover_ms is not None else {})}
+    response = request("tiktok", "POST", _api(path), json=body,
+                       headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"})
+    data = _ok(response)
+    return {"publish_id": data["publish_id"], "upload_url": data["upload_url"], "chunk_size": chunk, "chunks": count}
+
+
+def upload(upload_url: str, path: Path, *, chunk_size: int, chunks: int, start_chunk: int = 0,
+           on_chunk=None, cancelled=None) -> None:
+    size = path.stat().st_size
+    with open(path, "rb") as handle:
+        for n in range(start_chunk, chunks):
+            if cancelled and cancelled():
+                raise PlatformError("tiktok", "Publishing cancelled", reason="cancelled")
+            first = n * chunk_size
+            last = size - 1 if n == chunks - 1 else first + chunk_size - 1
+            handle.seek(first)
+            body = handle.read(last - first + 1)
+            response = request("tiktok", "PUT", upload_url, content=body, timeout=600,
+                               headers={"Content-Type": "video/mp4", "Content-Length": str(len(body)),
+                                        "Content-Range": f"bytes {first}-{last}/{size}"})
+            if response.status_code not in (200, 201, 206):
+                raise _error(response)
+            if on_chunk:
+                on_chunk(n + 1, chunks)
+
+
+def status(token: str, publish_id: str) -> dict:
+    response = request("tiktok", "POST", _api("/v2/post/publish/status/fetch/"), json={"publish_id": publish_id},
+                       headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"})
+    return _ok(response)
+
+
+def wait(token: str, publish_id: str, *, mode: str, timeout_s: float = 900, interval_s: float = 10,
+         cancelled=None) -> dict:
+    """Poll until TikTok has the post (direct) or has put it in the creator's inbox (draft)."""
+    done = {"PUBLISH_COMPLETE"} if mode == "direct" else {"SEND_TO_USER_INBOX", "PUBLISH_COMPLETE"}
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        info = status(token, publish_id)
+        if info.get("status") in done:
+            return info
+        if info.get("status") == "FAILED":
+            raise PlatformError("tiktok", f"TikTok could not post the video: {info.get('fail_reason') or 'failed'}",
+                                reason=str(info.get("fail_reason") or "failed"))
+        if cancelled and cancelled():
+            raise PlatformError("tiktok", "Publishing cancelled", reason="cancelled")
+        time.sleep(interval_s)
+    raise PlatformError("tiktok", "TikTok processing did not finish in time", retryable=True, reason="timeout")
+
+
+def video_url(username: str | None, post_id: str | None) -> str | None:
+    if not post_id:
+        return None
+    return f"https://www.tiktok.com/@{username}/video/{post_id}" if username else f"https://www.tiktok.com/video/{post_id}"
+
+
+def video_stats(token: str, video_ids: list[str]) -> dict[str, dict]:
+    """Views, likes, comments and shares per posted video (``video.list``)."""
+    response = request("tiktok", "POST", _api("/v2/video/query/"),
+                       params={"fields": "id,view_count,like_count,comment_count,share_count,create_time"},
+                       json={"filters": {"video_ids": video_ids[:20]}},
+                       headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"})
+    return {str(v.get("id")): v for v in _ok(response).get("videos", [])}

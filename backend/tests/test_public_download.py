@@ -146,7 +146,10 @@ def test_downloader_never_signs_in_or_fakes_location(monkeypatch, tmp_path):
     assert captured["cookiefile"] is None and captured["usenetrc"] is False and "cookiesfrombrowser" not in captured
     assert "username" not in captured and "password" not in captured
     assert captured["geo_bypass"] is False and captured["remote_components"] == []
-    assert captured["allowed_extractors"] == ["youtube", "instagram"] and captured["noplaylist"] is True
+    # Only the supported sites' extractors are loaded — never the generic page scraper or a catch-all.
+    allowed = captured["allowed_extractors"]
+    assert allowed == pd.ALLOWED_EXTRACTORS and {"youtube", "instagram", "tiktok", "facebook"} <= set(allowed)
+    assert not {"generic", "default", "all", ".*"} & set(allowed) and captured["noplaylist"] is True
     assert captured["js_runtimes"]["deno"]["path"]
 
 

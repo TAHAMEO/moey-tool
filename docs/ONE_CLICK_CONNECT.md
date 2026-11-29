@@ -1,4 +1,4 @@
-# One-click YouTube and Instagram connection
+# One-click connection: YouTube, Instagram, TikTok, Facebook, Pinterest
 
 In **Settings → Accounts** each platform has a **Connect** button. You sign in on Google's or
 Instagram's own page in a small pop-up; it closes by itself and the account shows as connected.
@@ -71,6 +71,25 @@ Instagram uses Meta's *Instagram API with Instagram login* (Business or Creator 
    `instagram_business_basic`, `instagram_business_content_publish` and
    `instagram_business_manage_insights` and must be switched to *Live*.
 
+## TikTok, Facebook Pages and Pinterest
+
+Same pattern: an app registered once (about 5 minutes; Settings → Accounts walks through it with
+the exact redirect address to copy), then one-click Connect. All three only return to `https://`
+addresses — on a PC, publish **one** relay page,
+[`deploy/oauth-relay/connect.html`](../deploy/oauth-relay/connect.html), on any HTTPS host (GitHub
+Pages works). It serves Instagram, TikTok, Facebook and Pinterest; it forwards the sign-in only to
+CLIPFORGE on the same computer (the platform and port come from CLIPFORGE's own `state`; anything
+else is refused).
+
+| Platform | Where | What to add | Notes |
+|---|---|---|---|
+| TikTok | developers.tiktok.com → Manage apps | Login Kit + Content Posting API (Direct Post optional); scopes `user.info.basic, video.upload, video.publish, video.list`; the redirect URI | Until TikTok reviews the app, use *Send to my TikTok inbox* (drafts you finish in the app); unaudited direct posts are private |
+| Facebook | developers.facebook.com → create app ("Manage everything on your Page") | Facebook Login (for Business) with the redirect URI; `pages_show_list, pages_read_engagement, pages_manage_posts, read_insights` | In development mode it works for your own Pages without review; each Page becomes its own account |
+| Pinterest | developers.pinterest.com/apps → Connect app | the redirect URI | Trial access to start; pick the board per account in Settings → Accounts |
+
+Twitch has no API for uploading videos, so it can't be a publishing target; Twitch past
+broadcasts and clips work as sources (public downloads).
+
 ## Build it in
 
 Create `config/oauth-apps.json` (start from `config/oauth-apps.example.json`):
@@ -78,7 +97,11 @@ Create `config/oauth-apps.json` (start from `config/oauth-apps.example.json`):
 ```json
 {
   "google": { "client_id": "…apps.googleusercontent.com", "client_secret": "GOCSPX-…", "kind": "desktop" },
-  "instagram": { "app_id": "…", "app_secret": "…", "relay_url": "https://you.github.io/clipforge-signin/instagram.html" }
+  "instagram": { "app_id": "…", "app_secret": "…", "relay_url": "https://you.github.io/clipforge-signin/instagram.html" },
+  "relay_url": "https://you.github.io/clipforge-signin/connect.html",
+  "tiktok": { "client_id": "client key", "client_secret": "…" },
+  "facebook": { "client_id": "app ID", "client_secret": "…" },
+  "pinterest": { "client_id": "app id", "client_secret": "…" }
 }
 ```
 
@@ -100,4 +123,6 @@ guided set-up — or run the code-for-token exchange on a server you control.
 - Settings → Accounts shows where each app comes from (*built into this copy*, *set up in
   CLIPFORGE*, *from the server settings*) and lets admins change or remove a saved one.
 - `docker compose exec api clipforge doctor` lists the Google and Instagram apps and their type.
+- The TikTok, Facebook and Pinterest app secrets are confidential like Meta's: building them into an
+  installer exposes them to anyone with it — leave them out to have each user register their own.
 - Sign-in errors come back to the Settings page with Google's or Instagram's reason.

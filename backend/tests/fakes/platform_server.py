@@ -45,6 +45,11 @@ class FakePlatforms:
         self.instagram_code = "AQ-good-code"
         self.token_requests: list[dict] = []
         self.publish_calls: list[float] = []  # time.time() of each Instagram media_publish
+        #: Full automation: trending chart per region, videos search can find, the owner's channel uploads.
+        self.trending: dict[str, list[dict]] = {}
+        self.searchable: list[dict] = []
+        self.searches: list[dict] = []
+        self.channel_uploads: list[dict] = []
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -82,15 +87,31 @@ class FakePlatforms:
                         return self._send(200, {"title": item["snippet"]["title"], "author_name": item["snippet"]["channelTitle"],
                                                 "thumbnail_url": "https://i.ytimg.com/vi/x/hq.jpg"})
                     return self._send(401 if item else 404, {})
+                if path == "/youtube/v3/videos" and q.get("chart") == "mostPopular":
+                    return self._send(200, {"items": server.trending.get(q.get("regionCode", "US"), [])})
+                if path == "/youtube/v3/search":
+                    server.searches.append(q)
+                    items = [v for v in server.searchable
+                             if all(w in (v["snippet"]["title"] + " " + v["snippet"].get("description", "")).lower()
+                                    for w in q.get("q", "").lower().split())
+                             and (q.get("videoLicense") != "creativeCommon" or v["status"]["license"] == "creativeCommon")
+                             and (not q.get("channelId") or v["snippet"]["channelId"] == q["channelId"])]
+                    return self._send(200, {"items": [{"id": {"kind": "youtube#video", "videoId": v["id"]},
+                                                       "snippet": v["snippet"]} for v in items]})
+                if path == "/youtube/v3/playlistItems":
+                    return self._send(200, {"items": [{"snippet": {**v["snippet"], "resourceId": {"videoId": v["id"]}}}
+                                                      for v in server.channel_uploads]})
                 if path == "/youtube/v3/videos":
                     if server.quota_exceeded:
                         return self._send(403, {"error": {"code": 403, "message": "quota", "errors": [{"reason": "quotaExceeded"}]}})
                     ids = q.get("id", "").split(",")
                     items = [server.videos[i] for i in ids if i in server.videos]
                     items += [server.uploaded_videos[i] for i in ids if i in server.uploaded_videos]
+                    items += [v for v in server.searchable if v["id"] in ids and v["id"] not in server.videos]
                     return self._send(200, {"items": items})
                 if path == "/youtube/v3/channels":
-                    return self._send(200, {"items": [{"id": server.channel_id, "snippet": {"title": "Owner Channel"}}]})
+                    return self._send(200, {"items": [{"id": server.channel_id, "snippet": {"title": "Owner Channel"},
+                                                       "contentDetails": {"relatedPlaylists": {"uploads": "UU_OWNER"}}}]})
                 if path == "/youtube/v3/captions":
                     return self._send(200, {"items": server.captions.get(q.get("videoId"), [])})
                 if m := re.fullmatch(r"/youtube/v3/captions/([\w-]+)", path):

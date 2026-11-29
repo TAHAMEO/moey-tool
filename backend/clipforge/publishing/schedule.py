@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from ..db.base import session_scope, utcnow
 from ..db.models import Clip, Job, OutputPackage, Project, Publication, SocialAccount
+from ..ingestion.urls import display_name
 from ..jobs import queue
 from ..platforms import google, youtube
 from ..platforms.http import PlatformError
@@ -102,23 +103,28 @@ def _day_window(when: datetime, tz: ZoneInfo) -> tuple[datetime, datetime]:
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
-def day_load(db: Session, platform: str, when: datetime, tz: ZoneInfo, *, exclude: uuid.UUID | None = None) -> int:
-    """Posts on that local day: already published plus scheduled."""
+def day_load(db: Session, platform: str, when: datetime, tz: ZoneInfo, *, exclude: uuid.UUID | None = None,
+             account_id: uuid.UUID | None = None) -> int:
+    """Posts on that local day: already published plus scheduled — for one account when it is
+    named (each account has its own daily limit), else for the platform."""
     start, end = _day_window(when, tz)
-    published = db.execute(select(func.count()).select_from(Publication).where(
+    published_q = select(func.count()).select_from(Publication).where(
         Publication.platform == platform, Publication.status == "published",
-        Publication.published_at >= start, Publication.published_at < end)).scalar_one()
+        Publication.published_at >= start, Publication.published_at < end)
     query = select(func.count()).select_from(OutputPackage).where(
         OutputPackage.platform == platform, OutputPackage.status == "scheduled",
         OutputPackage.scheduled_at >= start, OutputPackage.scheduled_at < end)
+    if account_id is not None:
+        published_q = published_q.where(Publication.account_id == account_id)
+        query = query.where(OutputPackage.account_id == account_id)
     if exclude is not None:
         query = query.where(OutputPackage.id != exclude)
-    return published + db.execute(query).scalar_one()
+    return db.execute(published_q).scalar_one() + db.execute(query).scalar_one()
 
 
 def daily_limit(db: Session, platform: str) -> int:
     publishing = app_settings.get_section(db, "publishing")
-    return publishing.max_per_day_youtube if platform == "youtube" else publishing.max_per_day_instagram
+    return int(getattr(publishing, f"max_per_day_{platform}", publishing.max_per_day_instagram))
 
 
 def next_local_midnight(db: Session) -> datetime:
@@ -186,11 +192,11 @@ def apply(db: Session, package: OutputPackage, when: datetime) -> datetime:
     when = normalise(when)
     tz = zone(db)
     limit = daily_limit(db, package.platform)
-    load = day_load(db, package.platform, when, tz, exclude=package.id)
+    load = day_load(db, package.platform, when, tz, exclude=package.id, account_id=package.account_id)
     if load >= limit:
         local = when.astimezone(tz)
         raise ScheduleError(
-            f"{load} {'YouTube' if package.platform == 'youtube' else 'Instagram'} post(s) already go out on "
+            f"{load} {display_name(package.platform)} post(s) already go out on "
             f"{local.strftime('%a')} {local.day} {local.strftime('%b')} — your daily limit is {limit}. "
             "Pick another day or raise the limit in Settings → Publishing.", code="daily_limit")
     package.scheduled_at = when

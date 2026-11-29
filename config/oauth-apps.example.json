@@ -9,5 +9,18 @@
     "app_id": "1234567890123456",
     "app_secret": "replace-me",
     "relay_url": "https://your-name.github.io/clipforge-signin/instagram.html"
+  },
+  "relay_url": "https://your-name.github.io/clipforge-signin/connect.html",
+  "tiktok": {
+    "client_id": "aw1234567890abcd",
+    "client_secret": "replace-me"
+  },
+  "facebook": {
+    "client_id": "1234567890123456",
+    "client_secret": "replace-me"
+  },
+  "pinterest": {
+    "client_id": "1234567",
+    "client_secret": "replace-me"
   }
 }

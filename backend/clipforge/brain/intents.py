@@ -78,13 +78,17 @@ def wants_edit(text: str) -> bool:
     return bool(signal and reference)
 
 
+#: Every platform CLIPFORGE can publish to.
+PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook", "pinterest")
+
 #: Words that only make sense as settings ("60 fps", "framing", "watermark", "thinking"…).
 _SETTING_WORDS = re.compile(
     r"\b(\d{2,3}\s?fps|fps|frame ?rate|framing|thinking|think (longer|more|before)|time limit|timeout|watermark"
     r"|channel name|accent colou?r|brand colou?r|loudness|music volume|privacy|time ?zone|budget|paid (ai|apis?)"
     r"|local first|kinetic captions?|caption style|captions? (style|font|size)|punch[- ]?ins?|zooms?|b-?roll"
     r"|split[- ]?screen|motion effects?|re-?hooks?|loop(s|ing)?|filler words?|um and uh|dead air|pauses|silences?"
-    r"|hook (score|scoring|fix)|daily limit|posts? per day|approval|auto[- ]?publish|default|settings?)\b")
+    r"|hook (score|scoring|fix)|daily limit|posts? per day|approval|auto[- ]?publish|default|settings?"
+    r"|full automation|automation|autopilot|niche|trending topics?)\b")
 _CHANGE_WORDS = re.compile(
     r"\b(make|set|change|use|turn|switch|enable|disable|call|name|rename|render|increase|decrease|raise|lower|add"
     r"|remove|stop|start|always|keep|put|give|allow|let|want|prefer|more|less|faster|slower|bigger|smaller|higher"
@@ -98,7 +102,8 @@ def wants_settings(text: str) -> bool:
     if COUNT_RE.search(lower):  # "make 3 shorts with kinetic captions" asks for clips
         return False
     named = re.search(r"\b(call|name|rename)\s+(my\s+)?(channel|brand)\b", lower)
-    return bool(named or (_SETTING_WORDS.search(lower) and _CHANGE_WORDS.search(lower)))
+    skill = re.search(r"\b(skills?|house rules?)\b", lower)  # "make a skill: always end on the punchline"
+    return bool(named or skill or (_SETTING_WORDS.search(lower) and _CHANGE_WORDS.search(lower)))
 
 
 @dataclass
@@ -197,7 +202,15 @@ def _platforms(lower: str) -> list[str]:
         platforms.append("youtube")
     if re.search(r"\b(reels?|instagram|insta|ig)\b", lower):
         platforms.append("instagram")
-    if re.search(r"\b(both|all platforms|everywhere|both platforms)\b", lower):
+    if re.search(r"\b(tik ?tok|tiktoks?)\b", lower):
+        platforms.append("tiktok")
+    if re.search(r"\b(facebook|fb)\b", lower):
+        platforms.append("facebook")
+    if re.search(r"\bpinterest\b", lower):
+        platforms.append("pinterest")
+    if re.search(r"\b(all platforms|everywhere)\b", lower):
+        platforms = list(PUBLISH_PLATFORMS)
+    elif re.search(r"\b(both|both platforms)\b", lower) and not platforms:
         platforms = ["youtube", "instagram"]
     return platforms
 

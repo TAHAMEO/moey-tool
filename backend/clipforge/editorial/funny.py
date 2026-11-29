@@ -35,6 +35,12 @@ from .signals import SentenceTable, as_prompt_lines
 log = logging.getLogger(__name__)
 
 
+
+def _skills(text: str):
+    from .. import skills
+
+    return skills.prompt_block(text, task="select")
+
 def _q(text: str, limit: int) -> str:
     """A quoted excerpt, cut at a word boundary with an ellipsis when shortened."""
     text = text.strip()
@@ -247,6 +253,7 @@ def verify_with_llm(table: SentenceTable, moments: list[EditorialTimeline], cfg:
         lines = as_prompt_lines(table, lo, min(len(table) - 1, last + 1))
         roles = ", ".join(f"{s.role}: {s.first}-{s.last}" for s in m.segments)
         blocks.append(f"[{n}] ({roles}; setup may start anywhere in {lo}-{first})\n" + "\n".join(lines))
+    house_rules = _skills("funny comedy joke laugh")
     messages = [
         ChatMessage("system", "You are a comedy editor. Each numbered moment is a candidate funny clip: a setup, a "
                               "punchline and the reaction, shown as numbered sentences with measured cues. Laughter "
@@ -254,7 +261,7 @@ def verify_with_llm(table: SentenceTable, moments: list[EditorialTimeline], cfg:
                               "each moment decide is_comedy, rate funny 0-10, and give setup_first if the setup "
                               "really starts at an earlier shown sentence (else null). Return JSON "
                               "{\"verdicts\":[{\"id\",\"is_comedy\",\"funny\",\"setup_first\",\"reason\"}]} only. "
-                              + GUARD_INSTRUCTION),
+                              + house_rules + GUARD_INSTRUCTION),
         ChatMessage("user", fence("moments", "\n\n".join(blocks))),
     ]
     try:
@@ -265,6 +272,9 @@ def verify_with_llm(table: SentenceTable, moments: list[EditorialTimeline], cfg:
     except NoProviderAvailable as exc:
         log.info("Funny mode: no model to verify jokes (%s)", exc)
         return None
+    from .. import skills
+
+    skills.used(house_rules)
     by_id = {v.id: v for v in parsed.verdicts}
     for n, m in enumerate(moments):
         verdict = by_id.get(n)

@@ -39,14 +39,14 @@ DEFAULTS = ("default_count", "min_seconds", "max_seconds", "caption_style", "rem
 
 class Step(BaseModel):
     action: Literal["edit_clip", "set_title", "rerender", "change_default", "control", "set_setting", "read_settings",
-                    "undo_settings"]
+                    "undo_settings", "create_skill"]
     clip: int | None = Field(None, ge=0, le=50, description="clip number; 0 = every clip")
     trim_start_s: float | None = Field(None, ge=-60, le=120, description="seconds cut from the start (negative: start earlier)")
     trim_end_s: float | None = Field(None, ge=-60, le=120, description="seconds cut from the end (negative: end later)")
     caption_style: CaptionStyle | None = None
     burn_captions: bool | None = None
     title: str | None = Field(None, max_length=150)
-    platform: Literal["youtube", "instagram", "all"] | None = None
+    platform: Literal["youtube", "instagram", "tiktok", "facebook", "pinterest", "all"] | None = None
     setting: Literal["default_count", "min_seconds", "max_seconds", "caption_style", "remove_silences",
                      "punch_in_zoom", "burn_captions"] | None = None
     value: str | float | bool | list[str | float] | None = None
@@ -54,6 +54,11 @@ class Step(BaseModel):
     #: set_setting / read_settings: any section and setting from the catalog (services/settings_catalog.py).
     section: str | None = Field(None, max_length=40)
     key: str | None = Field(None, max_length=60)
+    #: create_skill: a house rule the owner describes, saved as an editing skill (clipforge/skills).
+    skill_name: str | None = Field(None, max_length=80)
+    instructions: str | None = Field(None, max_length=1500)
+    keywords: list[str] | None = Field(None, max_length=15)
+    tasks: list[Literal["select", "edit", "copy", "strategy"]] | None = None
 
 
 class Plan(BaseModel):
@@ -86,7 +91,7 @@ Possible steps:
 — change clip N (0 = every clip) and render it again. trim_start_s cuts S seconds from the start (negative starts earlier), \
 trim_end_s cuts E seconds from the end (negative ends later). STYLE is one of bold_pop, karaoke_fill, clean_lower, boxed, word_pop, highlight, \
 kinetic. Leave out what does not change.
-- {"action": "set_title", "clip": N, "title": "...", "platform": "youtube"|"instagram"|"all"} — a new title (max 100 characters).
+- {"action": "set_title", "clip": N, "title": "...", "platform": "youtube"|"instagram"|"tiktok"|"facebook"|"pinterest"|"all"} — a new title (max 100 characters).
 - {"action": "rerender", "clip": N} — render clip N again as it is.
 - {"action": "change_default", "setting": NAME, "value": V} — suggest a default for future videos (the owner confirms). \
 NAME is one of default_count, min_seconds, max_seconds, caption_style, remove_silences, punch_in_zoom, burn_captions.
@@ -94,6 +99,7 @@ NAME is one of default_count, min_seconds, max_seconds, caption_style, remove_si
 - {"action": "set_setting", "section": SECTION, "key": KEY, "value": V} — change ANY setting listed under "Settings" below (use the exact section and key, and a value of the listed type). Prefer this over change_default.
 - {"action": "read_settings", "section": SECTION} — when the setting you need is in a section that is not listed below: you will be asked again with that section listed. Use only this step in that case.
 - {"action": "undo_settings"} — put back the settings you changed last time.
+- {"action": "create_skill", "skill_name": "...", "instructions": "...", "keywords": [...], "tasks": [...]} — save a house rule the owner describes as an editing skill that you and the editor follow from now on. tasks: select (choosing moments), edit (cutting, framing, captions), copy (titles, captions, hashtags), strategy (what/when/where to post). instructions: concrete imperative rules (100-900 characters); keywords: words that signal when it applies.
 
 Rules: only make changes the owner asked for (or that their goal clearly needs — say which and why in "reply"). For advice, look at the clip data: scores go from 0 to 1 and the lowest \
 ones are the clip's weak points (hook = first 3 seconds, completeness, emotion, clarity, novelty, ...). Good Shorts \
@@ -293,10 +299,14 @@ def model_plan(text: str, facts: dict, *, memories: list[dict], turns: list[dict
     user = (f"{facts_text(facts)}\n\n{settings_context(text, extra=sections)}\n\nOwner preferences:\n{memory_lines}\n\n"
             + (f"Recent conversation:\n{history}\n\n" if history else "")
             + f"Owner's request: {text}")
+    house_rules = _skills_prompt(text)
     plan, result = hub.complete_json(
         TaskSpec("assistant", quality=1, temperature=0.2, max_tokens=1200, timeout_s=180,
                  project_id=uuid.UUID(project_id) if project_id else None),
-        [ChatMessage("system", SYSTEM + _skills_prompt(text)), ChatMessage("user", user)], Plan)
+        [ChatMessage("system", SYSTEM + "".join(house_rules)), ChatMessage("user", user)], Plan)
+    from .. import skills
+
+    skills.used(*house_rules)
     via = f"{result.connection_name} · {result.model}"
     wanted = [st.section for st in plan.steps if st.action == "read_settings" and st.section]
     if wanted and sections is None:
@@ -306,16 +316,19 @@ def model_plan(text: str, facts: dict, *, memories: list[dict], turns: list[dict
     return plan, via
 
 
-def _skills_prompt(text: str) -> str:
+def _skills_prompt(text: str) -> list:
     """Editing know-how that fits this request (clipforge/skills): how clips are cut and finished,
-    and — for questions about posting — strategy."""
+    and — for questions about posting — strategy. A list of skill blocks (each knows its skills)."""
     from .. import skills
 
-    block = skills.prompt_block(text, task="edit")
+    blocks = [skills.prompt_block(text, task="edit")]
     if re.search(r"\b(post|posting|publish|grow|growth|followers|views|trend|schedule|tiktok|instagram|youtube|"
                  r"facebook|pinterest)\b", text, re.IGNORECASE):
-        block += skills.prompt_block(text, task="strategy", k=2).replace("Editing skills to apply", "Posting skills to apply")
-    return block
+        strategy = skills.prompt_block(text, task="strategy", k=2)
+        relabelled = skills.SkillsBlock(strategy.replace("Editing skills to apply", "Posting skills to apply"))
+        relabelled.slugs = strategy.slugs
+        blocks.append(relabelled)
+    return blocks
 
 
 def make_plan(text: str, *, conversation_id: str | None, memories: list[dict], turns: list[dict]) -> dict:
@@ -362,11 +375,25 @@ def execute(plan: Plan, facts: dict, *, user_id: str, role: str) -> dict:
                 with session_scope() as db:
                     if step.control in ("hold_publishing", "resume_publishing"):
                         switch = "disable_integration" if step.control == "hold_publishing" else "enable_integration"
-                        for platform in ("youtube", "instagram"):
+                        from .intents import PUBLISH_PLATFORMS
+
+                        for platform in PUBLISH_PLATFORMS:
                             control.apply(db, switch, user_id=user, integration=f"publish:{platform}")
                     elif step.control:
                         control.apply(db, step.control, user_id=user)
                 done.append({"step": "Applied control", "detail": (step.control or "").replace("_", " ")})
+                continue
+            if step.action == "create_skill":
+                if not auth.role_at_least(role, "editor"):
+                    raise PermissionError("Only an editor can add skills.")
+                from .. import skills
+
+                with session_scope() as db:
+                    skill = skills.save(db, {"name": step.skill_name or "", "instructions": step.instructions or "",
+                                             "keywords": step.keywords or [], "tasks": step.tasks or ["edit"],
+                                             "category": "editing"}, user_id=user)
+                done.append({"step": "Saved a skill", "detail": f"“{skill.name}” — used from now on"})
+                cards.append({"type": "link", "href": "/skills", "label": "See your skills"})
                 continue
             if step.action in ("set_setting", "undo_settings"):
                 if not auth.role_at_least(role, "admin"):
@@ -401,6 +428,8 @@ def execute(plan: Plan, facts: dict, *, user_id: str, role: str) -> dict:
                     if detail:
                         done.append({"step": f"Clip {clip.rank}", "detail": detail})
         except clip_edits.EditError as exc:
+            problems.append(str(exc))
+        except LookupError as exc:
             problems.append(str(exc))
         except PermissionError as exc:
             problems.append(str(exc))

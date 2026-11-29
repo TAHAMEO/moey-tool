@@ -47,10 +47,24 @@ class AISettings(_Section):
 
 class PublishingSettings(_Section):
     policy: Literal["approval_required", "auto_publish", "draft_only"] = "approval_required"
-    platforms: list[Literal["youtube", "instagram"]] = Field(default_factory=lambda: ["youtube", "instagram"])
+    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook", "pinterest"]] = Field(
+        default_factory=lambda: ["youtube", "instagram"])
     default_privacy: Literal["private", "unlisted", "public"] = "private"
     max_per_day_youtube: int = Field(3, ge=0, le=50)
     max_per_day_instagram: int = Field(3, ge=0, le=25)
+    max_per_day_tiktok: int = Field(3, ge=0, le=15)
+    max_per_day_facebook: int = Field(3, ge=0, le=25)
+    max_per_day_pinterest: int = Field(5, ge=0, le=50)
+    #: TikTok: "draft" sends the video to your TikTok inbox to finish posting in the app (works for every
+    #: TikTok app); "direct" posts it (public posts need a TikTok app that passed TikTok's audit).
+    tiktok_mode: Literal["draft", "direct"] = "draft"
+    #: Who can watch direct TikTok posts (unaudited TikTok apps can only post privately).
+    tiktok_privacy: Literal["SELF_ONLY", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "PUBLIC_TO_EVERYONE"] = "SELF_ONLY"
+    tiktok_allow_comments: bool = True
+    tiktok_allow_duet: bool = True
+    tiktok_allow_stitch: bool = True
+    #: Pinterest: link each Pin to the full video (the source link) when there is one.
+    pinterest_link_source: bool = True
     upload_youtube_captions: bool = True
     instagram_share_to_feed: bool = True
     youtube_category_id: str = "22"
@@ -207,6 +221,36 @@ class VisualSettings(_Section):
     broll_prompts: bool = True
 
 
+class AutomationSettings(_Section):
+    """Full automation (docs/AUTOMATION.md): find what's trending, turn matching videos you have the
+    rights to into Shorts, publish them across your accounts and learn what works. Off by default."""
+
+    enabled: bool = False
+    #: Where trends are read (official APIs, metadata only). TikTok and Instagram offer apps no
+    #: trending feed; Facebook and Twitch were left out on purpose.
+    scan_platforms: list[Literal["youtube", "pinterest"]] = Field(default_factory=lambda: ["youtube"])
+    #: Country for trending charts (ISO 3166 code, e.g. US, GB, PK, IN).
+    region: str = Field("US", pattern=r"^[A-Z]{2}$")
+    #: Your niche: topics to look for (empty = whatever trends).
+    topics: list[str] = Field(default_factory=list, max_length=30)
+    #: Where videos come from: your own videos (processed before, your YouTube channel, Drive, library);
+    #: Creative Commons (CC BY) YouTube videos, credited; channels you have written permission from.
+    sources: list[Literal["own_videos", "creative_commons", "permission_channels"]] = Field(
+        default_factory=lambda: ["own_videos"])
+    #: YouTube channel IDs (UC…) whose owners gave you written permission to reuse their videos.
+    permission_channels: list[str] = Field(default_factory=list, max_length=50)
+    run_every_hours: int = Field(6, ge=1, le=72)
+    #: New source videos per run, and Shorts made from each.
+    videos_per_run: int = Field(2, ge=1, le=10)
+    clips_per_video: int = Field(3, ge=1, le=10)
+    #: Publish the Shorts by itself (otherwise they wait for your approval).
+    auto_publish: bool = False
+    #: Also publish Shorts from Creative Commons / permission videos by themselves (always credited).
+    auto_publish_licensed: bool = False
+    #: Use a source again for the same topic only after this many days.
+    reuse_after_days: int = Field(30, ge=1, le=365)
+
+
 class BrandSettings(_Section):
     accent_color: str = Field("#FFD400", pattern=r"^#[0-9A-Fa-f]{6}$")
     watermark_library_item_id: str | None = None
@@ -239,6 +283,7 @@ SECTIONS: dict[str, type[_Section]] = {
     "editorial": EditorialSettings,
     "visual": VisualSettings,
     "brand": BrandSettings,
+    "automation": AutomationSettings,
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,
     "ui": UISettings,

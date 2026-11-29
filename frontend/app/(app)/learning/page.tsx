@@ -64,7 +64,7 @@ function Insights() {
           <div className="grid gap-4 md:grid-cols-2">
             {platforms.map(([platform, p]) => (
               <Card key={platform} className="p-5">
-                <p className="text-sm font-semibold">{platform === "youtube" ? "YouTube Shorts" : "Instagram Reels"}</p>
+                <p className="text-sm font-semibold">{({ youtube: "YouTube Shorts", instagram: "Instagram Reels", tiktok: "TikTok", facebook: "Facebook Reels", pinterest: "Pinterest" } as Record<string, string>)[platform] ?? platform}</p>
                 <div className="mt-3 flex gap-6">
                   <div><p className="text-2xl font-semibold tabular-nums">{Math.round(p.median_views).toLocaleString()}</p><p className="text-[12px] text-muted">median views</p></div>
                   {p.median_engagement_rate !== null && (

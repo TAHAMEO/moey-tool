@@ -40,6 +40,7 @@ SECTION_HINTS: dict[str, str] = {
     "brand": "brand: accent colour, watermark, channel name",
     "analytics": "when analytics are collected",
     "retention": "how long files are kept",
+    "automation": "Full automation: trends, topics, sources, how often, auto-publishing",
     "ui": "app display options",
 }
 
@@ -60,6 +61,7 @@ _KEYWORDS: dict[str, tuple[str, ...]] = {
     "brand": ("brand", "colour", "color", "accent", "watermark", "logo", "channel name"),
     "analytics": ("analytics", "metrics", "stats"),
     "retention": ("keep", "storage", "delete", "clean", "days"),
+    "automation": ("automation", "autopilot", "automatic", "trend", "trending", "niche", "creative commons", "permission"),
     "ui": ("diagnostics", "display"),
 }
 
@@ -238,4 +240,8 @@ def needs_confirmation(section: str, name: str, old: Any, new: Any) -> str | Non
         return "files would be deleted sooner"
     if section == "sources" and name == "public_downloads" and new:
         return "it downloads public videos from the internet"
+    if section == "automation" and name in ("enabled", "auto_publish", "auto_publish_licensed") and new:
+        return "Full automation makes and posts videos on its own"
+    if section == "automation" and name in ("sources", "permission_channels"):
+        return "it changes whose videos may be used"
     return None

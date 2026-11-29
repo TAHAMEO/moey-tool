@@ -1,4 +1,6 @@
-"""Download publicly viewable YouTube and Instagram videos with yt-dlp.
+"""Download publicly viewable videos with yt-dlp: YouTube, Instagram, TikTok, Facebook, Twitch (past
+broadcasts and clips), Pinterest, X, Vimeo, Reddit and Dailymotion — in up to Full HD (1080 on the
+short side, so vertical videos stay 1080x1920).
 
 Used when the owner has it switched on (Settings → Sources; on by default) and
 only for videos anyone can watch without signing in. The owner is responsible
@@ -12,7 +14,7 @@ Hard limits, whatever the platform does:
   videos are reported as such — never worked around;
 * no faked location (``geo_bypass`` off), no TLS/browser impersonation,
   no proof-of-origin token generators, no DRM handling;
-* only the YouTube and Instagram extractors are loaded, so a link can never
+* only the extractors of the supported sites are loaded, so a link can never
   make yt-dlp fetch anything else;
 * size and duration limits apply before and during the download; live and
   upcoming streams are refused (their replays are fine once processed).
@@ -38,7 +40,8 @@ log = logging.getLogger(__name__)
 
 #: Extractor names yt-dlp may load (full, case-insensitive match). Tests narrow
 #: this to the generic extractor to exercise the pipeline against a local server.
-ALLOWED_EXTRACTORS = ["youtube", "instagram"]
+ALLOWED_EXTRACTORS = ["youtube", "instagram", "tiktok", r"vm\.tiktok", "facebook", "facebook:reel", "twitch:vod",
+                      "twitch:clips", "pinterest", "twitter", "twitter:shortener", "vimeo", "reddit", "dailymotion"]
 
 RIGHTS_NOTE = "Use it only if you own the video or have permission to reuse it."
 

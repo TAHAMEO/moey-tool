@@ -41,6 +41,7 @@ from ..db.models import (
     Render,
     SocialAccount,
 )
+from ..ingestion.urls import display_name
 from ..platforms import google, instagram, youtube
 from ..platforms.http import PlatformError
 from ..services import app_settings, control
@@ -80,6 +81,19 @@ def _when(value: datetime | None) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if value else "now"
 
 
+def account_for(db, package: OutputPackage) -> SocialAccount | None:
+    """The account a package goes out on: the one chosen for it, else the platform's default account,
+    else the first connected one."""
+    chosen = package.account_id
+    if chosen:
+        account = db.get(SocialAccount, chosen)
+        return account if account is not None and account.status == "connected" else None
+    accounts = db.execute(select(SocialAccount).where(SocialAccount.platform == package.platform,
+                                                      SocialAccount.status == "connected")
+                          .order_by(SocialAccount.connected_at)).scalars().all()
+    return next((a for a in accounts if (a.meta or {}).get("default")), accounts[0] if accounts else None)
+
+
 def prepare(package_id: uuid.UUID) -> Prepared:
     from . import schedule
 
@@ -106,10 +120,10 @@ def prepare(package_id: uuid.UUID) -> Prepared:
                     and now > when + timedelta(minutes=publishing.late_grace_minutes):
                 raise PublishError(f"Its time ({_when(when)}) passed while CLIPFORGE was not running or publishing was "
                                    "on hold. Pick a new time or publish it now.", code="missed")
-        account = db.execute(select(SocialAccount).where(SocialAccount.platform == package.platform,
-                                                         SocialAccount.status == "connected")).scalars().first()
+        account = account_for(db, package)
         if account is None:
-            name = "YouTube channel" if package.platform == "youtube" else "Instagram professional account"
+            name = {"youtube": "YouTube channel", "instagram": "Instagram professional account",
+                    "facebook": "Facebook Page"}.get(package.platform, f"{display_name(package.platform)} account")
             raise PublishError(f"Connect your {name} in Settings → Connections before publishing.", code="not_connected")
         render = db.get(Render, package.render_id)
         if render is not None and render.status == "expired":
@@ -132,7 +146,8 @@ def prepare(package_id: uuid.UUID) -> Prepared:
         # Posts with an owner-chosen time were checked against the daily limit when they were scheduled.
         if when is None and not uploaded:
             limit = schedule.daily_limit(db, package.platform)
-            if schedule.day_load(db, package.platform, now, schedule.zone(db), exclude=package.id) >= limit:
+            if schedule.day_load(db, package.platform, now, schedule.zone(db), exclude=package.id,
+                                 account_id=package.account_id) >= limit:
                 raise PublishError(f"Daily {package.platform} publishing limit ({limit}) reached; it goes out tomorrow.",
                                    code="daily_limit", reschedule_at=schedule.next_local_midnight(db))
         if package.platform == "youtube" and not uploaded \
@@ -492,7 +507,7 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
 
 
 def _finish(publication_id: uuid.UUID, *, external_id: str, url: str, verification: dict,
-            published_at: datetime | None = None) -> None:
+            published_at: datetime | None = None, collect: bool = True) -> None:
     from . import schedule
 
     with session_scope() as db:
@@ -507,7 +522,7 @@ def _finish(publication_id: uuid.UUID, *, external_id: str, url: str, verificati
         package.status = "published"
         clip = db.get(Clip, package.clip_id)
         project = db.get(Project, clip.project_id)
-        offsets = app_settings.get_section(db, "analytics").collection_offsets_hours
+        offsets = app_settings.get_section(db, "analytics").collection_offsets_hours if collect else []
         from ..jobs import queue
 
         for hours in offsets:
@@ -541,15 +556,21 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
             return {"platform": prep.platform, "duplicate": True, "url": publication.external_url,
                     "external_id": publication.external_id}
     prep.video_path = platform_video(prep.video_path, prep.package_id)
+    from . import social_publish
+
     try:
         if prep.platform == "youtube":
             return publish_youtube(prep, on_progress=on_progress, cancelled=cancelled)
+        if prep.platform in social_publish.PUBLISHERS:
+            return social_publish.PUBLISHERS[prep.platform](prep, cancelled=cancelled)
         return publish_instagram(prep, cancelled=cancelled)
     except PlatformError as exc:
         _update(prep.publication_id, last_error=str(exc)[:1000])
         if exc.reason in ("quotaExceeded", "dailyLimitExceeded"):
             raise PublishError("YouTube API quota exceeded; it uploads after the daily reset.", code="quota",
                                reschedule_at=google.next_quota_reset()) from exc
+        if exc.reason == "quota" and prep.platform in social_publish.PUBLISHERS:
+            raise social_publish.quota_retry(prep.platform, exc) from exc
         if exc.reason in ("reauth", "token") or exc.status in (401,):
             raise PublishError(f"{prep.platform.title()} access expired; reconnect the account.", code="reauth") from exc
         raise PublishError(str(exc), code="platform", retryable=exc.retryable) from exc

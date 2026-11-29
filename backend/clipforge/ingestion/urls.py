@@ -22,7 +22,9 @@ IG_HOSTS = {"instagram.com", "www.instagram.com", "m.instagram.com"}
 
 
 PLATFORM_NAMES = {"youtube": "YouTube", "instagram": "Instagram", "gdrive": "Google Drive", "google_drive": "Google Drive",
-                  "direct": "Direct link", "upload": "Upload", "live_ingest": "Live stream"}
+                  "direct": "Direct link", "upload": "Upload", "live_ingest": "Live stream", "tiktok": "TikTok",
+                  "facebook": "Facebook", "twitch": "Twitch", "pinterest": "Pinterest", "x": "X", "vimeo": "Vimeo",
+                  "reddit": "Reddit", "dailymotion": "Dailymotion"}
 
 
 def display_name(platform: str) -> str:
@@ -33,7 +35,7 @@ def display_name(platform: str) -> str:
 @dataclass
 class DetectedSource:
     original_url: str
-    platform: str  # youtube | instagram | gdrive | direct | unknown
+    platform: str  # youtube | instagram | gdrive | direct | tiktok | facebook | twitch | pinterest | x | vimeo | reddit | dailymotion | unknown
     source_type: str  # video | short | livestream | reel | post | tv | file | stream | unsupported
     external_id: str | None
     normalized_url: str | None
@@ -95,6 +97,81 @@ def _drive(url: str, host: str, path: str, query: dict[str, list[str]]) -> Detec
     return DetectedSource(url, "gdrive", "file", file_id, f"https://drive.google.com/file/d/{file_id}/view", True)
 
 
+def _social(raw: str, host: str, path: str, query: dict[str, list[str]]) -> DetectedSource | None:
+    """TikTok, Facebook, Twitch, Pinterest, X, Vimeo, Reddit and Dailymotion links: one video each
+    (downloaded with yt-dlp when public downloads are on). None: not one of these hosts."""
+    parts = [p for p in path.split("/") if p]
+
+    def ok(platform: str, kind: str, ext_id: str, normalized: str) -> DetectedSource:
+        return DetectedSource(raw, platform, kind, ext_id[:120], normalized, True)
+
+    def bad(platform: str, error: str, hint: str) -> DetectedSource:
+        return _invalid(raw, platform, error, hint)
+
+    if host.endswith("tiktok.com"):
+        if host.startswith(("vm.", "vt.")) and parts:
+            return ok("tiktok", "short", f"s:{parts[0]}", f"https://{host}/{parts[0]}/")
+        if parts[:1] == ["t"] and len(parts) > 1:
+            return ok("tiktok", "short", f"s:{parts[1]}", f"https://www.tiktok.com/t/{parts[1]}/")
+        if len(parts) >= 3 and parts[0].startswith("@") and parts[1] == "video" and parts[2].isdigit():
+            return ok("tiktok", "short", parts[2], f"https://www.tiktok.com/{parts[0]}/video/{parts[2]}")
+        return bad("tiktok", "This TikTok link is not a single video.", "Open the video, tap Share → Copy link, and paste it.")
+    if host.endswith("facebook.com") or host == "fb.watch":
+        if host == "fb.watch" and parts:
+            return ok("facebook", "video", f"s:{parts[0]}", f"https://fb.watch/{parts[0]}/")
+        video = (query.get("v") or [None])[0] if parts[:1] == ["watch"] else None
+        if not video and "videos" in parts and parts.index("videos") + 1 < len(parts):
+            video = parts[parts.index("videos") + 1]
+        if not video and parts[:1] in (["reel"], ["reels"]) and len(parts) > 1:
+            video = parts[1]
+        if video and video.isdigit():
+            return ok("facebook", "video", video, f"https://www.facebook.com/watch/?v={video}")
+        return bad("facebook", "This Facebook link is not a single video or Reel.", "Open the video, use Share → Copy link.")
+    if host.endswith("twitch.tv"):
+        if host.startswith("clips.") and parts:
+            return ok("twitch", "clip", f"clip:{parts[0]}", f"https://clips.twitch.tv/{parts[0]}")
+        if parts[:1] == ["videos"] and len(parts) > 1 and parts[1].isdigit():
+            return ok("twitch", "video", parts[1], f"https://www.twitch.tv/videos/{parts[1]}")
+        if len(parts) >= 3 and parts[1] == "clip":
+            return ok("twitch", "clip", f"clip:{parts[2]}", f"https://clips.twitch.tv/{parts[2]}")
+        if len(parts) == 1:
+            return bad("twitch", "This is a Twitch channel. Live streams can't be downloaded while they run.",
+                       "When the stream ends, paste the link of its past broadcast (twitch.tv/videos/…) or a clip.")
+        return bad("twitch", "This Twitch link is not a past broadcast or clip.", "Paste a twitch.tv/videos/… or clip link.")
+    if host.endswith("pinterest.com") or host == "pin.it" or ".pinterest." in host:
+        if host == "pin.it" and parts:
+            return ok("pinterest", "pin", f"s:{parts[0]}", f"https://pin.it/{parts[0]}")
+        if parts[:1] == ["pin"] and len(parts) > 1 and parts[1].isdigit():
+            return ok("pinterest", "pin", parts[1], f"https://www.pinterest.com/pin/{parts[1]}/")
+        return bad("pinterest", "This Pinterest link is not a single Pin.", "Open the video Pin and copy its link.")
+    if host in ("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"):
+        if len(parts) >= 3 and parts[1] == "status" and parts[2].isdigit():
+            return ok("x", "post", parts[2], f"https://x.com/{parts[0]}/status/{parts[2]}")
+        return bad("x", "This X link is not a single post.", "Open the post with the video and copy its link.")
+    if host.endswith("vimeo.com"):
+        number = next((part for part in parts if part.isdigit()), None)
+        if number:
+            return ok("vimeo", "video", number, f"https://vimeo.com/{number}")
+        return bad("vimeo", "This Vimeo link is not a single video.", "Copy the link of the video page.")
+    if host.endswith("reddit.com") or host == "v.redd.it" or host == "redd.it":
+        if host == "v.redd.it" and parts:
+            return ok("reddit", "post", f"v:{parts[0]}", f"https://v.redd.it/{parts[0]}")
+        if "comments" in parts and parts.index("comments") + 1 < len(parts):
+            post = parts[parts.index("comments") + 1]
+            return ok("reddit", "post", post, f"https://www.reddit.com/comments/{post}/")
+        return bad("reddit", "This Reddit link is not a single post.", "Open the post with the video and copy its link.")
+    if host.endswith("dailymotion.com") or host == "dai.ly":
+        video = parts[0] if host == "dai.ly" and parts else (parts[1] if parts[:1] == ["video"] and len(parts) > 1 else None)
+        if video:
+            return ok("dailymotion", "video", video, f"https://www.dailymotion.com/video/{video}")
+        return bad("dailymotion", "This Dailymotion link is not a single video.", "Copy the link of the video page.")
+    return None
+
+
+#: Platforms downloaded with yt-dlp only (no official API to fetch the media).
+SOCIAL_SOURCES = ("tiktok", "facebook", "twitch", "pinterest", "x", "vimeo", "reddit", "dailymotion")
+
+
 def detect(url: str) -> DetectedSource:
     raw = (url or "").strip()
     if not raw:
@@ -118,9 +195,8 @@ def detect(url: str) -> DetectedSource:
         return _instagram(raw, parts.path)
     if host in ("drive.google.com", "docs.google.com"):
         return _drive(raw, host, parts.path, query)
-    if host.endswith(("tiktok.com", "facebook.com", "fb.watch", "twitter.com", "x.com", "vimeo.com", "twitch.tv")):
-        return _invalid(raw, "unknown", f"{host} links are not supported yet.",
-                        "Supported: YouTube videos and livestreams, Instagram Reels and video posts, Google Drive files, and direct media file links you have rights to.")
+    if (found := _social(raw, host, parts.path, query)) is not None:
+        return found
     path_lower = parts.path.lower()
     normalized = urlunsplit((scheme, parts.netloc.lower(), parts.path, parts.query, ""))
     digest = hashlib.sha256(normalized.encode()).hexdigest()[:32]

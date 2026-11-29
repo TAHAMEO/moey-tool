@@ -115,7 +115,7 @@ export type Publication = {
 
 export type Package = {
   id: string;
-  platform: "youtube" | "instagram";
+  platform: PublishPlatform;
   status: string;
   title: string;
   description: string;
@@ -132,14 +132,14 @@ export type Package = {
 };
 
 export type ScheduleItem = {
-  package_id: string; platform: "youtube" | "instagram"; status: "scheduled" | "missed"; title: string; clip_rank: number;
+  package_id: string; platform: PublishPlatform; status: "scheduled" | "missed"; title: string; clip_rank: number;
   project_id: string; project_title: string; scheduled_at: string | null; owner_time: boolean;
   mode: "youtube" | "held" | "now"; privacy: string; uploaded: boolean; remote_status: string | null; on_hold: boolean;
   last_error: string | null; thumbnail_url: string | null;
 };
 
 export type ReadyPost = {
-  package_id: string; platform: "youtube" | "instagram"; status: string; title: string; clip_rank: number;
+  package_id: string; platform: PublishPlatform; status: string; title: string; clip_rank: number;
   project_id: string; project_title: string; privacy: string; duration_s: number; published_at: string | null;
   thumbnail_url: string | null;
 };
@@ -322,10 +322,13 @@ export type LocalAIActivity = {
   summary: { calls: number; ok: number; timeouts: number; avg_seconds: number | null };
 };
 export type PublishingSettings = {
-  policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram")[]; default_privacy: "private" | "unlisted" | "public";
+  policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram" | "tiktok" | "facebook" | "pinterest")[]; default_privacy: "private" | "unlisted" | "public";
   max_per_day_youtube: number; max_per_day_instagram: number; upload_youtube_captions: boolean; instagram_share_to_feed: boolean;
   youtube_category_id: string; youtube_playlist_id: string | null; made_for_kids: boolean;
   timezone: string; late_grace_minutes: number;
+  max_per_day_tiktok: number; max_per_day_facebook: number; max_per_day_pinterest: number;
+  tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
+  tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean; pinterest_link_source: boolean;
 };
 export type SourceSettings = { public_downloads: boolean };
 export type ClipSettings = {
@@ -355,9 +358,18 @@ export type AllSettings = {
   clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
 };
 
+export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook" | "pinterest";
 export type SocialAccount = {
-  id: string; platform: "youtube" | "instagram" | "google_drive"; display_name: string; external_id: string; status: string;
-  scopes: string[]; connected_at: string; token_expires_at: string | null; meta: Record<string, string | null>;
+  id: string; platform: "youtube" | "instagram" | "google_drive" | "tiktok" | "facebook" | "pinterest"; display_name: string;
+  external_id: string; status: string; scopes: string[]; connected_at: string; token_expires_at: string | null;
+  meta: { username?: string | null; account_type?: string | null; channel_title?: string | null; email?: string | null;
+    page_name?: string | null; board_id?: string | null; boards?: { id: string; name: string }[]; default?: boolean;
+    label?: string | null; avatar_url?: string | null };
+};
+export type SocialAppStatus = {
+  configured: boolean; source: AppSource; client_id: string | null; relay_url: string | null; redirect_uri: string | null;
+  relay_target: string | null; problem: string | null; direct_redirect_uri: string; https: boolean; console: string;
+  label: string; id_name: string;
 };
 export type AppSource = "saved" | "built_in" | "env" | null;
 export type GoogleAppStatus = {
@@ -371,7 +383,8 @@ export type InstagramAppStatus = {
 
 export type ConnectionsResponse = {
   accounts: SocialAccount[];
-  apps: { google: GoogleAppStatus; instagram: InstagramAppStatus; youtube_api_key: boolean };
+  apps: { google: GoogleAppStatus; instagram: InstagramAppStatus; tiktok: SocialAppStatus; facebook: SocialAppStatus;
+    pinterest: SocialAppStatus; youtube_api_key: boolean };
   youtube_quota_remaining: number;
 };
 
@@ -412,7 +425,7 @@ export type PublicationAnalytics = {
 
 export type BatchRecipe = {
   instruction: string; count: number | null; min_seconds?: number | null; max_seconds?: number | null;
-  platforms: ("youtube" | "instagram")[]; aspects?: string[] | null; caption_style?: string | null; focus?: string | null;
+  platforms: PublishPlatform[]; aspects?: string[] | null; caption_style?: string | null; focus?: string | null;
   publish: "drafts" | "approve" | "auto"; privacy: "private" | "unlisted" | "public" | null;
   schedule: { mode: "now" | "slots"; times: string[]; start_date: string | null };
 };
@@ -452,4 +465,34 @@ export type LocalAIStatus = {
   install_url: string;
   chat_ready: boolean;
   pulling: (JobSummary & { model: string }) | null;
+};
+
+export type SkillTask = "select" | "edit" | "copy" | "strategy";
+export type EditingSkill = {
+  slug: string; name: string; category: string; tasks: SkillTask[]; keywords: string[]; always: SkillTask[];
+  instructions: string; settings: Record<string, unknown>; source: "bundled" | "user"; bundled: boolean; customized: boolean;
+  enabled: boolean; uses: number; last_used_at: string | null;
+};
+
+export type AutomationSettings = {
+  enabled: boolean; scan_platforms: ("youtube" | "pinterest")[]; region: string; topics: string[];
+  sources: ("own_videos" | "creative_commons" | "permission_channels")[]; permission_channels: string[];
+  run_every_hours: number; videos_per_run: number; clips_per_video: number; auto_publish: boolean;
+  auto_publish_licensed: boolean; reuse_after_days: number;
+};
+export type AutomationRunRow = {
+  id: string; trigger: string; status: string; error: string | null; started_at: string; finished_at: string | null;
+  summary: {
+    notes?: string[]; topics?: { name: string; score: number; why: string }[];
+    picks?: { source: string; url: string | null; title: string; topic: string; rights: string; reason: string }[];
+    projects?: string[]; signals?: Record<string, number>;
+  };
+};
+export type AutomationStatus = {
+  settings: AutomationSettings;
+  accounts: { id: string; platform: string; display_name: string; status: string; automation: { enabled: boolean; topics: string[] } }[];
+  runs: AutomationRunRow[];
+  trends: { platform: string; kind: string; title: string; url: string | null; channel: string | null; views: number | null;
+    velocity: number | null; keywords: string[]; license: string | null; scanned_at: string }[];
+  learned: { topics?: Record<string, number>; hours?: Record<string, number[]>; posts?: number; updated_at?: string };
 };

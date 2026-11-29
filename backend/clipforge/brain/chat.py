@@ -83,7 +83,7 @@ class LLMIntent(BaseModel):
     intent: Literal["process_source", "publish", "approve", "status", "analytics", "learning", "remember",
                     "forget", "costs", "connect", "help", "question", "chat", "need_source", "edit"]
     count: int | None = Field(None, ge=1, le=30)
-    platforms: list[Literal["youtube", "instagram"]] = Field(default_factory=list)
+    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook", "pinterest"]] = Field(default_factory=list)
     publish: bool = False
     focus: str | None = None
 
@@ -507,7 +507,7 @@ def _act_control(state: ChatState) -> ChatState:
     with session_scope() as db:
         if action in ("hold_publishing", "resume_publishing"):
             switch = "disable_integration" if action == "hold_publishing" else "enable_integration"
-            for platform in ("youtube", "instagram"):
+            for platform in intents.PUBLISH_PLATFORMS:
                 result = control.apply(db, switch, user_id=user, integration=f"publish:{platform}")
         else:
             result = control.apply(db, action, user_id=user)

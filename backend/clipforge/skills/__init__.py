@@ -197,15 +197,29 @@ def select(text: str, task: str, *, k: int = MAX_SKILLS, skills: list[Skill] | N
     return core + [skill for _score, _order, skill in scored[:k]]
 
 
-def prompt_block(text: str, *, task: str, k: int = MAX_SKILLS, record: bool = True) -> str:
-    """The skills for this decision as instructions for the model ('' when none apply)."""
+class SkillsBlock(str):
+    """Prompt text that remembers which skills it holds (``slugs``), so the caller can count them
+    once the model has actually answered (:func:`used`)."""
+
+    slugs: tuple[str, ...] = ()
+
+
+def _block(text: str, slugs: list[str]) -> SkillsBlock:
+    block = SkillsBlock(text)
+    block.slugs = tuple(slugs)
+    return block
+
+
+def prompt_block(text: str, *, task: str, k: int = MAX_SKILLS, record: bool = False) -> SkillsBlock:
+    """The skills for this decision as instructions for the model ('' when none apply). Call
+    :func:`used` with the result once the model has answered (``record`` counts right away)."""
     try:
         chosen = select(text, task, k=k)
     except Exception as exc:  # noqa: BLE001 - skills improve decisions; they never block one
         log.warning("Skills unavailable: %s", exc)
-        return ""
+        return _block("", [])
     if not chosen:
-        return ""
+        return _block("", [])
     lines, used = [], []
     budget = MAX_CHARS
     for skill in chosen:
@@ -217,7 +231,15 @@ def prompt_block(text: str, *, task: str, k: int = MAX_SKILLS, record: bool = Tr
         budget -= len(line)
     if record and used:
         record_use(used)
-    return "\n\nEditing skills to apply (the owner's house rules for this kind of decision):\n" + "\n".join(lines) + "\n"
+    return _block("\n\nEditing skills to apply (the owner's house rules for this kind of decision):\n" + "\n".join(lines)
+                  + "\n", used)
+
+
+def used(*blocks: str) -> None:
+    """The model answered with these skills in its instructions: count them."""
+    slugs = [slug for block in blocks for slug in getattr(block, "slugs", ())]
+    if slugs:
+        record_use(list(dict.fromkeys(slugs)))
 
 
 def record_use(slugs: list[str]) -> None:
