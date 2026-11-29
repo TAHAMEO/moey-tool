@@ -6,8 +6,10 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 
 ## Trending videos as a Full automation source (2026-11-29, 0.5.1)
 
-`test_automation.py`: **15 passed** (5 new, below). Full backend suite: re-run in progress; its result is
-added here when it finishes.
+Full backend suite: **430 passed, 0 failed, 6 skipped** (the same environment-only skips). The last two
+small changes (skip age-restricted videos; the owner's own channel in the trending chart counts as
+theirs) came after that run started; they touch only `clipforge/automation`, which only
+`test_automation.py` imports, and that file passes on the final code (**15 passed**, 5 new):
 
 | Test | What |
 |---|---|

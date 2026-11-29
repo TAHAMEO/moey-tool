@@ -14,8 +14,14 @@ it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WI
 
 **0.5.1** was built with `installer/windows/build.sh 0.5.1` from this source (SHA-256 in
 `ClipForge-Setup-0.5.1.exe.sha256`); the payload was checked for the new Full automation code and
-page. Its Full automation tests pass (15). The *Windows installer* workflow runs on real Windows
-Server 2022 and 2025 when this change is pushed; its result is added here when it finishes.
+page. The backend suite passes (430 passed, 6 environment-only skips; the automation tests on the
+final code: 15 passed). The *Windows installer* workflow built a setup.exe from the same source and,
+on real Windows Server 2022 and 2025
+([run 46305236528](https://github.com/TAHAMEO/moey-tool/actions/runs/46305236528)), ran every check
+listed for 0.5.0 below — silent install, no sign-in, hidden console windows, 60/90 fps and square
+renders, caption/motion/B-roll/split-screen clips, live stream, `config.env` repair, stop, start,
+update and uninstall — all passed. Not covered: Windows 10/11 desktop editions, real trending data
+and real posting (they need your YouTube API key and accounts).
 
 **0.5.0** was built with `installer/windows/build.sh 0.5.0` from this source (SHA-256 in
 `ClipForge-Setup-0.5.0.exe.sha256`). The *Windows installer* workflow built the same setup.exe and,
