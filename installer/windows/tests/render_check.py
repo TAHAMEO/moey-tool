@@ -92,7 +92,10 @@ def quality_check_q1(work: Path, src: Path, mez: Path, words: list[dict], silenc
         "fps90": ({"fps": 90.0}, src, 90.0),
     }
     square = work / "square.mp4"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1080x1080:rate=60:duration=12",
+    # A square video with its subject in the middle (a test pattern full of text would be shown whole
+    # instead — the rule that protects on-screen text — which is not what this case checks).
+    subject = "color=c=0x1e3a5f:s=1080x1080:r=60:d=12,drawbox=x=440:y=300:w=200:h=420:color=white:t=fill"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", subject,
                     "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000:duration=12",
                     "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
                     str(square)], check=True)
