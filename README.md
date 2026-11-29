@@ -39,7 +39,8 @@ Instagram accounts, then learns from the results.
   own PC (Ollama; set up in one card with download progress) the assistant reads each clip's scores
   and quality checks, decides the change and re-renders. Specific edits work without any model.
 - **Links in, clips out.** YouTube long-form videos, YouTube livestreams, Instagram Reels and
-  Instagram video posts. Public videos are downloaded with yt-dlp when your own copy isn't
+  Instagram video posts, plus TikTok, Facebook, Twitch (past broadcasts and clips), Pinterest, X,
+  Vimeo, Reddit and Dailymotion — up to Full HD. Public videos are downloaded with yt-dlp when your own copy isn't
   available (owner switch; never behind a login, paywall or DRM). Uploading files is an optional
   fallback.
 - **Whole folders.** Pick a folder in the browser, or let CLIPFORGE watch one (on Windows
@@ -62,8 +63,14 @@ Instagram accounts, then learns from the results.
 - **Real publishing.** YouTube Data API (resumable upload, caption track, thumbnail, playlist,
   processing verification, quota tracking) and the Instagram API with Instagram Login (Reels,
   container polling, publishing limits). A video is marked *published* only after the platform
-  confirms it; duplicate uploads are blocked. Accounts connect with one click (sign-in pop-up);
-  see [ONE_CLICK_CONNECT.md](docs/ONE_CLICK_CONNECT.md).
+  confirms it; duplicate uploads are blocked. Also TikTok (inbox drafts or direct posts), Facebook
+  Page Reels and Pinterest video Pins, with several accounts per platform. Accounts connect with one
+  click (sign-in pop-up); see [ONE_CLICK_CONNECT.md](docs/ONE_CLICK_CONNECT.md).
+- **Full automation.** Reads trends (YouTube, Pinterest), makes Shorts from videos you may use,
+  posts different Shorts on each account at its best hours and learns from your own numbers —
+  every run explained ([AUTOMATION.md](docs/AUTOMATION.md)).
+- **Editing skills.** 42 built-in editing skills the AI follows, plus your own
+  ([LOCAL_AI_AND_SKILLS.md](docs/LOCAL_AI_AND_SKILLS.md)).
 - **Learning without fake numbers.** Only metrics the platforms return are stored; patterns are
   labelled as correlations until a randomised experiment confirms them; strategies are versioned
   and can be rolled back.
@@ -113,12 +120,15 @@ then add *Ollama (local)* in AI Connections with `http://ollama:11434/v1`.
 | [User guide](docs/USER_GUIDE.md) | Using Brain Chat, My Videos, AI Connections, Learning Center, Settings |
 | [Installation](docs/INSTALL.md) | Docker and bare-metal installation, models, upgrades |
 | [Windows](docs/WINDOWS.md) | The Windows 10/11 installer: what it does, everyday use, troubleshooting |
-| [One-click connect](docs/ONE_CLICK_CONNECT.md) | Registering the Google/Instagram apps once, or building them into your copy |
+| [One-click connect](docs/ONE_CLICK_CONNECT.md) | Registering the Google, Instagram, TikTok, Facebook and Pinterest apps once, or building them into your copy |
 | [Deployment](docs/DEPLOYMENT.md) | Cloud servers, HTTPS, backups and restore, monitoring, scaling |
 | [API setup](docs/API_SETUP.md) | Google/YouTube, Meta/Instagram and AI provider credentials |
 | [Source access](docs/SOURCE_ACCESS.md) | The 12 access states and what CLIPFORGE will and won't do |
 | [Security](docs/SECURITY.md) | Threat model and controls |
 | [Visual editing](docs/VISUAL.md) | Motion effects, pacing, split-screen, B-roll, word-pop and highlighter captions |
+| [Render quality](docs/RENDER_QUALITY.md) | Clean cuts, smooth motion, frame rate (up to 90 fps), framing of square videos |
+| [Local AI and skills](docs/LOCAL_AI_AND_SKILLS.md) | Thinking mode, time limits, the full-access assistant, editing skills |
+| [Full automation](docs/AUTOMATION.md) | Trends, rights-safe sources, several accounts, learning |
 | [Editorial intelligence](docs/EDITORIAL.md) | Perfect 30-second and Funny modes, chapters, speech and local-model settings |
 | [Known limitations](docs/KNOWN_LIMITATIONS.md) | What doesn't work yet, and why |
 | [Test results](docs/TEST_RESULTS.md) | Acceptance tests: passed, contract-tested and blocked |
