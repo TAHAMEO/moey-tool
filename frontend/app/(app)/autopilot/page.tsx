@@ -153,13 +153,15 @@ export default function AutopilotPage() {
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <Label hint="a Short cut from a shorter one is just a copy">Shortest trending video</Label>
+                    <Label hint="20 seconds lets trending Shorts in; longer = only full videos">Shortest trending video</Label>
                     <Select value={String(s.trending_min_seconds)} onChange={(v) => save({ trending_min_seconds: Number(v) })}
-                      options={[...new Set([30, 60, 120, 300, s.trending_min_seconds])].sort((a, b) => a - b)
+                      options={[...new Set([20, 30, 60, 120, 300, s.trending_min_seconds])].sort((a, b) => a - b)
                         .map((n) => ({ value: String(n), label: n < 60 ? `${n} seconds` : `${+(n / 60).toFixed(1)} minute${n > 60 ? "s" : ""}` }))} />
                   </div>
                   <Toggle checked={s.skip_music} disabled={!admin} onChange={(v) => save({ skip_music: v })}
                     label="Skip music videos" description="Record labels block or claim clips of them almost every time." />
+                  <Toggle checked={s.prefer_trending} disabled={!admin} onChange={(v) => save({ prefer_trending: v })}
+                    label="Use trending videos first" description="Your own videos only fill the places left over. Off: the best match wins, and your own videos count more." />
                 </div>
               </div>
             )}
@@ -317,7 +319,7 @@ export default function AutopilotPage() {
         <div className="mb-6">
           <SectionHeader title="Trending now" description={s?.sources.includes("trending_videos")
             ? "From the last scan. Videos chosen above are downloaded to make Shorts; the rest are only read."
-            : "From the last scan (metadata only — nothing is downloaded from these)."} />
+            : "From the last scan. These are only read: to make Shorts from them, switch on “Trending videos & Shorts” under “Where videos come from”."} />
           <div className="grid gap-2 sm:grid-cols-2">
             {data.trends.slice(0, 12).map((t, i) => (
               <Card key={i} className="p-3 text-[12px]">

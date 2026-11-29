@@ -204,8 +204,9 @@ titles come from templates.
 
 The **Full automation** page runs CLIPFORGE by itself: every few hours it reads what's trending
 (YouTube's trending chart, your niche searches and the week's most viewed Shorts, Pinterest Trends),
-finds videos about those topics (your own first; if you switch them on: the **trending videos and
-Shorts themselves**, Creative Commons videos and creators who allow clipping — always credited),
+finds videos about those topics (your own; if you switch them on: the **trending videos and
+Shorts themselves** — used first, before your own — Creative Commons videos and creators who allow
+clipping, always credited),
 makes Shorts from them, and — if you let it — publishes them across your accounts, giving each
 account different Shorts that fit its topics, at its best hours. Shorts made from other creators'
 trending videos always wait under **Waiting for your OK**: one click on **Approve** posts them,

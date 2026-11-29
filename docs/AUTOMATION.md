@@ -56,8 +56,11 @@ Shorts):
   (views per hour); without a niche, any trending video can be used — its best moments, whatever
   they are about. With a niche, only videos inside it.
 - **Skipped, and the run says so:** music videos (record labels block or claim clips of them almost
-  every time — setting *Skip music videos*), and videos shorter than a minute (a Short cut from a
-  shorter one is just a copy — setting *Shortest trending video*, 30 s to 5 min).
+  every time — setting *Skip music videos*), and videos shorter than *Shortest trending video*
+  (default 20 s, so trending Shorts are used; set 1 minute or more to use only full videos).
+- **Trending first:** with *Use trending videos first* on (the default), trending videos fill the
+  run's places first and your own videos only the places left over. Off: the best match wins and your
+  own videos count 1.5x, so they usually win. If no trending video could be used, the run says so.
 - **Credited:** every Short's description and caption ends with "Original video: '…' by … (link)".
 - **Waits for your OK:** every Short made from another creator's video waits under **Waiting for
   your OK** on the Full automation page (and in My Videos): **Approve** posts them at each account's
@@ -122,7 +125,8 @@ The result is data shown on the page (`AppSetting automation:learned`), never a 
 | `topics` | — | your niche (empty: whatever trends) |
 | `sources` | own_videos | + trending_videos, creative_commons, permission_channels |
 | `permission_channels` | — | YouTube channel IDs of creators who allow clipping |
-| `trending_min_seconds` | 60 | trending videos shorter than this are skipped (20–1200) |
+| `trending_min_seconds` | 20 | trending videos shorter than this are skipped (20–1200) |
+| `prefer_trending` | on | with trending videos on, use them before your own videos |
 | `skip_music` | on | skip trending music videos |
 | `run_every_hours` | 6 | 1-72 |
 | `videos_per_run`, `clips_per_video` | 2, 3 | |

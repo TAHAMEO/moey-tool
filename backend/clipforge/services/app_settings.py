@@ -241,8 +241,11 @@ class AutomationSettings(_Section):
         default_factory=lambda: ["own_videos"])
     #: YouTube channel IDs (UC…) of creators who allow clipping (gave you permission to reuse their videos).
     permission_channels: list[str] = Field(default_factory=list, max_length=50)
-    #: Trending videos: skip ones shorter than this (a Short cut from a shorter one is just a copy).
-    trending_min_seconds: int = Field(60, ge=20, le=1200)
+    #: Trending videos: skip ones shorter than this (20 s lets trending Shorts in; longer = only full videos).
+    trending_min_seconds: int = Field(20, ge=20, le=1200)
+    #: With trending videos on: use them first; your own videos only fill the places left over.
+    #: Off: the best match wins, and your own videos count 1.5x (the old behaviour).
+    prefer_trending: bool = True
     #: Trending videos: skip music videos (labels block or claim clips of them almost always).
     skip_music: bool = True
     run_every_hours: int = Field(6, ge=1, le=72)

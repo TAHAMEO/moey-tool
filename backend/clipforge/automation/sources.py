@@ -247,10 +247,13 @@ def busy_sources(db: Session) -> set[str]:
     return {f"{platform}:{external_id}" for platform, external_id in rows}
 
 
-def choose(candidates: list[Candidate], count: int, *, used: set[tuple[str, str]], busy: set[str]) -> list[Candidate]:
+def choose(candidates: list[Candidate], count: int, *, used: set[tuple[str, str]], busy: set[str],
+           prefer_trending: bool = False) -> list[Candidate]:
     """The best ``count`` candidates: one per source, your own videos preferred (x1.5; permission x1.2),
-    no recent repeats (another creator's video: not again for any topic)."""
-    ranked = sorted(candidates, key=lambda c: (-c.score * RIGHTS_WEIGHT[c.rights], RIGHTS_ORDER[c.rights]))
+    no recent repeats (another creator's video: not again for any topic). With ``prefer_trending``,
+    trending videos come first (best first) and the rest only fill the places left over."""
+    ranked = sorted(candidates, key=lambda c: (not (prefer_trending and c.meta.get("trending")),
+                                               -c.score * RIGHTS_WEIGHT[c.rights], RIGHTS_ORDER[c.rights]))
     picked: list[Candidate] = []
     seen_sources: set[str] = set()
     used_sources = {key for key, _ in used}

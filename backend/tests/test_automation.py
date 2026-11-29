@@ -270,7 +270,7 @@ def test_trending_videos_and_shorts_are_used_credited_and_wait_for_your_ok(platf
                                    hours=20, channel="Shorts Maker", channel_id="UC_SHORTS")]
     app_settings.update_section(db, "automation", {
         "enabled": True, "topics": ["pricing"], "sources": ["trending_videos"], "permission_channels": ["UC_ALLOW"],
-        "videos_per_run": 5, "auto_publish": True, "auto_publish_licensed": True})
+        "videos_per_run": 5, "auto_publish": True, "auto_publish_licensed": True, "trending_min_seconds": 60})
     db.commit()
     result = automation.run(trigger="manual")
     assert result["status"] == "done", result
@@ -330,7 +330,7 @@ def test_without_a_niche_the_hottest_trending_videos_win():
     short = trends.Signal(platform="youtube", kind="video", external_id="SHORT000001", title="30 s clip",
                           url="https://www.youtube.com/watch?v=SHORT000001", duration_s=30, velocity=9e5)
     assert sources.trending([short], [], niche=False, permission_channels=[], min_seconds=20)[0]
-    assert not sources.trending([short], [], niche=False, permission_channels=[])[0]
+    assert not sources.trending([short], [], niche=False, permission_channels=[], min_seconds=60)[0]
     # Age-restricted: can't be downloaded without signing in, so not even tried.
     adult = trends.Signal(platform="youtube", kind="video", external_id="ADULT000001", title="Horror trailer",
                           url="https://www.youtube.com/watch?v=ADULT000001", duration_s=300, velocity=9e5,
@@ -417,3 +417,31 @@ def test_shorts_waiting_for_your_ok_are_listed_and_approved_in_one_click(owner_c
     assert "Big Creator" in waiting[0]["credit"] and "another creator" in waiting[0]["shorts"][0]["reason"]
     approved = owner_client.post(f"/api/jobs/{job_id}/approve", json={"approved": [package_id]})
     assert approved.status_code == 200 and approved.json()["approved"] == [package_id]
+
+
+def test_with_trending_on_trending_videos_come_before_your_own(platforms, db):
+    """Own videos and trending videos both on: trending ones are used first (the owner asked for that);
+    own videos only fill the places left over. A trending Short of 25 s is used by default."""
+    connect("youtube", "UC_OWNER")
+    platforms.trending["US"] = [_video("TRENDSHT001", "Robot dance #shorts", duration="PT25S", views=3_000_000,
+                                       channel="Shorts Maker", channel_id="UC_SHORTS", tags=["robot"])]
+    platforms.channel_uploads = [_video("MYROBOT0001", "My robot build", duration="PT12M", tags=["robot"], channel_id="UC_OWNER")]
+    app_settings.update_section(db, "automation", {"enabled": True, "sources": ["own_videos", "trending_videos"],
+                                                   "videos_per_run": 1})
+    db.commit()
+    assert app_settings.get_section(db, "automation").prefer_trending is True
+    result = automation.run(trigger="manual")
+    assert result["status"] == "done", result
+    assert [p["source"] for p in result["picks"]] == ["youtube:TRENDSHT001"]
+    assert result["picks"][0]["rights"] == "third_party"
+
+
+def test_prefer_trending_off_keeps_the_best_match_rule():
+    own = sources.Candidate(source_key="youtube:MINE", url="u", title="mine", topic="robot", rights="owned", score=1.0,
+                            reason="", credit="", meta={})
+    hot = sources.Candidate(source_key="youtube:HOT", url="u", title="hot", topic="robot", rights="third_party",
+                            score=1.2, reason="", credit="", meta={"trending": True})
+    assert sources.choose([hot, own], 1, used=set(), busy=set())[0].source_key == "youtube:MINE"
+    assert sources.choose([hot, own], 1, used=set(), busy=set(), prefer_trending=True)[0].source_key == "youtube:HOT"
+    both = sources.choose([own, hot], 2, used=set(), busy=set(), prefer_trending=True)
+    assert [c.source_key for c in both] == ["youtube:HOT", "youtube:MINE"]

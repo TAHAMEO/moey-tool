@@ -1,16 +1,24 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.5.1.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.2.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.5.1.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.2.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.2** was built with `installer/windows/build.sh 0.5.2` from this source (SHA-256
+4615af36d5264abfd851e2b653732b9e50ff0cdfa2e3b2f4ee26a37901ff585a). Changes since 0.5.1: in Full
+automation, with *Trending videos & Shorts* on, trending videos are now used first and your own
+videos only fill the places left over (new switch *Use trending videos first*, on). Before this, your
+own videos counted 1.5x and won. *Shortest trending video* now defaults to 20 s, so trending Shorts
+are used. Previously most of them were skipped as shorter than 60 s. The payload was checked for the
+new code and page. The backend suite passes (432 passed, 6 environment-only skips; automation tests: 17 passed). The *Windows installer* workflow built a setup.exe from the same source and passed every check on real Windows Server 2022 and 2025 ([run 46317783206](https://github.com/TAHAMEO/moey-tool/actions/runs/46317783206)). Not covered: real trending data and real posting (they need your YouTube API key and accounts).
 
 **0.5.1** was built with `installer/windows/build.sh 0.5.1` from this source (SHA-256 in
 `ClipForge-Setup-0.5.1.exe.sha256`); the payload was checked for the new Full automation code and
