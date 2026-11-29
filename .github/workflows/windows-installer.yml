@@ -209,7 +209,10 @@ jobs:
           $locked = 0
           $ErrorActionPreference = "Continue"
           foreach ($repairWith in @("app", "launcher")) {
-            & icacls.exe $configFile /inheritance:r /grant:r "*S-1-5-18:F" | Out-Null   # only SYSTEM may read it
+            # Only SYSTEM may read it: drop inherited entries AND the user's own entry (setup now grants
+            # the user's SID explicitly, so granting SYSTEM alone left the file readable).
+            & icacls.exe $configFile /inheritance:r /grant:r "*S-1-5-18:F" | Out-Null
+            & icacls.exe $configFile /remove:g "*$([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)" | Out-Null
             try { [void](Get-Content -LiteralPath $configFile -ErrorAction Stop) } catch { $locked++ }
             if ($repairWith -eq "app") {
               & $py -m clipforge.cli desktop status --root $dir 2>&1 | Out-String | Write-Host
