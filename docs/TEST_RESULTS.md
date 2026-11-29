@@ -3,6 +3,26 @@
 Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details in the
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
+
+## CLIPFORGE 2.0, Stage 3 (2026-11-28)
+
+Full backend suite: **347 passed, 0 failed, 6 skipped** (same environment skips). New: visual
+editing (12 — incl. a dot-tracking jitter measurement of the eased zoom, a split-screen render checked
+with the face detector on each half, a B-roll render checked by frame colour), captions (10 — incl.
+libass renders of the new presets) and an end-to-end run with motion, pacing and library B-roll
+switched on in Settings. Details: [plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md](plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md).
+
+## CLIPFORGE 2.0, Stages 1–2 (2026-11-28)
+
+Full backend suite: **322 passed, 0 failed, 6 skipped** (all skips: no speech model can be downloaded
+in the build environment, or PostgreSQL refuses to run as root). New: speech upgrade (24 tests),
+local LLM integration (9, contract), AI second look v2 (5, contract), editorial intelligence (10; two more
+added afterwards pass in the follow-up run of the affected files, 104 passed) and
+one end-to-end run — chat link → Perfect 30 clips rendered with real FFmpeg, YAMNet and MediaPipe;
+speech recognition replaced by a labelled reference-script stand-in. Real faster-whisper
+`large-v3-turbo` and Qwen 3.5 9B / 2.5 7B were **not** run (Hugging Face and the Ollama registry were
+unreachable). Details: [plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md](plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md).
+
 ## How to read this report
 
 | Status | Meaning |

@@ -9,10 +9,17 @@ import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Clip } from "@/lib/types";
+import { EditorialPanel, VisualPanel } from "./EditorialPanel";
 import { PackageEditor } from "./PackageEditor";
 import { ScoreBars } from "./ScoreBars";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+/** Length of the clip as cut: an editorial timeline's segments, else start to end. */
+function clipSeconds(clip: Clip): number {
+  const t = clip.editorial && !("superseded" in clip.editorial) ? clip.editorial : null;
+  return t?.segments?.length ? t.segments.reduce((sum, s) => sum + (s.end_s - s.start_s), 0) : clip.end_s - clip.start_s;
+}
 
 export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; onChanged: () => void; technical?: boolean }) {
   const toast = useToast();
@@ -68,7 +75,7 @@ export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; o
         <div className="p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[12px] font-medium text-faint">Clip {clip.rank} · {fmt(clip.start_s)}–{fmt(clip.end_s)} · {Math.round(clip.end_s - clip.start_s)}s</p>
+              <p className="text-[12px] font-medium text-faint">Clip {clip.rank} · {fmt(clip.start_s)}–{fmt(clip.end_s)} · {Math.round(clipSeconds(clip))}s</p>
               <h3 className="mt-0.5 text-[15px] font-semibold leading-snug">{clip.title || clip.hook}</h3>
             </div>
             <div className="text-right">
@@ -82,6 +89,8 @@ export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; o
             <div className="mt-3 flex flex-wrap gap-1.5">{clip.reasons.map((r) => <Badge key={r} tone="primary">{r}</Badge>)}</div>
           )}
 
+          <EditorialPanel clip={clip} />
+          {render && <VisualPanel render={render} />}
           <ShortsStatus clip={clip} />
           <Variants clip={clip} onChanged={onChanged} />
 
@@ -121,7 +130,8 @@ export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; o
               <div><Label>End (s)</Label><Input inputMode="decimal" value={edit.end} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></div>
               <div><Label>Captions</Label><Select value={edit.style} onChange={(v) => setEdit({ ...edit, style: v })} options={[
                 { value: "", label: "Keep style" }, { value: "bold_pop", label: "Bold pop" }, { value: "karaoke_fill", label: "Karaoke" },
-                { value: "clean_lower", label: "Clean" }, { value: "boxed", label: "Boxed" }, { value: "kinetic", label: "Kinetic" }]} /></div>
+                { value: "clean_lower", label: "Clean" }, { value: "boxed", label: "Boxed" }, { value: "kinetic", label: "Kinetic" },
+                { value: "word_pop", label: "Word pop" }, { value: "highlight", label: "Highlighter" }]} /></div>
               <div className="flex items-end"><Button size="sm" className="w-full" onClick={rerender}>Re-render</Button></div>
             </div>
           )}

@@ -1,15 +1,28 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.4.0.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.4.1.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.4.0.exe.sha256`. (`ClipForge-Setup-0.3.5.exe` is the previous version, kept for reference.)
+- SHA-256: see `ClipForge-Setup-0.4.1.exe.sha256`. Earlier installers are not kept here (they remain in the git
+  history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.4.1** was built with `installer/windows/build.sh 0.4.1` (NSIS 3.09, Node.js 22) from the merged
+source: CLIPFORGE 2.0 stages 1–3 **and** the "Permission denied: config.env" setup fix (one installer
+for both — the two separate 0.4.1 builds made earlier were replaced by this one). Its contents were
+checked (the SID-based lock and repair in `desktop.py` and the launcher, the editorial and visual
+modules, migration 0007, the new web app). The backend test suite passes (347 passed before the merge;
+the setup fix's own tests pass after it). The *Windows installer* GitHub workflow builds the same
+setup.exe from this source and, on real Windows Server 2022 and 2025, installs it silently, answers
+without sign-in, uploads a video, renders real clips with the app's FFmpeg 6.0 — including motion
+effects, a B-roll cutaway, split-screen and the new caption styles — locks `config.env` the way 0.4.0
+did and checks the app and the launcher repair it, then stops, starts, updates and uninstalls it.
+Not covered: Windows 10/11 desktop editions, and the first real download of the 1.6 GB speech model.
 
 **0.4.0** was built from this source with `installer/windows/build.sh`, and the same app (backend,
 workers and the standalone web server inside the installer) was run in its Windows-app mode
@@ -30,6 +43,31 @@ machines in GitHub Actions, run
 http://localhost:3000 without a sign-in; database, FFmpeg, workers, memory and downloader all OK;
 listening on 127.0.0.1 only; stopped and started again; updated in place keeping its data; and
 uninstalled.
+
+## Changes in 0.4.1 (CLIPFORGE 2.0, stages 1–3, and the setup fix)
+
+- **Fixed: setup stopped with "Permission denied: …\config.env"** (and CLIPFORGE wouldn't start).
+  Setup locked its settings file to the Windows user *name*; on some PCs that lock shut the owner
+  out too. It now locks the file to the account's security ID (SID), checks the file can still be
+  read, and undoes the lock if not. A file already locked this way is repaired automatically by
+  setup, by CLIPFORGE and by the Start menu shortcut: just run `ClipForge-Setup-0.4.1.exe` again
+  over the same folder. Nothing is lost (the file keeps its database password and keys).
+- **Better speech recognition:** faster-whisper **large-v3-turbo** (about 1.6 GB; setup downloads it,
+  falling back to `medium`; an existing `small` model keeps working until then). English, Urdu and
+  Hindi, language detection ("auto"), "um/uh" detection with an optional *Cut um and uh*, protection
+  against repeated or invented lines in silence. Hindi and Urdu captions now use fonts that have their
+  letters, and Urdu reads right to left. Fixed: asking for "Urdu captions" made transcription fail.
+- **Editorial modes:** every video is split into **chapters** first. **Perfect 30-second** shorts are
+  built line by line (hook, context, development, payoff, clean ending); **Funny** clips run setup →
+  punchline → laugh, only where real laughter follows a line. Ask in Brain Chat ("make 3 perfect 30
+  second shorts", "find the funniest moments") or choose in *Settings → Editorial modes*. Each clip
+  shows how it was built.
+- **Local AI:** Qwen 3.5 9B is recommended for editing decisions (Qwen 2.5 7B with less memory); the
+  AI's second look can now move a clip's start or end to include the question or payoff.
+- **Visual editing (off until you switch it on in *Settings → Visual editing*):** smooth push-ins and
+  punch-ins with a reason each, pacing, split-screen for two-person interviews, B-roll from your own
+  licensed library, and two caption styles — *Word pop* and *Highlighter*.
+- The installer downloads about 2.8 GB in total now (the bigger speech model).
 
 ## Changes in 0.4.0
 

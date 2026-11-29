@@ -23,6 +23,7 @@ from sqlalchemy import select
 
 from ..db.base import session_scope
 from ..db.models import Clip, Message, OutputPackage, Project, Render
+from ..media.caption_styles import STYLE_NAMES, STYLE_PATTERNS, CaptionStyleName
 from ..providers.base import ChatMessage, NoProviderAvailable
 from ..providers.hub import TaskSpec, hub
 from ..security.untrusted import GUARD_INSTRUCTION, fence
@@ -31,11 +32,9 @@ from .intents import clip_refs, wants_edit  # noqa: F401 - re-exported
 
 log = logging.getLogger(__name__)
 
-CaptionStyle = Literal["bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic"]
+CaptionStyle = CaptionStyleName
 DEFAULTS = ("default_count", "min_seconds", "max_seconds", "caption_style", "remove_silences", "punch_in_zoom",
             "burn_captions")
-STYLE_NAMES = {"bold_pop": "bold pop", "karaoke_fill": "karaoke", "clean_lower": "clean lower-third", "boxed": "boxed",
-               "kinetic": "kinetic"}
 
 
 class Step(BaseModel):
@@ -81,7 +80,7 @@ specific, in the owner's language. "steps" are the changes to make; use [] when 
 Possible steps:
 - {"action": "edit_clip", "clip": N, "trim_start_s": S, "trim_end_s": E, "caption_style": STYLE, "burn_captions": true/false} \
 — change clip N (0 = every clip) and render it again. trim_start_s cuts S seconds from the start (negative starts earlier), \
-trim_end_s cuts E seconds from the end (negative ends later). STYLE is one of bold_pop, karaoke_fill, clean_lower, boxed, \
+trim_end_s cuts E seconds from the end (negative ends later). STYLE is one of bold_pop, karaoke_fill, clean_lower, boxed, word_pop, highlight, \
 kinetic. Leave out what does not change.
 - {"action": "set_title", "clip": N, "title": "...", "platform": "youtube"|"instagram"|"all"} — a new title (max 100 characters).
 - {"action": "rerender", "clip": N} — render clip N again as it is.
@@ -191,8 +190,7 @@ def local_plan(text: str, facts: dict) -> Plan | None:
             re.search(r"(shorter|longer)\s+by\s+" + _NUMBER + _SEC, lower):
         amount, way = (m.group(1), m.group(2)) if m.group(1)[0].isdigit() or m.group(1) in _WORD_NUM else (m.group(2), m.group(1))
         edit["trim_end_s"] = _num(amount) * (1 if way == "shorter" else -1)
-    for style, pattern in (("kinetic", r"kinetic|animated"), ("karaoke_fill", r"karaoke"), ("boxed", r"\bboxed?\b"),
-                           ("clean_lower", r"\bclean\b|minimal|lower[- ]third"), ("bold_pop", r"\bbold\b|\bpop\b")):
+    for style, pattern in STYLE_PATTERNS:
         if re.search(pattern, lower) and re.search(r"caption|subtitle", lower):
             edit["caption_style"] = style
             break

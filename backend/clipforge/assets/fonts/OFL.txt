@@ -3,7 +3,13 @@ Fonts in this directory are licensed under the SIL Open Font License, Version 1.
 Inter-Variable.ttf  — Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter)
 Anton-Regular.ttf   — Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont)
 
-Both files were obtained from the AutoClip project (MIT, https://github.com/artbyjazi/autoclip,
+NotoSansDevanagari-Bold.ttf — Copyright 2010-2020 Google Inc./Google LLC (Noto, https://github.com/googlefonts/noto-fonts)
+NotoNaskhArabic-Bold.ttf    — Copyright 2010-2020 Google Inc./Google LLC (Noto, https://github.com/googlefonts/noto-fonts)
+
+The two Noto files (Hindi and Urdu captions) were taken unmodified from the Debian/Ubuntu package
+fonts-noto-core 20201225-2, which distributes them under the OFL 1.1.
+
+Inter and Anton were obtained from the AutoClip project (MIT, https://github.com/artbyjazi/autoclip,
 commit 5d0eac36fa615b79dd2104083bf273a96f8d68bb), which bundles them unmodified under the OFL.
 
 -----------------------------------------------------------

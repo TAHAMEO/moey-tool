@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy.orm import Session
 
 from ..db.models import AppSetting
+from ..media.caption_styles import CaptionStyleName
 from ..security.audit import audit
 
 
@@ -77,11 +78,13 @@ class ClipSettings(_Section):
     min_seconds: float = Field(15, ge=3, le=180)
     max_seconds: float = Field(59, ge=5, le=900)
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
-    caption_style: Literal["bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic"] = "bold_pop"
+    caption_style: CaptionStyleName = "bold_pop"
     burn_captions: bool = True
     languages: list[str] = Field(default_factory=lambda: ["en"])
     remove_silences: bool = True
     min_silence_to_cut_s: float = Field(0.7, ge=0.2, le=5)
+    #: Cut single hesitation words ("um", "uh", Hindi/Urdu equivalents) found by speech recognition.
+    remove_filler_words: bool = False
     punch_in_zoom: bool = True
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)
@@ -139,6 +142,46 @@ class ShortsSettings(_Section):
     ab_min_per_arm: int = Field(5, ge=5, le=50)  # fewer can never show a clear difference
 
 
+class EditorialSettings(_Section):
+    """CLIPFORGE 2.0 editorial modes (docs/EDITORIAL.md). "standard" keeps the classic clip finder."""
+
+    default_mode: Literal["standard", "perfect30", "funny"] = "standard"
+    #: Chapter-first analysis of every recording (topics, with titles; used by all modes).
+    chapters: bool = True
+    min_chapter_s: float = Field(45, ge=10, le=600)
+    #: Let the connected language model make the editorial decisions (validated; rules otherwise).
+    use_llm: bool = True
+    # Perfect 30-second mode
+    perfect_target_s: float = Field(30, ge=10, le=90)
+    perfect_tolerance: float = Field(0.2, ge=0.05, le=0.5)
+    #: Open on a strong line from later in the moment ("payoff first") when the first line is weak.
+    allow_cold_open: bool = True
+    max_segments: int = Field(6, ge=1, le=8)
+    # Funny mode
+    funny_min_laughter: float = Field(0.3, ge=0.1, le=0.95)
+    funny_tail_s: float = Field(1.5, ge=0.5, le=3.0)
+    funny_max_setup_s: float = Field(25, ge=3, le=90)
+
+
+class VisualSettings(_Section):
+    """CLIPFORGE 2.0 Stage 3 visual editing (docs/VISUAL.md). All off by default: existing clips
+    render exactly as before until switched on."""
+
+    #: Eased push-in on the hook, punch-in on the payoff/reaction, one emphasis punch-in.
+    motion_effects: bool = False
+    motion_intensity: Literal["subtle", "normal", "strong"] = "subtle"
+    #: A visual change every 2.5-5 s where the content calls for it (tighter framing cuts in).
+    pacing: bool = False
+    #: Two people on screen together -> one above the other in 9:16.
+    split_screen: Literal["off", "auto"] = "off"
+    #: Cutaways from the media library (rights-confirmed B-roll) that match what is said.
+    broll: bool = False
+    broll_max_share: float = Field(0.3, ge=0.05, le=0.6)
+    broll_min_match: float = Field(0.65, ge=0.2, le=0.95)
+    #: Suggest B-roll prompts for lines that would benefit from a visual nobody supplied.
+    broll_prompts: bool = True
+
+
 class BrandSettings(_Section):
     accent_color: str = Field("#FFD400", pattern=r"^#[0-9A-Fa-f]{6}$")
     watermark_library_item_id: str | None = None
@@ -168,6 +211,8 @@ SECTIONS: dict[str, type[_Section]] = {
     "control": ControlSettings,
     "clips": ClipSettings,
     "shorts": ShortsSettings,
+    "editorial": EditorialSettings,
+    "visual": VisualSettings,
     "brand": BrandSettings,
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,

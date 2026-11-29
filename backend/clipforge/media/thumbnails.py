@@ -66,8 +66,11 @@ def extract_frame(video: Path, t: float, dest: Path) -> Path:
     return dest
 
 
-def _font(size: int) -> ImageFont.FreeTypeFont:
-    path = vcaptions.FONT_DIR / "Anton-Regular.ttf"
+def _font(size: int, text: str = "") -> ImageFont.FreeTypeFont:
+    from .speech import font_for
+
+    script_font = font_for(text) if text else None
+    path = vcaptions.FONT_DIR / (script_font[1] if script_font else "Anton-Regular.ttf")
     try:
         return ImageFont.truetype(str(path), size)
     except OSError:
@@ -114,7 +117,7 @@ def fit_text(text: str, draw, *, width: int, portrait: bool, max_lines: int = 3)
     max_width = width * (0.88 if portrait else 0.6)
     for factor in (1.0, 0.9, 0.8, 0.72):
         size = int(base * factor)
-        font = _font(size)
+        font = _font(size, text)
         lines = _wrap(words, font, draw, max_width)
         if len(lines) <= max_lines:
             return lines, font, size

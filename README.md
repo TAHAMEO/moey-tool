@@ -24,6 +24,16 @@ Instagram accounts, then learns from the results.
 
 - **One chat, one Brain.** Plain-language requests, status, costs, memory and controls all go
   through Brain Chat. Everything the Brain does is shown as cards you can open, retry or approve.
+- **Editorial modes (CLIPFORGE 2.0).** Every recording is split into chapters first. *Perfect
+  30-second* clips are built line by line — hook, context, development, payoff, clean ending — and
+  *Funny* clips run setup → punchline → laugh, only where real laughter follows a line. A local
+  model (Qwen 3.5 9B preferred) may decide; every decision is checked against editing rules and the
+  clip shows how it was made. See [docs/EDITORIAL.md](docs/EDITORIAL.md).
+- **Visual editing (CLIPFORGE 2.0).** Smooth push-ins and punch-ins with a reason each, content-aware
+  pacing, split-screen for two-person interviews, B-roll from your own licensed library that matches
+  what is said, and word-pop / highlighter captions. All optional — see [docs/VISUAL.md](docs/VISUAL.md).
+- **English, Urdu and Hindi.** faster-whisper large-v3-turbo (medium fallback), language
+  detection, filler detection, Hindi/Urdu caption fonts and right-to-left Urdu captions.
 - **An assistant that edits your clips.** "Make clip 2 punchier", "cut the first 3 seconds",
   "karaoke captions on all clips", "why is clip 1 weak?" — with a free **local AI** model on your
   own PC (Ollama; set up in one card with download progress) the assistant reads each clip's scores
@@ -108,6 +118,8 @@ then add *Ollama (local)* in AI Connections with `http://ollama:11434/v1`.
 | [API setup](docs/API_SETUP.md) | Google/YouTube, Meta/Instagram and AI provider credentials |
 | [Source access](docs/SOURCE_ACCESS.md) | The 12 access states and what CLIPFORGE will and won't do |
 | [Security](docs/SECURITY.md) | Threat model and controls |
+| [Visual editing](docs/VISUAL.md) | Motion effects, pacing, split-screen, B-roll, word-pop and highlighter captions |
+| [Editorial intelligence](docs/EDITORIAL.md) | Perfect 30-second and Funny modes, chapters, speech and local-model settings |
 | [Known limitations](docs/KNOWN_LIMITATIONS.md) | What doesn't work yet, and why |
 | [Test results](docs/TEST_RESULTS.md) | Acceptance tests: passed, contract-tested and blocked |
 | [Repository integration report](docs/REPOSITORY_INTEGRATION_REPORT.md) | Every evaluated open-source project and the decision taken |

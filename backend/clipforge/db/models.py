@@ -407,6 +407,10 @@ class Clip(Base):
     loop_score: Mapped[float | None] = mapped_column(Float)
     #: hook, loop, retention_plan, packaging_variants, originality_flags, publish_gate_result, analytics
     shorts: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: Editorial timeline (CLIPFORGE 2.0): mode, segments in play order with roles, scores,
+    #: rationale and how it was decided (editorial.contracts.EditorialTimeline). None = a plain
+    #: start/end clip, rendered as before.
+    editorial: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=None)
     strategy_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("strategies.id", ondelete="SET NULL"))
     experiment_variant: Mapped[str | None] = mapped_column(String(10))
     created_at: Mapped[datetime] = _created()

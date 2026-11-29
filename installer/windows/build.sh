@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd ../.. && pwd)"
-VERSION="${1:-0.3.0}"
+VERSION="${1:-0.4.1}"
 BUILD="$PWD/build"
 PAYLOAD="$BUILD/payload"
 rm -rf "$PAYLOAD"

@@ -189,7 +189,7 @@ def validate(cues: list[Cue], *, expected_language: str = "en", duration: float 
                                "time": round(word["start"], 2)})
         previous_end = cue.end
     language = detect_language(all_text)
-    consistent = language in (None, expected_language)
+    consistent = language in (None, expected_language) or expected_language in (None, "", "auto")
     if not consistent:
         issues.append({"cue": None, "type": "language", "detail": f"text looks like '{language}', expected '{expected_language}'"})
     misspelled: list[str] = []

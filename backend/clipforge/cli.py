@@ -123,12 +123,20 @@ def cmd_download_models(args: argparse.Namespace) -> int:
     failed = 0
     whisper_ok = False
     if args.faster_whisper or args.speech:
-        try:
-            print(f"ok    {'faster-whisper':16} {models.install_faster_whisper()}", flush=True)
-            whisper_ok = True
-        except models.ModelUnavailable as exc:
+        from .config import get_settings
+
+        settings = get_settings()
+        sizes = [args.whisper_model] if args.whisper_model else \
+            list(dict.fromkeys((settings.faster_whisper_model, settings.faster_whisper_fallback_model)))
+        for size in sizes:  # the preferred model, then its (smaller) fallback
+            try:
+                print(f"ok    {'faster-whisper':16} {size}: {models.install_faster_whisper(size)}", flush=True)
+                whisper_ok = True
+                break
+            except models.ModelUnavailable as exc:
+                print(f"FAIL  {'faster-whisper':16} {size}: {exc}", file=sys.stderr, flush=True)
+        if not whisper_ok:
             failed += 0 if args.speech else 1  # --speech: Vosk is the fallback below
-            print(f"FAIL  {'faster-whisper':16} {exc}", file=sys.stderr, flush=True)
     if args.speech and not whisper_ok and not args.vosk:
         args.vosk = True  # faster-whisper could not be downloaded: fall back to the Vosk model
     if args.vosk or args.vosk_from:
@@ -264,7 +272,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--faster-whisper", action="store_true",
                    help="also download the faster-whisper model (CLIPFORGE_FASTER_WHISPER_MODEL, from Hugging Face)")
     p.add_argument("--speech", action="store_true",
-                   help="a speech model: faster-whisper (about 480 MB), or the Vosk model if that download fails")
+                   help="a speech model: faster-whisper large-v3-turbo (about 1.6 GB), else its fallback (medium), "
+                        "else the Vosk model")
+    p.add_argument("--whisper-model", metavar="NAME",
+                   help="download this faster-whisper model instead (e.g. large-v3-turbo, medium, small)")
     p.set_defaults(func=cmd_download_models)
     sub.add_parser("doctor", help="check that this installation is complete").set_defaults(func=cmd_doctor)
 

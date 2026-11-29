@@ -142,7 +142,7 @@ def test_detect_connect_and_download_a_model(owner_client, monkeypatch):
         status = owner_client.get("/api/providers/local").json()
         found = next(s for s in status["servers"] if s["kind"] == "ollama")
         assert found["running"] and found["version"] == "0.12.0-fake" and found["models"][0]["name"] == "llama3.2:3b"
-        assert found["connection"] is None and status["recommended"][0]["name"] == "qwen2.5:3b"
+        assert found["connection"] is None and status["recommended"][0]["name"] == "qwen3.5:9b"
 
         connected = owner_client.post("/api/providers/local/connect", json={"kind": "ollama"})
         assert connected.status_code == 200, connected.text

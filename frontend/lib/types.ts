@@ -90,7 +90,14 @@ export type Render = {
   captions_burned: boolean;
   quality: { passed?: boolean; checks: { name: string; ok: boolean; detail: string; blocking: boolean }[]; loudness?: Record<string, number> };
   subtitles: { passed?: boolean; issues?: { type: string; detail: string }[]; review_words?: { word: string; reason: string; time: number }[]; max_cps?: number; misspelled?: string[]; language?: string };
-  edits: { removed_silence_s?: number; crop_strategies?: string[]; punch_in_cuts?: number; notes?: string[] };
+  edits: {
+    removed_silence_s?: number; crop_strategies?: string[]; punch_in_cuts?: number; notes?: string[];
+    motion?: { kind: string; start: number; end: number; scale: number; reason: string }[];
+    layout?: { kind: string; reason?: string; coverage?: number } | null;
+    broll?: { start: number; end: number; title: string; reason: string; match: number }[];
+    visual?: { pacing?: { longest_static_before_s?: number; longest_static_after_s?: number; pacing_effects?: number };
+               notes?: string[]; broll_suggestions?: { start: number; end: number; concept: string; prompt: string }[] };
+  };
 };
 
 export type Publication = {
@@ -158,6 +165,30 @@ export type Clip = {
   shorts?: ClipShorts;
   transcript_url?: string | null;
   cost?: ClipCost | null;
+  editorial?: EditorialTimeline | { superseded: EditorialTimeline; reason: string } | null;
+};
+
+export type EditorialSegment = {
+  role: "hook" | "context" | "development" | "payoff" | "resolution" | "setup" | "punchline" | "reaction" | "body";
+  first: number; last: number; start_s: number; end_s: number; text: string;
+};
+export type EditorialTimeline = {
+  mode: "standard" | "perfect30" | "funny"; target_s: number | null; segments: EditorialSegment[]; title: string;
+  hook_text: string | null; chapter: number | null; chapter_title?: string | null; scores: Record<string, number>;
+  total: number; rationale: string[]; warnings: string[]; method: string; steps: string[];
+};
+export type Chapter = {
+  index: number; first: number; last: number; start_s: number; end_s: number; title: string; summary: string;
+  keywords: string[]; method: string;
+};
+export type VisualSettings = {
+  motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto";
+  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean;
+};
+export type EditorialSettings = {
+  default_mode: "standard" | "perfect30" | "funny"; chapters: boolean; min_chapter_s: number; use_llm: boolean;
+  perfect_target_s: number; perfect_tolerance: number; allow_cold_open: boolean; max_segments: number;
+  funny_min_laughter: number; funny_tail_s: number; funny_max_setup_s: number;
 };
 
 export type ClipShorts = {
@@ -226,6 +257,7 @@ export type ProjectDetail = ProjectSummary & {
   errors: { code: string; message: string }[];
   access: AccessDetail | null;
   clips: Clip[];
+  chapters?: Chapter[];
   jobs: JobSummary[];
 };
 
@@ -292,8 +324,8 @@ export type PublishingSettings = {
 export type SourceSettings = { public_downloads: boolean };
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
-  min_silence_to_cut_s: number; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
+  caption_style: "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
@@ -312,7 +344,7 @@ export type BrandSettings = { accent_color: string; watermark_library_item_id: s
 export type RetentionSettings = { source_media_days: number; work_files_days: number; live_buffer_minutes: number; keep_renders_days: number };
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
-  clips: ClipSettings; shorts: ShortsSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
+  clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
 };
 
 export type SocialAccount = {
@@ -407,7 +439,8 @@ export type LocalAIServer = {
 
 export type LocalAIStatus = {
   servers: LocalAIServer[];
-  recommended: { name: string; label: string; download_gb: number; memory_gb: number; note: string }[];
+  recommended: { name: string; label: string; download_gb: number; memory_gb: number; note: string; role?: string; fits?: boolean | null }[];
+  memory_gb?: number | null; editorial_models?: string[];
   install_url: string;
   chat_ready: boolean;
   pulling: (JobSummary & { model: string }) | null;

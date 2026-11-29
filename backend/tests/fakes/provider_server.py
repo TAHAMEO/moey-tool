@@ -93,6 +93,17 @@ class FakeProviderServer:
                     if not server.behavior.get("pull_error"):
                         server.behavior["models"] = [*server.behavior.get("models", []), body.get("model")]
                     return
+                if self.path == "/api/show":  # Ollama: model details incl. capabilities
+                    caps = server.behavior.get("capabilities", {}).get(body.get("model"))
+                    if caps is None:
+                        self._send(404, {"error": f"model '{body.get('model')}' not found"})
+                    else:
+                        self._send(200, {"capabilities": caps, "details": {}})
+                    return
+                if self.path == "/api/chat" and "think" in body and server.behavior.get("reject_think"):
+                    # Older Ollama / model without the capability (documented 400 response).
+                    self._send(400, {"error": f"\"{body.get('model')}\" does not support thinking"})
+                    return
                 reply = server.behavior.get("reply", "OK")
                 if callable(reply):
                     reply = reply(body)

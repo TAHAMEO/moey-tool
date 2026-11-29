@@ -24,6 +24,7 @@ from ...db.models import (
     Source,
 )
 from ...jobs import queue
+from ...media.caption_styles import CaptionStyleName
 from ...publishing import schedule
 from ...security.audit import audit
 from ...storage import get_storage
@@ -38,7 +39,7 @@ class ClipEdit(BaseModel):
     start_s: float | None = Field(None, ge=0)
     end_s: float | None = Field(None, gt=0)
     title: str | None = Field(None, max_length=300)
-    caption_style: str | None = Field(None, pattern="^(bold_pop|karaoke_fill|clean_lower|boxed|kinetic)$")
+    caption_style: CaptionStyleName | None = None
     burn_captions: bool | None = None
     rerender: bool = True
 
@@ -89,6 +90,12 @@ def list_projects(limit: int = 50, batch_id: uuid.UUID | None = None, db: Sessio
     return [_project_summary(db, p) for p in db.execute(query).scalars()]
 
 
+def _chapters(source_id: uuid.UUID) -> list[dict]:
+    from ...editorial.service import load_chapters
+
+    return load_chapters(source_id)
+
+
 @router.get("/projects/{project_id}")
 def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
     project = db.get(Project, project_id)
@@ -115,7 +122,9 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db), _: Prin
                             "subtitles": {k: r.subtitle_report.get(k) for k in ("passed", "issues", "review_words", "max_cps",
                                                                                  "misspelled", "language")},
                             "edits": {k: (r.edit_decisions or {}).get(k) for k in ("removed_silence_s", "crop_strategies",
-                                                                                   "punch_in_cuts", "notes", "kept_intervals")}})
+                                                                                   "punch_in_cuts", "notes", "kept_intervals",
+                                                                                   "motion", "layout", "broll", "visual",
+                                                                                   "caption_style")}})
         packages = []
         for pkg in db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip.id)).scalars():
             pubs = []
@@ -138,11 +147,12 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db), _: Prin
                           "scoring_method": clip.scoring_method, "renders": renders, "packages": packages,
                           "hook_score": clip.hook_score, "loop_score": clip.loop_score, "shorts": clip.shorts or {},
                           "transcript_url": _asset_url(((clip.shorts or {}).get("seo") or {}).get("transcript_asset_id")),
-                          "cost": clip_costs["clips"].get(str(clip.id))})
+                          "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
     return {**_project_summary(db, project), "instruction": project.instruction, "request": project.request,
             "limitations": project.limitations, "errors": project.errors,
             "access": (source.access_detail if source else None), "clips": clips_out, "cost": clip_costs["total"],
+            "chapters": _chapters(source.id) if source else [],
             "jobs": [queue.job_summary(j) for j in jobs]}
 
 

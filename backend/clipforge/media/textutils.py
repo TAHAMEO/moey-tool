@@ -43,7 +43,16 @@ TRANSITION_RE = re.compile(r"\b(now let('?s| us) (talk|move|look)|moving on|next
                            r"the next (thing|topic|point)|on to|let('?s| us) talk about)\b", re.IGNORECASE)
 CALLBACK_RE = re.compile(r"\b(remember that|like i said|as i said|as i mentioned|that one|the same thing)\b", re.IGNORECASE)
 NUMBER_RE = re.compile(r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|percent)\b", re.IGNORECASE)
-WORD_RE = re.compile(r"[a-z0-9']+")
+#: Letters, digits and apostrophes in any script, including the combining marks of Devanagari and
+#: Arabic script (Python's ``\w`` alone splits हिंदी into ह + द). ASCII text tokenises as before.
+WORD_RE = re.compile("(?:[^\\W_]|['" + "\u0300-\u036f\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4"
+                     "\u06e7\u06e8\u06ea-\u06ed\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963\u200c\u200d])+")
+#: Sentence-final punctuation: Latin, Urdu/Arabic (۔ ؟) and Devanagari (। ॥), plus full-width forms.
+SENTENCE_END_RE = re.compile(r"[.!?…۔؟।॥！？]['\"”’»)]*$")
+#: Without punctuation (some engines, some languages) a "sentence" could run for minutes; split
+#: such runs at their longest pause so clip boundaries stay possible.
+MAX_SENTENCE_WORDS = 70
+MAX_SENTENCE_S = 30.0
 
 
 @dataclass
@@ -76,11 +85,21 @@ def sentences(words: list[dict]) -> list[Sentence]:
     first = 0
     for i, word in enumerate(words):
         is_last = i == len(words) - 1
-        if re.search(r"[.!?…]['\"]?$", word["text"]) or is_last:
-            span = words[first:i + 1]
-            out.append(Sentence(first, i, span[0]["start"], span[-1]["end"], " ".join(w["text"] for w in span)))
+        if SENTENCE_END_RE.search(word["text"]) or is_last:
+            out.extend(_split_long(words, first, i))
             first = i + 1
     return out
+
+
+def _split_long(words: list[dict], first: int, last: int) -> list[Sentence]:
+    """One sentence, or several when an unpunctuated run is too long (split at the longest pause)."""
+    span = words[first:last + 1]
+    too_long = len(span) > MAX_SENTENCE_WORDS or span[-1]["end"] - span[0]["start"] > MAX_SENTENCE_S
+    if not too_long or len(span) < 8:
+        return [Sentence(first, last, span[0]["start"], span[-1]["end"], " ".join(w["text"] for w in span))]
+    # Longest gap, keeping at least 3 words on each side.
+    cut = max(range(first + 2, last - 2), key=lambda k: words[k + 1]["start"] - words[k]["end"])
+    return _split_long(words, first, cut) + _split_long(words, cut + 1, last)
 
 
 def idf_table(docs: list[str]) -> dict[str, float]:

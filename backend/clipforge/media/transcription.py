@@ -135,51 +135,118 @@ class VoskEngine(Engine):
 
 
 class FasterWhisperEngine(Engine):
+    """CTranslate2 Whisper. Uses the best installed model of the chain preferred → fallback →
+    anything else installed (see ``models.whisper_chain``), with decoding tuned for noisy audio:
+    no conditioning on its own previous text (stops repetition loops), silence-hallucination
+    guard, temperature fallback, and a per-window disfluency hint so fillers are kept."""
+
     name = "faster_whisper"
     quality = 3
     punctuated = True
     languages = ("*",)
     _models: ClassVar[dict[str, object]] = {}  # shared across instances: one loaded model per size
     _lock = threading.Lock()
+    #: Language detected by the last ``transcribe`` call with language "auto" (per chunk).
+    last_detection: ClassVar[dict] = {}
 
     @property
     def model_label(self) -> str:
-        return get_settings().faster_whisper_model
+        return self.chosen_model() or get_settings().faster_whisper_model
 
-    def _local_model(self) -> str | None:
-        settings = get_settings()
-        local = settings.models_dir / "faster-whisper" / settings.faster_whisper_model
+    @staticmethod
+    def _model_ref(size: str) -> str | None:
+        from . import models as model_files
+
+        local = model_files.faster_whisper_dir(size)
         if (local / "model.bin").exists():
             return str(local)
-        hub = Path.home() / ".cache" / "huggingface" / "hub"
-        if any(hub.glob(f"models--Systran--faster-whisper-{settings.faster_whisper_model}/snapshots/*/model.bin")):
-            return settings.faster_whisper_model
+        repo = model_files.whisper_hf_repo(size)
+        if repo:
+            hub = Path.home() / ".cache" / "huggingface" / "hub"
+            if any(hub.glob(f"models--{repo.replace('/', '--')}/snapshots/*/model.bin")):
+                return size
         return None
+
+    def chosen_model(self) -> str | None:
+        """The first model of the chain that is installed."""
+        from . import models as model_files
+
+        for size in model_files.whisper_chain():
+            if self._model_ref(size):
+                return size
+        return None
+
+    def _local_model(self) -> str | None:
+        size = self.chosen_model()
+        return self._model_ref(size) if size else None
 
     def availability(self) -> tuple[bool, str]:
         try:
             import faster_whisper  # noqa: F401
         except ImportError:
             return False, "faster-whisper not installed"
-        model = self._local_model()
-        if model:
-            return True, f"model {get_settings().faster_whisper_model}"
+        settings = get_settings()
+        size = self.chosen_model()
+        if size == settings.faster_whisper_model:
+            return True, f"model {size}"
+        if size:
+            return True, (f"model {size} (the preferred {settings.faster_whisper_model} is not installed: run "
+                          f"`clipforge download-models --faster-whisper`)")
         return False, ("model not downloaded (run `clipforge download-models --faster-whisper`; "
                        "needs access to huggingface.co)")
 
-    def transcribe(self, wav: Path, start_s: float, end_s: float, language: str | None) -> list[WordOut]:
-        from faster_whisper import WhisperModel
-
-        model_ref = self._local_model()
-        if model_ref is None:
-            raise TranscriptionUnavailable("faster-whisper model not available")
+    def _load(self, model_ref: str):
+        settings = get_settings()
         with FasterWhisperEngine._lock:
             model = FasterWhisperEngine._models.get(model_ref)
             if model is None:
-                model = FasterWhisperEngine._models[model_ref] = WhisperModel(model_ref, device="cpu", compute_type="int8")
+                from faster_whisper import WhisperModel
+
+                model = FasterWhisperEngine._models[model_ref] = WhisperModel(
+                    model_ref, device=settings.faster_whisper_device, compute_type=settings.faster_whisper_compute_type,
+                    cpu_threads=settings.faster_whisper_cpu_threads)
+            return model
+
+    def decode_options(self, language: str | None) -> dict:
+        """faster-whisper ``transcribe`` keyword arguments (also used by tests)."""
+        from . import speech
+
+        settings = get_settings()
+        options: dict = {
+            "language": language,
+            "task": "transcribe",  # never translate: captions must match what was said
+            "word_timestamps": True,
+            "vad_filter": True,
+            "vad_parameters": {"min_silence_duration_ms": settings.asr_vad_min_silence_ms, "speech_pad_ms": 200},
+            "beam_size": settings.faster_whisper_beam_size,
+            "condition_on_previous_text": settings.asr_condition_on_previous_text,
+            "temperature": (0.0, 0.2, 0.4, 0.6, 0.8, 1.0),
+            "compression_ratio_threshold": 2.4,
+            "log_prob_threshold": -1.0,
+            "no_speech_threshold": 0.6,
+            # Skip silent stretches longer than 2 s around a suspected hallucination.
+            "hallucination_silence_threshold": 2.0,
+            "multilingual": settings.asr_multilingual,
+        }
+        hint = speech.decoding_hints(language) if settings.asr_keep_fillers else None
+        if hint:
+            options["hotwords"] = hint  # applied to every 30 s window (initial_prompt only to the first)
+        return options
+
+    def transcribe(self, wav: Path, start_s: float, end_s: float, language: str | None) -> list[WordOut]:
+        model_ref = self._local_model()
+        if model_ref is None:
+            raise TranscriptionUnavailable("faster-whisper model not available")
+        model = self._load(model_ref)
         audio = ffmpeg_tools.read_wav(wav, start_s, end_s).astype(np.float32) / 32768.0
-        segments, _info = model.transcribe(audio, language=language if language and language != "auto" else None,
-                                           word_timestamps=True, vad_filter=True, beam_size=5)
+        lang = language if language and language != "auto" else None
+        if lang is None and audio.size >= ffmpeg_tools.ASR_RATE:
+            # Detect first, so the disfluency hint matches the language (an English hint would
+            # pull an Urdu recording towards English).
+            detected, probability, _all = model.detect_language(audio, vad_filter=True)
+            FasterWhisperEngine.last_detection = {"language": detected, "probability": round(float(probability), 3)}
+            lang = detected if probability >= 0.5 else None
+        segments, _info = model.transcribe(audio, **self.decode_options(lang))
         words: list[WordOut] = []
         for segment in segments:
             for w in segment.words or []:

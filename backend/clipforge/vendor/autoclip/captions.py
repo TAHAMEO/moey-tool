@@ -13,6 +13,7 @@ it's why event counts look high relative to word counts.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -165,6 +166,41 @@ PRESETS: dict[str, CaptionStyle] = {
         scale_percent=128,
         max_words=3,
     ),
+    # CLIPFORGE 2.0: words appear as they are spoken, each popping in; numbers in the accent colour.
+    "word_pop": CaptionStyle(
+        key="word_pop",
+        label="Word pop",
+        description="Words appear one by one as they are spoken, each with a quick pop.",
+        font="Anton",
+        font_file="Anton-Regular.ttf",
+        size_ratio=0.068,
+        primary="#FFFFFF",
+        accent="#FFE500",
+        outline_width=6.0,
+        shadow=2.0,
+        all_caps=True,
+        margin_v_ratio=0.23,
+        animation="reveal",
+        scale_percent=108,
+        max_words=4,
+    ),
+    # CLIPFORGE 2.0: the clip's power words get a highlighter-pen marker behind them.
+    "highlight": CaptionStyle(
+        key="highlight",
+        label="Highlighter",
+        description="Clean captions; the key words of each line are marked like a highlighter pen.",
+        font="Anton",
+        font_file="Anton-Regular.ttf",
+        size_ratio=0.060,
+        primary="#FFFFFF",
+        accent="#FFE500",
+        outline_width=5.0,
+        all_caps=True,
+        margin_v_ratio=0.24,
+        animation="highlight",
+        scale_percent=106,
+        max_words=4,
+    ),
     "boxed": CaptionStyle(
         key="boxed",
         label="Boxed",
@@ -294,6 +330,11 @@ def build_ass(
         if style.animation == "kinetic":
             power = emphasis([w.text for w in group.words]) if emphasis else []
             subs.events.extend(_kinetic_events(group, style, time_offset_s, set(power)))
+        elif style.animation == "reveal":
+            subs.events.extend(_reveal_events(group, style, time_offset_s))
+        elif style.animation == "highlight":
+            power = emphasis([w.text for w in group.words]) if emphasis else []
+            subs.events.extend(_highlight_events(group, style, time_offset_s, set(power)))
         elif style.animation == "karaoke":
             subs.events.append(_karaoke_event(group, style, time_offset_s))
         elif style.animation == "scale" and style.accent:
@@ -411,6 +452,60 @@ def _kinetic_events(
                 rendered.append(f"{{{accent}\\fscx{rest}\\fscy{rest}}}{text}{{\\r}}")
             else:
                 rendered.append(text)
+        end = word.end if active + 1 < len(group.words) else group.end
+        next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
+        events.append(_event(word.start, max(end, next_start), " ".join(rendered), offset))
+    return events
+
+
+_NUMBER = re.compile(r"^[$€£₹]?\d[\d,.:%]*[kKmMbB%]?$|^(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|billion|percent)$",
+                     re.IGNORECASE)
+
+
+def _is_number(text: str) -> bool:
+    return bool(_NUMBER.match(text.strip(".,!?;:\"'")))
+
+
+def _reveal_events(group: CaptionGroup, style: CaptionStyle, offset: float) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE: words appear as they are spoken. Words not yet spoken are drawn fully
+    transparent (so the line never reflows); the new word pops 70 % -> scale -> 100 %; numbers
+    stay in the accent colour."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    events: list[pysubs2.SSAEvent] = []
+    for active, word in enumerate(group.words):
+        rendered: list[str] = []
+        for index, other in enumerate(group.words):
+            text = _text_of(other, style)
+            if index > active:
+                rendered.append(f"{{\\alpha&HFF&}}{text}{{\\r}}")
+            elif index == active:
+                pop = (f"\\fscx70\\fscy70\\t(0,90,\\fscx{style.scale_percent}\\fscy{style.scale_percent})"
+                       f"\\t(90,150,\\fscx100\\fscy100)")
+                rendered.append(f"{{{accent}{pop}}}{text}{{\\r}}")
+            elif _is_number(other.text):
+                rendered.append(f"{{{accent}}}{text}{{\\r}}")
+            else:
+                rendered.append(text)
+        end = word.end if active + 1 < len(group.words) else group.end
+        next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
+        events.append(_event(word.start, max(end, next_start), " ".join(rendered), offset))
+    return events
+
+
+def _highlight_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]
+                      ) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE: power words (and numbers) are dark text on a thick accent outline — a
+    highlighter-pen marker; the spoken word grows slightly."""
+    marker = f"\\c&H101010&\\3c{ass_colour_override(style.accent or '#FFE500')}\\bord{round(style.outline_width * 2.6, 1)}\\shad0"
+    events: list[pysubs2.SSAEvent] = []
+    for active, word in enumerate(group.words):
+        rendered: list[str] = []
+        for index, other in enumerate(group.words):
+            text = _text_of(other, style)
+            tags = marker if (index in power or _is_number(other.text)) else ""
+            if index == active:
+                tags += f"\\fscx{style.scale_percent}\\fscy{style.scale_percent}"
+            rendered.append(f"{{{tags}}}{text}{{\\r}}" if tags else text)
         end = word.end if active + 1 < len(group.words) else group.end
         next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
         events.append(_event(word.start, max(end, next_start), " ".join(rendered), offset))

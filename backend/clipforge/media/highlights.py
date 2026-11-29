@@ -113,8 +113,11 @@ class _Index:
         self.idf_lo, self.idf_hi = (np.percentile(all_idf, 10), np.percentile(all_idf, 90)) if all_idf else (1.0, 2.0)
         levels = np.asarray(sigs.levels_db or [0.0])
         voiced = levels[levels > np.percentile(levels, 15)] if levels.size > 4 else levels
-        self.level_mean = float(voiced.mean()) if voiced.size else 0.0
-        self.level_std = float(voiced.std()) or 1.0
+        self.level_mean = float(voiced.mean()) if voiced.size else float(levels.mean()) if levels.size else 0.0
+        # A flat level curve (silence, a test tone) has no voiced part: std would be NaN, which
+        # turns every energy score — and so every total — into NaN.
+        std = float(voiced.std()) if voiced.size > 1 else 0.0
+        self.level_std = std if np.isfinite(std) and std > 0 else 1.0
         embedder = get_embedder()
         self.sent_vecs = np.asarray(embedder.embed(docs), dtype=np.float32) if docs else np.zeros((0, 356))
         self.per_sentence = [self._sentence_features(s) for s in self.sents]
@@ -256,13 +259,34 @@ def _overlap(a: Candidate, b: Candidate) -> float:
     return inter / max(1e-6, min(a.duration, b.duration))
 
 
-def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, max_windows: int = 8000) -> list[Candidate]:
+@dataclass
+class Prepared:
+    """Everything needed to score any window of one transcript (built once per selection)."""
+
+    idx: _Index
+    focus_vec: Any
+    interest_vecs: Any
+
+
+def prepare(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> Prepared:
     idx = _Index(words, sigs)
-    if not idx.sents:
-        return []
     embedder = get_embedder()
     focus_vec = np.asarray(embedder.embed_one(req.focus), dtype=np.float32) if req.focus else None
     interest_vecs = np.asarray(embedder.embed(req.interests[:20]), dtype=np.float32) if req.interests else None
+    return Prepared(idx, focus_vec, interest_vecs)
+
+
+def score_window(prep: Prepared, i: int, j: int, req: SelectionRequest) -> Candidate:
+    """Score sentences i..j (inclusive) with the ten local criteria."""
+    return _window(prep.idx, i, j, req, prep.focus_vec, prep.interest_vecs)
+
+
+def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, max_windows: int = 8000,
+             prep: Prepared | None = None) -> list[Candidate]:
+    prep = prep or prepare(words, sigs, req)
+    idx, focus_vec, interest_vecs = prep.idx, prep.focus_vec, prep.interest_vecs
+    if not idx.sents:
+        return []
     out: list[Candidate] = []
     for i in range(len(idx.sents)):
         start = idx.sents[i].start
@@ -300,7 +324,13 @@ class LLMRating(BaseModel):
     hook: float = Field(ge=0, le=10)
     standalone: float = Field(ge=0, le=10)
     value: float = Field(ge=0, le=10)
+    #: Does the clip deliver what its opening sets up (answer, punchline, result)? Optional for
+    #: older prompts and cached answers.
+    payoff: float | None = Field(None, ge=0, le=10)
     overall: float = Field(ge=0, le=10)
+    #: Sentence numbers (from the listing) the clip should start and end on; null keeps them.
+    start: int | None = None
+    end: int | None = None
     title: str = Field(max_length=100)
     reason: str = Field(max_length=200)
 
@@ -309,36 +339,124 @@ class LLMRatings(BaseModel):
     ratings: list[LLMRating]
 
 
-def llm_rerank(cands: list[Candidate], req: SelectionRequest) -> str | None:
-    """Optional: ask one connected model to rate the shortlisted windows."""
+#: Sentences shown before/after each candidate so the model can see missing setup or payoff.
+CONTEXT_SENTENCES = 2
+
+
+def sentence_cues(idx: _Index, k: int) -> list[str]:
+    """Short, factual tags for sentence k: what the audio and timing show (not what to think)."""
+    sent = idx.sents[k]
+    cues = []
+    after = sent.end + 2.0
+    for key, label in (("laughter", "laughter"), ("applause", "applause"), ("cheering", "cheering")):
+        if any(e.get(key, 0) >= 0.3 for e in idx.sigs.events if sent.start <= e["t"] <= after):
+            cues.append(label)
+    if sent.text.rstrip().endswith(("?", "؟")):
+        cues.append("question")
+    if k + 1 < len(idx.sents) and idx.sents[k + 1].start - sent.end >= 1.0:
+        cues.append(f"pause {idx.sents[k + 1].start - sent.end:.1f}s")
+    feats = idx.per_sentence[k]
+    if feats["transition"]:
+        cues.append("topic change")
+    return cues
+
+
+def _listing(idx: _Index, cand: Candidate, n: int) -> tuple[str, int, int]:
+    lo = max(0, cand.first - CONTEXT_SENTENCES)
+    hi = min(len(idx.sents) - 1, cand.last + CONTEXT_SENTENCES)
+    lines = [(f"[{n}] current clip = sentences {cand.first}-{cand.last} ({cand.duration:.0f}s); you may move the "
+             f"start/end anywhere in {lo}-{hi}")]
+    for k in range(lo, hi + 1):
+        sent = idx.sents[k]
+        marker = "  " if k < cand.first or k > cand.last else "> "
+        cues = sentence_cues(idx, k)
+        lines.append(f"{marker}{k} ({sent.end - sent.start:.1f}s){' [' + ', '.join(cues) + ']' if cues else ''}: "
+                     f"{sent.text[:300]}")
+    return "\n".join(lines), lo, hi
+
+
+def apply_boundaries(prep: Prepared, cand: Candidate, rating: LLMRating, req: SelectionRequest) -> Candidate:
+    """Move a candidate to the sentence range the model chose — only inside the range it was shown,
+    in order, and within the requested length. Anything else keeps the original window."""
+    idx = prep.idx
+    lo = max(0, cand.first - CONTEXT_SENTENCES)
+    hi = min(len(idx.sents) - 1, cand.last + CONTEXT_SENTENCES)
+    first = cand.first if rating.start is None else rating.start
+    last = cand.last if rating.end is None else rating.end
+    if (first, last) == (cand.first, cand.last):
+        return cand
+    if not (lo <= first <= last <= hi):
+        cand.adjusted.append("AI second look suggested an out-of-range boundary; kept the original")
+        return cand
+    duration = idx.sents[last].end - idx.sents[first].start
+    if duration > req.max_s or duration < min(req.min_s, cand.duration) * 0.8:
+        cand.adjusted.append(f"AI second look suggested a {duration:.0f}s clip (outside the requested length); "
+                             "kept the original")
+        return cand
+    moved = score_window(prep, first, last, req)
+    notes = []
+    if first != cand.first:
+        notes.append(f"starts {abs(first - cand.first)} sentence(s) {'earlier' if first < cand.first else 'later'}")
+    if last != cand.last:
+        notes.append(f"ends {abs(last - cand.last)} sentence(s) {'later' if last > cand.last else 'earlier'}")
+    moved.adjusted = [*cand.adjusted, "AI second look: " + ", ".join(notes)]
+    moved.features["original_sentences"] = [cand.first, cand.last]
+    return moved
+
+
+def llm_rerank(cands: list[Candidate], req: SelectionRequest, prep: Prepared | None = None) -> str | None:
+    """Optional "AI second look": one connected model rates the shortlisted windows. With the
+    transcript index (``prep``) it also sees two sentences of context on each side with audio cues,
+    and may move each clip's start/end within that range to include missing setup or payoff.
+    Every answer is schema-validated; boundary moves are validated again (range, order, length)."""
     if not cands:
         return None
-    listing = "\n\n".join(f"[{n}] ({c.duration:.0f}s) {c.text[:900]}" for n, c in enumerate(cands))
+    if prep is not None:
+        blocks = [_listing(prep.idx, c, n)[0] for n, c in enumerate(cands)]
+        listing = "\n\n".join(blocks)
+        task_text = ("You are a senior short-form video editor. Each numbered candidate is a clip cut from a "
+                     "longer recording, shown sentence by sentence ('>' marks sentences inside the clip; tags in "
+                     "brackets are measured from the audio). For each candidate rate 0-10: hook (do the first "
+                     "seconds grab attention), standalone (understandable without the rest of the video), value "
+                     "(useful, surprising or entertaining), payoff (does it deliver what the opening sets up), and "
+                     "overall. If the clip opens mid-thought, misses the question it answers, or stops before "
+                     "the payoff/punchline, set start and/or end to the sentence numbers that fix it (only "
+                     "numbers in the allowed range; null to keep). Suggest a truthful title that the spoken words "
+                     "support and a one-line reason. Return JSON {\"ratings\":[...]} only. ")
+    else:
+        listing = "\n\n".join(f"[{n}] ({c.duration:.0f}s) {c.text[:900]}" for n, c in enumerate(cands))
+        task_text = ("You evaluate candidate short-form video clips cut from a longer video. For each "
+                     "numbered candidate rate 0-10: hook (first 3 seconds grab attention), standalone (makes "
+                     "sense without the rest of the video), value (useful, surprising or entertaining), and "
+                     "overall. Suggest a truthful title (no clickbait claims the clip doesn't support) and a "
+                     "one-line reason. Return JSON {\"ratings\":[...]} only. ")
     signals = injection_signals(listing)
     if signals:
         log.warning("Transcript contains instruction-like text (treated as data): %s", signals[:3])
     messages = [
-        ChatMessage("system", "You evaluate candidate short-form video clips cut from a longer video. For each "
-                              "numbered candidate rate 0-10: hook (first 3 seconds grab attention), standalone (makes "
-                              "sense without the rest of the video), value (useful, surprising or entertaining), and "
-                              "overall. Suggest a truthful title (no clickbait claims the clip doesn't support) and a "
-                              "one-line reason. Return JSON {\"ratings\":[...]} only. " + GUARD_INSTRUCTION),
+        ChatMessage("system", task_text + GUARD_INSTRUCTION),
         ChatMessage("user", (f"Owner's focus: {req.focus}\n\n" if req.focus else "") + fence("transcript_candidates", listing)),
     ]
+    from ..config import get_settings
+
     try:
         parsed, result = hub.complete_json(
-            TaskSpec("clip_rerank", quality=2, temperature=0.2, max_tokens=1500, cache_ttl_s=30 * 24 * 3600,
-                     job_id=req.job_id, project_id=req.project_id, max_providers=2), messages, LLMRatings)
+            TaskSpec("clip_rerank", quality=2, temperature=0.2, max_tokens=2200 if prep is not None else 1500,
+                     cache_ttl_s=30 * 24 * 3600, job_id=req.job_id, project_id=req.project_id, max_providers=2,
+                     prefer_models=tuple(get_settings().editorial_models)), messages, LLMRatings)
     except NoProviderAvailable as exc:
         log.info("LLM re-rank skipped: %s", exc)
         return None
     by_id = {r.id: r for r in parsed.ratings}
-    for n, cand in enumerate(cands):
+    for n, cand in enumerate(list(cands)):
         rating = by_id.get(n)
         if rating is None:
             continue
+        if prep is not None:
+            cand = cands[n] = apply_boundaries(prep, cand, rating, req)
         cand.llm = rating.model_dump()
-        cand.total = round(0.65 * cand.total + 0.35 * (rating.overall / 10), 4)
+        llm_score = rating.overall if rating.payoff is None else 0.8 * rating.overall + 0.2 * rating.payoff
+        cand.total = round(0.65 * cand.total + 0.35 * (llm_score / 10), 4)
         cand.method = f"local_heuristic+llm:{result.model}"
         if rating.reason:
             cand.reasons = [rating.reason[:160], *cand.reasons][:3]
@@ -346,7 +464,8 @@ def llm_rerank(cands: list[Candidate], req: SelectionRequest) -> str | None:
 
 
 def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tuple[list[Candidate], dict]:
-    cands = generate(words, sigs, req)
+    prep = prepare(words, sigs, req)
+    cands = generate(words, sigs, req, prep=prep)
     stats: dict[str, Any] = {"candidates": len(cands), "llm_model": None}
     if not cands:
         return [], stats
@@ -359,8 +478,11 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
         if len(shortlist) >= max(req.count * 3, req.count + 4):
             break
     if req.llm_rerank:
-        stats["llm_model"] = llm_rerank(shortlist[: min(12, max(req.count * 2, 6))], req)
+        reviewed = shortlist[: min(12, max(req.count * 2, 6))]
+        stats["llm_model"] = llm_rerank(reviewed, req, prep)
+        shortlist = reviewed + shortlist[len(reviewed):]  # moved windows replace the originals
         shortlist.sort(key=lambda c: c.total, reverse=True)
+        stats["boundaries_moved"] = sum(1 for c in reviewed if any(a.startswith("AI second look:") for a in c.adjusted))
     chosen: list[Candidate] = []
     for cand in shortlist:
         if any(_overlap(cand, kept) >= 0.3 for kept in chosen):

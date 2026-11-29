@@ -32,7 +32,7 @@ from ..db.models import (
 )
 from ..ingestion import acquire as acq
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
-from ..media import analysis, ffmpeg_tools, render, subtitles, thumbnails, transcription
+from ..media import analysis, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
 from ..services import app_settings
 from ..storage import asset_present, get_storage
 
@@ -204,7 +204,7 @@ def prepare_job(ctx: JobContext) -> dict:
 @handler("media.transcribe", queue="media")
 def transcribe_job(ctx: JobContext) -> dict:
     source_id = uuid.UUID(ctx.payload["source_id"])
-    language = ctx.payload.get("language") or "en"
+    language = speech.normalize_language(ctx.payload.get("language") or "en")  # "urdu" -> "ur", "" -> "auto"
     with session_scope() as db:
         done = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.status == "completed",
                                                    Transcript.origin == "asr").order_by(Transcript.created_at.desc())).scalars().first()
@@ -229,20 +229,24 @@ def _download_speech_model(ctx: JobContext, language: str, missing: Exception):
     if not settings.auto_download_speech_model:
         raise PermanentError(f"No speech-recognition engine is available: {missing}. Install a model "
                              "(see docs/INSTALL.md).", code="no_asr_engine")
-    size = settings.faster_whisper_model
-    ctx.progress(0.0, label="Downloading the speech model", stage="transcribe",
-                 message=f"No speech model is installed yet: downloading faster-whisper {size} (one time)")
+    errors = []
+    for size in dict.fromkeys((settings.faster_whisper_model, settings.faster_whisper_fallback_model)):
+        ctx.progress(0.0, label="Downloading the speech model", stage="transcribe",
+                     message=f"No speech model is installed yet: downloading faster-whisper {size} (one time)")
 
-    def report(done: int, total: int) -> None:
-        if total:
-            ctx.progress(min(0.99, done / total), label="Downloading the speech model",
-                         message=f"Speech model: {done >> 20} of {total >> 20} MB (one time)")
+        def report(done: int, total: int, size: str = size) -> None:
+            if total:
+                ctx.progress(min(0.99, done / total), label="Downloading the speech model",
+                             message=f"Speech model {size}: {done >> 20} of {total >> 20} MB (one time)")
 
-    try:
-        models.install_faster_whisper(size, on_progress=report)
-    except models.ModelUnavailable as exc:
-        raise RetryableError(f"No speech model is installed and downloading one failed ({exc}). Check the internet "
-                             "connection and press Retry, or run CLIPFORGE setup again.") from exc
+        try:
+            models.install_faster_whisper(size, on_progress=report)
+            break
+        except models.ModelUnavailable as exc:
+            errors.append(str(exc))  # the preferred model failed: the (smaller) fallback is tried next
+    else:
+        raise RetryableError(f"No speech model is installed and downloading one failed ({'; '.join(errors)}). Check "
+                             "the internet connection and press Retry, or run CLIPFORGE setup again.")
     try:
         return transcription.select_engine(language)
     except transcription.TranscriptionUnavailable as exc:
@@ -298,10 +302,19 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
             deduped.append(word)
         if not engine.punctuated:
             deduped = transcription.restore_punctuation(deduped)
+        # Stage 1 speech clean-up: monotonic timestamps, no repetition loops or isolated
+        # silence hallucinations, fillers tagged (never removed here).
+        detected = dict(getattr(engine, "last_detection", {}) or {})
+        resolved_language = language if language and language != "auto" else detected.get("language")
+        deduped, cleanup = speech.clean_words(deduped)
+        deduped = speech.tag_fillers(deduped, resolved_language)
+        stats = speech.speech_stats(deduped)
         key = f"transcripts/{source_id}/{transcript_id}.json"
         path = _writable(key)
-        path.write_text(json.dumps({"words": deduped, "engine": engine.name, "model": engine.model_label}),
-                        encoding="utf-8")
+        path.write_text(json.dumps({"words": deduped, "engine": engine.name, "model": engine.model_label,
+                                    "language": resolved_language, "requested_language": language,
+                                    "language_detection": detected or None, "cleanup": cleanup, "stats": stats},
+                                   ensure_ascii=False), encoding="utf-8")
         _commit(key, path)
         transcript = db.get(Transcript, transcript_id)
         transcript.status = "completed"
@@ -310,10 +323,14 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
         transcript.text_preview = " ".join(w["text"] for w in deduped[:120])
         transcript.avg_confidence = round(sum(w.get("conf", 1) for w in deduped) / len(deduped), 3) if deduped else None
         transcript.duration_s = deduped[-1]["end"] if deduped else 0.0
+        if resolved_language:
+            transcript.language = resolved_language[:16]
         db.get(Source, source_id).transcript_status = "available"
     if not deduped:
         raise PermanentError("No speech was recognised in this media.", code="no_speech")
-    return {"transcript_id": str(transcript_id), "engine": engine.name, "words": len(deduped), "reused": False}
+    return {"transcript_id": str(transcript_id), "engine": engine.name, "model": engine.model_label,
+            "words": len(deduped), "language": resolved_language, "hesitations": stats.get("hesitations", 0),
+            "cleanup": cleanup, "reused": False}
 
 
 # ------------------------------------------------------------------- analyze
@@ -368,6 +385,19 @@ def load_words(source_id: uuid.UUID) -> list[dict]:
     return json.loads(_local(key).read_text(encoding="utf-8"))["words"]
 
 
+def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
+    """The language captions are checked against: what was asked for, or (for "auto") what the
+    speech engine detected; "auto" when neither is known."""
+    wanted = speech.normalize_language(requested)
+    if wanted != "auto":
+        return wanted
+    with session_scope() as db:
+        detected = db.execute(select(Transcript.language).where(Transcript.source_id == source_id,
+                                                                Transcript.status == "completed")
+                              .order_by(Transcript.created_at.desc())).scalars().first()
+    return speech.normalize_language(detected)
+
+
 def load_analysis(source_id: uuid.UUID) -> dict:
     with session_scope() as db:
         return {a.kind: a.data for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
@@ -383,6 +413,8 @@ def render_job(ctx: JobContext) -> dict:
         source_id = clip.source_id
         project_id = project.id
         start, end, rank, hook = clip.start_s, clip.end_s, clip.rank, clip.hook
+        # CLIPFORGE 2.0: an editorial timeline (segments in play order) decides the cut.
+        timeline = (clip.editorial or {}).get("segments") or None
         clips_cfg = app_settings.get_section(db, "clips")
         shorts_cfg = app_settings.get_section(db, "shorts")
         platforms = project.request.get("platforms") or app_settings.get_section(db, "publishing").platforms
@@ -406,6 +438,9 @@ def render_job(ctx: JobContext) -> dict:
             item = db.get(LibraryItem, uuid.UUID(brand.watermark_library_item_id))
             if item is not None and item.rights_confirmed and item.kind == "logo" and item.asset_id:
                 library["watermark_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
+        visual_cfg = app_settings.get_section(db, "visual")
+        visual_request = dict(project.request.get("visual") or {})
+        broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
         if clips_cfg.use_licensed_music:
             item = db.execute(select(LibraryItem).where(LibraryItem.kind == "music", LibraryItem.rights_confirmed.is_(True))
                               .order_by(LibraryItem.created_at.desc())).scalars().first()
@@ -419,6 +454,12 @@ def render_job(ctx: JobContext) -> dict:
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
     settings = get_settings()
     work = settings.work_dir / "render" / str(clip_id)
+    if timeline:
+        # The editor already chose the opening and the ending: the Shorts stages may score and
+        # caption, but must not move them (no reconstruction, alternate openings or loop trims).
+        shorts_cfg = shorts_cfg.model_copy(update={"hook_reconstruct": False, "alternate_hooks": False,
+                                                   "alternate_hooks_apply": False, "loop_seam": False,
+                                                   "adaptive_length": False, "tension_first": False})
     shorts_plan = shorts_stage(words, analyses, start, end, has_video=paths["has_video"], scores=scores, cfg=shorts_cfg,
                                platforms=list(platforms), ab_arm=ab_arm, learned_band=learned_band)
     start, end = shorts_plan["start"], shorts_plan["end"]
@@ -428,21 +469,28 @@ def render_job(ctx: JobContext) -> dict:
             continue
         ctx.check()
         ctx.progress(n / len(aspects), label="Rendering", stage="render", message=f"Rendering clip {rank} ({aspect})")
-        plan = render.plan_edits(start, end, silences, words,
-                                 remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
-                                 min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
-                                 caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
-                                 or project.request.get("caption_style") or clips_cfg.caption_style,
-                                 burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
-                                 punch_in=clips_cfg.punch_in_zoom, loudness_lufs=clips_cfg.loudness_lufs,
-                                 music=options.get("music_path"), music_db=clips_cfg.music_volume_db,
-                                 watermark=options.get("watermark_path"), watermark_position=brand.watermark_position,
-                                 caption_accent=brand.accent_color, **shorts_plan["plan_options"])
+        plan_options = dict(
+            remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
+            min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
+            remove_hesitations=options.get("remove_filler_words", clips_cfg.remove_filler_words),
+            caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
+            or project.request.get("caption_style") or clips_cfg.caption_style,
+            burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
+            punch_in=clips_cfg.punch_in_zoom, loudness_lufs=clips_cfg.loudness_lufs,
+            music=options.get("music_path"), music_db=clips_cfg.music_volume_db,
+            watermark=options.get("watermark_path"), watermark_position=brand.watermark_position,
+            caption_accent=brand.accent_color, **shorts_plan["plan_options"])
+        if timeline:
+            plan = render.plan_timeline(timeline, silences, words, **plan_options)
+        else:
+            plan = render.plan_edits(start, end, silences, words, **plan_options)
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:
             visual = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
             shorts_plan["record"]["retention_plan"] = apply_rehook(plan, words, shorts_cfg, visual=visual, seed=str(clip_id))
+        visual_plan = build_visual(plan, words, analyses, visual_cfg, timeline=timeline, mezzanine=paths["mezzanine"],
+                                   has_video=paths["has_video"], library=broll_library, request=visual_request)
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
@@ -463,9 +511,12 @@ def render_job(ctx: JobContext) -> dict:
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)
         qc = render.quality_check(out_path, expected_duration=plan.output_duration, aspect=aspect,
                                   loudness_target=plan.loudness_lufs)
+        if visual_plan is not None:
+            decisions["visual"] = {"pacing": visual_plan.pacing, "notes": visual_plan.notes,
+                                   "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}
         _commit(video_key, out_path)
         cues = subtitles.build_cues(decisions["words"])
-        sub_report = subtitles.validate(cues, expected_language=(project.request.get("languages") or ["en"])[0],
+        sub_report = subtitles.validate(cues, expected_language=spoken_language(source_id, (project.request.get("languages") or ["en"])[0]),
                                         duration=plan.output_duration)
         srt_path, vtt_path = subtitles.write_files(cues, work / "subs", slug)
         srt_key, vtt_key = f"{base_key}/{slug}.srt", f"{base_key}/{slug}.vtt"
@@ -531,6 +582,45 @@ def render_job(ctx: JobContext) -> dict:
                 clip.transcript_text = spoken or clip.transcript_text
     shutil.rmtree(work, ignore_errors=True)
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
+
+
+def _broll_library(db) -> list:
+    """Rights-confirmed B-roll clips from the media library whose files are present."""
+    from ..visual.broll import LibraryClip
+
+    clips = []
+    for item in db.execute(select(LibraryItem).where(LibraryItem.kind == "broll",
+                                                     LibraryItem.rights_confirmed.is_(True))).scalars():
+        asset = db.get(MediaAsset, item.asset_id) if item.asset_id else None
+        if asset is None or not asset_present(asset):
+            continue
+        clips.append(LibraryClip(id=str(item.id), title=item.title or "", tags=list(item.tags or []),
+                                 path=str(_local(asset.storage_key)), duration=float(asset.duration_s or 0.0)))
+    return clips
+
+
+def build_visual(plan, words: list[dict], analyses: dict, cfg, *, timeline, mezzanine: Path, has_video: bool,
+                 library: list, request: dict):
+    """Stage 3 visual plan (motion, pacing, split-screen, B-roll) applied to the edit plan; None
+    when every visual feature is off (the render is then exactly as before)."""
+    wanted = cfg.motion_effects or cfg.pacing or cfg.split_screen != "off" or cfg.broll or any(request.values())
+    if not wanted:
+        return None
+    from ..visual import plan as vplan
+
+    src_size = None
+    if has_video:
+        info = ffmpeg_tools.probe(mezzanine)
+        src_size = (info.width or 0, info.height or 0) if info.width and info.height else None
+    try:
+        visual = vplan.build(plan, words, analyses, cfg, segments=timeline, src_size=src_size, library=library,
+                             has_video=has_video, request=request, video=mezzanine)
+    except Exception as exc:  # noqa: BLE001 - visual polish must never block a render
+        log.warning("Visual plan failed (%s); rendering without it", exc)
+        return None
+    vplan.apply(plan, visual)
+    plan.notes += visual.notes
+    return visual
 
 
 def repoint_packages(db, clip_id: uuid.UUID) -> int:

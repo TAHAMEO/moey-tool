@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
+from ..media.caption_styles import STYLE_PATTERNS
+
 URL_RE = re.compile(
     r"(https?://[^\s<>\"'`]+|(?<![\w/])(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com|drive\.google\.com)/[^\s<>\"'`]+)",
     re.IGNORECASE,
@@ -95,10 +97,51 @@ class ParsedRequest:
     control_action: str | None = None
     folder: str | None = None
     clip_refs: list[int] = field(default_factory=list)
+    #: CLIPFORGE 2.0 editorial mode ("perfect30", "funny"; None = the owner's default) and the
+    #: Perfect-mode target length.
+    mode: str | None = None
+    target_seconds: float | None = None
+    #: Stage 3 visual features asked for in this request ({"broll", "split", "motion", "pacing"}).
+    visual: dict = field(default_factory=dict)
     confidence: float = 0.9
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+PERFECT_RE = re.compile(r"\bperfect\b(?:\s+(\d{2})(?:[- ]?(?:s|sec|secs|second|seconds))?)?|\b(\d{2})[- ]?(?:s|sec|second)s?\s+"
+                        r"(?:story|stories|edit|edits)\b|\bpolished\s+(?:short|clip|reel)s?\b", re.IGNORECASE)
+FUNNY_RE = re.compile(r"\b(funny|funniest|hilarious|comedy|comedic|jokes?|laughs?|laughing|lol)\b", re.IGNORECASE)
+
+
+VISUAL_PHRASES = {
+    "broll": r"\bb[- ]?roll\b|\bcutaways?\b",
+    "split": r"\bsplit[- ]?screen\b",
+    "motion": r"\bzoom(s| effects?)\b|\bpunch[- ]ins?\b|\bmotion effects?\b|\bdynamic (edit|zooms?)\b",
+    "pacing": r"\bfast[- ]pac(ed|ing)\b|\bkeep it moving\b|\bpacing\b",
+}
+
+
+def visual_features(lower: str) -> dict:
+    """{"broll": True, …} for the Stage 3 features a request names ("with b-roll and split screen");
+    "no b-roll" switches one off for this request."""
+    found: dict = {}
+    for key, pattern in VISUAL_PHRASES.items():
+        if m := re.search(pattern, lower):
+            negated = re.search(r"\b(no|without|don'?t (add|use))\s+(any\s+)?$", lower[:m.start()])
+            found[key] = not negated
+    return found
+
+
+def editorial_mode(lower: str) -> tuple[str | None, float | None]:
+    """("perfect30", 30.0) for "a perfect 30 second short", ("funny", None) for "the funniest moments"."""
+    if m := PERFECT_RE.search(lower):
+        number = next((g for g in m.groups() if g), None)
+        target = float(number) if number and 10 <= int(number) <= 90 else None
+        return "perfect30", target
+    if FUNNY_RE.search(lower) and re.search(r"\b(clip|short|reel|moment|part|bit|highlight|video)s?\b", lower):
+        return "funny", None
+    return None, None
 
 
 def extract_urls(text: str) -> list[str]:
@@ -192,13 +235,20 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
         if not re.search(r"(youtube|instagram|http|www\.)", candidate, re.IGNORECASE) and len(candidate.split()) <= 8:
             focus = candidate
     caption_style = None
-    for style, pattern in (("kinetic", r"kinetic|animated captions"), ("karaoke_fill", r"karaoke"), ("boxed", r"boxed|box(ed)? captions"),
-                           ("clean_lower", r"clean|minimal|lower[- ]third"), ("bold_pop", r"bold|pop|big captions")):
+    for style, pattern in STYLE_PATTERNS:
         if re.search(pattern, lower) and re.search(r"caption|subtitle", lower):
             caption_style = style
             break
     burn = False if re.search(r"\b(no|without)\s+(burned[- ]in\s+)?(captions|subtitles)\b", lower) else None
-    languages = re.findall(r"\b(english|spanish|french|german|portuguese|arabic|hindi|urdu|italian|japanese)\s+(?:subtitles|captions)\b", lower)
+    from ..media.speech import normalize_language
+
+    languages = [normalize_language(name) for name in re.findall(
+        r"\b(english|spanish|french|german|portuguese|arabic|hindi|urdu|italian|japanese)\s+(?:subtitles|captions)\b", lower)]
+
+    mode, target_seconds = editorial_mode(lower)
+    base = {**base, "mode": mode, "target_seconds": target_seconds} if mode else base
+    visual = visual_features(lower)
+    base = {**base, "visual": visual} if visual else base
 
     folder = folder_name(URL_RE.sub(" ", text))
     if folder and not urls and not has_attachments and (clipish or publish or re.search(r"\b(watch|process|all videos)\b", lower)):
@@ -281,8 +331,7 @@ def extract_preferences(text: str) -> dict:
     count = _count(text or "")
     if count:
         prefs["default_count"] = count
-    for style, pattern in (("kinetic", r"kinetic"), ("karaoke_fill", r"karaoke"), ("boxed", r"boxed"), ("clean_lower", r"clean|minimal|lower[- ]third"),
-                           ("bold_pop", r"\bbold\b|\bpop\b|big captions")):
+    for style, pattern in STYLE_PATTERNS:
         if re.search(pattern, lower) and re.search(r"caption|subtitle", lower):
             prefs["caption_style"] = style
             break

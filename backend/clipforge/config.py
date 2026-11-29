@@ -83,14 +83,46 @@ class Settings(BaseSettings):
     ffmpeg_threads: int = 0
     vosk_model_path: Path | None = None
     whisperx_python: Path | None = None  # interpreter of the isolated WhisperX venv
-    faster_whisper_model: str = "small"
+    #: Preferred faster-whisper model. ``large-v3-turbo`` (about 1.6 GB) is the large-v3 encoder
+    #: with a 4-layer decoder: large-v3 accuracy for Urdu/Hindi/English at a fraction of its cost.
+    faster_whisper_model: str = "large-v3-turbo"
+    #: Used when the preferred model is not installed. Any other installed model (e.g. the
+    #: ``small`` model older installations downloaded) is the last resort, so nothing breaks.
+    faster_whisper_fallback_model: str = "medium"
+    #: CTranslate2 compute type: int8 (CPU default; fastest, least memory), int8_float32, float32,
+    #: or float16/int8_float16 on a CUDA GPU.
+    faster_whisper_compute_type: str = "int8"
+    #: "cpu", "cuda" or "auto".
+    faster_whisper_device: str = "cpu"
+    #: CPU threads for speech recognition (0 = CTranslate2's default: every core).
+    faster_whisper_cpu_threads: int = Field(0, ge=0, le=128)
+    faster_whisper_beam_size: int = Field(5, ge=1, le=10)
+    #: Keep "um"/"uh" (and Hindi/Urdu hesitations) in transcripts so fillers can be measured and
+    #: cut. Whisper smooths them away unless it is given a disfluent hint.
+    asr_keep_fillers: bool = True
+    #: Detect the language per 30 s window — for conversations that switch between Urdu or
+    #: Hindi and English. Off: one language for the whole recording (more stable).
+    asr_multilingual: bool = False
+    #: Silence (ms) the voice-activity filter needs before it splits speech.
+    asr_vad_min_silence_ms: int = Field(500, ge=100, le=5000)
+    #: Whisper repeats itself on noisy audio when it conditions on its own previous text; off
+    #: (default) is more robust, on can give more consistent punctuation on clean studio audio.
+    asr_condition_on_previous_text: bool = False
     #: With no speech model installed, download the faster-whisper model the first time a video
-    #: needs one (about 480 MB, from its publisher on Hugging Face) instead of failing.
+    #: needs one (from its publisher on Hugging Face) instead of failing.
     auto_download_speech_model: bool = True
     #: The local Ollama server (local AI for Brain Chat; see providers/local_ai.py).
     ollama_url: str = "http://127.0.0.1:11434"
     #: Connect a running Ollama by itself when Brain Chat needs a model and none is connected.
     local_ai_autoconnect: bool = True
+    #: Local models preferred for editorial decisions (clip choice, openings, endings), best first.
+    #: Used only when installed and connected; otherwise the Model Hub routes as usual.
+    editorial_models: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["qwen3.5:9b", "qwen2.5:7b"])
+    #: Let "thinking" models (Qwen3/3.5, DeepSeek-R1…) reason before answering structured tasks.
+    #: Off: faster, and the JSON decisions are validated anyway.
+    ollama_think: bool = False
+    #: How long Ollama keeps a model loaded after a request (Ollama duration, e.g. "10m", "0").
+    ollama_keep_alive: str = "10m"
     live_srt_port: int = 9000
     live_srt_port_count: int = 4
     live_bind_host: str = "0.0.0.0"
@@ -138,7 +170,7 @@ class Settings(BaseSettings):
     def _absolute(cls, value: Path) -> Path:
         return value.expanduser().resolve()
 
-    @field_validator("allowed_origins", "ssrf_private_allowlist", mode="before")
+    @field_validator("allowed_origins", "ssrf_private_allowlist", "editorial_models", mode="before")
     @classmethod
     def _split_csv(cls, value):
         if isinstance(value, str):

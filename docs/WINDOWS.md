@@ -10,9 +10,9 @@ on your PC.
 | | |
 |---|---|
 | Windows | Windows 11, or Windows 10 version 1809 or later — 64-bit, Intel or AMD processor (not ARM) |
-| Memory | 4 GB minimum, 8 GB or more recommended (the speech model uses about 1 GB while it transcribes; local AI for Brain Chat about 4 GB more) |
+| Memory | 4 GB minimum, 8 GB or more recommended (the speech model uses about 1.5–2 GB while it transcribes; local AI: Qwen 2.5 7B about 8 GB, Qwen 3.5 9B about 10 GB more) |
 | Disk | about 10 GB free, plus room for your videos |
-| Internet | about 1.7 GB is downloaded during the first installation (480 MB of it is the speech model) |
+| Internet | about 2.8 GB is downloaded during the first installation (1.6 GB of it is the speech model, faster-whisper large-v3-turbo; installers before 2.0 downloaded the 480 MB `small` model, which keeps working) |
 
 ## Install
 
@@ -29,7 +29,7 @@ on your PC.
    | 2 | stops a running CLIPFORGE (and the older Linux-based version, see below) | seconds |
    | 3 | downloads Python and CLIPFORGE's components — its database (PostgreSQL), video tools (FFmpeg) and web server (Node.js) — about 1.2 GB, every file checked against its checksum | 5–15 min |
    | 4 | creates CLIPFORGE's settings and database | seconds |
-   | 5 | downloads the AI models, including the 480 MB speech model (faster-whisper; progress shown) | 2–15 min |
+   | 5 | downloads the AI models, including the 1.6 GB speech model (faster-whisper large-v3-turbo, or `medium` if that fails; progress shown) | 5–25 min |
    | 6 | starts CLIPFORGE and checks that it answers | under a minute |
 
 4. On the last page, keep *Open CLIPFORGE now* ticked. CLIPFORGE opens at http://localhost:3000 —
@@ -138,6 +138,7 @@ apply after *Stop CLIPFORGE* and starting it again.
 | "Setup can't write to …" | An older version was installed there with administrator rights: run setup again and choose another folder, such as `%LOCALAPPDATA%\ClipForge` |
 | Company network with a TLS-inspecting proxy | Setup's downloads use Windows' settings; if Python packages fail to download, set `UV_NATIVE_TLS=1` (uses Windows' certificate store) and run setup again |
 | Speech model download failed or was slow | CLIPFORGE downloads it by itself the first time a video needs it (the job card shows *Downloading the speech model* with its progress) — or run setup again. It comes from its publisher on Hugging Face; if that is blocked, setup falls back to the 1.8 GB Vosk model from alphacephei.com |
+| Setup stopped with *Permission denied: …\config.env* (0.4.0) | Fixed in 0.4.1: run the new setup again over the same folder — it repairs the file's permissions by itself. By hand: File Explorer → right-click `config.env` → Properties → Security → Advanced → *Enable inheritance* → OK. Never delete the file (it holds the database password) |
 | A project failed and *Retry* failed again at once (0.3.x) | Fixed in 0.4.0: *Retry from checkpoint* now runs the failed step again (for example transcription once the speech model is there) |
 | Uploading a video from the PC never finished (0.3.x) | Fixed in 0.4.0: videos are sent in 8 MB pieces with a percentage; the web server cut single uploads off at 10 MB |
 | Brain Chat says it has no AI model | Set up *Local AI* (below) or add a connection in *AI Connections* |

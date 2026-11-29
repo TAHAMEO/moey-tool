@@ -60,9 +60,15 @@ docker compose exec worker clipforge download-models --vosk-from /tmp/model.zip
 
 ### Optional engines
 
-- **faster-whisper** (multilingual, punctuated; CPU or GPU):
+- **faster-whisper** (multilingual — English, Urdu, Hindi and ~95 more — punctuated; CPU or GPU):
   `docker compose exec worker clipforge download-models --faster-whisper` downloads the model set in
-  `CLIPFORGE_FASTER_WHISPER_MODEL` (default `small`) from Hugging Face.
+  `CLIPFORGE_FASTER_WHISPER_MODEL` (default `large-v3-turbo`, about 1.6 GB) from Hugging Face, or its
+  fallback `CLIPFORGE_FASTER_WHISPER_FALLBACK_MODEL` (default `medium`) if that fails. Any other
+  installed model (an older installation's `small`) is still used when neither is installed.
+  `--whisper-model NAME` downloads a specific one. CPU tuning: `CLIPFORGE_FASTER_WHISPER_CPU_THREADS`,
+  `CLIPFORGE_FASTER_WHISPER_COMPUTE_TYPE` (`int8` default), `CLIPFORGE_FASTER_WHISPER_BEAM_SIZE`;
+  mixed Urdu/Hindi–English recordings: `CLIPFORGE_ASR_MULTILINGUAL=true`. See
+  [EDITORIAL.md](EDITORIAL.md#speech-recognition).
 - **WhisperX** (most accurate, word-aligned; GPU recommended) runs in its own virtual environment
   with PyTorch, outside the Docker images — see [workers/whisperx/requirements.in](../workers/whisperx/requirements.in).
   Set `CLIPFORGE_WHISPERX_PYTHON` to that environment's interpreter.

@@ -69,6 +69,11 @@ class EditPlan:
     zoom_windows: list[list[float]] = field(default_factory=list)
     #: Kinetic captions: power-word scores for this clip (word -> 0-1), see shorts.captions.
     caption_power: dict[str, float] = field(default_factory=dict)
+    #: Stage 3 visual plan (visual.contracts): eased motion effects, a split-screen layout and
+    #: B-roll cutaways, all on the output timeline. Empty = rendered exactly as before.
+    motion: list[dict] = field(default_factory=list)
+    layout: dict | None = None
+    broll: list[dict] = field(default_factory=list)
     removed_silence_s: float = 0.0
     notes: list[str] = field(default_factory=list)
 
@@ -101,14 +106,35 @@ def _filler_sentence_cuts(words: list[dict], clip_start: float, clip_end: float)
     return cuts
 
 
+def _hesitation_cuts(words: list[dict], clip_start: float, clip_end: float, *, min_s: float = 0.12,
+                     pad_s: float = 0.03) -> list[tuple[float, float]]:
+    """Single hesitation words ("um", "uh", "ہمم" — tagged by media.speech.tag_fillers) inside the
+    clip. Never the first or last word, never shorter than ``min_s`` (a clipped "um" is worse than
+    a whole one), and the cut stays inside the gap to the neighbouring words."""
+    inside = [w for w in words if w["start"] >= clip_start - 0.01 and w["end"] <= clip_end + 0.01]
+    cuts = []
+    for i in range(1, len(inside) - 1):
+        word = inside[i]
+        if word.get("filler") != "hesitation" or word["end"] - word["start"] < min_s:
+            continue
+        a = max(inside[i - 1]["end"] + 0.01, word["start"] - pad_s)
+        b = min(inside[i + 1]["start"] - 0.01, word["end"] + pad_s)
+        if b - a >= min_s:
+            cuts.append((round(a, 3), round(b, 3)))
+    return cuts
+
+
 def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, float]], words: list[dict], *,
                remove_silences: bool = True, min_silence_s: float = 0.7, keep_pad_s: float = 0.15,
-               remove_fillers: bool = True, **options) -> EditPlan:
-    """Keep everything except internal pauses longer than ``min_silence_s`` and filler asides."""
+               remove_fillers: bool = True, remove_hesitations: bool = False, **options) -> EditPlan:
+    """Keep everything except internal pauses longer than ``min_silence_s`` and filler asides
+    (and, when ``remove_hesitations`` is on, single "um"/"uh" words)."""
     keep = [(clip_start, clip_end)]
     removed = 0.0
     notes: list[str] = []
     filler_cuts = _filler_sentence_cuts(words, clip_start, clip_end) if remove_fillers else []
+    hesitation_cuts = _hesitation_cuts(words, clip_start, clip_end) if remove_hesitations else []
+    filler_cuts = filler_cuts + hesitation_cuts
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
         cuts: list[tuple[float, float]] = []
@@ -142,9 +168,40 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
                 keep.append((round(cursor, 3), round(clip_end, 3)))
             removed = (clip_end - clip_start) - sum(b - a for a, b in keep)
             notes.append(f"removed {len(cuts)} pause(s)/aside(s), {removed:.1f}s total"
-                         + (f" incl. {len(filler_cuts)} filler aside(s)" if filler_cuts else ""))
+                         + (f" incl. {len(filler_cuts) - len(hesitation_cuts)} filler aside(s)"
+                            if len(filler_cuts) > len(hesitation_cuts) else "")
+                         + (f" and {len(hesitation_cuts)} um/uh" if hesitation_cuts else ""))
     return EditPlan(clip_start=clip_start, clip_end=clip_end, keep=keep, removed_silence_s=round(removed, 2), notes=notes,
                     **options)
+
+
+#: Timeline roles whose pauses are part of the edit (comedic timing): never shortened.
+KEEP_TIMING_ROLES = ("punchline", "reaction")
+
+
+def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], words: list[dict], *,
+                  remove_silences: bool = True, min_silence_s: float = 0.7, remove_hesitations: bool = False,
+                  **options) -> EditPlan:
+    """An edit plan for an editorial timeline: source segments in PLAY order (a cold open may come
+    from later in the source). Each segment gets the usual clean-up of long pauses and filler
+    asides — except punchlines and reactions, whose pauses are the timing of the joke."""
+    keep: list[tuple[float, float]] = []
+    removed = 0.0
+    notes: list[str] = []
+    for seg in segments:
+        a, b = float(seg["start_s"]), float(seg["end_s"])
+        timing = seg.get("role") in KEEP_TIMING_ROLES
+        sub = plan_edits(a, b, silences, words, remove_silences=remove_silences and not timing,
+                         min_silence_s=min_silence_s, remove_fillers=not timing,
+                         remove_hesitations=remove_hesitations and not timing)
+        keep += sub.keep
+        removed += sub.removed_silence_s
+        notes += [f"{seg.get('role', 'segment')}: {n}" for n in sub.notes]
+    if len(segments) > 1:
+        notes.insert(0, f"editorial timeline: {len(segments)} segments in play order")
+    return EditPlan(clip_start=min(float(s["start_s"]) for s in segments),
+                    clip_end=max(float(s["end_s"]) for s in segments), keep=keep,
+                    removed_silence_s=round(removed, 2), notes=notes, **options)
 
 
 def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word]:
@@ -168,6 +225,10 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
         return CropPath(source_width=out_w, source_height=out_h,
                         segments=[CropSegment(0.0, duration, out_w, out_h, fit=False)])
     src_ratio = (info.width or 1) / (info.height or 1)
+    if split_layout(plan) is not None:
+        # Split-screen crops each person itself; one plain segment only splits the pieces.
+        return CropPath(source_width=info.width, source_height=info.height,
+                        segments=[CropSegment(0.0, duration, info.width, info.height)])
     if abs(src_ratio - out_w / out_h) < 0.02:
         return centre_crop(info.width, info.height, duration, aspect_w=out_w, aspect_h=out_h)
     aw, ah = (9, 16) if plan.aspect == "9:16" else (1, 1) if plan.aspect == "1:1" else (16, 9)
@@ -230,9 +291,71 @@ def _pieces(plan: EditPlan, path: CropPath) -> list[tuple[float, float, CropSegm
     return pieces
 
 
+#: Motion effects are computed at this multiple of the output size and scaled down: the zoom's
+#: per-frame rounding error halves (measured: frame-to-frame acceleration 1.75 px -> 0.92 px).
+MOTION_SUPERSAMPLE = 2
+
+
+def split_layout(plan: EditPlan) -> dict | None:
+    layout = plan.layout or None
+    return layout if layout and layout.get("kind") == "split" and plan.aspect == "9:16" else None
+
+
+def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int) -> list[str]:
+    """Two people, one above the other: each half is a face-safe crop of the source frame, with a
+    thin divider between them."""
+    half = out_h // 2
+    top, bottom = layout["top"], layout["bottom"]
+    return [
+        f"{trim},split=2[sa{n}][sb{n}]",
+        f"[sa{n}]crop={top['w']}:{top['h']}:{top['x']}:{top['y']},scale={out_w}:{half}:flags=lanczos,setsar=1[st{n}]",
+        (f"[sb{n}]crop={bottom['w']}:{bottom['h']}:{bottom['x']}:{bottom['y']},scale={out_w}:{out_h - half}:flags=lanczos,"
+        f"setsar=1[sbo{n}]"),
+        (f"[st{n}][sbo{n}]vstack=inputs=2,drawbox=x=0:y={half - 3}:w={out_w}:h=6:color=black@0.85:t=fill,"
+        f"setsar=1,format=yuv420p,fps={FPS}[v{n}]"),
+    ]
+
+
+def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int, out_h: int, total: float) -> str:
+    """Eased zooms (visual.motion): for each effect a zoomed copy of its frames is laid over the
+    edit while it runs. The zoom curve is analytic (smooth by construction) and computed at
+    MOTION_SUPERSAMPLE × the output size."""
+    from ..visual import motion as vmotion
+    from ..visual.contracts import MotionEffect
+
+    k = MOTION_SUPERSAMPLE
+    for n, raw in enumerate(effects):
+        e = MotionEffect(**raw)
+        a, b = max(0.0, e.start), min(total, e.end)
+        if b - a < 0.2:
+            continue
+        z = vmotion.zoom_value(e)
+        parts.append(f"{current}split=2[mb{n}][ms{n}]")
+        parts.append(f"[ms{n}]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB,"
+                     f"scale=w='trunc(iw*{k}*{z}/2)*2':h='trunc(ih*{k}*{z}/2)*2':eval=frame:flags=bicubic,"
+                     f"crop={out_w * k}:{out_h * k}:x='{vmotion.crop_x(e)}':y='{vmotion.crop_y(e)}',"
+                     f"scale={out_w}:{out_h}:flags=area,setsar=1[mz{n}]")
+        parts.append(f"[mb{n}][mz{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[mo{n}]")
+        current = f"[mo{n}]"
+    return current
+
+
+def broll_chain(parts: list[str], current: str, placements: list[dict], indices: list[int], out_w: int,
+                out_h: int) -> str:
+    """B-roll cutaways over the edit (the dialogue audio is untouched): each library clip is
+    scaled to cover the frame, retimed to its slot and shown only during it."""
+    for n, (raw, index) in enumerate(zip(placements, indices, strict=True)):
+        a, b = float(raw["start"]), float(raw["end"])
+        parts.append(f"[{index}:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                     f"crop={out_w}:{out_h},setsar=1,fps={FPS},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
+        parts.append(f"{current}[br{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bo{n}]")
+        current = f"[bo{n}]"
+    return current
+
+
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
-                      still_at: float | None = None) -> tuple[str, str]:
+                      still_at: float | None = None, broll_indices: list[int] | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails)."""
     out_w, out_h = RATIOS[plan.aspect]
@@ -243,7 +366,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     for n, (pa, pb, seg) in enumerate(pieces):
         if has_video:
             trim = f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-STARTPTS"
-            if seg.fit:
+            if split_layout(plan) is not None:  # the layout replaces single-subject framing
+                parts += split_piece_chain(trim, n, split_layout(plan), out_w, out_h)
+            elif seg.fit:
                 parts.append(f"{trim}[s{n}]")
                 parts += [
                     f"[s{n}]split=2[fb{n}][ff{n}]",
@@ -294,11 +419,15 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                          f"crop=iw/{PUNCH_IN}:ih/{PUNCH_IN}:(iw-ow)/2:(ih-oh)/2,scale={out_w}:{out_h}:flags=lanczos,setsar=1[zz{n}]")
             parts.append(f"[zb{n}][zz{n}]overlay=0:0:eof_action=pass:enable='between(t,{za:.3f},{zb:.3f})'[zo{n}]")
             current = f"[zo{n}]"
+    if has_video and plan.motion:
+        current = motion_chain(parts, current, plan.motion, out_w, out_h, total)
     if still_at is not None:
         t0 = max(0.0, min(still_at, total - 0.25))
         parts.append(f"{current}split=2[vmain][vstill]")
         parts.append(f"[vstill]trim=start={t0:.3f}:duration=0.2,setpts=PTS-STARTPTS[still]")
         current = "[vmain]"
+    if has_video and broll_indices:
+        current = broll_chain(parts, current, plan.broll, broll_indices, out_w, out_h)
     fade_out_at = max(0.0, total - plan.fade_s - 0.05)
     fades = ([f"fade=t=in:st=0:d={plan.fade_s}"] if plan.fade_in else []) + \
         ([f"fade=t=out:st={fade_out_at:.3f}:d={plan.fade_s}"] if plan.fade_out else [])
@@ -372,7 +501,9 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     subs.info["PlayResX"], subs.info["PlayResY"] = str(width), str(height)
     lines = wrap_hook(text)
     style = pysubs2.SSAStyle()
-    style.fontname = "Anton"
+    from .speech import font_for
+
+    style.fontname = (font_for(text) or ("Anton", ""))[0]
     longest = max(len(line) for line in lines)
     # Anton capitals are about half an em wide: fit the longest line into 86 % of the width.
     style.fontsize = round(min(height * max_size_ratio, width * 0.86 / (longest * 0.5)))
@@ -384,6 +515,8 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     style.outline = round(height / 1920 * 9 * max(1.0, style.fontsize / (height * 0.075)), 1)
     style.shadow = round(height / 1920 * 4, 1)
     style.alignment = pysubs2.Alignment.MIDDLE_CENTER
+    if style.fontname == "Noto Naskh Arabic":
+        style.encoding = -1  # libass: detect the base direction (Urdu reads right to left)
     # One style per size (the text hook and a re-hook line can differ).
     name = f"{HOOK_STYLE}{style.fontsize}"
     subs.styles[name] = style
@@ -398,11 +531,29 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     return ass_path
 
 
-def caption_style_for(plan: EditPlan) -> vcaptions.CaptionStyle:
-    """The preset caption style, with the brand accent colour on the highlighted word."""
+def set_rtl(ass_path: Path) -> None:
+    """Let libass pick the base direction from the text (ASS Encoding -1): without it an Urdu line
+    is laid out left to right and reads backwards."""
+    import pysubs2
+
+    subs = pysubs2.load(str(ass_path), encoding="utf-8")
+    for style in subs.styles.values():
+        style.encoding = -1
+    subs.save(str(ass_path), encoding="utf-8")
+
+
+def caption_style_for(plan: EditPlan, text: str = "") -> vcaptions.CaptionStyle:
+    """The preset caption style, with the brand accent colour on the highlighted word. Hindi
+    (Devanagari) and Urdu (Arabic script) captions switch to a bundled Noto font that has their
+    glyphs; capitals do not exist in those scripts, so all-caps is turned off."""
+    from .speech import font_for
+
     style = vcaptions.get_style(plan.caption_style)
     if plan.caption_accent and style.accent:  # presets without a highlight stay plain
         style = dataclasses.replace(style, accent=plan.caption_accent)
+    script_font = font_for(text) if text else None
+    if script_font:
+        style = dataclasses.replace(style, font=script_font[0], font_file=script_font[1], all_caps=False)
     return style
 
 
@@ -425,9 +576,12 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     ass_path = None
     power_words: list[str] = []
     if plan.burn_captions and out_words:
-        style = caption_style_for(plan)
+        style = caption_style_for(plan, " ".join(w.text for w in out_words))
+        if split_layout(plan) is not None:
+            # Split-screen: captions sit on the divider, never on either person's face.
+            style = dataclasses.replace(style, margin_v_ratio=0.47)
         emphasis = None
-        if style.animation == "kinetic":
+        if style.animation in ("kinetic", "highlight"):
             from ..shorts import captions as scaptions
 
             scores = plan.caption_power or scaptions.power_scores(" ".join(w.text for w in out_words))
@@ -436,6 +590,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                 power_words += [group.words[i].text for i in emphasis([w.text for w in group.words])]
         ass_path = vcaptions.write_ass(workspace / "captions.ass", out_words, style, width=out_w, height=out_h,
                                        emphasis=emphasis)
+        if style.font in ("Noto Naskh Arabic",):
+            set_rtl(ass_path)
     if plan.hook_text:
         ass_path = add_text_hook(ass_path or workspace / "captions.ass", plan.hook_text, plan.hook_text_s,
                                  width=out_w, height=out_h, accent=plan.caption_accent or "#FFE500",
@@ -457,9 +613,22 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if plan.music and Path(plan.music).exists() and has_audio:
         inputs += ["-stream_loop", "-1", "-i", plan.music]
         music_index = next_index
+        next_index += 1
+    broll_indices: list[int] = []
+    if has_video:
+        usable = [b for b in plan.broll if b.get("path") and Path(b["path"]).exists()]
+        if len(usable) != len(plan.broll):
+            plan.notes.append(f"{len(plan.broll) - len(usable)} B-roll file(s) missing; skipped")
+        plan.broll = usable
+        for b in usable:
+            inputs += ["-ss", f"{float(b.get('source_offset_s', 0.0)):.3f}",
+                       "-t", f"{float(b['end']) - float(b['start']) + 0.1:.3f}", "-i", b["path"]]
+            broll_indices.append(next_index)
+            next_index += 1
     graph, audio_label = build_filtergraph(plan, path, has_video=has_video, has_audio=has_audio,
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
-                                           music_index=music_index, still_at=still_at if want_still else None)
+                                           music_index=music_index, still_at=still_at if want_still else None,
+                                           broll_indices=broll_indices)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     args = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
     if audio_label:
@@ -488,6 +657,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "overlays": plan.overlays,
         "zoom_windows": plan.zoom_windows,
         "power_words": power_words,
+        "motion": plan.motion,
+        "layout": split_layout(plan),
+        "broll": [{k: v for k, v in b.items() if k != "path"} for b in plan.broll],
         "music": bool(music_index is not None),
         "watermark": bool(watermark_index is not None),
         "loudness_target": plan.loudness_lufs,

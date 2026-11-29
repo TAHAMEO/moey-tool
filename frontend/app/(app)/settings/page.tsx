@@ -6,6 +6,8 @@ import { AccountsSection } from "@/components/settings/AccountsSection";
 import { AutomationSection, UISection } from "@/components/settings/AutomationSection";
 import { BrandSection, ClipsSection } from "@/components/settings/ClipsSection";
 import { DataSection } from "@/components/settings/DataSection";
+import { EditorialSection } from "@/components/settings/EditorialSection";
+import { VisualSection } from "@/components/settings/VisualSection";
 import { LibrarySection } from "@/components/settings/LibrarySection";
 import { LiveSection } from "@/components/settings/LiveSection";
 import { PublishingSection } from "@/components/settings/PublishingSection";
@@ -23,6 +25,8 @@ const SECTIONS = [
   { id: "connections", label: "Accounts" },
   { id: "sources", label: "Sources" },
   { id: "clips", label: "Clips & editing" },
+  { id: "editorial", label: "Editorial modes" },
+  { id: "visual", label: "Visual editing" },
   { id: "brand", label: "Brand" },
   { id: "live", label: "Live streams" },
   { id: "library", label: "Media library" },
@@ -87,6 +91,8 @@ export default function SettingsPage() {
           <AccountsSection />
           <SourcesSection {...props} />
           <ClipsSection {...props} />
+          <EditorialSection {...props} />
+          <VisualSection {...props} />
           <BrandSection {...props} />
           <LiveSection />
           <LibrarySection />

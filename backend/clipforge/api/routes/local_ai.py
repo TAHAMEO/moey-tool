@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ...config import get_settings
 from ...db.base import get_db
 from ...db.models import Job
 from ...jobs import queue
@@ -39,7 +40,8 @@ async def status(db: Session = Depends(get_db), _: Principal = Depends(viewer)) 
                                 "models": sorted(m.model_id for m in conn.models if m.enabled)} if conn else None)
     pulling = db.execute(select(Job).where(Job.type == "ai.pull_model", Job.status.in_(queue.ACTIVE))
                          .order_by(Job.created_at.desc())).scalars().first()
-    return {"servers": servers, "recommended": list(local_ai.RECOMMENDED), "install_url": local_ai.OLLAMA_DOWNLOAD_URL,
+    return {"servers": servers, "recommended": local_ai.recommended(), "memory_gb": local_ai.total_memory_gb(),
+            "editorial_models": get_settings().editorial_models, "install_url": local_ai.OLLAMA_DOWNLOAD_URL,
             "chat_ready": local_ai.chat_model_ready(db),
             "pulling": {**queue.job_summary(pulling), "model": pulling.payload.get("model")} if pulling else None}
 

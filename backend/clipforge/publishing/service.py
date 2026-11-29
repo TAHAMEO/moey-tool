@@ -153,6 +153,15 @@ def prepare(package_id: uuid.UUID) -> Prepared:
                         publish_at=when, youtube_scheduler=schedule.uses_youtube_scheduler(package, when, now))
 
 
+def _package_language(db, package, configured: str) -> str:
+    """ISO code for YouTube's language fields: the configured caption language, or (when it is
+    "auto") the language the speech engine detected for this clip's source."""
+    from ..handlers.media_jobs import spoken_language
+
+    clip = db.get(Clip, package.clip_id)
+    return spoken_language(clip.source_id, configured) if clip is not None else "auto"
+
+
 def _update(publication_id: uuid.UUID, **fields: Any) -> None:
     with session_scope() as db:
         publication = db.get(Publication, publication_id)
@@ -173,9 +182,11 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
         state = dict(publication.upload_state or {})
         verification: dict[str, Any] = dict(publication.verification or {})
         token = google.access_token(db, account)
+        language = _package_language(db, package, clips_cfg.languages[0])
         snippet = {"title": package.title[:100] or "Untitled", "description": package.description[:5000],
-                   "tags": package.tags[:30], "categoryId": publishing.youtube_category_id,
-                   "defaultLanguage": clips_cfg.languages[0], "defaultAudioLanguage": clips_cfg.languages[0]}
+                   "tags": package.tags[:30], "categoryId": publishing.youtube_category_id}
+        if language != "auto":
+            snippet.update(defaultLanguage=language, defaultAudioLanguage=language)
         status: dict[str, Any] = {"privacyStatus": package.privacy or publishing.default_privacy,
                                   "selfDeclaredMadeForKids": publishing.made_for_kids, "embeddable": True}
         if prep.youtube_scheduler and prep.publish_at:
@@ -185,8 +196,7 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
             status["privacyStatus"] = "private"  # held: uploaded early, made public/unlisted at the exact minute
         srt_key = db.get(MediaAsset, package.subtitle_asset_id).storage_key if package.subtitle_asset_id else None
         thumb_key = db.get(MediaAsset, package.thumbnail_asset_id).storage_key if package.thumbnail_asset_id else None
-        language = clips_cfg.languages[0]
-        captions_enabled = publishing.upload_youtube_captions
+        captions_enabled = publishing.upload_youtube_captions and language != "auto"
         playlist = publishing.youtube_playlist_id
     auth = youtube.Auth(access_token=token)
     video_id = state.get("video_id")

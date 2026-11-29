@@ -116,12 +116,15 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
           {admin && (
             <div>
               <p className="mb-2 text-[13px] font-medium">Download a model</p>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {data.recommended.map((m) => (
                   <div key={m.name} className="flex flex-col rounded-xl border border-border p-3">
                     <p className="text-[13px] font-medium">{m.label}</p>
                     <p className="text-[12px] text-faint">{m.download_gb} GB download · about {m.memory_gb} GB memory</p>
                     <p className="mt-1 flex-1 text-[12px] text-muted">{m.note}</p>
+                    {m.fits === false && (
+                      <p className="mt-1 text-[12px] text-warning">Probably too large for this PC{data.memory_gb ? ` (${data.memory_gb} GB memory)` : ""}.</p>
+                    )}
                     <Button size="sm" variant={installed.has(m.name) ? "ghost" : "secondary"} className="mt-2"
                       icon={installed.has(m.name) ? <Check className="size-3.5" /> : <Download className="size-3.5" />}
                       disabled={installed.has(m.name) || Boolean(pulling)} loading={busy === `pull:${m.name}`} onClick={() => pull(m.name)}>
@@ -146,7 +149,7 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
               quietly in the background (look for the llama icon by the clock).
             </li>
             <li>Click <span className="font-medium text-text">Check again</span> here.</li>
-            <li>Download the recommended model (about 2 GB, with progress). Brain Chat then uses it by itself.</li>
+            <li>Download a recommended model (Qwen 3.5 9B for the best editing decisions, or a smaller one for PCs with less memory; with progress). Brain Chat then uses it by itself.</li>
           </ol>
           <a href={data.install_url} target="_blank" rel="noreferrer"
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-fg hover:opacity-90">
