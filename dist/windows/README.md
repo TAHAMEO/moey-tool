@@ -18,7 +18,7 @@ automation, with *Trending videos & Shorts* on, trending videos are now used fir
 videos only fill the places left over (new switch *Use trending videos first*, on). Before this, your
 own videos counted 1.5x and won. *Shortest trending video* now defaults to 20 s, so trending Shorts
 are used. Previously most of them were skipped as shorter than 60 s. The payload was checked for the
-new code and page. The automation tests pass (17 passed). Full suite and Windows CI: being run.
+new code and page. The backend suite passes (432 passed, 6 environment-only skips; automation tests: 17 passed). Windows CI: being run.
 
 **0.5.1** was built with `installer/windows/build.sh 0.5.1` from this source (SHA-256 in
 `ClipForge-Setup-0.5.1.exe.sha256`); the payload was checked for the new Full automation code and
