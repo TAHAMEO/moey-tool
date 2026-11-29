@@ -20,7 +20,9 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
       <Row className="space-y-3">
         <Label>Platforms</Label>
         <Chips value={p.platforms} disabled={!editable} onChange={(platforms) => set({ platforms })}
-          options={[{ value: "youtube", label: "YouTube Shorts" }, { value: "instagram", label: "Instagram Reels" }]} />
+          options={[{ value: "youtube", label: "YouTube Shorts" }, { value: "instagram", label: "Instagram Reels" },
+            { value: "tiktok", label: "TikTok" }, { value: "facebook", label: "Facebook Reels" }, { value: "pinterest", label: "Pinterest" }]} />
+        <p className="text-[12px] text-muted">Twitch has no way for apps to upload videos, so it can't be a publishing target — paste Twitch broadcast or clip links as sources instead.</p>
       </Row>
       <Row className="space-y-3">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -46,6 +48,33 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
       <Row className="grid gap-4 sm:grid-cols-2">
         <NumberField label="YouTube uploads per day" value={p.max_per_day_youtube} min={0} max={50} disabled={!editable} onCommit={(v) => set({ max_per_day_youtube: v })} />
         <NumberField label="Instagram posts per day" value={p.max_per_day_instagram} min={0} max={25} disabled={!editable} onCommit={(v) => set({ max_per_day_instagram: v })} />
+        <NumberField label="TikTok posts per day" value={p.max_per_day_tiktok ?? 3} min={0} max={15} disabled={!editable} onCommit={(v) => set({ max_per_day_tiktok: v })} />
+        <NumberField label="Facebook Reels per day" value={p.max_per_day_facebook ?? 3} min={0} max={25} disabled={!editable} onCommit={(v) => set({ max_per_day_facebook: v })} />
+        <NumberField label="Pinterest Pins per day" value={p.max_per_day_pinterest ?? 5} min={0} max={50} disabled={!editable} onCommit={(v) => set({ max_per_day_pinterest: v })} />
+      </Row>
+      <Row className="space-y-4">
+        <Label>TikTok</Label>
+        <Choice<PublishingSettings["tiktok_mode"]> value={p.tiktok_mode ?? "draft"} onChange={(tiktok_mode) => set({ tiktok_mode })} disabled={!editable} options={[
+          { value: "draft", label: "Send to my TikTok inbox", description: "The video arrives in your TikTok app as a draft; you add a sound or edit and tap Post. Works with every TikTok app." },
+          { value: "direct", label: "Post directly", description: "Posted with the privacy below. TikTok only allows public posts from apps that passed its review; until then posts are private (only you)." },
+        ]} />
+        {(p.tiktok_mode ?? "draft") === "direct" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label>Who can watch</Label>
+              <Select value={p.tiktok_privacy ?? "SELF_ONLY"} onChange={(v) => set({ tiktok_privacy: v as PublishingSettings["tiktok_privacy"] })} options={[
+                { value: "SELF_ONLY", label: "Only me" }, { value: "MUTUAL_FOLLOW_FRIENDS", label: "Friends" },
+                { value: "FOLLOWER_OF_CREATOR", label: "Followers" }, { value: "PUBLIC_TO_EVERYONE", label: "Everyone" }]} />
+            </div>
+            <div className="space-y-2">
+              <Toggle checked={p.tiktok_allow_comments ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_comments: v })} label="Allow comments" />
+              <Toggle checked={p.tiktok_allow_duet ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_duet: v })} label="Allow Duet" />
+              <Toggle checked={p.tiktok_allow_stitch ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_stitch: v })} label="Allow Stitch" />
+            </div>
+          </div>
+        )}
+        <Toggle checked={p.pinterest_link_source ?? true} disabled={!editable} onChange={(v) => set({ pinterest_link_source: v })}
+          label="Link Pinterest Pins to the full video" description="Each Pin links to the original video (for example your YouTube video) when there is one." />
       </Row>
       <Row className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">

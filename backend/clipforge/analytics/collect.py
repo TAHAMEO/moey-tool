@@ -36,10 +36,8 @@ def collect(db: Session, publication: Publication) -> MetricSnapshot:
     if account is None or account.status != "connected":
         raise PlatformError(publication.platform, "The publishing account is no longer connected.", reason="reauth")
     age_hours = round((utcnow() - publication.published_at).total_seconds() / 3600, 2)
-    if publication.platform == "youtube":
-        metrics, unavailable, source = _youtube(db, account, publication)
-    else:
-        metrics, unavailable, source = _instagram(db, account, publication)
+    collectors = {"youtube": _youtube, "tiktok": _tiktok, "facebook": _facebook, "pinterest": _pinterest}
+    metrics, unavailable, source = collectors.get(publication.platform, _instagram)(db, account, publication)
     snapshot = MetricSnapshot(publication_id=publication.id, platform=publication.platform, age_hours=age_hours,
                               metrics=metrics, unavailable=unavailable, source=source)
     db.add(snapshot)
@@ -121,3 +119,37 @@ def _instagram(db: Session, account: SocialAccount, publication: Publication) ->
     metrics, unavailable = instagram.reel_insights(token, publication.external_id)
     unavailable.setdefault("impressions", "deprecated for Reels by the Instagram API")
     return metrics, unavailable, "instagram_insights"
+
+
+def _tiktok(db: Session, account: SocialAccount, publication: Publication) -> tuple[dict, dict, str]:
+    from ..platforms import tiktok
+
+    stats = tiktok.video_stats(tiktok.access_token(db, account), [publication.external_id]).get(publication.external_id) or {}
+    names = {"view_count": "views", "like_count": "likes", "comment_count": "comments", "share_count": "shares"}
+    metrics = {ours: float(stats[theirs]) for theirs, ours in names.items() if isinstance(stats.get(theirs), int | float)}
+    unavailable = {ours: "not returned by TikTok's video.list" for ours in names.values() if ours not in metrics}
+    unavailable.setdefault("watch_time", "TikTok's API does not report watch time")
+    return metrics, unavailable, "tiktok_video_list"
+
+
+def _facebook(db: Session, account: SocialAccount, publication: Publication) -> tuple[dict, dict, str]:
+    from ..platforms import facebook
+
+    raw = facebook.reel_insights(facebook.access_token(db, account), publication.external_id)
+    names = {"blue_reels_play_count": "views", "post_impressions_unique": "reach",
+             "post_video_avg_time_watched": "average_watch_ms", "post_video_followers": "followers_gained"}
+    metrics = {ours: raw[theirs] for theirs, ours in names.items() if theirs in raw}
+    unavailable = {ours: "not returned by the Facebook Reels insights" for ours in names.values() if ours not in metrics}
+    return metrics, unavailable, "facebook_video_insights"
+
+
+def _pinterest(db: Session, account: SocialAccount, publication: Publication) -> tuple[dict, dict, str]:
+    from ..platforms import pinterest
+
+    start = (publication.published_at or utcnow()).date().isoformat()
+    raw = pinterest.pin_metrics(pinterest.access_token(db, account), publication.external_id, start, utcnow().date().isoformat())
+    names = {"video_mrc_view": "views", "impression": "impressions", "save": "saves", "pin_click": "clicks",
+             "outbound_click": "outbound_clicks"}
+    metrics = {ours: raw[theirs] for theirs, ours in names.items() if theirs in raw}
+    unavailable = {ours: "not returned by Pinterest analytics" for ours in names.values() if ours not in metrics}
+    return metrics, unavailable, "pinterest_pin_analytics"

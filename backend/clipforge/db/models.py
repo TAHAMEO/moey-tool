@@ -446,7 +446,9 @@ class OutputPackage(Base):
     id: Mapped[uuid.UUID] = _pk()
     clip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"), index=True)
     render_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("renders.id", ondelete="SET NULL"))
-    platform: Mapped[str] = mapped_column(String(20))  # youtube|instagram
+    platform: Mapped[str] = mapped_column(String(20))  # youtube|instagram|tiktok|facebook|pinterest
+    #: The account it goes out on (several accounts per platform); None = the platform's default account.
+    account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("social_accounts.id", ondelete="SET NULL"))
     title: Mapped[str] = mapped_column(String(300), default="")
     description: Mapped[str] = mapped_column(Text, default="")
     caption: Mapped[str] = mapped_column(Text, default="")
@@ -841,4 +843,85 @@ class LibraryItem(Base):
     license_note: Mapped[str] = mapped_column(Text, default="")
     rights_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = _created()
+
+
+class Skill(Base):
+    """Editing know-how the AI applies (clipforge/skills): the owner's own skills, and changes to the
+    bundled ones (switched off, rewritten). A bundled skill without a row is used as shipped;
+    ``None`` fields of a bundled skill's row keep the shipped value."""
+
+    __tablename__ = "skills"
+
+    slug: Mapped[str] = mapped_column(String(64), primary_key=True)
+    source: Mapped[str] = mapped_column(String(10), default="user")  # user|bundled
+    name: Mapped[str | None] = mapped_column(String(80))
+    category: Mapped[str | None] = mapped_column(String(20))
+    tasks: Mapped[list[str] | None] = mapped_column(JSON)
+    keywords: Mapped[list[str] | None] = mapped_column(JSON)
+    always: Mapped[list[str] | None] = mapped_column(JSON)
+    instructions: Mapped[str | None] = mapped_column(Text)
+    settings: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
+
+class TrendSignal(Base):
+    """A trending video or keyword seen by Full automation (official APIs only; metadata, never media)."""
+
+    __tablename__ = "trend_signals"
+    __table_args__ = (UniqueConstraint("platform", "kind", "external_id"),)
+
+    id: Mapped[uuid.UUID] = _pk()
+    platform: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(20))  # video|keyword
+    external_id: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(Text, default="")
+    url: Mapped[str | None] = mapped_column(Text)
+    channel: Mapped[str | None] = mapped_column(String(300))
+    region: Mapped[str | None] = mapped_column(String(10))
+    views: Mapped[float | None] = mapped_column(Float)
+    likes: Mapped[float | None] = mapped_column(Float)
+    comments: Mapped[float | None] = mapped_column(Float)
+    #: Views per hour since it was published (or the platform's growth figure for keywords).
+    velocity: Mapped[float | None] = mapped_column(Float)
+    keywords: Mapped[list[str]] = mapped_column(JSON, default=list)
+    license: Mapped[str | None] = mapped_column(String(40))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    first_seen_at: Mapped[datetime] = _created()
+    scanned_at: Mapped[datetime] = _created()
+
+
+class AutomationRun(Base):
+    """One Full automation run: what it scanned, which topics and sources it chose and why."""
+
+    __tablename__ = "automation_runs"
+
+    id: Mapped[uuid.UUID] = _pk()
+    trigger: Mapped[str] = mapped_column(String(20), default="schedule")  # schedule|manual
+    status: Mapped[str] = mapped_column(String(20), default="running")  # running|done|failed|skipped
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = _created()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AutomationPick(Base):
+    """A source video Full automation turned into Shorts, with the topic and the rights it relied on."""
+
+    __tablename__ = "automation_picks"
+
+    id: Mapped[uuid.UUID] = _pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("automation_runs.id", ondelete="CASCADE"), index=True)
+    source_key: Mapped[str] = mapped_column(String(300), index=True)  # platform:external_id
+    topic: Mapped[str] = mapped_column(String(120))
+    rights: Mapped[str] = mapped_column(String(20))  # owned|cc_by|permission
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = _created()

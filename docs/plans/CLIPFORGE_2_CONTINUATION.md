@@ -1,6 +1,6 @@
 # CLIPFORGE 2.0 — where development continues
 
-State at the end of the session of 2026-11-28 (branch `claude/funny-mccarthy-lqw6tx`). Stages 1, 2 and 3
+State at the end of the session of 2026-11-29 (branch `claude/funny-mccarthy-lqw6tx`). Stages 1, 2 and 3
 of the roadmap are done; Stage 4 is next. Read [CLIPFORGE_2_AUDIT_AND_ROADMAP.md](CLIPFORGE_2_AUDIT_AND_ROADMAP.md)
 for the architecture and [CLIPFORGE_2_IMPLEMENTATION_REPORT.md](CLIPFORGE_2_IMPLEMENTATION_REPORT.md) for what
 exists and how it was tested.
@@ -25,6 +25,35 @@ been run with real weights. Do this first on a machine with access:
    Stage 1–3 code. The *Windows installer* workflow installed it on Windows Server 2022/2025 and rendered
    motion, B-roll and split-screen clips with its FFmpeg 6.0 (all passed). Still to try by hand: a
    Windows 10/11 PC, and the first real 1.6 GB speech-model download.
+
+## 0b. Owner feedback round of 2026-11-29 (done) — verify on a real PC
+
+Built after the owner's review of the first Shorts (all contract/unit tested; nothing run against
+the real platforms or a real local model here):
+
+- Render quality ([../RENDER_QUALITY.md](../RENDER_QUALITY.md)): waveform-checked cuts, tidy short
+  pieces, calm openings (punch-in rules), steady eased auto-framing, sub-pixel zooms centred on the
+  focus point, source/30/60/90 fps, square-video framing, no console windows on Windows, vertical
+  Full HD edit copies.
+- Local AI and assistant ([../LOCAL_AI_AND_SKILLS.md](../LOCAL_AI_AND_SKILLS.md)): thinking on with
+  its own budget, 15-minute local time limit, full-access assistant over every setting (undo,
+  always-ask list), routing fixes; 42 editing skills used by every AI decision; Skills page.
+- Platforms ([../ONE_CLICK_CONNECT.md](../ONE_CLICK_CONNECT.md)): TikTok (inbox drafts / direct
+  posts), Facebook Page Reels, Pinterest video Pins; one relay page for every HTTPS-only sign-in;
+  downloads from TikTok, Facebook, Twitch, Pinterest, X, Vimeo, Reddit, Dailymotion.
+- Full automation and several accounts ([../AUTOMATION.md](../AUTOMATION.md)); since 0.5.1 also
+  the trending videos and Shorts themselves as a source (credited; each Short waits for the owner's
+  OK on the Full automation page; creators who allow clipping can post by themselves).
+
+To verify with real accounts: register each app (Settings → Accounts walks through it), post one
+Short per platform, check the TikTok draft arrives in the inbox, the Facebook Reel and the Pin
+appear; run Full automation once with a YouTube API key and your niche (and once with *Trending
+videos & Shorts* on: check the picks, the skipped music/short videos and the Approve button); render
+a 60 fps and a square clip on the Windows PC and check that no console window appears.
+
+Open for the trending source: YouTube's API has no Shorts chart (the week's most viewed #shorts
+search stands in); a per-creator "already clipped by many channels" signal (saturation) and asking a
+creator for permission from the page are not built.
 
 ## 1. Stage 3 — visual editing (done) and what it left open
 

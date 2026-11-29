@@ -28,6 +28,8 @@ log = logging.getLogger(__name__)
 
 SAFE_INPUT = list(vff.SAFE_INPUT_FLAGS)
 ASR_RATE = 16_000
+#: Highest frame rate kept in the edit copy (the platforms play at most 60 fps).
+MAX_MEZZANINE_FPS = 60.0
 
 
 class MediaError(RuntimeError):
@@ -122,8 +124,14 @@ def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None
     """Normalise untrusted media into a safe, edit-friendly MP4 (or M4A)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     if info.has_video:
-        fps = min(30.0, info.fps or 30.0) if (info.fps or 0) > 1 else 30.0
-        vf = f"scale='if(gt(ih,1080),-2,iw)':'min(1080,ih)':flags=lanczos,fps={fps:.3f},format=yuv420p,setsar=1"
+        # The source's own frame rate, up to 60 (above that, every other frame is dropped): a 25 or
+        # 60 fps video keeps its motion instead of being forced to 30 (which made it judder).
+        fps = min(MAX_MEZZANINE_FPS, info.fps or 30.0) if (info.fps or 0) > 1 else 30.0
+        # At most 1080 on the SHORT side: 4K -> 1920x1080 and a vertical 1080x1920 stays Full HD (capping
+        # the height made it 608x1080, then blown back up for the Short). Even sizes for yuv420p.
+        vf = ("scale='if(gt(min(iw,ih),1080),if(gt(iw,ih),-2,1080),trunc(iw/2)*2)'"
+              ":'if(gt(min(iw,ih),1080),if(gt(iw,ih),1080,-2),trunc(ih/2)*2)':flags=lanczos,"
+              f"fps={fps:.3f},format=yuv420p,setsar=1")
         args = [*SAFE_INPUT, "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf,
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-g", str(round(fps * 2)),
                 "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart",
@@ -144,6 +152,22 @@ def make_proxy(mezzanine: Path, dest: Path, duration_s: float, *, cancelled=None
 def extract_asr_audio(src: Path, dest: Path, duration_s: float, *, cancelled=None) -> None:
     run(["-i", str(src), "-vn", "-ac", "1", "-ar", str(ASR_RATE), "-c:a", "pcm_s16le", str(dest)],
         duration_s=duration_s, cancelled=cancelled)
+
+
+def limit_frame_rate(src: Path, dest: Path, max_fps: float = 60.0) -> Path:
+    """A copy of ``src`` at no more than ``max_fps`` (audio copied as is), for platforms that play
+    or accept at most that rate. Returns ``src`` itself when it is already within the limit."""
+    info = probe(src)
+    if not info.has_video or not info.fps or info.fps <= max_fps + 0.5:
+        return src
+    if dest.exists() and dest.stat().st_mtime >= src.stat().st_mtime:
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    rate = f"{max_fps:g}"
+    run(["-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-vf", f"fps={rate}", "-c:v", "libx264", "-preset", "medium",
+         "-crf", "20", "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", rate, "-g", str(round(max_fps * 2)),
+         "-c:a", "copy", "-movflags", "+faststart", str(dest)], duration_s=info.duration_s)
+    return dest
 
 
 def read_wav(path: Path, start_s: float = 0.0, end_s: float | None = None) -> np.ndarray:

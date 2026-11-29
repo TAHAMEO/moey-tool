@@ -4,6 +4,46 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Trending videos as a Full automation source (2026-11-29, 0.5.1)
+
+Full backend suite: **430 passed, 0 failed, 6 skipped** (the same environment-only skips). The last two
+small changes (skip age-restricted videos; the owner's own channel in the trending chart counts as
+theirs) came after that run started; they touch only `clipforge/automation`, which only
+`test_automation.py` imports, and that file passes on the final code (**15 passed**, 5 new):
+
+| Test | What |
+|---|---|
+| `test_trending_videos_and_shorts_are_used_credited_and_wait_for_your_ok` | a run with the trending chart and the week's most viewed Shorts (one `search.list` with `videoDuration=short`, "pricing #shorts"): music, under-a-minute and age-restricted videos skipped with notes; #shorts/#viral not topics; another creator's video credited, asked to publish but never by itself and never `rights_cleared`; a creator who allows clipping posting by itself with both switches on; no reuse in the next run |
+| `test_other_creators_videos_need_public_downloads` | with *Download public videos* off, other creators' videos are not picked and the run says why |
+| `test_without_a_niche_the_hottest_trending_videos_win` | ranking by views per hour without a niche; Creative Commons kept as `cc_by`; length and age-restriction filters; the owner's own trending video counted as theirs |
+| `test_gate_always_holds_shorts_made_from_other_creators_trending_videos` | the publish gate holds them even with auto-publish everywhere and an access check that looks like the owner's file |
+| `test_shorts_waiting_for_your_ok_are_listed_and_approved_in_one_click` | the page's *Waiting for your OK* list (job, credit, reasons) and approving through `POST /jobs/{id}/approve` |
+
+The Full automation page was built (`next build`) and rendered in Chromium against sample data at
+desktop and phone width (no console errors, no sideways scrolling on a phone). Not run here: real
+trending data (needs the owner's YouTube API key) and real downloads/posting.
+
+## Owner feedback round (2026-11-29)
+
+Full backend suite: **424 passed, 0 failed, 6 skipped** (the same environment-only skips: no speech
+model can be downloaded here, PostgreSQL refuses to run as root for one test). The relay-page test
+added afterwards passes in a run of its file (25 passed). New tests:
+
+| File | Tests | What |
+|---|---|---|
+| `test_shorts_quality.py` | 19 | cuts checked on a synthetic waveform, short-piece tidying, punch-in rules, steady eased framing, square framing (rendered and checked for the blurred bands), 60/90 fps renders + QC + 60 fps upload copy, motion interpolation, 50 fps edit copy, hidden console windows (stand-in `Popen`) |
+| `test_local_ai_agent.py` | 12 | thinking with its own budget and the retry without it, local time limit, activity list, settings catalog, full-access changes with undo, always-ask list, routing of settings requests, extra settings round, no-model fallback |
+| `test_skills.py` | 8 | library, picking, budget and counting, owner changes, API, AI-drafted skill, skills in the title prompt, skill saved from Brain Chat |
+| `test_social_platforms.py` | 25 | TikTok/Facebook/Pinterest sign-in (contract, local fake), TikTok inbox drafts and direct posts, privacy/duration refusals, posting limits, token refresh, Facebook Page Reels, Pinterest Pins, copy per platform, 9 new download sites, TikTok numbers for learning, relay page download |
+| `test_automation.py` | 10 | topics, trend scan with quota reserve, own videos preferred, licence check and credit, a full run, run timing, different Shorts per account, per-account daily limits, learning, always-ask |
+
+Measured on the fixes (old code → new): zoom effect frame-to-frame acceleration 0.92 → 0.27 px and
+now centred on the focus point (it zoomed towards the top-left corner); auto-framing movement in the
+opening second 81 → 0 px, peak acceleration 1,040 → 410 px/s²; vertical 1080×1920 edit copy 608×1080
+→ 1080×1920. The relay page was checked in Chromium (forwards a TikTok sign-in to the local callback,
+refuses anything else, no CSP errors). Not run here: real TikTok/Facebook/Pinterest posting, real
+trends (needs the owner's API key/accounts), real Qwen 3.5 thinking on a laptop CPU.
+
 ## CLIPFORGE 2.0, Stage 3 (2026-11-28)
 
 Full backend suite: **347 passed, 0 failed, 6 skipped** (same environment skips). New: visual

@@ -200,7 +200,7 @@ jobs:
           $render = & $py (Join-Path $env:GITHUB_WORKSPACE "repo\installer\windows\tests\render_check.py") 2>&1 | Out-String
           $renderCode = $LASTEXITCODE
           $ErrorActionPreference = "Stop"
-          ($render -split "`n" | Where-Object { $_ -match "^(ffmpeg|render|live|mezzanine|Traceback|  File|\S+Error)" }) | ForEach-Object { Write-Host $_ }
+          ($render -split "`n" | Where-Object { $_ -match "^(ffmpeg|render|live|mezzanine|console|edit copy|Traceback|  File|\S+Error)" }) | ForEach-Object { Write-Host $_ }
           if ($renderCode -ne 0) { $problems += "rendering a clip failed (see above)" }
 
           # The settings file locked so its owner lost access (what 0.4.0 left behind on some PCs):

@@ -4,11 +4,11 @@ import { Check, Cpu, Download, ExternalLink, RefreshCw, Sparkles } from "lucide-
 import { useEffect, useRef, useState } from "react";
 import { Badge, StepProgress } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, Input } from "@/components/ui";
+import { Button, Card, Input, Select, Toggle } from "@/components/ui";
 import { api, formatBytes } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { LocalAIServer, LocalAIStatus } from "@/lib/types";
+import type { AISettings, AllSettings, LocalAIActivity, LocalAIServer, LocalAIStatus } from "@/lib/types";
 
 /**
  * Local AI on this PC: Brain Chat's assistant runs on a model server on this computer (Ollama
@@ -158,6 +158,8 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
         </div>
       ) : null}
 
+      {ready && <LocalAIBehaviour admin={admin} />}
+
       {others.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-[13px]">
           {others.map((s) => (
@@ -172,5 +174,77 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
         </div>
       )}
     </Card>
+  );
+}
+
+const TASK_LABELS: Record<string, string> = { assistant: "Brain Chat", intent: "Understanding a message", editorial: "Choosing the story",
+  second_look: "Checking a clip", rerank: "Ranking clips", metadata: "Titles and descriptions", chat_reply: "Answering" };
+
+/** How the local model works (thinking, time limit, the assistant's access) and what it did lately. */
+function LocalAIBehaviour({ admin }: { admin: boolean }) {
+  const toast = useToast();
+  const { data: settings, reload } = useResource<AllSettings>("/settings");
+  const { data: activity } = useResource<LocalAIActivity>("/providers/local/activity", { poll: 15000 });
+  const ai = settings?.ai;
+  if (!ai) return null;
+  async function set(patch: Partial<AISettings>) {
+    try {
+      await api("/settings/ai", { method: "PATCH", body: patch });
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not save");
+    }
+  }
+  const s = activity?.summary;
+  return (
+    <div className="mt-4 space-y-4 border-t border-border pt-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Toggle checked={ai.local_thinking ?? true} disabled={!admin} onChange={(v) => set({ local_thinking: v })}
+          label="Think before answering" description="Models that can reason (Qwen 3.5, DeepSeek-R1…) work the problem through first. Better decisions; each answer takes longer on a CPU." />
+        <div>
+          <p className="mb-1 text-[13px] font-medium">What Brain Chat may do</p>
+          <Select value={ai.agent_access ?? "full"} onChange={(v) => set({ agent_access: v as AISettings["agent_access"] })} options={[
+            { value: "full", label: "Full access — change any setting and act (logged, with Undo)" },
+            { value: "ask", label: "Ask me before changing settings" }]} />
+          <p className="mt-1 text-[12px] text-muted">Spending money, publishing without asking and deleting files sooner always ask first.</p>
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <p className="mb-1 text-[13px] font-medium">Time limit per answer</p>
+          <Select value={String(ai.local_timeout_s ?? 900)} onChange={(v) => set({ local_timeout_s: Number(v) })} options={[
+            { value: "300", label: "5 minutes" }, { value: "600", label: "10 minutes" }, { value: "900", label: "15 minutes (recommended on a laptop)" },
+            { value: "1800", label: "30 minutes" }, { value: "3600", label: "1 hour" }]} />
+        </div>
+        <div>
+          <p className="mb-1 text-[13px] font-medium">Thinking length</p>
+          <Select value={String(ai.thinking_budget_tokens ?? 2048)} onChange={(v) => set({ thinking_budget_tokens: Number(v) })} options={[
+            { value: "1024", label: "Short (faster)" }, { value: "2048", label: "Normal" }, { value: "4096", label: "Long (best, slowest)" }]} />
+        </div>
+      </div>
+      <div>
+        <p className="text-[13px] font-medium">What it did lately</p>
+        {!activity || activity.calls.length === 0 ? (
+          <p className="mt-1 text-[12px] text-muted">Nothing yet. Process a video or ask something in Brain Chat.</p>
+        ) : (
+          <>
+            <p className="mt-1 text-[12px] text-muted">
+              {s?.ok} of {s?.calls} answers finished{s?.avg_seconds != null ? `, ${s.avg_seconds} s on average` : ""}.
+              {s && s.timeouts > 0 && " Some ran out of time: choose a longer time limit or a smaller model."}
+            </p>
+            <ul className="mt-2 divide-y divide-border rounded-xl border border-border text-[12px]">
+              {activity.calls.slice(0, 8).map((c, i) => (
+                <li key={i} className="flex items-center justify-between gap-3 px-3 py-1.5">
+                  <span>{TASK_LABELS[c.task.split(":")[0]] ?? c.task} <span className="text-faint">· {c.model}</span></span>
+                  <span className={c.ok ? "text-success" : "text-warning"}>
+                    {c.ok ? `done in ${c.seconds} s` : c.error === "timeout" ? "ran out of time" : `failed (${c.error ?? "error"})`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

@@ -426,6 +426,10 @@ def llm_timelines(table: SentenceTable, chapters: list[Chapter], cfg: PerfectCon
     if injection_signals(listing):
         log.warning("Transcript contains instruction-like text (treated as data)")
     system = SYSTEM.format(n=min(cfg.count, len(regions)), t=cfg.target_s, tol=cfg.tolerance, segs=cfg.max_segments)
+    from .. import skills
+
+    house_rules = skills.prompt_block(f"{cfg.focus or ''} {outline}", task="select")
+    system += house_rules
     messages = [ChatMessage("system", system + GUARD_INSTRUCTION),
                 ChatMessage("user", (f"Owner's focus: {cfg.focus}\n\n" if cfg.focus else "") + fence("recording", listing))]
     task = TaskSpec("editorial_perfect30", quality=2, temperature=0.3, max_tokens=1800, cache_ttl_s=7 * 24 * 3600,
@@ -436,6 +440,7 @@ def llm_timelines(table: SentenceTable, chapters: list[Chapter], cfg: PerfectCon
     except NoProviderAvailable as exc:
         log.info("Perfect 30: no model (%s); rule-based editor", exc)
         return [], None, []
+    skills.used(house_rules)
     accepted, problems = _accept(table, parsed.timelines, regions, cfg, chapters, result.model)
     if not accepted and problems:
         # One correction round: the model sees exactly which rules it broke.

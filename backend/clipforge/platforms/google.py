@@ -200,7 +200,7 @@ def revoke(db: Session, account: SocialAccount) -> None:
 QUOTA_COST = {"videos.list": 1, "channels.list": 1, "videos.insert": 1600, "videos.update": 50, "captions.insert": 400,
               "captions.list": 50,
               "captions.download": 200, "captions.update": 450, "thumbnails.set": 50, "playlistItems.insert": 50,
-              "search.list": 100}
+              "search.list": 100, "playlistItems.list": 1}
 DAILY_QUOTA = 10_000
 
 

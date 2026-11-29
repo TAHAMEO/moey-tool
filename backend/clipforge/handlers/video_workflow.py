@@ -361,8 +361,10 @@ def package_node(state: VideoState, config) -> VideoState:
             copy = metadata.generate(clip.transcript_text, clip.hook, channel=brand.channel_name,
                                      source_title=(source.source_metadata or {}).get("title"),
                                      source_url=source.normalized_url, owned_source=owned, llm_title=clip.title or None,
-                                     job_id=ctx.job_id, project_id=project.id, allow_llm=True)  # hub enforces paid-API policy/budgets
-            variants = _packaging_variants(clip, copy, shorts_cfg, brand.channel_name, credit=_credit(source, owned),
+                                     job_id=ctx.job_id, project_id=project.id, allow_llm=True,  # hub enforces paid-API policy/budgets
+                                     credit_text=(project.request or {}).get("credit"))
+            variants = _packaging_variants(clip, copy, shorts_cfg, brand.channel_name,
+                                           credit=_credit(source, owned, project.request),
                                            boost=boost) if shorts_cfg.packaging_variants else []
             if not clip.title:
                 clip.title = variants[0].title if variants else copy.youtube_title.replace(" #shorts", "")
@@ -377,15 +379,12 @@ def package_node(state: VideoState, config) -> VideoState:
                 package.render_id = vertical.id
                 package.metadata_method = copy.method
                 package.privacy = project.request.get("privacy") or publishing.default_privacy
+                for name, value in copy.for_platform(platform).items():
+                    setattr(package, name, value)
                 if platform == "youtube":
-                    package.title = copy.youtube_title
-                    package.description = copy.youtube_description
-                    package.tags = copy.youtube_tags
                     package.subtitle_asset_id = vertical.srt_asset_id
                     package.thumbnail_asset_id = yt_thumb.id if yt_thumb else vertical.thumbnail_asset_id
                 else:
-                    package.caption = copy.instagram_caption
-                    package.hashtags = copy.instagram_hashtags
                     package.cover_asset_id = vertical.thumbnail_asset_id
                 if variants:
                     chosen = choose_variant(clip, variants)
@@ -407,7 +406,9 @@ def package_node(state: VideoState, config) -> VideoState:
     return {"packages": packages}
 
 
-def _credit(source, owned: bool) -> str:
+def _credit(source, owned: bool, request: dict | None = None) -> str:
+    if (request or {}).get("credit"):
+        return "\n\n" + request["credit"]  # Full automation: CC BY, allows clipping or a trending video — always credited
     if owned or not source.normalized_url:
         return ""
     return f"\n\nSource: {(source.source_metadata or {}).get('title') or 'original video'} — {source.normalized_url}"
@@ -445,9 +446,13 @@ def apply_variant(package, variant: dict) -> None:
         title = md.youtube_safe(variant["title"])
         package.title = (title + " #shorts") if len(title) <= md.YT_TITLE_MAX - 8 else title[:md.YT_TITLE_MAX]
         package.description = variant["youtube_description"]
+    elif package.platform == "pinterest":
+        package.title = variant["title"][:md.PIN_TITLE_MAX]
+        package.description = variant["youtube_description"].split("\n\n#shorts")[0][:md.PIN_DESCRIPTION_MAX]
     else:
+        package.title = variant["title"]
         package.caption = variant["instagram_caption"][:md.IG_CAPTION_MAX]
-        package.hashtags = variant["hashtags"]["instagram"]
+        package.hashtags = variant["hashtags"]["instagram"][:4 if package.platform == "tiktok" else None]
 
 
 def _requested_schedule(state: VideoState, packages: list[dict], approved: list[str], config) -> tuple[list[str], list[str]]:
@@ -460,6 +465,14 @@ def _requested_schedule(state: VideoState, packages: list[dict], approved: list[
     with session_scope() as db:
         project = db.get(Project, uuid.UUID(state["project_id"]))
         request = project.request or {}
+        if request.get("automation") and approved:
+            # Full automation: each Short goes to the account that fits it best, at its best free hour.
+            from ..automation import distribute, learn
+
+            times, notes = distribute.assign(db, project.id, approved, learn.load(db))
+            for note in notes:
+                jobs_queue.add_event(db, job_context(config).job_id, note, level="warning", stage="publish")
+            return [pid for pid in approved if pid in times], notes
         wanted = request.get("schedule") or {}
         slots = bool(request.get("schedule_slots") and request.get("batch_id"))
         if not (wanted.get("at") or slots) or not approved:
@@ -508,7 +521,16 @@ def publish_gate_node(state: VideoState, config) -> VideoState:
                                              else "not asked to publish"])
         return {"approved": []}
     access = state.get("access") or {}
-    third_party = access.get("method") == "public_download" and not access.get("owned")
+    # A video someone else made: held for approval — unless Full automation picked it under a licence
+    # (Creative Commons BY) or from a creator who allows clipping AND the owner allowed those to publish
+    # by themselves (automation.auto_publish_licensed; the credit is in every description). Shorts that
+    # Full automation made from other creators' trending videos are always held, however they were fetched.
+    with session_scope() as db:
+        request = db.get(Project, uuid.UUID(state["project_id"])).request or {}
+    cleared = request.get("rights_cleared")
+    picked_third_party = (request.get("automation") or {}).get("rights") == "third_party"
+    third_party = (access.get("method") == "public_download" and not access.get("owned") and not cleared) \
+        or picked_third_party
     with session_scope() as db:
         hook_gate = app_settings.get_section(db, "shorts").hook_gate
     hook_held = [p for p in packages if hook_gate and p.get("hook_held")]

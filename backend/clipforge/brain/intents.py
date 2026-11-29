@@ -78,6 +78,34 @@ def wants_edit(text: str) -> bool:
     return bool(signal and reference)
 
 
+#: Every platform CLIPFORGE can publish to.
+PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook", "pinterest")
+
+#: Words that only make sense as settings ("60 fps", "framing", "watermark", "thinking"…).
+_SETTING_WORDS = re.compile(
+    r"\b(\d{2,3}\s?fps|fps|frame ?rate|framing|thinking|think (longer|more|before)|time limit|timeout|watermark"
+    r"|channel name|accent colou?r|brand colou?r|loudness|music volume|privacy|time ?zone|budget|paid (ai|apis?)"
+    r"|local first|kinetic captions?|caption style|captions? (style|font|size)|punch[- ]?ins?|zooms?|b-?roll"
+    r"|split[- ]?screen|motion effects?|re-?hooks?|loop(s|ing)?|filler words?|um and uh|dead air|pauses|silences?"
+    r"|hook (score|scoring|fix)|daily limit|posts? per day|approval|auto[- ]?publish|default|settings?"
+    r"|full automation|automation|autopilot|niche|trending topics?)\b")
+_CHANGE_WORDS = re.compile(
+    r"\b(make|set|change|use|turn|switch|enable|disable|call|name|rename|render|increase|decrease|raise|lower|add"
+    r"|remove|stop|start|always|keep|put|give|allow|let|want|prefer|more|less|faster|slower|bigger|smaller|higher"
+    r"|on|off)\b")
+
+
+def wants_settings(text: str) -> bool:
+    """A change to how CLIPFORGE works ("make my clips 60 fps", "turn on thinking", "call my channel X"),
+    not a request to produce clips from a video."""
+    lower = URL_RE.sub(" ", text).lower()
+    if COUNT_RE.search(lower):  # "make 3 shorts with kinetic captions" asks for clips
+        return False
+    named = re.search(r"\b(call|name|rename)\s+(my\s+)?(channel|brand)\b", lower)
+    skill = re.search(r"\b(skills?|house rules?)\b", lower)  # "make a skill: always end on the punchline"
+    return bool(named or skill or (_SETTING_WORDS.search(lower) and _CHANGE_WORDS.search(lower)))
+
+
 @dataclass
 class ParsedRequest:
     intent: str
@@ -174,7 +202,15 @@ def _platforms(lower: str) -> list[str]:
         platforms.append("youtube")
     if re.search(r"\b(reels?|instagram|insta|ig)\b", lower):
         platforms.append("instagram")
-    if re.search(r"\b(both|all platforms|everywhere|both platforms)\b", lower):
+    if re.search(r"\b(tik ?tok|tiktoks?)\b", lower):
+        platforms.append("tiktok")
+    if re.search(r"\b(facebook|fb)\b", lower):
+        platforms.append("facebook")
+    if re.search(r"\bpinterest\b", lower):
+        platforms.append("pinterest")
+    if re.search(r"\b(all platforms|everywhere)\b", lower):
+        platforms = list(PUBLISH_PLATFORMS)
+    elif re.search(r"\b(both|both platforms)\b", lower) and not platforms:
         platforms = ["youtube", "instagram"]
     return platforms
 
@@ -268,6 +304,10 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     # --- memory ---------------------------------------------------------------
     if re.search(r"\b(forget|delete (the |that |this )?(memory|preference)|remove (that|the) (memory|preference))\b", lower):
         return ParsedRequest("forget", **base)
+
+    # --- how CLIPFORGE works: any setting (the assistant changes it; "from now on" included) ----
+    if wants_settings(text) and not clip_refs(text):
+        return ParsedRequest("edit", caption_style=caption_style, burn_captions=burn, **base)
     if re.search(r"^(please )?(remember|note|keep in mind)\b|\b(from now on|going forward|in (the )?future)\b|^(i prefer|i like|i want my|i don'?t like|always|never|my (brand|channel|audience|niche|style))\b", lower):
         return ParsedRequest("remember", **base)
 
@@ -279,7 +319,13 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     refs = [int(n) for n in re.findall(r"\b(?:clip|short|reel|#)\s*(\d{1,2})\b", lower)]
     if re.search(r"^(approve|approved|yes,? (publish|post)|go ahead|looks good,? publish|ship it)\b", lower):
         return ParsedRequest("approve", clip_refs=refs, **base)
-    if publish and re.search(r"\b(clips?|shorts?|reels?|it|them|these|those|videos?|all|best|top|#\d)\b", lower):
+    # A question about posting ("what is the best time to post?") is not an order to publish.
+    # ("can you publish clip 2?" is a polite order, so it still publishes.)
+    polite = re.match(r"^(please\s+)?(can|could|would|will)\s+you\b", lower)
+    question = not polite and (text.rstrip().endswith("?")
+                               or re.match(r"^(what|when|why|how|which|who|should|is|are|does|do)\b", lower))
+    if publish and not question and re.search(r"\b(clips?|shorts?|reels?|it|them|these|those|videos?|all|best|top|#\d)\b",
+                                              lower):
         return ParsedRequest("publish", platforms=_platforms(lower), clip_refs=refs, **base)
 
     # --- information ------------------------------------------------------------

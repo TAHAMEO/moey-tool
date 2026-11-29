@@ -281,10 +281,11 @@ def add_to_playlist(auth: Auth, playlist_id: str, video_id: str) -> dict:
     return response.json()
 
 
-def statistics(auth: Auth, video_ids: list[str]) -> dict[str, dict]:
+def statistics(auth: Auth, video_ids: list[str], *, parts: str = "statistics,contentDetails,status") -> dict[str, dict]:
+    """``videos.list`` for up to 50 ids per call (1 quota unit per call, whatever the parts)."""
     out: dict[str, dict] = {}
     for i in range(0, len(video_ids), 50):
-        data = _get(auth, "videos", {"part": "statistics,contentDetails,status", "id": ",".join(video_ids[i:i + 50])})
+        data = _get(auth, "videos", {"part": parts, "id": ",".join(video_ids[i:i + 50])})
         for item in data.get("items", []):
             out[item["id"]] = item
     return out

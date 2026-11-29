@@ -42,7 +42,8 @@ class Recipe(BaseModel):
     count: int | None = Field(None, ge=1, le=30)
     min_seconds: float | None = Field(None, ge=3, le=180)
     max_seconds: float | None = Field(None, ge=5, le=900)
-    platforms: list[Literal["youtube", "instagram"]] = Field(default_factory=lambda: ["youtube", "instagram"], min_length=1)
+    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook", "pinterest"]] = Field(
+        default_factory=lambda: ["youtube", "instagram"], min_length=1)
     aspects: list[Literal["9:16", "1:1", "16:9"]] | None = None
     caption_style: CaptionStyleName | None = None
     focus: str | None = Field(None, max_length=200)

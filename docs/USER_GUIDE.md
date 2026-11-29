@@ -171,6 +171,16 @@ no cost, nothing leaves the PC.
    *Qwen 2.5 7B* answers better but needs about 8 GB of free memory. The card shows the download's
    progress (size, speed, time left); when it finishes the model is connected by itself.
 
+Once a model is connected, the card also sets how it works:
+
+- **Think before answering** (on): models that can reason work the problem through first —
+  better decisions, longer answers on a CPU. **Thinking length** sets how far.
+- **Time limit per answer** (15 minutes): a model on a laptop CPU needs minutes, not seconds.
+- **What Brain Chat may do**: *Full access* (change any setting and act; every change has
+  **Undo**) or *Ask me first*. Spending money, publishing without asking and deleting files sooner
+  always ask first.
+- **What it did lately**: each answer, how long it took, and whether it ran out of time.
+
 LM Studio, Jan and a llama.cpp server are found too (*Use it*). On the Windows app a running
 Ollama that already has a model is connected automatically the first time Brain Chat needs one.
 Docker installs: start the optional server with `docker compose --profile local-ai up -d`
@@ -189,6 +199,27 @@ CLIPFORGE picks a model per task automatically and moves to the next connection 
 runs out of credit; a failing connection is paused briefly and retried later. Without any AI
 connection CLIPFORGE still works: transcription, analysis, editing and captions are local, and
 titles come from templates.
+
+## Full automation
+
+The **Full automation** page runs CLIPFORGE by itself: every few hours it reads what's trending
+(YouTube's trending chart, your niche searches and the week's most viewed Shorts, Pinterest Trends),
+finds videos about those topics (your own first; if you switch them on: the **trending videos and
+Shorts themselves**, Creative Commons videos and creators who allow clipping — always credited),
+makes Shorts from them, and — if you let it — publishes them across your accounts, giving each
+account different Shorts that fit its topics, at its best hours. Shorts made from other creators'
+trending videos always wait under **Waiting for your OK**: one click on **Approve** posts them,
+**Skip** drops them. It learns from your own numbers which topics and hours work. Every run lists
+what it found, chose and skipped, and why. Switching it on (and letting it publish by itself) always
+asks first; pause and the emergency stop work as everywhere. Details: [AUTOMATION.md](AUTOMATION.md).
+
+## Skills
+
+The editing know-how the AI applies: 42 shipped skills (hooks, story, comedy timing, clean cuts,
+framing, captions, titles, one per platform, posting strategy) plus your own. Switch skills off,
+rewrite them, add your own (or describe one and let the AI draft it), and apply a skill's
+recommended settings in one click. In Brain Chat: “make a skill: gaming clips always end on the
+kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 
 ## Learning Center
 
@@ -209,10 +240,10 @@ titles come from templates.
 
 | Section | |
 |---|---|
-| Publishing | Ask me first / Publish automatically / Drafts only; platforms; time zone; late-post limit; daily limits; YouTube visibility, playlist, caption track; Instagram feed sharing; made-for-kids |
-| Accounts | Connect or disconnect YouTube, Instagram and Google Drive with one click (sign-in on the platform's own page in a pop-up); a guided one-time set-up if this copy doesn't have its Google/Instagram app built in |
-| Sources | Download public YouTube/Instagram videos (on/off) |
-| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, zoom, loudness, licensed music; **Shorts** switches (all off until you turn them on): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
+| Publishing | Ask me first / Publish automatically / Drafts only; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels, Pinterest); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); Pinterest link to the full video; made-for-kids |
+| Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages, Pinterest and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; the Pinterest board; a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
+| Sources | Download public videos (on/off): YouTube, Instagram, TikTok, Facebook, Twitch past broadcasts and clips, Pinterest, X, Vimeo, Reddit, Dailymotion — up to Full HD |
+| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
 | Brand | Channel name, accent colour (highlighted caption word), watermark and its position |
 | Live streams | Create live sessions and get the SRT address for OBS |
 | Media library | Music, sound effects, B-roll, logos and original masters — only files you confirm you have the rights to |
@@ -220,6 +251,23 @@ titles come from templates.
 | Account & security | Password, people and roles (owner), activity log (admins) |
 | Your data | Export everything, export memory, back up now, delete all content (owner) |
 | Advanced | Technical details and system diagnostics |
+
+### Clean cuts, smooth motion, frame rate and framing
+
+- **Check every cut on the audio** (on) — every cut is moved off words into real silence, so no word
+  is clipped; a cut with no clean place to land is skipped. **Shortest piece between cuts** (0.8 s):
+  a shorter piece with words is joined to its neighbour, one without words is removed.
+- **Subtle zoom on cuts** — an 8 % punch-in hides jump cuts; never in the first 2 seconds, never on
+  very short pieces, and never where nothing was cut.
+- **Frame rate** — *Same as the video* keeps its own rate up to 60 fps (videos imported before
+  2026-11-29 were stored at 30 fps: import them again for the full rate). 60 fps is the smoothest the
+  platforms play. 90 fps is for your own screens: Instagram, TikTok and YouTube Shorts get a 60 fps
+  copy when you publish. *Create in-between frames* makes new frames from the motion (slow).
+- **Framing** — *Auto* shows square videos and close-ups through a wider 4:5 window over a blurred
+  background, so the person isn't blown up; *Fill* always crops; *Fit* always shows the whole frame.
+- On Windows, the editing tools run hidden: no black windows pop up while a video is processed.
+
+Details: [RENDER_QUALITY.md](RENDER_QUALITY.md).
 
 ### Shorts: what each switch does
 

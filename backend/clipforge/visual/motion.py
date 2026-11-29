@@ -16,10 +16,13 @@ Restraint is enforced: one intensity setting caps the zoom (subtle 4-8 %, normal
 8-16 %), effects never overlap or come closer than 0.5 s, they cover at most half of the clip,
 and an effect that does not end on a cut eases back instead of snapping.
 
-**Rendering** (:func:`scale_expr`, :func:`crop_x`, :func:`crop_y`): a per-frame ``scale`` with an
-analytic zoom curve, then a fixed-size ``crop`` about the focus point — smooth by construction
-(no tracking noise), with sizes rounded to even pixels. :func:`eased_zoom_supported` checks once
-that the installed FFmpeg evaluates ``scale`` per frame; if not, effects are skipped and say so.
+**Rendering** (:func:`perspective_filter`): the analytic zoom curve drives FFmpeg's ``perspective``
+filter, which maps the zoom window (centred on the focus point) onto the frame with sub-pixel
+precision — smooth by construction. (The earlier ``scale`` + ``crop`` version rounded every frame
+to whole pixels, and because ``crop`` reads the frame size only once it zoomed towards the
+top-left corner instead of the focus point: the picture slid sideways during a zoom.)
+:func:`eased_zoom_supported` checks once that the installed FFmpeg evaluates ``perspective`` per
+frame; if not, effects are skipped and say so.
 """
 
 from __future__ import annotations
@@ -234,32 +237,31 @@ def _ease(p: str) -> str:
     return f"(({p})*({p})*(3-2*({p})))"
 
 
-def zoom_value(e: MotionEffect) -> str:
-    """The zoom factor at time ``t`` as an FFmpeg expression (1.0 outside the envelope)."""
+def zoom_value(e: MotionEffect, t: str = "t") -> str:
+    """The zoom factor at time ``t`` (an FFmpeg expression for the time) as an FFmpeg expression
+    (1.0 outside the envelope)."""
     a, b = e.start, e.end
     if e.attack_s > 0:
-        p_in = f"clip((t-{a:.3f})/{e.attack_s:.3f},0,1)"
+        p_in = f"clip(({t}-{a:.3f})/{e.attack_s:.3f},0,1)"
         rise = _ease(p_in) if e.kind == "push_in" else f"(1-(1-{p_in})*(1-{p_in}))"
     else:
         rise = "1"
     if e.release_s > 0:
-        fall = _ease(f"clip(({b:.3f}-t)/{e.release_s:.3f},0,1)")
+        fall = _ease(f"clip(({b:.3f}-({t}))/{e.release_s:.3f},0,1)")
     else:
         fall = "1"
     return f"(1+{e.scale - 1:.4f}*{rise}*{fall})"
 
 
-def scale_expr(e: MotionEffect, axis: str) -> str:
-    dim = "iw" if axis == "w" else "ih"
-    return f"trunc({dim}*{zoom_value(e)}/2)*2"
-
-
-def crop_x(e: MotionEffect) -> str:
-    return f"(iw-ow)*{e.focus_x:.3f}"
-
-
-def crop_y(e: MotionEffect) -> str:
-    return f"(ih-oh)*{e.focus_y:.3f}"
+def perspective_filter(e: MotionEffect, *, fps: float, offset_s: float = 0.0, interpolation: str = "cubic") -> str:
+    """The zoom as a ``perspective`` filter: per frame, the window of the frame that fills the
+    output (1/zoom of it, placed at the focus point) is mapped onto the whole frame. The filter
+    counts frames (``in``) from ``offset_s`` on the output timeline at ``fps``."""
+    z = zoom_value(e, t=f"({offset_s:.4f}+in/{float(fps):.4f})")
+    left, top = f"(W-W/{z})*{e.focus_x:.3f}", f"(H-H/{z})*{e.focus_y:.3f}"
+    right, bottom = f"({left}+W/{z})", f"({top}+H/{z})"
+    corners = {"x0": left, "y0": top, "x1": right, "y1": top, "x2": left, "y2": bottom, "x3": right, "y3": bottom}
+    return "perspective=" + ":".join(f"{k}='{v}'" for k, v in corners.items()) + f":interpolation={interpolation}:eval=frame"
 
 
 def sample_zoom(e: MotionEffect, t: float) -> float:
@@ -277,12 +279,11 @@ def sample_zoom(e: MotionEffect, t: float) -> float:
 
 @functools.lru_cache(maxsize=1)
 def eased_zoom_supported() -> bool:
-    """Does the installed FFmpeg evaluate ``scale`` expressions per frame (with ``t``)?"""
+    """Does the installed FFmpeg evaluate ``perspective`` expressions per frame?"""
     if not shutil.which("ffmpeg"):
         return False
     effect = MotionEffect(kind="push_in", start=0.0, end=0.5, scale=1.1, attack_s=0.5, reason="capability probe")
-    graph = (f"[0:v]scale=w='{scale_expr(effect, 'w')}':h='{scale_expr(effect, 'h')}':eval=frame,"
-             f"crop=64:64:x='{crop_x(effect)}':y='{crop_y(effect)}'[v]")
+    graph = f"[0:v]{perspective_filter(effect, fps=10)}[v]"
     try:
         proc = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
                                "testsrc2=s=64x64:r=10:d=0.5", "-filter_complex", graph, "-map", "[v]",

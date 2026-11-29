@@ -1,16 +1,38 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.4.1.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.1.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.4.1.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.1.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.1** was built with `installer/windows/build.sh 0.5.1` from this source (SHA-256 in
+`ClipForge-Setup-0.5.1.exe.sha256`); the payload was checked for the new Full automation code and
+page. The backend suite passes (430 passed, 6 environment-only skips; the automation tests on the
+final code: 15 passed). The *Windows installer* workflow built a setup.exe from the same source and,
+on real Windows Server 2022 and 2025
+([run 46305236528](https://github.com/TAHAMEO/moey-tool/actions/runs/46305236528)), ran every check
+listed for 0.5.0 below — silent install, no sign-in, hidden console windows, 60/90 fps and square
+renders, caption/motion/B-roll/split-screen clips, live stream, `config.env` repair, stop, start,
+update and uninstall — all passed. Not covered: Windows 10/11 desktop editions, real trending data
+and real posting (they need your YouTube API key and accounts).
+
+**0.5.0** was built with `installer/windows/build.sh 0.5.0` from this source (SHA-256 in
+`ClipForge-Setup-0.5.0.exe.sha256`). The *Windows installer* workflow built the same setup.exe and,
+on real Windows Server 2022 and 2025
+([run 46268266758](https://github.com/TAHAMEO/moey-tool/actions/runs/46268266758)), installed it
+silently, answered without sign-in, and with the FFmpeg 6.0 it ships: hid the console window of every
+child process, kept a 60 fps video at 60 fps, rendered 60 and 90 fps clips (cuts checked on the
+waveform) and made the 60 fps upload copy, showed a square video through the 4:5 window, rendered the
+caption, motion, B-roll and split-screen clips, took a live stream, repaired a locked `config.env`,
+then stopped, started, updated and uninstalled it. Not covered: Windows 10/11 desktop editions, real
+TikTok/Facebook/Pinterest posting, and the first real speech-model download.
 
 **0.4.1** was built with `installer/windows/build.sh 0.4.1` (NSIS 3.09, Node.js 22) from the merged
 source: CLIPFORGE 2.0 stages 1–3 **and** the "Permission denied: config.env" setup fix (one installer
@@ -43,6 +65,43 @@ machines in GitHub Actions, run
 http://localhost:3000 without a sign-in; database, FFmpeg, workers, memory and downloader all OK;
 listening on 127.0.0.1 only; stopped and started again; updated in place keeping its data; and
 uninstalled.
+
+## Changes in 0.5.1 (Full automation: trending videos as a source)
+
+- **Full automation can now use the trending videos and Shorts themselves** (switch on *Trending
+  videos & Shorts* on the Full automation page): YouTube's trending chart, your niche searches and the
+  week's most viewed Shorts. The hottest videos on trending topics go first; music videos and videos
+  under a minute are skipped (both are settings), and each run says what it skipped and why.
+- **Credited, and you OK each one:** every Short made from another creator's video names the creator
+  with a link in its description, and waits under **Waiting for your OK** on the Full automation
+  page — one click on **Approve** posts it at each account's best time, **Skip** drops it. Creators you
+  add to **Creators who allow clipping** (and Creative Commons videos) can post by themselves once
+  you allow that.
+- Without *Publish by itself*, automated Shorts now wait for your approval (they were left as drafts).
+- Hashtags like #shorts, #viral and #fyp no longer count as trending topics.
+
+## Changes in 0.5.0 (owner feedback round: quality, local AI, skills, platforms, Full automation)
+
+- **No more black windows** while videos are processed: every tool CLIPFORGE starts runs hidden.
+- **Cleaner cuts:** every cut is checked on the audio so no word is clipped; very short pieces are
+  joined or removed. **Smoother Shorts:** no zoom jump in the first 2 seconds or where nothing was
+  cut, a steadier auto-framing start, and zoom effects that stay centred on the person (they used to
+  drift to the top-left) with sub-pixel smoothness.
+- **Frame rate:** videos keep their own rate (up to 60 fps); renders at 30, 60 or 90 fps (platforms
+  get a 60 fps copy of a 90 fps render — they play at most 60). Vertical Full HD videos stay 1080×1920.
+- **Square videos and close-ups** are no longer blown up: shown through a wider 4:5 window over a
+  blurred background (Settings → Clips & editing → Framing).
+- **Local AI that finishes:** thinking mode on, a 15-minute limit per answer on a laptop CPU (was
+  90–240 s, which made it give up), and a list of what it did. **Brain Chat can change any setting**
+  (with Undo); spending money and publishing without asking still ask first.
+- **Editing skills:** 42 built-in skills the AI follows (hooks, story, comedy timing, clean cuts,
+  captions, titles, every platform…), a Skills page to switch, rewrite or add your own.
+- **TikTok, Facebook Pages and Pinterest** publishing; guided one-time setup with copy-paste steps
+  and one relay page for every HTTPS-only sign-in; several accounts per platform.
+- **Downloads** from TikTok, Facebook, Twitch (past broadcasts, clips), Pinterest, X, Vimeo, Reddit and
+  Dailymotion, up to Full HD.
+- **Full automation:** reads trends, makes Shorts from videos you may use, posts different Shorts on
+  each account at its best hours and learns what works (docs/AUTOMATION.md).
 
 ## Changes in 0.4.1 (CLIPFORGE 2.0, stages 1–3, and the setup fix)
 

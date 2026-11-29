@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, GraduationCap, LogOut, Menu, Moon, OctagonPause, Settings, Sparkles, Sun, X } from "lucide-react";
+import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, GraduationCap, LogOut, Menu, Moon, OctagonPause, Rocket, Settings, Sparkles, Sun, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -16,7 +16,9 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
   { href: "/videos", label: "My Videos", icon: Clapperboard },
   { href: "/schedule", label: "Schedule", icon: CalendarClock },
+  { href: "/autopilot", label: "Full automation", icon: Rocket },
   { href: "/connections", label: "AI Connections", icon: Bot },
+  { href: "/skills", label: "Skills", icon: Wand2 },
   { href: "/learning", label: "Learning Center", icon: GraduationCap },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

@@ -62,6 +62,10 @@ class ChatParams:
     json_mode: bool = False
     json_schema: dict[str, Any] | None = None
     timeout_s: float = 90.0
+    #: Reasoning models: think before answering (None = the adapter's default).
+    think: bool | None = None
+    #: Extra tokens allowed for the thinking, on top of ``max_tokens`` for the answer.
+    thinking_budget: int = 0
 
 
 @dataclass
@@ -73,6 +77,8 @@ class ChatResult:
     finish_reason: str | None = None
     latency_ms: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
+    #: True when the model thought before answering.
+    thought: bool = False
 
 
 @dataclass

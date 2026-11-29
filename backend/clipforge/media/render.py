@@ -6,9 +6,11 @@ Pipeline for one clip and aspect ratio:
    captions style, loudness target, optional licensed music and watermark.
 2. Crop path from the vendored AutoClip reframer (face-aware, speaker-aware,
    One-Euro smoothed; never interpolates across scene cuts).
-3. Pieces = kept intervals × crop segments. Each piece is trimmed, cropped
-   (zoomed on alternating jump cuts), scaled, then concatenated; audio pieces
-   get 20 ms fades so joins never click.
+3. Pieces = kept intervals × crop segments. Each piece is trimmed, brought to
+   the output frame rate, cropped (a gentle punch-in on some jump cuts — see
+   :func:`punch_flags`), scaled, then concatenated; audio pieces get 20 ms fades
+   so joins never click. Every cut was first checked on the waveform
+   (:mod:`.cutpoints`) so no word is clipped.
 4. Words are re-timed onto the edited timeline and burned in with libass.
 5. Loudness normalised to the target (-14 LUFS default), H.264/AAC MP4 with
    +faststart, then verified by quality checks.
@@ -26,15 +28,31 @@ from pathlib import Path
 from ..vendor.autoclip import captions as vcaptions
 from ..vendor.autoclip import ffmpeg as vff
 from ..vendor.autoclip.reframe import ReframeConfig, build_crop_path
-from ..vendor.autoclip.reframe.croppath import CropPath, CropSegment, centre_crop, segment_crop_filter
+from ..vendor.autoclip.reframe.croppath import (
+    CropKeyframe,
+    CropPath,
+    CropSegment,
+    centre_crop,
+    segment_crop_filter,
+)
 from ..vendor.autoclip.transcript import Word
-from . import ffmpeg_tools
+from . import cutpoints, ffmpeg_tools
 
 log = logging.getLogger(__name__)
 
 RATIOS = {"9:16": (1080, 1920), "1:1": (1080, 1080), "16:9": (1920, 1080)}
+#: Re-hook zoom windows (a deliberate pattern interrupt).
 PUNCH_IN = 1.12
+#: The punch-in that hides a jump cut: subtle, so the speaker never seems to jump at the viewer.
+JUMP_PUNCH_IN = 1.08
+#: No jump-cut punch-in during the opening (the first frames must be calm) …
+PUNCH_SETTLE_S = 2.0
+#: … nor on a piece too short to hold it (a zoom in and straight out reads as a glitch).
+PUNCH_MIN_PIECE_S = 1.2
+#: Default output frame rate (the render uses ``EditPlan.fps``).
 FPS = 30
+#: Highest frame rate the platforms play (Instagram, TikTok and YouTube Shorts).
+PLATFORM_MAX_FPS = 60
 
 
 @dataclass
@@ -74,6 +92,14 @@ class EditPlan:
     motion: list[dict] = field(default_factory=list)
     layout: dict | None = None
     broll: list[dict] = field(default_factory=list)
+    #: Output frame rate. Above the source's rate, frames are repeated (camera moves and zooms are
+    #: still computed for every output frame) or, with ``interpolate``, motion-interpolated.
+    fps: float = FPS
+    interpolate: bool = False
+    #: Framing for a source whose shape is far from the output's (clips.framing): "fill" crops to
+    #: fill the frame, "fit" shows the whole frame over a blurred fill, "auto" gives square and
+    #: close-up shots a wider (4:5) window over a blurred fill so the person is not over-zoomed.
+    framing: str = "fill"
     removed_silence_s: float = 0.0
     notes: list[str] = field(default_factory=list)
 
@@ -83,6 +109,23 @@ class EditPlan:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+def _rate(fps: float) -> str:
+    """A frame rate as FFmpeg reads it exactly (29.97 -> 30000/1001)."""
+    for nominal in (24, 30, 60):
+        if abs(fps - nominal * 1000 / 1001) < 0.005:
+            return f"{nominal * 1000}/1001"
+    return str(round(fps)) if abs(fps - round(fps)) < 0.005 else f"{fps:.3f}"
+
+
+def output_fps(setting: str | float, source_fps: float | None) -> float:
+    """The frame rate to render at. "source" keeps the source's own rate (24-60; a 25 or 24 fps
+    film is never forced to 30, which made motion judder), a number asks for that rate."""
+    src = float(source_fps or FPS)
+    if str(setting) == "source":
+        return round(min(60.0, max(24.0, src)), 3) if src > 1 else float(FPS)
+    return float(setting)
 
 
 META_RE = re.compile(r"\b(let me (just )?(check|see|find|look|grab|pull up)|where (was|were) (i|we)|hold on|one (second|sec)|"
@@ -126,9 +169,15 @@ def _hesitation_cuts(words: list[dict], clip_start: float, clip_end: float, *, m
 
 def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, float]], words: list[dict], *,
                remove_silences: bool = True, min_silence_s: float = 0.7, keep_pad_s: float = 0.15,
-               remove_fillers: bool = True, remove_hesitations: bool = False, **options) -> EditPlan:
+               remove_fillers: bool = True, remove_hesitations: bool = False, wav: Path | None = None,
+               min_piece_s: float = 0.8, **options) -> EditPlan:
     """Keep everything except internal pauses longer than ``min_silence_s`` and filler asides
-    (and, when ``remove_hesitations`` is on, single "um"/"uh" words)."""
+    (and, when ``remove_hesitations`` is on, single "um"/"uh" words).
+
+    With the source's speech audio (``wav``) every cut is re-checked on the waveform first
+    (:func:`.cutpoints.refine`): ends move off words into real quiet, and a cut with no clean
+    place to land is skipped. Kept pieces shorter than ``min_piece_s`` are then tidied
+    (:func:`.cutpoints.tidy_pieces`) so the picture never stutters."""
     keep = [(clip_start, clip_end)]
     removed = 0.0
     notes: list[str] = []
@@ -137,7 +186,7 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
     filler_cuts = filler_cuts + hesitation_cuts
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
-        cuts: list[tuple[float, float]] = []
+        cuts: list[tuple[float, float, str]] = []
         for a, b in (silences if remove_silences else []):
             a, b = max(a, clip_start + 0.3), min(b, clip_end - 0.3)
             if b - a < min_silence_s:
@@ -147,27 +196,39 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
             if any(ws < cb and we > ca for ws, we in speech):
                 continue
             if cb - ca > 0.2:
-                cuts.append((ca, cb))
-        cuts += filler_cuts
-        # Merge overlapping cuts (a filler sentence usually sits between two pauses).
-        merged: list[tuple[float, float]] = []
-        for ca, cb in sorted(cuts):
+                cuts.append((ca, cb, "pause"))
+        cuts += [(a, b, "speech") for a, b in filler_cuts]
+        # Merge overlapping cuts (a filler sentence usually sits between two pauses); a cut that
+        # removes words is a "speech" cut.
+        merged: list[tuple[float, float, str]] = []
+        for ca, cb, kind in sorted(cuts):
             if merged and ca <= merged[-1][1] + 0.05:
-                merged[-1] = (merged[-1][0], max(merged[-1][1], cb))
+                pa, pb, pkind = merged[-1]
+                merged[-1] = (pa, max(pb, cb), "speech" if "speech" in (pkind, kind) else "pause")
             else:
-                merged.append((ca, cb))
-        cuts = merged
-        if cuts:
+                merged.append((ca, cb, kind))
+        spans = [(a, b) for a, b, _ in merged]
+        if wav is not None and spans:
+            spans, report = cutpoints.refine(wav, spans, kinds=[k for _, _, k in merged])
+            if report["moved"] or report["dropped"]:
+                notes.append(f"checked {report['checked']} cut(s) on the waveform: {report['moved']} moved off words, "
+                             f"{report['dropped']} skipped (no clean place to cut)")
+        if spans:
             keep = []
             cursor = clip_start
-            for ca, cb in sorted(cuts):
-                if ca > cursor + 0.25:
+            for ca, cb in sorted(spans):
+                if ca > cursor:
                     keep.append((round(cursor, 3), round(ca, 3)))
-                cursor = cb
-            if clip_end > cursor + 0.1:
+                cursor = max(cursor, cb)
+            if clip_end > cursor:
                 keep.append((round(cursor, 3), round(clip_end, 3)))
+            keep, tidy = cutpoints.tidy_pieces(keep, words, min_piece_s=min_piece_s)
+            if tidy["joined"] or tidy["dropped"]:
+                notes.append(f"tidied short pieces: {tidy['joined']} joined to a neighbour (pause kept), "
+                             f"{tidy['dropped']} without speech removed")
             removed = (clip_end - clip_start) - sum(b - a for a, b in keep)
-            notes.append(f"removed {len(cuts)} pause(s)/aside(s), {removed:.1f}s total"
+            done = len(keep) - 1 + (keep[0][0] > clip_start + 0.01) + (keep[-1][1] < clip_end - 0.01)
+            notes.append(f"removed {done} pause(s)/aside(s), {removed:.1f}s total"
                          + (f" incl. {len(filler_cuts) - len(hesitation_cuts)} filler aside(s)"
                             if len(filler_cuts) > len(hesitation_cuts) else "")
                          + (f" and {len(hesitation_cuts)} um/uh" if hesitation_cuts else ""))
@@ -181,7 +242,7 @@ KEEP_TIMING_ROLES = ("punchline", "reaction")
 
 def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], words: list[dict], *,
                   remove_silences: bool = True, min_silence_s: float = 0.7, remove_hesitations: bool = False,
-                  **options) -> EditPlan:
+                  wav: Path | None = None, min_piece_s: float = 0.8, **options) -> EditPlan:
     """An edit plan for an editorial timeline: source segments in PLAY order (a cold open may come
     from later in the source). Each segment gets the usual clean-up of long pauses and filler
     asides — except punchlines and reactions, whose pauses are the timing of the joke."""
@@ -193,7 +254,7 @@ def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], wor
         timing = seg.get("role") in KEEP_TIMING_ROLES
         sub = plan_edits(a, b, silences, words, remove_silences=remove_silences and not timing,
                          min_silence_s=min_silence_s, remove_fillers=not timing,
-                         remove_hesitations=remove_hesitations and not timing)
+                         remove_hesitations=remove_hesitations and not timing, wav=wav, min_piece_s=min_piece_s)
         keep += sub.keep
         removed += sub.removed_silence_s
         notes += [f"{seg.get('role', 'segment')}: {n}" for n in sub.notes]
@@ -240,7 +301,48 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
         plan.notes.append("face-aware reframing unavailable; centre crop used")
         path = centre_crop(info.width, info.height, duration, aspect_w=aw, aspect_h=ah)
     _protect_offscreen_content(mezzanine, path, plan)
+    apply_framing(path, plan)
     return path
+
+
+#: "auto" framing: a source this close to square (width / height) is shown through a wider window …
+SQUARE_RATIO_MAX = 1.3
+#: … and so is a close-up whose face would be wider than this share of the 9:16 window.
+CLOSE_UP_FACE_SHARE = 0.6
+#: The wider window (width / height) for 9:16 output: 4:5, the shape Reels shows feed posts in.
+WIDE_WINDOW_RATIO = 4 / 5
+
+
+def apply_framing(path: CropPath, plan: EditPlan) -> None:
+    """``plan.framing`` for 9:16 output. A full-height 9:16 window of a square video (or of a
+    close-up) is a narrow slice blown up 1.8x: the person fills the screen, soft. "auto" shows
+    such shots through a 4:5 window over a blurred fill instead (the person keeps their place in
+    the window); "fit" shows every shot whole over the blurred fill; "fill" crops as before."""
+    if plan.aspect != "9:16" or plan.framing not in ("auto", "fit"):
+        return
+    src_w, src_h = path.source_width, path.source_height
+    widened = 0
+    for seg in path.segments:
+        if seg.fit:
+            continue
+        if plan.framing == "fit":
+            seg.fit, seg.width, seg.height = True, src_w, src_h
+            seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
+            widened += 1
+            continue
+        square = src_w / max(1, src_h) <= SQUARE_RATIO_MAX
+        close_up = seg.subject_width > CLOSE_UP_FACE_SHARE * seg.width
+        new_w = min(src_w, int(seg.height * WIDE_WINDOW_RATIO) // 2 * 2)
+        if not (square or close_up) or new_w <= seg.width:
+            continue
+        shift = (new_w - seg.width) / 2
+        seg.keyframes = [CropKeyframe(t=k.t, x=max(0.0, min(src_w - new_w, k.x - shift)), y=k.y) for k in seg.keyframes]
+        seg.width, seg.fit = new_w, True
+        widened += 1
+    if widened:
+        plan.notes.append(f"framing ({plan.framing}): {widened} shot(s) shown "
+                          + ("whole" if plan.framing == "fit" else "through a wider 4:5 window")
+                          + " over a blurred fill so the person is not over-zoomed")
 
 
 def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, *, threshold: float = 0.3) -> None:
@@ -276,7 +378,8 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
             inside = edges[:, max(0, x0):min(edges.shape[1], x1)].sum()
             outside_share.append(1 - inside / total)
         if outside_share and float(np.median(outside_share)) >= threshold:
-            seg.fit = True
+            seg.fit, seg.width, seg.height = True, path.source_width, path.source_height
+            seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
             plan.notes.append(f"kept full frame for a {seg.duration_s:.1f}s shot with text/graphics outside the crop")
 
 
@@ -291,9 +394,30 @@ def _pieces(plan: EditPlan, path: CropPath) -> list[tuple[float, float, CropSegm
     return pieces
 
 
-#: Motion effects are computed at this multiple of the output size and scaled down: the zoom's
-#: per-frame rounding error halves (measured: frame-to-frame acceleration 1.75 px -> 0.92 px).
-MOTION_SUPERSAMPLE = 2
+def punch_flags(plan: EditPlan, pieces: list[tuple[float, float, CropSegment]]) -> list[bool]:
+    """Which pieces get the jump-cut punch-in (``JUMP_PUNCH_IN``).
+
+    Only a real jump cut — the start of a new kept interval — may change the zoom: a crop-segment
+    change inside a kept interval is not a cut, and zooming there looked like the video pushing
+    at the viewer. Never during the opening ``PUNCH_SETTLE_S`` seconds, never on an interval
+    shorter than ``PUNCH_MIN_PIECE_S`` (a zoom in and straight back out reads as a glitch); an
+    eligible cut zooms in when the previous interval was not zoomed, and back out after it."""
+    flags = [False] * len(pieces)
+    if not plan.punch_in or len(plan.keep) < 2:
+        return flags
+    zoomed: list[bool] = []
+    out_t = 0.0
+    for k, (a, b) in enumerate(plan.keep):
+        eligible = k > 0 and out_t >= PUNCH_SETTLE_S and b - a >= PUNCH_MIN_PIECE_S
+        zoomed.append(eligible and not zoomed[-1])
+        out_t += b - a
+    for n, (pa, pb, _seg) in enumerate(pieces):
+        mid = plan.clip_start + (pa + pb) / 2
+        k = next((i for i, (a, b) in enumerate(plan.keep) if a - 0.01 <= mid <= b + 0.01), None)
+        flags[n] = bool(k is not None and zoomed[k])
+    return flags
+
+
 
 
 def split_layout(plan: EditPlan) -> dict | None:
@@ -301,7 +425,7 @@ def split_layout(plan: EditPlan) -> dict | None:
     return layout if layout and layout.get("kind") == "split" and plan.aspect == "9:16" else None
 
 
-def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int) -> list[str]:
+def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int, fps: str | float = FPS) -> list[str]:
     """Two people, one above the other: each half is a face-safe crop of the source frame, with a
     thin divider between them."""
     half = out_h // 2
@@ -312,42 +436,39 @@ def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int) -
         (f"[sb{n}]crop={bottom['w']}:{bottom['h']}:{bottom['x']}:{bottom['y']},scale={out_w}:{out_h - half}:flags=lanczos,"
         f"setsar=1[sbo{n}]"),
         (f"[st{n}][sbo{n}]vstack=inputs=2,drawbox=x=0:y={half - 3}:w={out_w}:h=6:color=black@0.85:t=fill,"
-        f"setsar=1,format=yuv420p,fps={FPS}[v{n}]"),
+        f"setsar=1,format=yuv420p,fps={fps}[v{n}]"),
     ]
 
 
-def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int, out_h: int, total: float) -> str:
+def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int, out_h: int, total: float, *,
+                 fps: float = FPS) -> str:
     """Eased zooms (visual.motion): for each effect a zoomed copy of its frames is laid over the
-    edit while it runs. The zoom curve is analytic (smooth by construction) and computed at
-    MOTION_SUPERSAMPLE × the output size."""
+    edit while it runs. The zoom curve is analytic (smooth by construction) and drawn with
+    sub-pixel precision by the ``perspective`` filter, centred on the effect's focus point."""
     from ..visual import motion as vmotion
     from ..visual.contracts import MotionEffect
 
-    k = MOTION_SUPERSAMPLE
     for n, raw in enumerate(effects):
         e = MotionEffect(**raw)
         a, b = max(0.0, e.start), min(total, e.end)
         if b - a < 0.2:
             continue
-        z = vmotion.zoom_value(e)
         parts.append(f"{current}split=2[mb{n}][ms{n}]")
         parts.append(f"[ms{n}]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB,"
-                     f"scale=w='trunc(iw*{k}*{z}/2)*2':h='trunc(ih*{k}*{z}/2)*2':eval=frame:flags=bicubic,"
-                     f"crop={out_w * k}:{out_h * k}:x='{vmotion.crop_x(e)}':y='{vmotion.crop_y(e)}',"
-                     f"scale={out_w}:{out_h}:flags=area,setsar=1[mz{n}]")
+                     f"{vmotion.perspective_filter(e, fps=fps, offset_s=a)},setsar=1[mz{n}]")
         parts.append(f"[mb{n}][mz{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[mo{n}]")
         current = f"[mo{n}]"
     return current
 
 
 def broll_chain(parts: list[str], current: str, placements: list[dict], indices: list[int], out_w: int,
-                out_h: int) -> str:
+                out_h: int, *, fps: str | float = FPS) -> str:
     """B-roll cutaways over the edit (the dialogue audio is untouched): each library clip is
     scaled to cover the frame, retimed to its slot and shown only during it."""
     for n, (raw, index) in enumerate(zip(placements, indices, strict=True)):
         a, b = float(raw["start"]), float(raw["end"])
         parts.append(f"[{index}:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,"
-                     f"crop={out_w}:{out_h},setsar=1,fps={FPS},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
+                     f"crop={out_w}:{out_h},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
         parts.append(f"{current}[br{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bo{n}]")
         current = f"[bo{n}]"
     return current
@@ -355,11 +476,20 @@ def broll_chain(parts: list[str], current: str, placements: list[dict], indices:
 
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
-                      still_at: float | None = None, broll_indices: list[int] | None = None) -> tuple[str, str]:
+                      still_at: float | None = None, broll_indices: list[int] | None = None,
+                      source_fps: float | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
-    reframed edit is also exposed as ``[still]`` (used for thumbnails)."""
+    reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
+    mezzanine's frame rate (motion interpolation only applies above it)."""
     out_w, out_h = RATIOS[plan.aspect]
+    fps = _rate(plan.fps)
     pieces = _pieces(plan, path)
+    punched = punch_flags(plan, pieces)
+    # Frame rate first, so crop moves are computed for every output frame. Above the source's
+    # rate with ``interpolate``, new in-between frames are made from the motion instead (per
+    # piece, so nothing is ever interpolated across a cut).
+    interpolate = bool(plan.interpolate and source_fps and plan.fps > source_fps + 0.5)
+    rate = f"minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" if interpolate else f"fps={fps}"
     parts: list[str] = []
     vlabels, alabels = [], []
     total = sum(pb - pa for pa, pb, _ in pieces)
@@ -367,22 +497,30 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         if has_video:
             trim = f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-STARTPTS"
             if split_layout(plan) is not None:  # the layout replaces single-subject framing
-                parts += split_piece_chain(trim, n, split_layout(plan), out_w, out_h)
+                parts += split_piece_chain(f"{trim},{rate}", n, split_layout(plan), out_w, out_h, fps)
             elif seg.fit:
-                parts.append(f"{trim}[s{n}]")
+                # The whole frame — or, for "auto" framing of square and close-up shots, a wider
+                # window of it — over a blurred fill.
+                window = ""
+                if seg.width < path.source_width or seg.height < path.source_height:
+                    piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
+                                            keyframes=seg.keyframes, strategy=seg.strategy)
+                    window = f",{segment_crop_filter(piece_seg, relative=True)}"
+                parts.append(f"{trim},{rate}{window}[s{n}]")
                 parts += [
                     f"[s{n}]split=2[fb{n}][ff{n}]",
                     f"[fb{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{n}]",
                     f"[ff{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos[fg{n}]",
-                    f"[bg{n}][fg{n}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p,fps={FPS}[v{n}]",
+                    f"[bg{n}][fg{n}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v{n}]",
                 ]
             else:
                 piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
                                         keyframes=seg.keyframes, strategy=seg.strategy, zoom=seg.zoom)
                 chain = [segment_crop_filter(piece_seg, relative=True)]
-                if plan.punch_in and len(pieces) > 1 and n % 2 == 1:
-                    chain.append(f"crop=iw/{PUNCH_IN}:ih/{PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
-                chain += [f"scale={out_w}:{out_h}:flags=lanczos", "setsar=1", "format=yuv420p", f"fps={FPS}"]
+                chain = [rate, *chain] if not interpolate else [*chain, rate]
+                if punched[n]:
+                    chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
+                chain += [f"scale={out_w}:{out_h}:flags=lanczos", "setsar=1", "format=yuv420p"]
                 parts.append(f"{trim},{','.join(chain)}[v{n}]")
             vlabels.append(f"[v{n}]")
         if has_audio:
@@ -393,9 +531,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             alabels.append(f"[a{n}]")
     if not has_video:
         # Audiogram for audio-only sources: brand background + waveform.
-        parts.append(f"color=c=0x101820:s={out_w}x{out_h}:r={FPS}:d={total:.3f}[bgc]")
+        parts.append(f"color=c=0x101820:s={out_w}x{out_h}:r={fps}:d={total:.3f}[bgc]")
         parts.append(f"{''.join(alabels)}concat=n={len(alabels)}:v=0:a=1,asplit=2[acat][awave]")
-        parts.append(f"[awave]showwaves=s={out_w}x{out_h // 4}:mode=cline:colors=0xFFD400:rate={FPS}[wave]")
+        parts.append(f"[awave]showwaves=s={out_w}x{out_h // 4}:mode=cline:colors=0xFFD400:rate={fps}[wave]")
         parts.append("[bgc][wave]overlay=0:(H-h)/2,format=yuv420p[vcat]")
     else:
         if len(vlabels) == 1:
@@ -420,14 +558,14 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             parts.append(f"[zb{n}][zz{n}]overlay=0:0:eof_action=pass:enable='between(t,{za:.3f},{zb:.3f})'[zo{n}]")
             current = f"[zo{n}]"
     if has_video and plan.motion:
-        current = motion_chain(parts, current, plan.motion, out_w, out_h, total)
+        current = motion_chain(parts, current, plan.motion, out_w, out_h, total, fps=plan.fps)
     if still_at is not None:
         t0 = max(0.0, min(still_at, total - 0.25))
         parts.append(f"{current}split=2[vmain][vstill]")
         parts.append(f"[vstill]trim=start={t0:.3f}:duration=0.2,setpts=PTS-STARTPTS[still]")
         current = "[vmain]"
     if has_video and broll_indices:
-        current = broll_chain(parts, current, plan.broll, broll_indices, out_w, out_h)
+        current = broll_chain(parts, current, plan.broll, broll_indices, out_w, out_h, fps=fps)
     fade_out_at = max(0.0, total - plan.fade_s - 0.05)
     fades = ([f"fade=t=in:st=0:d={plan.fade_s}"] if plan.fade_in else []) + \
         ([f"fade=t=out:st={fade_out_at:.3f}:d={plan.fade_s}"] if plan.fade_out else [])
@@ -625,16 +763,18 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                        "-t", f"{float(b['end']) - float(b['start']) + 0.1:.3f}", "-i", b["path"]]
             broll_indices.append(next_index)
             next_index += 1
+    source_fps = ffmpeg_tools.probe(mezzanine).fps if has_video and plan.interpolate else None
     graph, audio_label = build_filtergraph(plan, path, has_video=has_video, has_audio=has_audio,
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
                                            music_index=music_index, still_at=still_at if want_still else None,
-                                           broll_indices=broll_indices)
+                                           broll_indices=broll_indices, source_fps=source_fps)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     args = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
     if audio_label:
         args += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     args += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-profile:v", "high", "-pix_fmt", "yuv420p",
-             "-r", str(FPS), "-g", str(FPS * 2), "-movflags", "+faststart", "-t", f"{plan.output_duration + 0.05:.3f}",
+             "-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
+             "-t", f"{plan.output_duration + 0.05:.3f}",
              str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)
@@ -647,7 +787,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "output_size": [out_w, out_h],
         "kept_intervals": plan.keep,
         "removed_silence_s": plan.removed_silence_s,
-        "punch_in_cuts": max(0, len(_pieces(plan, path)) // 2) if plan.punch_in else 0,
+        "punch_in_cuts": sum(punch_flags(plan, _pieces(plan, path))),
+        "fps": plan.fps,
+        "frame_interpolation": bool(source_fps and plan.fps > source_fps + 0.5),
+        "framing": plan.framing,
         "crop_strategies": sorted({str(s.strategy) for s in path.segments}),
         "crop_segments": len(path.segments),
         "captions_burned": bool(subtitle_name),
@@ -668,7 +811,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     }
 
 
-def quality_check(path: Path, *, expected_duration: float, aspect: str, loudness_target: float) -> dict:
+def quality_check(path: Path, *, expected_duration: float, aspect: str, loudness_target: float,
+                  expected_fps: float | None = None) -> dict:
     """Verify the rendered file meets the platform package requirements."""
     out_w, out_h = RATIOS[aspect]
     report: dict = {"checks": [], "passed": True}
@@ -687,7 +831,14 @@ def quality_check(path: Path, *, expected_duration: float, aspect: str, loudness
     check("video_codec", info.video_codec == "h264", f"video codec {info.video_codec}")
     check("audio_codec", info.audio_codec in ("aac", None), f"audio codec {info.audio_codec}")
     check("dimensions", (info.width, info.height) == (out_w, out_h), f"{info.width}x{info.height} (expected {out_w}x{out_h})")
-    check("frame_rate", info.fps is not None and 23 <= info.fps <= 60, f"{info.fps:.2f} fps" if info.fps else "unknown fps")
+    if expected_fps:
+        check("frame_rate", info.fps is not None and abs(info.fps - expected_fps) <= 0.5,
+              f"{info.fps:.2f} fps (expected {expected_fps:g})" if info.fps else "unknown fps")
+    else:
+        check("frame_rate", info.fps is not None and 23 <= info.fps <= 120, f"{info.fps:.2f} fps" if info.fps else "unknown fps")
+    if info.fps and info.fps > PLATFORM_MAX_FPS + 0.5:
+        check("platform_frame_rate", False, f"{info.fps:.0f} fps: Instagram, TikTok and YouTube Shorts play at most "
+              f"{PLATFORM_MAX_FPS} fps, so a {PLATFORM_MAX_FPS} fps copy is uploaded there", blocking=False)
     check("duration", abs(info.duration_s - expected_duration) <= 0.35,
           f"{info.duration_s:.2f}s (expected {expected_duration:.2f}s)")
     check("size_limit", path.stat().st_size < 300 * 1024 * 1024, f"{path.stat().st_size / 1e6:.1f} MB")

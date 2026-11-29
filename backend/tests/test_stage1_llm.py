@@ -100,12 +100,14 @@ def test_a_server_that_refuses_the_think_flag_is_asked_again_without_it():
 
 
 def test_thinking_switch_can_be_turned_back_on(monkeypatch):
+    # The environment default (CLIPFORGE_OLLAMA_THINK) applies when the caller doesn't say; since
+    # 2026-11-29 thinking is asked for explicitly (Settings → AI → think before answering).
     monkeypatch.setattr(get_settings(), "ollama_think", True)
     with FakeProviderServer() as server:
         server.behavior["capabilities"] = {"qwen3.5:9b": ["completion", "thinking"]}
         OllamaAdapter(api_key=None, base_url=f"{server.base}/v1").chat(
             [ChatMessage("user", "hi")], "qwen3.5:9b", ChatParams(max_tokens=50))
-        assert "think" not in [r["body"] for r in server.requests if r["path"] == "/api/chat"][-1]
+        assert [r["body"] for r in server.requests if r["path"] == "/api/chat"][-1]["think"] is True
 
 
 def test_reasoning_text_before_the_json_is_ignored():

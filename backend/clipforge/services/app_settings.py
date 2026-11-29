@@ -31,14 +31,40 @@ class AISettings(_Section):
     per_job_budget_usd: float = Field(0.5, ge=0)
     consensus_max_providers: int = Field(2, ge=1, le=5)
     llm_rerank_clips: bool = True
+    #: Local models that can reason (Qwen 3.5, DeepSeek-R1…) think before answering: slower on a
+    #: CPU, usually better decisions.
+    local_thinking: bool = True
+    #: Most tokens a local model may spend thinking per answer (on top of the answer itself).
+    thinking_budget_tokens: int = Field(2048, ge=256, le=16384)
+    #: How long one answer from a model on this PC may take. A 9B model on a laptop CPU needs
+    #: minutes; a shorter limit made it give up and leave the work to the rules.
+    local_timeout_s: int = Field(900, ge=60, le=3600)
+    #: What the assistant may do in Brain Chat: "full" — change any setting and run actions
+    #: (logged, undoable; spending money and publishing automatically still ask first);
+    #: "ask" — propose every change for you to confirm.
+    agent_access: Literal["full", "ask"] = "full"
 
 
 class PublishingSettings(_Section):
     policy: Literal["approval_required", "auto_publish", "draft_only"] = "approval_required"
-    platforms: list[Literal["youtube", "instagram"]] = Field(default_factory=lambda: ["youtube", "instagram"])
+    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook", "pinterest"]] = Field(
+        default_factory=lambda: ["youtube", "instagram"])
     default_privacy: Literal["private", "unlisted", "public"] = "private"
     max_per_day_youtube: int = Field(3, ge=0, le=50)
     max_per_day_instagram: int = Field(3, ge=0, le=25)
+    max_per_day_tiktok: int = Field(3, ge=0, le=15)
+    max_per_day_facebook: int = Field(3, ge=0, le=25)
+    max_per_day_pinterest: int = Field(5, ge=0, le=50)
+    #: TikTok: "draft" sends the video to your TikTok inbox to finish posting in the app (works for every
+    #: TikTok app); "direct" posts it (public posts need a TikTok app that passed TikTok's audit).
+    tiktok_mode: Literal["draft", "direct"] = "draft"
+    #: Who can watch direct TikTok posts (unaudited TikTok apps can only post privately).
+    tiktok_privacy: Literal["SELF_ONLY", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "PUBLIC_TO_EVERYONE"] = "SELF_ONLY"
+    tiktok_allow_comments: bool = True
+    tiktok_allow_duet: bool = True
+    tiktok_allow_stitch: bool = True
+    #: Pinterest: link each Pin to the full video (the source link) when there is one.
+    pinterest_link_source: bool = True
     upload_youtube_captions: bool = True
     instagram_share_to_feed: bool = True
     youtube_category_id: str = "22"
@@ -89,6 +115,19 @@ class ClipSettings(_Section):
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)
     use_licensed_music: bool = False
+    #: Check every cut on the waveform so no word is clipped (media/cutpoints.py).
+    refine_cuts: bool = True
+    #: Kept pieces shorter than this are tidied (joined, or removed when silent) — no choppy edits.
+    min_piece_s: float = Field(0.8, ge=0.3, le=3.0)
+    #: Output frame rate: "source" keeps the video's own rate (up to 60). Instagram, TikTok and
+    #: YouTube Shorts play at most 60 fps; a 90 fps render is uploaded there as a 60 fps copy.
+    output_fps: Literal["source", "30", "60", "90"] = "source"
+    #: Above the source's frame rate: "off" repeats frames (camera moves and zooms are still drawn
+    #: for every frame); "motion" creates in-between frames (much slower, can smear fast motion).
+    frame_interpolation: Literal["off", "motion"] = "off"
+    #: 9:16 framing of square videos and close-ups: "auto" (wider 4:5 window over a blurred fill),
+    #: "fill" (crop to fill the screen) or "fit" (always the whole frame over a blurred fill).
+    framing: Literal["auto", "fill", "fit"] = "auto"
 
 
 class ShortsSettings(_Section):
@@ -182,6 +221,44 @@ class VisualSettings(_Section):
     broll_prompts: bool = True
 
 
+class AutomationSettings(_Section):
+    """Full automation (docs/AUTOMATION.md): find what's trending, turn matching videos you have the
+    rights to into Shorts, publish them across your accounts and learn what works. Off by default."""
+
+    enabled: bool = False
+    #: Where trends are read (official APIs, metadata only). TikTok and Instagram offer apps no
+    #: trending feed; Facebook and Twitch were left out on purpose.
+    scan_platforms: list[Literal["youtube", "pinterest"]] = Field(default_factory=lambda: ["youtube"])
+    #: Country for trending charts (ISO 3166 code, e.g. US, GB, PK, IN).
+    region: str = Field("US", pattern=r"^[A-Z]{2}$")
+    #: Your niche: topics to look for (empty = whatever trends).
+    topics: list[str] = Field(default_factory=list, max_length=30)
+    #: Where videos come from: your own videos (processed before, your YouTube channel, Drive, library);
+    #: Creative Commons (CC BY) YouTube videos, credited; creators who allow clipping (listed below);
+    #: trending YouTube videos and Shorts by other creators — credited, and each Short waits for
+    #: your OK before it is posted.
+    sources: list[Literal["own_videos", "creative_commons", "permission_channels", "trending_videos"]] = Field(
+        default_factory=lambda: ["own_videos"])
+    #: YouTube channel IDs (UC…) of creators who allow clipping (gave you permission to reuse their videos).
+    permission_channels: list[str] = Field(default_factory=list, max_length=50)
+    #: Trending videos: skip ones shorter than this (a Short cut from a shorter one is just a copy).
+    trending_min_seconds: int = Field(60, ge=20, le=1200)
+    #: Trending videos: skip music videos (labels block or claim clips of them almost always).
+    skip_music: bool = True
+    run_every_hours: int = Field(6, ge=1, le=72)
+    #: New source videos per run, and Shorts made from each.
+    videos_per_run: int = Field(2, ge=1, le=10)
+    clips_per_video: int = Field(3, ge=1, le=10)
+    #: Publish the Shorts by itself (otherwise they wait for your approval). Shorts made from other
+    #: creators' trending videos always wait for your OK.
+    auto_publish: bool = False
+    #: Also publish Shorts from Creative Commons videos and creators who allow clipping by themselves
+    #: (always credited).
+    auto_publish_licensed: bool = False
+    #: Use a source again for the same topic only after this many days.
+    reuse_after_days: int = Field(30, ge=1, le=365)
+
+
 class BrandSettings(_Section):
     accent_color: str = Field("#FFD400", pattern=r"^#[0-9A-Fa-f]{6}$")
     watermark_library_item_id: str | None = None
@@ -214,6 +291,7 @@ SECTIONS: dict[str, type[_Section]] = {
     "editorial": EditorialSettings,
     "visual": VisualSettings,
     "brand": BrandSettings,
+    "automation": AutomationSettings,
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,
     "ui": UISettings,

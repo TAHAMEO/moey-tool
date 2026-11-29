@@ -46,6 +46,28 @@ async def status(db: Session = Depends(get_db), _: Principal = Depends(viewer)) 
             "pulling": {**queue.job_summary(pulling), "model": pulling.payload.get("model")} if pulling else None}
 
 
+@router.get("/activity")
+def activity(limit: int = 25, db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+    """What the AI models on this PC did lately: each answer with its task, model, time taken and
+    outcome — so "it used my laptop but did nothing" can be seen and explained."""
+    from ...db.models import AIUsage, ProviderConnection
+    from ...providers.hub import is_local_url
+
+    local = [c.id for c in db.execute(select(ProviderConnection)).scalars()
+             if c.provider_type == "ollama" or is_local_url(c.base_url)]
+    if not local:
+        return {"calls": [], "summary": {"calls": 0, "ok": 0, "timeouts": 0, "avg_seconds": None}}
+    rows = db.execute(select(AIUsage).where(AIUsage.connection_id.in_(local), AIUsage.cached.is_(False))
+                      .order_by(AIUsage.created_at.desc()).limit(max(1, min(limit, 100)))).scalars().all()
+    calls = [{"task": r.task, "model": r.model, "ok": r.success, "error": r.error_kind,
+              "seconds": round((r.latency_ms or 0) / 1000, 1) if r.success else None, "at": r.created_at.isoformat()}
+             for r in rows]
+    ok = [c for c in calls if c["ok"]]
+    return {"calls": calls, "summary": {
+        "calls": len(calls), "ok": len(ok), "timeouts": sum(1 for c in calls if c["error"] == "timeout"),
+        "avg_seconds": round(sum(c["seconds"] or 0 for c in ok) / len(ok), 1) if ok else None}}
+
+
 @router.post("/connect")
 def connect(body: ConnectBody, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
     found = local_ai._probe(local_ai.server(body.kind), 1.5)

@@ -433,6 +433,10 @@ def llm_rerank(cands: list[Candidate], req: SelectionRequest, prep: Prepared | N
     signals = injection_signals(listing)
     if signals:
         log.warning("Transcript contains instruction-like text (treated as data): %s", signals[:3])
+    from .. import skills
+
+    house_rules = skills.prompt_block(f"{req.focus or ''} {listing[:3000]}", task="select")
+    task_text += house_rules
     messages = [
         ChatMessage("system", task_text + GUARD_INSTRUCTION),
         ChatMessage("user", (f"Owner's focus: {req.focus}\n\n" if req.focus else "") + fence("transcript_candidates", listing)),
@@ -447,6 +451,7 @@ def llm_rerank(cands: list[Candidate], req: SelectionRequest, prep: Prepared | N
     except NoProviderAvailable as exc:
         log.info("LLM re-rank skipped: %s", exc)
         return None
+    skills.used(house_rules)
     by_id = {r.id: r for r in parsed.ratings}
     for n, cand in enumerate(list(cands)):
         rating = by_id.get(n)

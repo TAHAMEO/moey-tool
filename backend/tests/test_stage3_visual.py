@@ -121,9 +121,14 @@ def test_eased_zoom_renders_without_jitter(tmp_path):
         xs.append((xx * weight).sum() / weight.sum())
         ys.append((yy * weight).sum() / weight.sum())
     dx, dy = np.diff(xs), np.diff(ys)
-    assert xs[-1] - xs[0] > 40 and ys[-1] - ys[0] > 80  # the zoom happened (dot moves away from the focus)
+    # The zoom is centred on the focus point (0.5, 0.42): the dot ends where a 1.06 zoom about that
+    # point puts it. (The scale+crop version zoomed about the top-left corner: +51 px / +92 px.)
+    z = 1.06
+    assert xs[-1] == pytest.approx((864 - (w - w / z) * 0.5) * z, abs=1.0)
+    assert ys[-1] == pytest.approx((1536 - (h - h / z) * 0.42) * z, abs=1.0)
     assert (dx > -0.05).all() and (dy > -0.05).all()  # never moves backwards
-    assert max(np.abs(np.diff(dx)).max(), np.abs(np.diff(dy)).max()) < 1.2  # no jolts (measured 0.92 px)
+    # No jolts: sub-pixel precision (measured 0.27 px; the scale+crop version measured 0.92 px).
+    assert max(np.abs(np.diff(dx)).max(), np.abs(np.diff(dy)).max()) < 0.4
 
 
 @pytest.fixture(scope="module")

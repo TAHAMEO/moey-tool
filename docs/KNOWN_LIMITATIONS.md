@@ -50,6 +50,20 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Platform rules (by design, not bugs)
 
+- **TikTok**: apps that haven't passed TikTok's audit can only post privately (and TikTok may require
+  the account itself to be private); *Send to my TikTok inbox* (default) works for every app — you
+  finish posting in the TikTok app. TikTok and Instagram offer apps no trending feed, so Full
+  automation reads trends from YouTube and Pinterest only.
+- **Twitch** has no API for uploading videos: it can't be a publishing target (its past broadcasts and
+  clips work as sources).
+- **90 fps**: Instagram, TikTok and YouTube Shorts play at most 60 fps (Instagram and TikTok refuse
+  more); a 90 fps render is uploaded as a 60 fps copy.
+- **Full automation** uses other creators' trending videos only when you switch that source on;
+  every Short made from one credits the creator and waits for your OK (YouTube can claim the views,
+  block the Short or give a copyright strike for reposts; whether you may reuse a video is your call).
+  YouTube's API has no Shorts chart: "trending Shorts" are the week's most viewed short videos tagged
+  #shorts. Music videos and videos under a minute are skipped by default.
+
 - **Other people's videos** are downloaded only when anyone can watch them without signing in,
   and only while *Settings → Sources → public downloads* is on. Whether you may reuse them is your
   responsibility (YouTube's and Instagram's terms restrict downloading other people's content;

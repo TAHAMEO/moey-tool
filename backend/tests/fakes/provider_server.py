@@ -125,8 +125,12 @@ class FakeProviderServer:
                         "usage": {"input_tokens": 90, "output_tokens": 25},
                     })
                 elif self.path == "/api/chat":  # Ollama native
-                    self._send(200, {"model": body.get("model"), "message": {"role": "assistant", "content": reply},
-                                     "done": True, "done_reason": "stop", "prompt_eval_count": 80, "eval_count": 12})
+                    message = {"role": "assistant", "content": reply}
+                    if body.get("think") and server.behavior.get("thinking"):
+                        message["thinking"] = server.behavior["thinking"]  # reasoning comes in its own field
+                    self._send(200, {"model": body.get("model"), "message": message, "done": True,
+                                     "done_reason": "length" if body.get("think") and not reply else "stop",
+                                     "prompt_eval_count": 80, "eval_count": 12})
                 elif self.path.endswith("/embeddings"):
                     inputs = body.get("input") or []
                     self._send(200, {"data": [{"index": i, "embedding": [0.1, 0.2, 0.3]} for i, _ in enumerate(inputs)]})

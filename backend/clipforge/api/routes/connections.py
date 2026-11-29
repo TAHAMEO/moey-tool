@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from ...config import get_settings
 from ...db.base import get_db
 from ...db.models import OAuthState, SocialAccount
-from ...platforms import apps, drive, google, instagram, youtube
+from ...platforms import apps, drive, facebook, google, instagram, pinterest, social, tiktok, youtube
 from ...platforms.http import PlatformError
 from ...security.audit import audit
 from ...security.crypto import delete_secret, store_secret
@@ -58,7 +58,24 @@ class MetaAppIn(BaseModel):
 def _account(a: SocialAccount) -> dict:
     return {"id": str(a.id), "platform": a.platform, "display_name": a.display_name, "external_id": a.external_account_id,
             "status": a.status, "scopes": a.scopes, "connected_at": a.connected_at, "token_expires_at": a.token_expires_at,
-            "meta": {k: v for k, v in (a.meta or {}).items() if k in ("username", "account_type", "channel_title", "email")}}
+            "meta": {k: v for k, v in (a.meta or {}).items()
+                     if k in ("username", "account_type", "channel_title", "email", "page_name", "boards", "board_id",
+                              "default", "label", "avatar_url")}}
+
+
+@router.get("/relay-page")
+def relay_page(_: Principal = Depends(viewer)):
+    """The sign-in relay page to publish once on any HTTPS host (GitHub Pages…): TikTok, Facebook,
+    Pinterest and Instagram only return to https:// addresses (docs/ONE_CLICK_CONNECT.md)."""
+    from pathlib import Path
+
+    from fastapi.responses import FileResponse
+
+    root = Path(__file__).resolve().parents[4]
+    page = root / "deploy" / "oauth-relay" / "connect.html"
+    if not page.is_file():
+        raise HTTPException(404, {"code": "not_found", "message": "The relay page isn't part of this installation."})
+    return FileResponse(page, media_type="text/html", filename="connect.html")
 
 
 @router.get("")
@@ -102,10 +119,38 @@ def save_instagram_app(body: MetaAppIn, request: Request, db: Session = Depends(
     return {"ok": True, "verified": None, "detail": "Saved. Instagram checks it when you connect."}
 
 
+class SocialAppIn(BaseModel):
+    client_id: str = Field(..., max_length=80)
+    client_secret: str = Field(..., max_length=200)
+    relay_url: str | None = Field(None, max_length=500)
+
+
+Social = Literal["tiktok", "facebook", "pinterest"]
+CLIENTS = {"tiktok": tiktok, "facebook": facebook, "pinterest": pinterest}
+
+
+@router.put("/apps/{provider}")
+def save_social_app(provider: Social, body: SocialAppIn, request: Request, db: Session = Depends(get_db),
+                    principal: Principal = Depends(admin)) -> dict:
+    """Save the TikTok, Facebook or Pinterest app once (encrypted); used right away."""
+    try:
+        apps.save_oauth_app(db, provider, client_id=body.client_id, client_secret=body.client_secret,
+                            relay_url=body.relay_url)
+    except ValueError as exc:
+        raise HTTPException(422, {"code": "invalid", "message": str(exc)}) from exc
+    audit(db, "connection.app_saved", user_id=principal.id, target_type="oauth_app", target_id=None,
+          details={"provider": provider, "relay": bool(body.relay_url)}, ip=client_ip(request))
+    return {"ok": True, "verified": None,
+            "detail": f"Saved. {apps.SOCIAL_APPS[provider]['label']} checks it when you connect."}
+
+
 @router.delete("/apps/{provider}")
-def forget_app(provider: Literal["google", "instagram"], request: Request, db: Session = Depends(get_db),
-               principal: Principal = Depends(admin)) -> dict:
-    apps.forget(db, provider)
+def forget_app(provider: Literal["google", "instagram", "tiktok", "facebook", "pinterest"], request: Request,
+               db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+    if provider in CLIENTS:
+        apps.forget_oauth_app(db, provider)
+    else:
+        apps.forget(db, provider)
     audit(db, "connection.app_removed", user_id=principal.id, target_type="oauth_app", target_id=None,
           details={"provider": provider}, ip=client_ip(request))
     return {"ok": True}
@@ -205,6 +250,106 @@ def instagram_callback(request: Request, state: str = "", code: str = "", error:
     return _done(base, connected="instagram")
 
 
+class SocialStart(BaseModel):
+    origin: str | None = Field(None, max_length=100)
+
+
+@router.post("/{provider}/start")
+def social_start(provider: Social, body: SocialStart | None = None, db: Session = Depends(get_db),
+                 principal: Principal = Depends(admin)) -> dict:
+    try:
+        return {"auth_url": CLIENTS[provider].start(db, principal.id, origin=body.origin if body else None)}
+    except PlatformError as exc:
+        raise HTTPException(400, {"code": "not_configured", "message": str(exc)}) from exc
+
+
+@router.get("/{provider}/callback")
+def social_callback(provider: Social, request: Request, state: str = "", code: str = "", error: str = "",
+                    db: Session = Depends(get_db), principal: Principal = Depends(current_principal)):
+    base = _landing(db, state)
+    if error or not code:
+        return _done(base, error=error or "cancelled")
+    try:
+        accounts = _connect(db, provider, state, code, principal.id)
+    except PlatformError as exc:
+        return _done(base, error=str(exc))
+    for account in accounts:
+        audit(db, "connection.add", user_id=principal.id, target_type="social_account", target_id=account.id,
+              details={"platform": provider}, ip=client_ip(request))
+    return _done(base, connected=provider)
+
+
+def _connect(db: Session, provider: str, state: str, code: str, user_id) -> list[SocialAccount]:
+    """Finish the sign-in and save the account(s): TikTok and Pinterest give one account, Facebook
+    one per Page the owner manages."""
+    tokens = CLIENTS[provider].finish(db, state, code, user_id)
+    if provider == "tiktok":
+        profile = tiktok.me(tokens["access_token"])
+        return [social.save_account(db, platform="tiktok", external_id=str(profile.get("open_id") or tokens.get("open_id")),
+                                    display_name=profile.get("display_name") or profile.get("username") or "TikTok",
+                                    tokens=tokens, scopes=tokens.get("scope", "").split(","),
+                                    meta={"username": profile.get("username"), "avatar_url": profile.get("avatar_url")})]
+    if provider == "pinterest":
+        profile = pinterest.me(tokens["access_token"])
+        found = pinterest.boards(tokens["access_token"])
+        return [social.save_account(db, platform="pinterest", external_id=str(profile.get("username") or "pinterest"),
+                                    display_name=profile.get("username") or "Pinterest", tokens=tokens,
+                                    scopes=tokens.get("scope", "").split(","),
+                                    meta={"username": profile.get("username"), "account_type": profile.get("account_type"),
+                                          "boards": found[:50], "board_id": found[0]["id"] if found else None})]
+    pages = facebook.pages(tokens["access_token"])
+    if not pages:
+        raise PlatformError("facebook", "This Facebook account doesn't manage any Page. Reels are posted to Pages.")
+    return [social.save_account(db, platform="facebook", external_id=str(page["id"]), display_name=page.get("name", "Page"),
+                                tokens={"access_token": page["access_token"], "user_expires_at": tokens["expires_at"]},
+                                scopes=facebook.SCOPES, meta={"page_name": page.get("name"), "tasks": page.get("tasks")})
+            for page in pages]
+
+
+class AccountPatch(BaseModel):
+    board_id: str | None = Field(None, max_length=64)
+    default: bool | None = None
+    label: str | None = Field(None, max_length=60)
+
+
+@router.patch("/{account_id}")
+def update_account(account_id: uuid.UUID, body: AccountPatch, db: Session = Depends(get_db),
+                   principal: Principal = Depends(admin)) -> dict:
+    """Account choices: the Pinterest board to pin to, the default account for its platform, a label."""
+    account = db.get(SocialAccount, account_id)
+    if account is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Connection not found."})
+    meta = dict(account.meta or {})
+    if body.board_id is not None:
+        if account.platform != "pinterest" or body.board_id not in {b["id"] for b in meta.get("boards", [])}:
+            raise HTTPException(400, {"code": "invalid", "message": "Pick one of this account's boards."})
+        meta["board_id"] = body.board_id
+    if body.label is not None:
+        meta["label"] = body.label.strip()
+    if body.default:
+        for other in db.execute(select(SocialAccount).where(SocialAccount.platform == account.platform)).scalars():
+            other.meta = {**(other.meta or {}), "default": other.id == account.id}
+        meta["default"] = True
+    account.meta = meta
+    return _account(account)
+
+
+@router.post("/{account_id}/boards")
+def refresh_boards(account_id: uuid.UUID, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+    account = db.get(SocialAccount, account_id)
+    if account is None or account.platform != "pinterest":
+        raise HTTPException(404, {"code": "not_found", "message": "Pinterest connection not found."})
+    try:
+        found = pinterest.boards(pinterest.access_token(db, account))
+    except PlatformError as exc:
+        raise HTTPException(502, {"code": "platform", "message": str(exc)}) from exc
+    meta = {**(account.meta or {}), "boards": found[:50]}
+    if not meta.get("board_id") and found:
+        meta["board_id"] = found[0]["id"]
+    account.meta = meta
+    return _account(account)
+
+
 @router.delete("/{account_id}")
 def disconnect(account_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
                principal: Principal = Depends(admin)) -> dict:
@@ -213,6 +358,8 @@ def disconnect(account_id: uuid.UUID, request: Request, db: Session = Depends(ge
         raise HTTPException(404, {"code": "not_found", "message": "Connection not found."})
     if account.platform in ("youtube", "google_drive") and account.secret_id:
         google.revoke(db, account)
+    elif account.platform == "tiktok" and account.secret_id:
+        tiktok.revoke(db, account)
     secret_id = account.secret_id
     db.delete(account)
     db.flush()

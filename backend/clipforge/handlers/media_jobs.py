@@ -454,6 +454,11 @@ def render_job(ctx: JobContext) -> dict:
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
     settings = get_settings()
     work = settings.work_dir / "render" / str(clip_id)
+    # The speech audio lets every cut be checked on the waveform (no clipped words).
+    asr_wav = _local(f"sources/{source_id}/asr.wav")
+    asr_wav = asr_wav if clips_cfg.refine_cuts and asr_wav.exists() else None
+    src_fps = ffmpeg_tools.probe(paths["mezzanine"]).fps if paths["has_video"] else None
+    fps = render.output_fps(clips_cfg.output_fps, src_fps)
     if timeline:
         # The editor already chose the opening and the ending: the Shorts stages may score and
         # caption, but must not move them (no reconstruction, alternate openings or loop trims).
@@ -479,7 +484,9 @@ def render_job(ctx: JobContext) -> dict:
             punch_in=clips_cfg.punch_in_zoom, loudness_lufs=clips_cfg.loudness_lufs,
             music=options.get("music_path"), music_db=clips_cfg.music_volume_db,
             watermark=options.get("watermark_path"), watermark_position=brand.watermark_position,
-            caption_accent=brand.accent_color, **shorts_plan["plan_options"])
+            caption_accent=brand.accent_color, wav=asr_wav, min_piece_s=clips_cfg.min_piece_s, fps=fps,
+            interpolate=clips_cfg.frame_interpolation == "motion", framing=clips_cfg.framing,
+            **shorts_plan["plan_options"])
         if timeline:
             plan = render.plan_timeline(timeline, silences, words, **plan_options)
         else:
@@ -510,7 +517,7 @@ def render_job(ctx: JobContext) -> dict:
         if shorts_cfg.loop_seam and aspect == "9:16":
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)
         qc = render.quality_check(out_path, expected_duration=plan.output_duration, aspect=aspect,
-                                  loudness_target=plan.loudness_lufs)
+                                  loudness_target=plan.loudness_lufs, expected_fps=plan.fps if paths["has_video"] else None)
         if visual_plan is not None:
             decisions["visual"] = {"pacing": visual_plan.pacing, "notes": visual_plan.notes,
                                    "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}

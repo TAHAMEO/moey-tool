@@ -249,22 +249,24 @@ class OllamaAdapter(OpenAICompatibleAdapter):
         settings = get_settings()
         if settings.ollama_keep_alive:
             body["keep_alive"] = settings.ollama_keep_alive
-        if not settings.ollama_think and self.supports_thinking(model):
-            # Reasoning models (Qwen3.5…) otherwise spend most of the token budget thinking before
-            # the JSON decision; the decision is validated, so the hidden reasoning buys little.
-            body["think"] = False
-        try:
-            data, latency = _post(f"{self._root}/api/chat", headers={"Content-Type": "application/json"}, body=body,
-                                  timeout=params.timeout_s)
-        except ProviderError as exc:
-            if "think" not in body or exc.kind != "bad_request" or "think" not in str(exc).lower():
-                raise
-            # An older Ollama, or a model without the capability, refused the flag: ask without it.
-            body.pop("think")
-            OllamaAdapter._thinking_cache[(self._root, model)] = False
-            data, latency = _post(f"{self._root}/api/chat", headers={"Content-Type": "application/json"}, body=body,
-                                  timeout=params.timeout_s)
+        think = settings.ollama_think if params.think is None else params.think
+        if self.supports_thinking(model):
+            # Thinking (Settings → AI): the model reasons before its answer — slower, usually better
+            # decisions. The reasoning gets its own token budget so it can't eat the answer's.
+            body["think"] = bool(think)
+            if think:
+                body["options"]["num_predict"] = params.max_tokens + max(0, params.thinking_budget)
+                body["options"]["num_ctx"] = self.context_for(messages, params.max_tokens + max(0, params.thinking_budget))
+        data, latency = self._ask(body, params.timeout_s, model)
         message = data.get("message") or {}
+        thought = bool(body.get("think")) and bool(message.get("thinking"))
+        if body.get("think") and not (message.get("content") or "").strip():
+            # The thinking used the whole budget and no answer came: ask once more without it.
+            body["think"] = False
+            body["options"]["num_predict"] = params.max_tokens
+            data, more = self._ask(body, params.timeout_s, model)
+            latency += more
+            message, thought = data.get("message") or {}, False
         return ChatResult(
             text=message.get("content") or "",
             model=data.get("model") or model,
@@ -272,7 +274,21 @@ class OllamaAdapter(OpenAICompatibleAdapter):
             output_tokens=int(data.get("eval_count") or 0),
             finish_reason=data.get("done_reason"),
             latency_ms=latency,
+            thought=thought,
         )
+
+    def _ask(self, body: dict[str, Any], timeout_s: float, model: str) -> tuple[dict, int]:
+        try:
+            return _post(f"{self._root}/api/chat", headers={"Content-Type": "application/json"}, body=body,
+                         timeout=timeout_s)
+        except ProviderError as exc:
+            if "think" not in body or exc.kind != "bad_request" or "think" not in str(exc).lower():
+                raise
+            # An older Ollama, or a model without the capability, refused the flag: ask without it.
+            body.pop("think")
+            OllamaAdapter._thinking_cache[(self._root, model)] = False
+            return _post(f"{self._root}/api/chat", headers={"Content-Type": "application/json"}, body=body,
+                         timeout=timeout_s)
 
     def list_models(self) -> list[DiscoveredModel]:
         try:
