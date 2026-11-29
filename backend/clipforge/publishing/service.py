@@ -518,6 +518,18 @@ def _finish(publication_id: uuid.UUID, *, external_id: str, url: str, verificati
         log.info("Published %s %s -> %s", publication.platform, package.id, url)
 
 
+def platform_video(path: Path, package_id: uuid.UUID) -> Path:
+    """The file to upload: the render itself, or — for a render above 60 fps — a 60 fps copy
+    (Instagram and TikTok refuse more; YouTube plays at most 60). The copy lives in the work folder."""
+    from ..config import get_settings
+    from ..media import ffmpeg_tools
+
+    try:
+        return ffmpeg_tools.limit_frame_rate(path, get_settings().work_dir / "publish" / f"{package_id}_60fps.mp4")
+    except ffmpeg_tools.MediaError as exc:
+        raise PublishError(f"Could not make the 60 fps upload copy: {exc}", code="transcode", retryable=True) from exc
+
+
 def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
     prep = prepare(package_id)
     if prep.duplicate:
@@ -528,6 +540,7 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
                 package.status = "published"
             return {"platform": prep.platform, "duplicate": True, "url": publication.external_url,
                     "external_id": publication.external_id}
+    prep.video_path = platform_video(prep.video_path, prep.package_id)
     try:
         if prep.platform == "youtube":
             return publish_youtube(prep, on_progress=on_progress, cancelled=cancelled)

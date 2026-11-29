@@ -319,6 +319,7 @@ class ModelHub:
 
         with session_scope() as db:
             candidates, skipped = self.candidates(db, task, prompt_chars)
+            ai = app_settings.get_section(db, "ai")
         if not candidates:
             reason = "; ".join(skipped[:6]) if skipped else "no AI provider is connected"
             raise NoProviderAvailable(f"No suitable AI model available ({reason})")
@@ -326,6 +327,10 @@ class ModelHub:
         attempts: list[dict[str, Any]] = []
         params = ChatParams(temperature=task.temperature, max_tokens=task.max_tokens,
                             json_mode=task.needs_json, json_schema=json_schema, timeout_s=task.timeout_s)
+        # A model on this PC runs on the owner's own hardware (often a CPU): it gets the local time
+        # limit and may think first (Settings → AI). A cloud model keeps the task's own limit.
+        local_params = ChatParams(**{**params.__dict__, "timeout_s": max(task.timeout_s, float(ai.local_timeout_s)),
+                                     "think": ai.local_thinking, "thinking_budget": ai.thinking_budget_tokens})
         for cand in candidates[: task.max_providers]:
             try:
                 with session_scope() as db:
@@ -337,7 +342,7 @@ class ModelHub:
                 log.warning("Cannot use %s: %s", cand.connection_name, exc)
                 continue
             try:
-                result = adapter.chat(messages, cand.model_id, params)
+                result = adapter.chat(messages, cand.model_id, local_params if cand.is_local else params)
             except ProviderError as exc:
                 attempts.append({"provider": cand.connection_name, "model": cand.model_id, "ok": False, "error": exc.kind})
                 self._record_failure(cand, task, exc)

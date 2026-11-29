@@ -212,7 +212,7 @@ titles come from templates.
 | Publishing | Ask me first / Publish automatically / Drafts only; platforms; time zone; late-post limit; daily limits; YouTube visibility, playlist, caption track; Instagram feed sharing; made-for-kids |
 | Accounts | Connect or disconnect YouTube, Instagram and Google Drive with one click (sign-in on the platform's own page in a pop-up); a guided one-time set-up if this copy doesn't have its Google/Instagram app built in |
 | Sources | Download public YouTube/Instagram videos (on/off) |
-| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, zoom, loudness, licensed music; **Shorts** switches (all off until you turn them on): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
+| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
 | Brand | Channel name, accent colour (highlighted caption word), watermark and its position |
 | Live streams | Create live sessions and get the SRT address for OBS |
 | Media library | Music, sound effects, B-roll, logos and original masters — only files you confirm you have the rights to |
@@ -220,6 +220,23 @@ titles come from templates.
 | Account & security | Password, people and roles (owner), activity log (admins) |
 | Your data | Export everything, export memory, back up now, delete all content (owner) |
 | Advanced | Technical details and system diagnostics |
+
+### Clean cuts, smooth motion, frame rate and framing
+
+- **Check every cut on the audio** (on) — every cut is moved off words into real silence, so no word
+  is clipped; a cut with no clean place to land is skipped. **Shortest piece between cuts** (0.8 s):
+  a shorter piece with words is joined to its neighbour, one without words is removed.
+- **Subtle zoom on cuts** — an 8 % punch-in hides jump cuts; never in the first 2 seconds, never on
+  very short pieces, and never where nothing was cut.
+- **Frame rate** — *Same as the video* keeps its own rate up to 60 fps (videos imported before
+  2026-11-29 were stored at 30 fps: import them again for the full rate). 60 fps is the smoothest the
+  platforms play. 90 fps is for your own screens: Instagram, TikTok and YouTube Shorts get a 60 fps
+  copy when you publish. *Create in-between frames* makes new frames from the motion (slow).
+- **Framing** — *Auto* shows square videos and close-ups through a wider 4:5 window over a blurred
+  background, so the person isn't blown up; *Fill* always crops; *Fit* always shows the whole frame.
+- On Windows, the editing tools run hidden: no black windows pop up while a video is processed.
+
+Details: [RENDER_QUALITY.md](RENDER_QUALITY.md).
 
 ### Shorts: what each switch does
 

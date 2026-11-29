@@ -31,6 +31,18 @@ class AISettings(_Section):
     per_job_budget_usd: float = Field(0.5, ge=0)
     consensus_max_providers: int = Field(2, ge=1, le=5)
     llm_rerank_clips: bool = True
+    #: Local models that can reason (Qwen 3.5, DeepSeek-R1…) think before answering: slower on a
+    #: CPU, usually better decisions.
+    local_thinking: bool = True
+    #: Most tokens a local model may spend thinking per answer (on top of the answer itself).
+    thinking_budget_tokens: int = Field(2048, ge=256, le=16384)
+    #: How long one answer from a model on this PC may take. A 9B model on a laptop CPU needs
+    #: minutes; a shorter limit made it give up and leave the work to the rules.
+    local_timeout_s: int = Field(900, ge=60, le=3600)
+    #: What the assistant may do in Brain Chat: "full" — change any setting and run actions
+    #: (logged, undoable; spending money and publishing automatically still ask first);
+    #: "ask" — propose every change for you to confirm.
+    agent_access: Literal["full", "ask"] = "full"
 
 
 class PublishingSettings(_Section):
@@ -89,6 +101,19 @@ class ClipSettings(_Section):
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)
     use_licensed_music: bool = False
+    #: Check every cut on the waveform so no word is clipped (media/cutpoints.py).
+    refine_cuts: bool = True
+    #: Kept pieces shorter than this are tidied (joined, or removed when silent) — no choppy edits.
+    min_piece_s: float = Field(0.8, ge=0.3, le=3.0)
+    #: Output frame rate: "source" keeps the video's own rate (up to 60). Instagram, TikTok and
+    #: YouTube Shorts play at most 60 fps; a 90 fps render is uploaded there as a 60 fps copy.
+    output_fps: Literal["source", "30", "60", "90"] = "source"
+    #: Above the source's frame rate: "off" repeats frames (camera moves and zooms are still drawn
+    #: for every frame); "motion" creates in-between frames (much slower, can smear fast motion).
+    frame_interpolation: Literal["off", "motion"] = "off"
+    #: 9:16 framing of square videos and close-ups: "auto" (wider 4:5 window over a blurred fill),
+    #: "fill" (crop to fill the screen) or "fit" (always the whole frame over a blurred fill).
+    framing: Literal["auto", "fill", "fit"] = "auto"
 
 
 class ShortsSettings(_Section):

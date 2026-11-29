@@ -842,3 +842,27 @@ class LibraryItem(Base):
     rights_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = _created()
+
+
+class Skill(Base):
+    """Editing know-how the AI applies (clipforge/skills): the owner's own skills, and changes to the
+    bundled ones (switched off, rewritten). A bundled skill without a row is used as shipped;
+    ``None`` fields of a bundled skill's row keep the shipped value."""
+
+    __tablename__ = "skills"
+
+    slug: Mapped[str] = mapped_column(String(64), primary_key=True)
+    source: Mapped[str] = mapped_column(String(10), default="user")  # user|bundled
+    name: Mapped[str | None] = mapped_column(String(80))
+    category: Mapped[str | None] = mapped_column(String(20))
+    tasks: Mapped[list[str] | None] = mapped_column(JSON)
+    keywords: Mapped[list[str] | None] = mapped_column(JSON)
+    always: Mapped[list[str] | None] = mapped_column(JSON)
+    instructions: Mapped[str | None] = mapped_column(Text)
+    settings: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()

@@ -38,18 +38,52 @@ function RichText({ text }: { text: string }) {
   );
 }
 
+const SETTING_LABELS: Record<string, string> = { max_seconds: "Max length", min_seconds: "Min length", caption_style: "Caption style",
+  default_count: "Clips per video", aspects: "Formats", remove_silences: "Remove pauses", punch_in_zoom: "Punch-in zoom",
+  burn_captions: "Burned-in captions" };
+
+function settingLabel(section: string, key: string) {
+  return SETTING_LABELS[key] ?? `${section} · ${key.replace(/_/g, " ")}`;
+}
+
+function settingValue(key: string, v: unknown) {
+  return `${Array.isArray(v) ? v.join(", ") : String(v)}${key.endsWith("seconds") ? "s" : ""}`;
+}
+
+function SettingsChanged({ card }: { card: Extract<Card, { type: "settings_changed" }> }) {
+  const toast = useToast();
+  const [undone, setUndone] = useState(false);
+  return (
+    <div className="mt-3 max-w-xl rounded-xl border border-border bg-surface p-3">
+      <p className="text-[13px] font-medium">{undone ? "Change undone" : "Setting changed"}</p>
+      <ul className="mt-1.5 text-[13px] text-muted">
+        {Object.entries(card.patch).map(([k, v]) => (
+          <li key={k}>{settingLabel(card.section, k)}: <span className="text-text">{settingValue(k, card.undo[k])} → {settingValue(k, v)}</span></li>
+        ))}
+      </ul>
+      <Button size="sm" variant="secondary" className="mt-2.5" disabled={undone} onClick={async () => {
+        try {
+          await api(`/settings/${card.section}`, { method: "PATCH", body: card.undo });
+          setUndone(true);
+          toast("success", "Put back as it was.");
+        } catch (err) {
+          toast("error", err instanceof Error ? err.message : "Could not undo");
+        }
+      }}>{undone ? "Undone" : "Undo"}</Button>
+    </div>
+  );
+}
+
 function SettingsSuggestion({ card }: { card: Extract<Card, { type: "settings_suggestion" }> }) {
   const toast = useToast();
   const [done, setDone] = useState(false);
-  const labels: Record<string, string> = { max_seconds: "Max length", min_seconds: "Min length", caption_style: "Caption style",
-    default_count: "Clips per video", aspects: "Formats", remove_silences: "Remove pauses", punch_in_zoom: "Punch-in zoom",
-    burn_captions: "Burned-in captions" };
   return (
     <div className="mt-3 max-w-xl rounded-xl border border-border bg-surface p-3">
-      <p className="text-[13px] font-medium">Make this a default setting?</p>
+      <p className="text-[13px] font-medium">{card.reason ? "This change needs your OK" : "Make this a default setting?"}</p>
+      {card.reason && <p className="mt-0.5 text-[12px] text-muted">Because {card.reason}.</p>}
       <ul className="mt-1.5 text-[13px] text-muted">
         {Object.entries(card.patch).map(([k, v]) => (
-          <li key={k}>{labels[k] ?? k}: <span className="text-text">{Array.isArray(v) ? v.join(", ") : String(v)}{k.endsWith("seconds") ? "s" : ""}</span></li>
+          <li key={k}>{settingLabel(card.section, k)}: <span className="text-text">{settingValue(k, v)}</span></li>
         ))}
       </ul>
       <Button size="sm" className="mt-2.5" disabled={done} onClick={async () => {
@@ -60,7 +94,7 @@ function SettingsSuggestion({ card }: { card: Extract<Card, { type: "settings_su
         } catch (err) {
           toast("error", err instanceof Error ? err.message : "Could not update");
         }
-      }}>{done ? "Applied" : "Apply as default"}</Button>
+      }}>{done ? "Applied" : card.reason ? "Yes, change it" : "Apply as default"}</Button>
     </div>
   );
 }
@@ -127,6 +161,7 @@ export function MessageView({ message }: { message: Message }) {
         {cards.map((card, i) => {
           if (card.type === "job") return <JobCard key={card.job_id} jobId={card.job_id} projectId={card.project_id} />;
           if (card.type === "settings_suggestion") return <SettingsSuggestion key={i} card={card} />;
+          if (card.type === "settings_changed") return <SettingsChanged key={i} card={card} />;
           if (card.type === "memory_matches") return <MemoryMatches key={i} card={card} />;
           if (card.type === "link") return (
             <Link key={i} href={card.href} className="mt-3 inline-flex text-[13px] font-medium text-primary hover:underline">{card.label} →</Link>

@@ -593,7 +593,10 @@ def _act_conversation(state: ChatState) -> ChatState:
     if intent in ("greeting", "help", "need_source", "connect"):
         return {"facts": {}}
     if intent == "chat":
-        return _act_edit(state)  # the assistant: it knows your projects and can act on them
+        # The assistant: it knows your projects and settings and can act on them. Its answer is an
+        # "edit" answer (the "chat" reply template would drop it).
+        state["parsed"]["intent"] = "edit"
+        return {**_act_edit(state), "parsed": {**state["parsed"], "intent": "edit"}}
     question = state["text"]
     if intent == "question":
         try:

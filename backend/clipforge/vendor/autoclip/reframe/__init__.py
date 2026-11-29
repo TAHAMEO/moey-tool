@@ -322,6 +322,7 @@ def _track_segment(
         height=crop_h,
         keyframes=keyframes,
         strategy=Strategy.TRACK,
+        subject_width=round(mean_face_width, 1),
     )
 
 

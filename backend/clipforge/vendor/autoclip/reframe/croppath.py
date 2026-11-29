@@ -70,8 +70,12 @@ class CropSegment:
     #: Fit the whole source frame into the output instead of cropping, filling
     #: the remainder with a blurred copy. Used when the subjects are spread
     #: wider than any crop of the target ratio can hold — cropping there would
-    #: cut someone out of frame, which the acceptance bar forbids.
+    #: cut someone out of frame, which the acceptance bar forbids. With a crop window smaller
+    #: than the source, that window (not the whole frame) is fitted over the blurred fill.
     fit: bool = False
+    #: Mean width of the tracked face in source pixels (TRACK segments; 0 when unknown). Lets the
+    #: renderer see an over-zoomed close-up.
+    subject_width: float = 0.0
 
     @property
     def duration_s(self) -> float:
@@ -123,6 +127,7 @@ class CropPath:
                     strategy=Strategy(raw.get("strategy", "general")),
                     zoom=raw.get("zoom", 0.0),
                     fit=raw.get("fit", False),
+                    subject_width=raw.get("subject_width", 0.0),
                 )
             )
         return cls(

@@ -51,7 +51,8 @@ export type ApprovalPackage = {
 
 export type Card =
   | { type: "job"; job_id: string; project_id: string | null; title?: string }
-  | { type: "settings_suggestion"; section: string; patch: Record<string, unknown> }
+  | { type: "settings_suggestion"; section: string; patch: Record<string, unknown>; reason?: string }
+  | { type: "settings_changed"; section: string; patch: Record<string, unknown>; undo: Record<string, unknown> }
   | { type: "memory_matches"; items: { id: string; memory: string }[] }
   | { type: "link"; href: string; label: string };
 
@@ -314,6 +315,11 @@ export type UsageSummary = {
 export type AISettings = {
   local_first: boolean; allow_paid_apis: boolean; daily_budget_usd: number; monthly_budget_usd: number; per_job_budget_usd: number;
   consensus_max_providers: number; llm_rerank_clips: boolean;
+  local_thinking: boolean; thinking_budget_tokens: number; local_timeout_s: number; agent_access: "full" | "ask";
+};
+export type LocalAIActivity = {
+  calls: { task: string; model: string; ok: boolean; error: string | null; seconds: number | null; at: string }[];
+  summary: { calls: number; ok: number; timeouts: number; avg_seconds: number | null };
 };
 export type PublishingSettings = {
   policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram")[]; default_privacy: "private" | "unlisted" | "public";
@@ -326,6 +332,8 @@ export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
   caption_style: "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
+  refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
+  framing: "auto" | "fill" | "fit";
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;

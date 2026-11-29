@@ -68,13 +68,80 @@ def main() -> int:
             print(f"render {style}: FAILED")
             traceback.print_exc(limit=3)
     failed += stage3_check(work, mez, words, silences)
+    failed += quality_check_q1(work, src, mez, words, silences)
     print("live:", live_check(work, src))
     return 1 if failed else 0
 
 
+def quality_check_q1(work: Path, src: Path, mez: Path, words: list[dict], silences: list) -> int:
+    """Shorts quality fixes with the shipped FFmpeg: no console window for child processes, cuts
+    checked on the waveform, 60 and 90 fps renders (and the 60 fps upload copy), a 60 fps edit copy,
+    and a square video framed through a 4:5 window. Returns the number of failures."""
+    from clipforge.media import ffmpeg_tools, render
+
+    failed = 0
+    patched = bool(getattr(subprocess.Popen, "_clipforge_no_window", False))
+    probe = subprocess.run(["ffmpeg", "-hide_banner", "-version"], capture_output=True, text=True, check=False)
+    ok = patched and probe.returncode == 0 and probe.stdout.startswith("ffmpeg")
+    print(f"console windows: {'hidden (CREATE_NO_WINDOW on every child process)' if ok else 'NOT hidden'}")
+    failed += 0 if ok else 1
+    wav = work / "asr.wav"
+    ffmpeg_tools.extract_asr_audio(src, wav, 40.0)
+    cases = {
+        "fps60": ({"fps": 60.0}, src, 60.0),
+        "fps90": ({"fps": 90.0}, src, 90.0),
+    }
+    square = work / "square.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1080x1080:rate=60:duration=12",
+                    "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000:duration=12",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                    str(square)], check=True)
+    square_mez = work / "square_mez.mp4"
+    ffmpeg_tools.make_mezzanine(square, square_mez, ffmpeg_tools.probe(square))
+    mez_fps = ffmpeg_tools.probe(square_mez).fps or 0
+    print(f"edit copy of a 60 fps video: {mez_fps:.2f} fps")
+    failed += 0 if abs(mez_fps - 60) < 0.5 else 1
+    for name, (options, _source, fps) in cases.items():
+        plan = render.plan_edits(2.0, 22.0, silences, words, aspect="9:16", burn_captions=True, wav=wav, **options)
+        out = work / f"clip_{name}.mp4"
+        try:
+            render.render(mez, plan, words, out, work / "wq", has_video=True, has_audio=True)
+            qc = render.quality_check(out, expected_duration=plan.output_duration, aspect="9:16",
+                                      loudness_target=plan.loudness_lufs, expected_fps=fps)
+            ok = qc["passed"]
+            line = f"render {name}: {'OK' if ok else 'QC FAILED'} fps={qc.get('probe', {}).get('fps')}"
+            if fps > 60:
+                copy = ffmpeg_tools.limit_frame_rate(out, work / f"clip_{name}_60.mp4", 60.0)
+                copy_fps = ffmpeg_tools.probe(copy).fps or 0
+                ok = ok and abs(copy_fps - 60) < 0.5
+                line += f" upload copy={copy_fps:.2f} fps"
+            print(line + f" notes={[n for n in plan.notes if 'waveform' in n or 'tidied' in n]}")
+            failed += 0 if ok else 1
+        except Exception:  # noqa: BLE001 - report everything
+            failed += 1
+            print(f"render {name}: FAILED")
+            traceback.print_exc(limit=3)
+    plan = render.plan_edits(1.0, 9.0, [], [], remove_silences=False, aspect="9:16", burn_captions=False, framing="auto",
+                             fps=60.0)
+    out = work / "clip_square.mp4"
+    try:
+        decisions = render.render(square_mez, plan, [], out, work / "wq", has_video=True, has_audio=True)
+        qc = render.quality_check(out, expected_duration=plan.output_duration, aspect="9:16",
+                                  loudness_target=plan.loudness_lufs, expected_fps=60.0)
+        widened = any("4:5" in n for n in decisions["notes"])
+        ok = qc["passed"] and widened
+        print(f"render square: {'OK' if ok else 'FAILED'} widened={widened}")
+        failed += 0 if ok else 1
+    except Exception:  # noqa: BLE001 - report everything
+        failed += 1
+        print("render square: FAILED")
+        traceback.print_exc(limit=3)
+    return failed
+
+
 def stage3_check(work: Path, mez: Path, words: list[dict], silences: list) -> int:
     """CLIPFORGE 2.0 visual editing with the shipped FFmpeg: eased zooms (if this FFmpeg evaluates
-    `scale` per frame — reported, the app skips them otherwise), a B-roll cutaway with word-pop
+    `perspective` per frame — reported, the app skips them otherwise), a B-roll cutaway with word-pop
     captions, and a split-screen layout with highlighter captions. Returns the number of failures."""
     from clipforge.media import render
     from clipforge.visual import motion

@@ -38,7 +38,8 @@ DEFAULTS = ("default_count", "min_seconds", "max_seconds", "caption_style", "rem
 
 
 class Step(BaseModel):
-    action: Literal["edit_clip", "set_title", "rerender", "change_default", "control"]
+    action: Literal["edit_clip", "set_title", "rerender", "change_default", "control", "set_setting", "read_settings",
+                    "undo_settings"]
     clip: int | None = Field(None, ge=0, le=50, description="clip number; 0 = every clip")
     trim_start_s: float | None = Field(None, ge=-60, le=120, description="seconds cut from the start (negative: start earlier)")
     trim_end_s: float | None = Field(None, ge=-60, le=120, description="seconds cut from the end (negative: end later)")
@@ -48,8 +49,11 @@ class Step(BaseModel):
     platform: Literal["youtube", "instagram", "all"] | None = None
     setting: Literal["default_count", "min_seconds", "max_seconds", "caption_style", "remove_silences",
                      "punch_in_zoom", "burn_captions"] | None = None
-    value: str | float | bool | None = None
+    value: str | float | bool | list[str | float] | None = None
     control: Literal["pause", "resume", "hold_publishing", "resume_publishing"] | None = None
+    #: set_setting / read_settings: any section and setting from the catalog (services/settings_catalog.py).
+    section: str | None = Field(None, max_length=40)
+    key: str | None = Field(None, max_length=60)
 
 
 class Plan(BaseModel):
@@ -87,8 +91,11 @@ kinetic. Leave out what does not change.
 - {"action": "change_default", "setting": NAME, "value": V} — suggest a default for future videos (the owner confirms). \
 NAME is one of default_count, min_seconds, max_seconds, caption_style, remove_silences, punch_in_zoom, burn_captions.
 - {"action": "control", "control": "pause"|"resume"|"hold_publishing"|"resume_publishing"} — pause or resume all work, or only publishing.
+- {"action": "set_setting", "section": SECTION, "key": KEY, "value": V} — change ANY setting listed under "Settings" below (use the exact section and key, and a value of the listed type). Prefer this over change_default.
+- {"action": "read_settings", "section": SECTION} — when the setting you need is in a section that is not listed below: you will be asked again with that section listed. Use only this step in that case.
+- {"action": "undo_settings"} — put back the settings you changed last time.
 
-Rules: only make changes the owner asked for. For advice, look at the clip data: scores go from 0 to 1 and the lowest \
+Rules: only make changes the owner asked for (or that their goal clearly needs — say which and why in "reply"). For advice, look at the clip data: scores go from 0 to 1 and the lowest \
 ones are the clip's weak points (hook = first 3 seconds, completeness, emotion, clarity, novelty, ...). Good Shorts \
 are 20-45 seconds with a strong first line. Never mention clips that are not listed. If there is no project, help \
 the owner start one (paste a YouTube or Instagram link, or attach a video). """ + GUARD_INSTRUCTION
@@ -168,9 +175,38 @@ def _num(value: str) -> float:
     return float(_WORD_NUM.get(value.lower(), value))
 
 
-def local_plan(text: str, facts: dict) -> Plan | None:
-    """Plain requests without any AI model: clip numbers, seconds, caption styles, quoted titles."""
+_LOCAL_SETTINGS: list[tuple[str, str, str, object]] = [
+    # (pattern, section, key, value or a group reference) — the common settings changes, without a model
+    (r"\b(60)\s?fps\b", "clips", "output_fps", "60"),
+    (r"\b(90)\s?fps\b", "clips", "output_fps", "90"),
+    (r"\b(30)\s?fps\b", "clips", "output_fps", "30"),
+    (r"\b(source|original|same) (fps|frame ?rate)\b", "clips", "output_fps", "source"),
+    (r"\b(turn on|enable|switch on|use)\s+(the\s+)?thinking\b|\bthinking (mode )?(on|true)\b", "ai", "local_thinking", True),
+    (r"\b(turn off|disable|switch off|no)\s+(the\s+)?thinking\b|\bthinking (mode )?(off|false)\b", "ai", "local_thinking", False),
+    (r"\b(whole|full) frame\b|\bframing\s+(to\s+)?fit\b", "clips", "framing", "fit"),
+    (r"\b(fill the (screen|frame)|crop to fill)\b|\bframing\s+(to\s+)?fill\b", "clips", "framing", "fill"),
+    (r"\b(turn on|enable|add|use)\s+(the\s+)?kinetic captions\b", "shorts", "kinetic_captions", True),
+    (r"\b(turn off|disable|no)\s+(the\s+)?kinetic captions\b", "shorts", "kinetic_captions", False),
+]
+
+
+def local_settings_plan(text: str) -> Plan | None:
+    """Common settings changes without any AI model ("make my clips 60 fps", "turn on thinking")."""
     lower = text.lower()
+    steps = [Step(action="set_setting", section=section, key=key, value=value)
+             for pattern, section, key, value in _LOCAL_SETTINGS if re.search(pattern, lower)]
+    if m := re.search(r"\b(?:call|name|rename)\s+(?:my\s+)?(?:channel|brand)\s+(?:to\s+)?[\"“']?([^\"”'.,!?]{2,60}?)"
+                      r"(?=\s+(?:and|then|also|please|&)\b|[\"”'.,!?]|$)", text, re.IGNORECASE):
+        steps.append(Step(action="set_setting", section="brand", key="channel_name", value=m.group(1).strip()))
+    return Plan(reply="", steps=steps) if steps else None
+
+
+def local_plan(text: str, facts: dict) -> Plan | None:
+    """Plain requests without any AI model: clip numbers, seconds, caption styles, quoted titles, and
+    common settings."""
+    lower = text.lower()
+    if not clip_refs(text) and (settings := local_settings_plan(text)) is not None:
+        return settings
     refs = clip_refs(text) or ([0] if re.search(r"\b(them|these|those|all)\b", lower) else [])
     if not refs and len(facts.get("clips") or []) == 1:
         refs = [1]
@@ -237,18 +273,49 @@ def advice(facts: dict) -> str:
 
 
 # ------------------------------------------------------------------ the model
-def model_plan(text: str, facts: dict, *, memories: list[dict], turns: list[dict], project_id: str | None) -> tuple[Plan, str]:
+def settings_context(text: str, *, extra: list[str] | None = None) -> str:
+    """The settings the request is about (current values, types, descriptions) and an index of
+    the rest, for the model."""
+    from ..services import settings_catalog
+
+    sections = list(dict.fromkeys([*(extra or []), *settings_catalog.relevant_sections(text)]))[:4]
+    with session_scope() as db:
+        listed = settings_catalog.describe(db, sections) if sections else ""
+    return ("Settings (section.key = current value (type) — what it does):\n" + (listed or "(none matched)")
+            + "\n\nOther settings sections (ask with read_settings):\n" + settings_catalog.index())
+
+
+def model_plan(text: str, facts: dict, *, memories: list[dict], turns: list[dict], project_id: str | None,
+               sections: list[str] | None = None) -> tuple[Plan, str]:
     """Ask the connected model for a plan (local models first). Raises NoProviderAvailable."""
     memory_lines = "\n".join(f"- {m['memory']}" for m in memories) or "- none"
     history = "\n".join(f"{t['role']}: {t['text']}" for t in turns[-6:])
-    user = (f"{facts_text(facts)}\n\nOwner preferences:\n{memory_lines}\n\n"
+    user = (f"{facts_text(facts)}\n\n{settings_context(text, extra=sections)}\n\nOwner preferences:\n{memory_lines}\n\n"
             + (f"Recent conversation:\n{history}\n\n" if history else "")
             + f"Owner's request: {text}")
     plan, result = hub.complete_json(
-        TaskSpec("assistant", quality=1, temperature=0.2, max_tokens=900, timeout_s=180,
+        TaskSpec("assistant", quality=1, temperature=0.2, max_tokens=1200, timeout_s=180,
                  project_id=uuid.UUID(project_id) if project_id else None),
-        [ChatMessage("system", SYSTEM), ChatMessage("user", user)], Plan)
-    return plan, f"{result.connection_name} · {result.model}"
+        [ChatMessage("system", SYSTEM + _skills_prompt(text)), ChatMessage("user", user)], Plan)
+    via = f"{result.connection_name} · {result.model}"
+    wanted = [st.section for st in plan.steps if st.action == "read_settings" and st.section]
+    if wanted and sections is None:
+        # The model asked to see another section: one more round with it listed.
+        return model_plan(text, facts, memories=memories, turns=turns, project_id=project_id, sections=wanted[:2])
+    plan.steps = [st for st in plan.steps if st.action != "read_settings"]
+    return plan, via
+
+
+def _skills_prompt(text: str) -> str:
+    """Editing know-how that fits this request (clipforge/skills): how clips are cut and finished,
+    and — for questions about posting — strategy."""
+    from .. import skills
+
+    block = skills.prompt_block(text, task="edit")
+    if re.search(r"\b(post|posting|publish|grow|growth|followers|views|trend|schedule|tiktok|instagram|youtube|"
+                 r"facebook|pinterest)\b", text, re.IGNORECASE):
+        block += skills.prompt_block(text, task="strategy", k=2).replace("Editing skills to apply", "Posting skills to apply")
+    return block
 
 
 def make_plan(text: str, *, conversation_id: str | None, memories: list[dict], turns: list[dict]) -> dict:
@@ -300,6 +367,14 @@ def execute(plan: Plan, facts: dict, *, user_id: str, role: str) -> dict:
                     elif step.control:
                         control.apply(db, step.control, user_id=user)
                 done.append({"step": "Applied control", "detail": (step.control or "").replace("_", " ")})
+                continue
+            if step.action in ("set_setting", "undo_settings"):
+                if not auth.role_at_least(role, "admin"):
+                    raise PermissionError("Only an admin can change settings.")
+                outcome = (_set_setting(step, user) if step.action == "set_setting" else _undo_settings(user))
+                done += outcome["done"]
+                cards += outcome["cards"]
+                problems += outcome["problems"]
                 continue
             if step.action == "change_default":
                 if step.setting not in DEFAULTS or step.value is None:
@@ -373,3 +448,86 @@ def _apply(db, clip: Clip, step: Step, user: uuid.UUID) -> str | None:
     clip_edits.edit_clip(db, clip, start_s=start, end_s=end, caption_style=step.caption_style,
                          burn_captions=step.burn_captions, user_id=user)
     return ", ".join(changes) + f"; re-rendering ({clip.end_s - clip.start_s:.1f} s)"
+
+
+def _set_setting(step: Step, user: uuid.UUID) -> dict:
+    """Change one setting: validated against the settings model, applied at once with full access
+    (logged with its old value, undoable), or proposed for confirmation."""
+    from ..security.audit import audit
+    from ..services import settings_catalog
+
+    out: dict[str, list] = {"done": [], "cards": [], "problems": []}
+    section, key = (step.section or "").strip().lower(), (step.key or "").strip().lower()
+    if section == "control":
+        out["problems"].append("Pausing and the emergency stop are controls, not settings.")
+        return out
+    if section not in settings_catalog.EDITABLE or settings_catalog.field(section, key) is None:
+        out["problems"].append(f"There is no setting {section}.{key}.")
+        return out
+    try:
+        value = settings_catalog.coerce(section, key, step.value)
+    except (TypeError, ValueError) as exc:
+        out["problems"].append(str(exc))
+        return out
+    with session_scope() as db:
+        access = app_settings.get_section(db, "ai").agent_access
+        before = app_settings.get_section(db, section).model_dump().get(key)
+        if before == value:
+            out["done"].append({"step": "Already set", "detail": f"{section}.{key} = {value}"})
+            return out
+        why = settings_catalog.needs_confirmation(section, key, before, value)
+        try:
+            # Validate the whole section with the new value before anything is applied or proposed.
+            app_settings.SECTIONS[section].model_validate({**app_settings.get_section(db, section).model_dump(), key: value})
+        except ValueError as exc:
+            out["problems"].append(f"{section}.{key}: {str(exc).splitlines()[-1][:200]}")
+            return out
+        if access != "full" or why:
+            out["cards"].append({"type": "settings_suggestion", "section": section, "patch": {key: value},
+                                 **({"reason": why} if why else {})})
+            out["done"].append({"step": "Asked you first" if why else "Suggested a change",
+                                "detail": f"{section}.{key} → {value}" + (f" ({why})" if why else "")})
+            return out
+        app_settings.update_section(db, section, {key: value}, user_id=user)
+        audit(db, "ai.settings.update", user_id=user, target_type="settings", target_id=section,
+              details={"key": key, "before": before, "after": value})
+    out["cards"].append({"type": "settings_changed", "section": section, "patch": {key: value}, "undo": {key: before}})
+    out["done"].append({"step": "Changed a setting", "detail": f"{section}.{key}: {before} → {value}"})
+    return out
+
+
+def _undo_settings(user: uuid.UUID) -> dict:
+    """Put back the settings the assistant changed in its last turn. The audit log is append-only:
+    the undo is a new entry naming the changes it reversed."""
+    from datetime import timedelta
+
+    from ..db.models import AuditLog
+    from ..security.audit import audit
+
+    out: dict[str, list] = {"done": [], "cards": [], "problems": []}
+    with session_scope() as db:
+        undone = {i for row in db.execute(select(AuditLog).where(AuditLog.action == "ai.settings.undo",
+                                                                 AuditLog.user_id == user)
+                                          .order_by(AuditLog.created_at.desc()).limit(200)).scalars()
+                  for i in (row.details or {}).get("undid", [])}
+        changes = [row for row in db.execute(select(AuditLog).where(AuditLog.action == "ai.settings.update",
+                                                                    AuditLog.user_id == user)
+                                             .order_by(AuditLog.created_at.desc()).limit(200)).scalars()
+                   if str(row.id) not in undone]
+        if not changes:
+            out["problems"].append("There is no change of mine left to undo.")
+            return out
+        batch = [row for row in changes if row.created_at >= changes[0].created_at - timedelta(seconds=30)]
+        reversed_ids = []
+        for row in batch:  # newest first, so a setting changed twice ends at its oldest value
+            section, key = row.target_id, (row.details or {}).get("key")
+            try:
+                app_settings.update_section(db, section, {key: row.details.get("before")}, user_id=user)
+            except app_settings.SettingsError as exc:
+                out["problems"].append(f"Could not undo {section}.{key}: {exc}")
+                continue
+            reversed_ids.append(str(row.id))
+            out["done"].append({"step": "Undid a change", "detail": f"{section}.{key} back to {row.details.get('before')}"})
+        if reversed_ids:
+            audit(db, "ai.settings.undo", user_id=user, target_type="settings", details={"undid": reversed_ids})
+    return out

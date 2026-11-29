@@ -54,9 +54,36 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
         )}
         <Toggle checked={c.remove_filler_words} disabled={!editable} onChange={(v) => set({ remove_filler_words: v })}
           label="Cut um and uh" description="Removes single hesitation sounds (English, Hindi, Urdu) found by speech recognition. Words like “you know” are never cut." />
+        <Toggle checked={c.refine_cuts ?? true} disabled={!editable} onChange={(v) => set({ refine_cuts: v })}
+          label="Check every cut on the audio" description="Each cut is moved off words into real silence, so no word is clipped. A cut with no clean place to land is skipped." />
+        <NumberField label="Shortest piece between cuts" value={c.min_piece_s ?? 0.8} min={0.3} max={3} step={0.1} suffix="sec" disabled={!editable}
+          onCommit={(v) => set({ min_piece_s: v })} />
         <Toggle checked={c.punch_in_zoom} disabled={!editable} onChange={(v) => set({ punch_in_zoom: v })}
-          label="Subtle zoom on cuts" description="A gentle punch-in hides jump cuts and keeps the frame moving." />
+          label="Subtle zoom on cuts" description="A gentle 8 % punch-in hides jump cuts. Never in the first 2 seconds and never on very short pieces." />
         <NumberField label="Loudness target" value={c.loudness_lufs} min={-30} max={-8} step={0.5} suffix="LUFS" disabled={!editable} onCommit={(v) => set({ loudness_lufs: v })} />
+      </Row>
+      <Row className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label hint="the platforms play at most 60 fps">Frame rate</Label>
+            <Select value={c.output_fps ?? "source"} onChange={(v) => set({ output_fps: v as ClipSettings["output_fps"] })} options={[
+              { value: "source", label: "Same as the video (up to 60 fps)" }, { value: "30", label: "30 fps" },
+              { value: "60", label: "60 fps — smoothest on phones" },
+              { value: "90", label: "90 fps — for your own screens; uploads get a 60 fps copy" }]} />
+          </div>
+          <div>
+            <Label hint="square videos and close-ups in 9:16">Framing</Label>
+            <Select value={c.framing ?? "auto"} onChange={(v) => set({ framing: v as ClipSettings["framing"] })} options={[
+              { value: "auto", label: "Auto — square videos and close-ups get a wider window" },
+              { value: "fill", label: "Fill the screen (crop)" },
+              { value: "fit", label: "Whole frame over a blurred background" }]} />
+          </div>
+        </div>
+        {(c.output_fps === "60" || c.output_fps === "90") && (
+          <Toggle checked={c.frame_interpolation === "motion"} disabled={!editable}
+            onChange={(v) => set({ frame_interpolation: v ? "motion" : "off" })}
+            label="Create in-between frames" description="Above the video's own frame rate, new frames are made from the motion. Much slower to render, and fast movement can smear. Off: frames are repeated, but zooms and camera moves are still drawn for every frame." />
+        )}
       </Row>
       <Row className="space-y-4">
         <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}

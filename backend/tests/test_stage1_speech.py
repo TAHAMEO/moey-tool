@@ -263,7 +263,9 @@ def test_hesitation_words_are_cut_only_when_switched_on():
     words = speech.tag_fillers(words, "en")
     off = render.plan_edits(0.0, 2.0, [], words, remove_silences=False)
     assert off.keep == [(0.0, 2.0)]
-    on = render.plan_edits(0.0, 2.0, [], words, remove_silences=False, remove_hesitations=True)
+    # (min_piece_s small: this 2 s clip leaves a 0.6 s piece, which the default tidy-up would join
+    # back — see test_short_pieces_are_tidied in test_shorts_quality.py.)
+    on = render.plan_edits(0.0, 2.0, [], words, remove_silences=False, remove_hesitations=True, min_piece_s=0.3)
     assert len(on.keep) == 2 and on.keep[0][1] <= 0.6 and on.keep[1][0] >= 0.9
     assert any("um/uh" in note for note in on.notes)
     # Never the first or last word, never a clipped 50 ms blip.

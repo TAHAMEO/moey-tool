@@ -17,12 +17,15 @@ effects, never overlapping or closer than 0.5 s, covering at most half of the cl
 does not end on a cut eases back (0.35 s) instead of snapping. Effects avoid B-roll windows and the
 Shorts re-hook zoom. Split-screen clips get no motion effects.
 
-**How it is rendered**: the zoom is an analytic curve (smoothstep / ease-out) evaluated by FFmpeg per
-frame (`scale … eval=frame`), cropped at a fixed size about the focus point (horizontal centre of the
-reframed shot, vertical = the speaker's face height from the face analysis), computed at 2× the
-output size and scaled down. Measured on a tracked dot: no backward movement, frame-to-frame
-acceleration 0.92 px (1.75 px without supersampling). If the installed FFmpeg cannot evaluate
-`scale` per frame, motion effects are skipped and the clip says so.
+**How it is rendered**: the zoom is an analytic curve (smoothstep / ease-out) driving FFmpeg's
+`perspective` filter per frame: the window of the frame that fills the output (1/zoom of it, placed
+at the focus point — horizontal centre of the reframed shot, vertical = the speaker's face height
+from the face analysis) is mapped onto the frame with sub-pixel precision. Measured on a tracked
+dot: it ends where a zoom about the focus point puts it (±1 px), no backward movement, frame-to-frame
+acceleration 0.27 px. (Until 2026-11-29 the zoom was `scale … eval=frame` + `crop` at 2× size: it
+zoomed towards the top-left corner, because `crop` reads the frame size only once, with 0.92 px
+steps — see [RENDER_QUALITY.md](RENDER_QUALITY.md).) If the installed FFmpeg cannot evaluate
+`perspective` per frame, motion effects are skipped and the clip says so.
 
 ## Pacing
 
