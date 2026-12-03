@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://clipforge:clipforge_dev_pw@127.0.0.1:5432/clipforge"
     redis_url: str = "redis://127.0.0.1:6379/0"
     data_dir: Path = REPO_DIR / "var"
+    #: Where log files are written, for the error report (the Windows app: logs/ next to data/, found by itself).
+    log_dir: Path | None = None
 
     # --- Security ---------------------------------------------------------------
     #: base64 (url-safe or standard) encoding of 32 random bytes. Encrypts every

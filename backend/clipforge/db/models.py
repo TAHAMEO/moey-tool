@@ -463,6 +463,9 @@ class OutputPackage(Base):
     status: Mapped[str] = mapped_column(String(20), default="ready")
     #: When the owner wants it to go live (None = as soon as it is approved).
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    #: Force publish: goes out as soon as possible, ahead of other work, ignoring CLIPFORGE's own daily
+    #: limit and schedules; a platform limit (quota, upload limit) is waited out and it tries again.
+    force: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
 
@@ -607,6 +610,10 @@ class PlatformQuotaUsage(Base):
     day: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD (Pacific time for YouTube)
     units: Mapped[int] = mapped_column(Integer, default=0)
     calls: Mapped[int] = mapped_column(Integer, default=0)
+    #: Units per API operation that day (videos.insert, captions.insert, search.list…): what used the quota.
+    operations: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    #: The platform said the quota is used up (its own count can differ from ours): nothing more today.
+    exhausted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 # ---------------------------------------------------------------------------

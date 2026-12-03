@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd ../.. && pwd)"
-VERSION="${1:-0.5.2}"
+VERSION="${1:-0.5.3}"
 BUILD="$PWD/build"
 PAYLOAD="$BUILD/payload"
 rm -rf "$PAYLOAD"
@@ -19,6 +19,7 @@ if [[ -f "$ROOT/config/oauth-apps.json" ]]; then
   echo "Including config/oauth-apps.json (one-click Connect for everyone using this build)"
   cp "$ROOT/config/oauth-apps.json" "$PAYLOAD/config/oauth-apps.json"
 fi
+echo "$VERSION" > "$PAYLOAD/VERSION"  # shown in the error report (Settings → Data → Error report)
 "$PWD/build-web.sh" "$PAYLOAD/web"
 command -v makensis >/dev/null || { echo "makensis not found: sudo apt-get install -y nsis" >&2; exit 1; }
 makensis -V3 -INPUTCHARSET UTF8 -DVERSION="$VERSION" -DPAYLOAD="$PAYLOAD" -DOUTFILE="$BUILD/ClipForge-Setup-$VERSION.exe" clipforge.nsi

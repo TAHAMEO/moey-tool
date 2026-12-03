@@ -1,16 +1,20 @@
 "use client";
 
-import { CalendarClock, ExternalLink, Send } from "lucide-react";
+import { CalendarClock, ExternalLink, Send, Zap } from "lucide-react";
 import { useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { Badge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Input, Label, Modal, Select, Textarea } from "@/components/ui";
-import { api, formatDate } from "@/lib/api";
+import { api, formatDate, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { Package } from "@/lib/types";
+import type { ForcePublishResult, Package } from "@/lib/types";
 
-export function PackageEditor({ pkg, onChanged }: { pkg: Package; onChanged: () => void }) {
+const PLATFORM_FORMAT: Record<string, string> = {
+  youtube: "YouTube Shorts", instagram: "Instagram Reels", tiktok: "TikTok", facebook: "Facebook Reels", pinterest: "Pinterest",
+};
+
+export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: Package; onChanged: () => void; forceEnabled?: boolean }) {
   const toast = useToast();
   const { can } = useAuth();
   const [draft, setDraft] = useState({
@@ -26,6 +30,9 @@ export function PackageEditor({ pkg, onChanged }: { pkg: Package; onChanged: () 
   const scheduled = pkg.status === "scheduled";
   const missed = pkg.status === "missed";
   const waitingOnYouTube = pkg.publications.find((p) => p.status === "scheduled" || p.status === "held");
+  const forced = Boolean(pkg.force) && !published;
+  const job = pkg.publish_job;
+  const nextTry = job?.run_after && new Date(job.run_after).getTime() > Date.now() + 30_000 ? job.run_after : null;
 
   async function save() {
     setSaving(true);
@@ -68,6 +75,21 @@ export function PackageEditor({ pkg, onChanged }: { pkg: Package; onChanged: () 
     }
   }
 
+  async function forcePublish() {
+    setBusy(true);
+    try {
+      await save();
+      const res = await api<ForcePublishResult>("/packages/force-publish", { method: "POST", body: { package_ids: [pkg.id] } });
+      if (res.started.length) toast("success", "Force publishing — it goes out now, or as soon as the platform's limit resets.");
+      else toast("error", res.skipped[0]?.reason ?? "Could not force publish");
+      onChanged();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not force publish");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function unschedule() {
     setBusy(true);
     try {
@@ -85,12 +107,32 @@ export function PackageEditor({ pkg, onChanged }: { pkg: Package; onChanged: () 
     <div className="rounded-xl border border-border p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold">{youtube ? "YouTube Shorts" : "Instagram Reels"}</span>
+          <span className="text-sm font-semibold">{PLATFORM_FORMAT[pkg.platform] ?? platformName(pkg.platform)}</span>
+          {forced && <Badge tone="warning">force publish</Badge>}
           <Badge tone="neutral">{pkg.metadata_method.replace("_", " ")}</Badge>
         </div>
         <StatusBadge label={missed ? "missed its time" : pkg.status.replace("_", " ")} />
       </div>
-      {(scheduled || missed) && (
+      {forced && (
+        <div className="mb-3 rounded-xl bg-warning-soft px-3 py-2.5 text-[13px] text-text">
+          <div className="flex items-start gap-2">
+            <Zap className="mt-0.5 size-4 shrink-0 text-warning" />
+            <div className="min-w-0">
+              <p className="font-medium">{job ? job.label : "Force publish"}{nextTry ? ` — next try ${formatWhen(nextTry)}` : ""}</p>
+              <p className="mt-0.5 text-[12px] text-muted">
+                Goes out ahead of everything else, with no schedule and no daily limit. If the platform's own limit is reached, it waits for the reset and then goes out by itself.
+              </p>
+            </div>
+          </div>
+          {can("editor") && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" loading={busy} onClick={forcePublish}>Try again now</Button>
+              {scheduled && <Button size="sm" variant="ghost" loading={busy} onClick={unschedule}>Stop</Button>}
+            </div>
+          )}
+        </div>
+      )}
+      {!forced && (scheduled || missed) && (
         <div className={`mb-3 rounded-xl px-3 py-2.5 text-[13px] ${missed ? "bg-warning-soft text-warning" : "bg-primary-soft/60 text-text"}`}>
           <div className="flex items-start gap-2">
             <CalendarClock className="mt-0.5 size-4 shrink-0" />
@@ -145,9 +187,12 @@ export function PackageEditor({ pkg, onChanged }: { pkg: Package; onChanged: () 
             <Button size="sm" variant="secondary" icon={<CalendarClock className="size-3.5" />} onClick={() => openPublish("later")} disabled={!can("editor")}>Schedule…</Button>
           </>
         )}
+        {forceEnabled && !published && !forced && (
+          <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} loading={busy} onClick={forcePublish} disabled={!can("editor")}>Force publish</Button>
+        )}
         {published?.url && (
           <a href={published.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[13px] font-medium text-primary hover:underline">
-            View on {youtube ? "YouTube" : "Instagram"} <ExternalLink className="size-3.5" />
+            View on {platformName(pkg.platform)} <ExternalLink className="size-3.5" />
           </a>
         )}
       </div>
@@ -170,7 +215,7 @@ export function PackageEditor({ pkg, onChanged }: { pkg: Package; onChanged: () 
           )}
         </div>
       ))}
-      <Modal open={confirm} onClose={() => setConfirm(false)} title={`Publish to ${youtube ? "YouTube" : "Instagram"}`}
+      <Modal open={confirm} onClose={() => setConfirm(false)} title={`Publish to ${platformName(pkg.platform)}`}
         footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
           <Button loading={busy} disabled={Boolean(choiceProblem(when))} onClick={publish}>{when.mode === "later" ? "Schedule" : "Publish now"}</Button></>}>
         <div className="space-y-4">

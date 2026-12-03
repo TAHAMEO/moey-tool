@@ -158,7 +158,7 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
         </div>
       ) : null}
 
-      {ready && <LocalAIBehaviour admin={admin} />}
+      {ready && <LocalAIBehaviour admin={admin} fastModel={data?.fast_model ?? null} fastSuggestion={data?.fast_suggestion ?? "qwen2.5:3b"} />}
 
       {others.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-[13px]">
@@ -178,10 +178,11 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
 }
 
 const TASK_LABELS: Record<string, string> = { assistant: "Brain Chat", intent: "Understanding a message", editorial: "Choosing the story",
-  second_look: "Checking a clip", rerank: "Ranking clips", metadata: "Titles and descriptions", chat_reply: "Answering" };
+  second_look: "Checking a clip", rerank: "Ranking clips", metadata: "Titles and descriptions", chat_reply: "Answering",
+  chapter_titles: "Chapter names", clip_rerank: "Ranking clips", memory_extract: "Remembering" };
 
 /** How the local model works (thinking, time limit, the assistant's access) and what it did lately. */
-function LocalAIBehaviour({ admin }: { admin: boolean }) {
+function LocalAIBehaviour({ admin, fastModel, fastSuggestion }: { admin: boolean; fastModel: string | null; fastSuggestion: string }) {
   const toast = useToast();
   const { data: settings, reload } = useResource<AllSettings>("/settings");
   const { data: activity } = useResource<LocalAIActivity>("/providers/local/activity", { poll: 15000 });
@@ -208,6 +209,17 @@ function LocalAIBehaviour({ admin }: { admin: boolean }) {
             { value: "ask", label: "Ask me before changing settings" }]} />
           <p className="mt-1 text-[12px] text-muted">Spending money, publishing without asking and deleting files sooner always ask first.</p>
         </div>
+      </div>
+      <div>
+        <Toggle checked={ai.fast_easy_jobs ?? true} disabled={!admin} onChange={(v) => set({ fast_easy_jobs: v })}
+          label="Small fast model for easy jobs"
+          description="Titles, tags, captions, chapter names and understanding your messages go to a small model without thinking — seconds instead of minutes on a CPU. Choosing and editing clips keeps the big model." />
+        {(ai.fast_easy_jobs ?? true) && (
+          <p className="mt-1 text-[12px] text-muted">
+            {fastModel ? <>Easy jobs use <span className="font-medium text-text">{fastModel}</span>.</>
+              : <>No small model is installed yet: download <span className="font-medium text-text">{fastSuggestion}</span> above (about 2 GB). Until then easy jobs use your other model, without thinking.</>}
+          </p>
+        )}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>

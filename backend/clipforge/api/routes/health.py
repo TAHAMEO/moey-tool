@@ -5,8 +5,8 @@ from __future__ import annotations
 import shutil
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -16,7 +16,7 @@ from ...db.models import WorkerHeartbeat
 from ...media import ffmpeg_tools
 from ...media import models as model_registry
 from ...services.redis_client import get_redis
-from ..deps import Principal, admin
+from ..deps import Principal, admin, client_ip
 
 router = APIRouter(tags=["health"])
 
@@ -65,6 +65,18 @@ def ready(db: Session = Depends(get_db)):
     checks = _checks(db)
     ok = checks["database"]["ok"] and checks["ffmpeg"]["ok"]
     return JSONResponse({"ready": ok, "workers": checks["workers"]["ok"]}, status_code=200 if ok else 503)
+
+
+@router.get("/diagnostics/report")
+def error_report(request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> Response:
+    """One zip to send when something goes wrong: version, checks, recent failures and the end of the logs
+    — without videos, keys, passwords or account tokens (see services/error_report.py)."""
+    from ...security.audit import audit
+    from ...services import error_report as report
+
+    name, data = report.build(db, diagnostics(db, principal))
+    audit(db, "admin.error_report", user_id=principal.id, ip=client_ip(request))
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/diagnostics")

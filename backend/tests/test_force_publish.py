@@ -1,0 +1,155 @@
+"""Force publish: the owner's chosen videos go out now, ahead of other work, with no schedule and no
+CLIPFORGE daily limit; platform limits (YouTube quota, channel upload limit) are waited out and the
+video then goes out by itself. CONTRACT tests against the local fake of YouTube's documented API."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import delete, select
+
+from clipforge.db.base import session_scope, utcnow
+from clipforge.db.models import Job, OutputPackage, PlatformQuotaUsage
+from clipforge.platforms import google
+from clipforge.publishing import schedule
+from clipforge.services import app_settings, control
+from tests.conftest import connect
+from tests.test_publishing import _make_package
+from tests.test_scheduling import _get, _jobs, _run_default
+
+pytestmark = pytest.mark.contract
+
+
+def _force_on(**extra) -> None:
+    with session_scope() as db:
+        app_settings.update_section(db, "publishing", {"force_publish": True, **extra})
+
+
+def _clip_of(package_id: uuid.UUID) -> str:
+    with session_scope() as db:
+        return str(db.get(OutputPackage, package_id).clip_id)
+
+
+def test_force_publish_must_be_switched_on(platforms, tmp_path, owner_client):
+    connect("youtube", "UC_OWNER")
+    package_id = _make_package(tmp_path, "youtube")
+    off = owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]})
+    assert off.status_code == 409 and off.json()["error"]["code"] == "force_off"
+    assert _jobs(package_id) == []
+    _force_on(policy="draft_only")
+    drafts = owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]})
+    assert drafts.status_code == 409 and drafts.json()["error"]["code"] == "draft_only"
+    empty = owner_client.post("/api/packages/force-publish", json={})
+    assert empty.status_code == 400
+
+
+def test_forced_videos_skip_the_daily_limit_and_go_first(platforms, tmp_path, owner_client):
+    connect("youtube", "UC_OWNER")
+    _force_on(max_per_day_youtube=0)  # CLIPFORGE's own limit: nothing a day — unless forced
+    normal = _make_package(tmp_path, "youtube", noise=True)  # a different file (same file = duplicate)
+    forced = _make_package(tmp_path, "youtube")
+    assert owner_client.post(f"/api/packages/{normal}/publish").status_code == 200
+    res = owner_client.post("/api/packages/force-publish", json={"clip_ids": [_clip_of(forced)], "platforms": ["youtube"]})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert [s["package_id"] for s in body["started"]] == [str(forced)] and body["skipped"] == []
+    job = _jobs(forced)[0]
+    assert job.priority == schedule.FORCE_PRIORITY < schedule.PUBLISH_PRIORITY and job.max_attempts == schedule.FORCE_ATTEMPTS
+    _run_default()  # one job: the forced one goes first, although it was asked for later
+    assert _get(forced).status == "published" and _get(forced).force is True
+    assert _get(normal).status == "approved"
+    _run_default()  # the normal one meets the daily limit (0) and waits for tomorrow
+    assert _get(normal).status == "scheduled"
+    waiting = [j for j in _jobs(normal) if j.status == "queued"]
+    assert waiting and waiting[0].run_after > utcnow() + timedelta(minutes=30)
+    # Forcing it again: already-published videos are skipped, with the reason.
+    again = owner_client.post("/api/packages/force-publish", json={"package_ids": [str(forced), str(normal)]}).json()
+    assert [s["package_id"] for s in again["skipped"]] == [str(forced)] and "Already published" in again["skipped"][0]["reason"]
+    assert [s["package_id"] for s in again["started"]] == [str(normal)]
+    assert _get(normal).scheduled_at is None and _get(normal).status == "approved"
+    _run_default()  # forced now: the daily limit no longer holds it back
+    assert _get(normal).status == "published"
+
+
+def test_forced_video_waits_for_the_quota_reset_then_goes_out(platforms, tmp_path, owner_client):
+    from zoneinfo import ZoneInfo
+
+    connect("youtube", "UC_OWNER")
+    _force_on()
+    package_id = _make_package(tmp_path, "youtube")
+    platforms.quota_exceeded = True
+    assert owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]}).status_code == 200
+    _run_default()
+    later = [j for j in _jobs(package_id) if j.status == "queued"]
+    assert len(later) == 1 and later[0].priority == schedule.FORCE_PRIORITY
+    assert later[0].status_label == "Waiting for the platform's limit to reset"
+    reset = later[0].run_after.astimezone(ZoneInfo("America/Los_Angeles"))
+    assert (reset.hour, reset.minute) == (0, 10)
+    assert _get(package_id).status == "scheduled" and _get(package_id).force is True
+    with session_scope() as db:
+        assert google.quota_remaining(db) == 0  # YouTube's word wins: nothing more is tried today
+        detail = db.execute(select(Job).where(Job.id == later[0].id)).scalar_one()
+        assert detail.status_label.startswith("Waiting")
+    # The video shows what it waits for.
+    project = owner_client.get(f"/api/projects/{_project_of(package_id)}").json()
+    pkg = project["clips"][0]["packages"][0]
+    assert pkg["force"] is True and pkg["publish_job"]["label"].startswith("Waiting")
+    # Next day: the quota is back and the waiting job runs by itself.
+    platforms.quota_exceeded = False
+    with session_scope() as db:
+        db.execute(delete(PlatformQuotaUsage))
+        db.get(Job, later[0].id).run_after = utcnow()
+    _run_default()
+    assert _get(package_id).status == "published"
+
+
+def test_channel_upload_limit_is_waited_out(platforms, tmp_path, owner_client):
+    connect("youtube", "UC_OWNER")
+    _force_on()
+    package_id = _make_package(tmp_path, "youtube")
+    platforms.insert_error = "uploadLimitExceeded"
+    owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]})
+    _run_default()
+    later = [j for j in _jobs(package_id) if j.status == "queued"]
+    assert len(later) == 1 and later[0].status_label == "Waiting: YouTube channel upload limit"
+    assert timedelta(hours=3) < later[0].run_after - utcnow() <= timedelta(hours=4, minutes=1)
+    assert _get(package_id).status == "scheduled"
+
+
+def test_emergency_stop_ends_force_publishing(platforms, tmp_path, owner_client):
+    connect("youtube", "UC_OWNER")
+    _force_on()
+    package_id = _make_package(tmp_path, "youtube")
+    platforms.quota_exceeded = True
+    owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]})
+    _run_default()
+    assert _get(package_id).status == "scheduled"
+    with session_scope() as db:
+        control.apply(db, "emergency_stop", user_id=None)
+    assert _get(package_id).status == "ready" and _get(package_id).force is False
+    # While stopped, forcing is refused per platform (with the reason) instead of starting anything.
+    res = owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]}).json()
+    assert res["started"] == [] and "switched off or stopped" in res["skipped"][0]["reason"]
+
+
+def test_videos_that_failed_their_checks_are_not_forced(platforms, tmp_path, owner_client):
+    from clipforge.db.models import Render
+
+    connect("youtube", "UC_OWNER")
+    _force_on()
+    package_id = _make_package(tmp_path, "youtube")
+    with session_scope() as db:
+        render = db.get(Render, db.get(OutputPackage, package_id).render_id)
+        render.quality_report = {"passed": False}
+    res = owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]}).json()
+    assert res["started"] == [] and "quality checks" in res["skipped"][0]["reason"]
+    assert _get(package_id).force is False and _jobs(package_id) == []
+
+
+def _project_of(package_id: uuid.UUID) -> str:
+    from clipforge.db.models import Clip
+
+    with session_scope() as db:
+        return str(db.get(Clip, db.get(OutputPackage, package_id).clip_id).project_id)

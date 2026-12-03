@@ -244,6 +244,12 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
   );
 }
 
+const QUOTA_NAMES: Record<string, string> = {
+  "videos.insert": "uploads", "captions.insert": "caption tracks", "thumbnails.set": "thumbnails", "playlistItems.insert": "playlists",
+  "search.list": "trend searches", "videos.list": "checks", "videos.update": "updates", "captions.list": "caption checks",
+  "channels.list": "channel checks", "playlistItems.list": "upload lists", "captions.download": "caption downloads",
+};
+
 export function AccountsSection() {
   const toast = useToast();
   const { can } = useAuth();
@@ -387,9 +393,17 @@ export function AccountsSection() {
         </Row>
       )}
       {data && (
-        <Row className="text-[12px] text-muted">
-          YouTube API quota left today: <span className="font-medium tabular-nums text-text">{data.youtube_quota_remaining.toLocaleString()}</span> units
-          {" "}(one Short with captions and a thumbnail uses about 2,100). Uploads that would exceed it are rescheduled automatically.
+        <Row className="space-y-2 text-[12px] text-muted">
+          <p>
+            YouTube API quota left today: <span className="font-medium tabular-nums text-text">{data.youtube_quota_remaining.toLocaleString()}</span>
+            {data.youtube_quota && <> of {data.youtube_quota.limit.toLocaleString()} units — about <span className="font-medium text-text">{data.youtube_quota.uploads_left}</span> more Short{data.youtube_quota.uploads_left === 1 ? "" : "s"}</>}
+            {" "}(one Short with captions and a thumbnail uses about {(data.youtube_quota?.upload_cost ?? 2100).toLocaleString()}). Uploads that would exceed it wait for the reset and then go out by themselves;
+            trend searches stop early to keep room for the Shorts waiting today.
+          </p>
+          {data.youtube_quota?.warning && <p className="font-medium text-warning">{data.youtube_quota.warning}</p>}
+          {data.youtube_quota && Object.keys(data.youtube_quota.by_operation).length > 0 && (
+            <p>Used today by: {Object.entries(data.youtube_quota.by_operation).map(([op, units]) => `${QUOTA_NAMES[op] ?? op} ${units.toLocaleString()}`).join(" · ")}</p>
+          )}
         </Row>
       )}
 

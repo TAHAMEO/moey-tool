@@ -21,7 +21,11 @@ function clipSeconds(clip: Clip): number {
   return t?.segments?.length ? t.segments.reduce((sum, s) => sum + (s.end_s - s.start_s), 0) : clip.end_s - clip.start_s;
 }
 
-export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; onChanged: () => void; technical?: boolean }) {
+export function ClipCard({ clip, onChanged, technical = false, selected, onSelect, forceEnabled = false }: {
+  clip: Clip; onChanged: () => void; technical?: boolean;
+  /** Force publish: the clip can be ticked to go out with the others chosen. */
+  selected?: boolean; onSelect?: (value: boolean) => void; forceEnabled?: boolean;
+}) {
   const toast = useToast();
   const { can } = useAuth();
   const renders = clip.renders.filter((r) => r.status === "done");
@@ -45,7 +49,14 @@ export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; o
   }
 
   return (
-    <Card className="animate-fade-up overflow-hidden">
+    <Card className={clsx("animate-fade-up overflow-hidden", selected && "ring-2 ring-primary")}>
+      {onSelect && (
+        <label className="flex cursor-pointer items-center gap-2 border-b border-border bg-surface-2 px-4 py-2 text-[13px]">
+          <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={!!selected} onChange={(e) => onSelect(e.target.checked)} />
+          <span className="font-medium">{selected ? "Selected for force publish" : "Select for force publish"}</span>
+          <span className="ml-auto text-[12px] text-muted">{clip.packages.map((p) => platformName(p.platform)).join(" · ")}</span>
+        </label>
+      )}
       <div className="grid gap-0 md:grid-cols-[minmax(0,280px)_1fr]">
         <div className="border-b border-border bg-black/90 md:border-b-0 md:border-r">
           {render?.video_url ? (
@@ -160,7 +171,7 @@ export function ClipCard({ clip, onChanged, technical = false }: { clip: Clip; o
       </div>
       {clip.packages.length > 0 && (
         <div className="grid gap-4 border-t border-border p-5 lg:grid-cols-2">
-          {clip.packages.map((pkg) => <PackageEditor key={pkg.id} pkg={pkg} onChanged={onChanged} />)}
+          {clip.packages.map((pkg) => <PackageEditor key={pkg.id} pkg={pkg} onChanged={onChanged} forceEnabled={forceEnabled} />)}
         </div>
       )}
     </Card>

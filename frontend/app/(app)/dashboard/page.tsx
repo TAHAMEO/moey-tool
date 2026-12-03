@@ -10,7 +10,7 @@ import { Button, Card, EmptyState, Modal, PageHeader, ProgressBar, SectionHeader
 import { api, money, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { JobSummary, ProjectSummary, ScheduleItem } from "@/lib/types";
+import type { JobSummary, ProjectSummary, ScheduleItem, YouTubeQuota } from "@/lib/types";
 
 const JOB_NAMES: Record<string, string> = {
   "workflow.video": "Video production", "workflow.publish": "Publishing", "batch.ingest_file": "Taking in a video from a watched folder",
@@ -18,7 +18,7 @@ const JOB_NAMES: Record<string, string> = {
 };
 
 type Usage = { today_usd: number; month_usd: number; budgets: { daily: number; monthly: number }; cache_hits_month: number };
-type Connections = { accounts: { platform: string; status: string }[]; youtube_quota_remaining: number };
+type Connections = { accounts: { platform: string; status: string }[]; youtube_quota_remaining: number; youtube_quota?: YouTubeQuota };
 type Diagnostics = Record<string, { ok?: boolean; [k: string]: unknown }>;
 
 /** First-run guidance; disappears when everything is done (or when dismissed on this device). */
@@ -146,8 +146,15 @@ export default function DashboardPage() {
         <Stat label="AI spend this month" value={usage ? money(usage.month_usd) : "—"} icon={<DollarSign className="size-4" />}
           hint={usage ? `budget ${money(usage.budgets.monthly)} · ${usage.cache_hits_month} cached answers` : undefined} />
         <Stat label="YouTube quota left" value={connections ? connections.youtube_quota_remaining.toLocaleString() : "—"}
-          icon={<Gauge className="size-4" />} hint="units today (resets midnight PT)" />
+          icon={<Gauge className="size-4" />}
+          hint={connections?.youtube_quota ? `≈ ${connections.youtube_quota.uploads_left} more Short${connections.youtube_quota.uploads_left === 1 ? "" : "s"} today · resets midnight PT` : "units today (resets midnight PT)"} />
       </div>
+      {connections?.youtube_quota?.warning && connections.accounts.some((a) => a.platform === "youtube") && (
+        <Card className="mt-3 flex items-start gap-2 border-warning/40 bg-warning-soft p-3 text-[13px]">
+          <Gauge className="mt-0.5 size-4 shrink-0 text-warning" />
+          <p>{connections.youtube_quota.warning} <span className="text-muted">Quota resets {formatWhen(connections.youtube_quota.resets_at)}.</span></p>
+        </Card>
+      )}
 
       <SetupChecklist connections={connections} projects={projects} diagnostics={diagnostics} />
 

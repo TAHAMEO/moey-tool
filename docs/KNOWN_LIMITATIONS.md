@@ -62,7 +62,14 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   every Short made from one credits the creator and waits for your OK (YouTube can claim the views,
   block the Short or give a copyright strike for reposts; whether you may reuse a video is your call).
   YouTube's API has no Shorts chart: "trending Shorts" are the week's most viewed short videos tagged
-  #shorts. Music videos and videos under a minute are skipped by default.
+  #shorts. Music videos are skipped by default.
+- **Force publish** skips only CLIPFORGE's own limits and schedules. Platform limits (YouTube's daily
+  API quota, a channel's upload limit, Instagram's 24-hour limit, TikTok's rate limits) are waited
+  out, not bypassed, and unverified Google projects still upload as private. The channel upload limit
+  isn't announced by YouTube, so a forced video re-checks it every 4 hours.
+- **YouTube quota counts are CLIPFORGE's own estimate** (YouTube's published unit costs). Other apps
+  using the same Google project aren't counted; when YouTube answers "quota exceeded" CLIPFORGE stops
+  for the day.
 
 - **Other people's videos** are downloaded only when anyone can watch them without signing in,
   and only while *Settings → Sources → public downloads* is on. Whether you may reuse them is your
@@ -127,7 +134,12 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Local language models on a CPU are slow** (1–3B models: seconds for short answers, ~1 minute
   for memory extraction) and noticeably weaker than cloud models: titles can be generic and
   second opinions often disagree. Long AI tasks run in the background, but a busy main worker
-  delays other background work; add a GPU, use a cloud model, or run more workers.
+  delays other background work; add a GPU, use a cloud model, or run more workers. Easy jobs go to a
+  small model without thinking (on by default); the speed-up was checked against a fake model server,
+  not timed with real models on a real PC.
+- **Error report**: it holds log *files* (the Windows app writes one per part) and the last lines the
+  API process logged. In a Docker install the workers log to the container output, so their lines are
+  only in the report as job errors and job steps (`docker compose logs` has the rest).
 - **Analytics and learning need time and data**: platform analytics arrive with a delay
   (YouTube Analytics typically 1–3 days), Instagram no longer reports impressions for Reels, and
   an experiment needs at least 8 published videos per arm before it concludes. Until then the

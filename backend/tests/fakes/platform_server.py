@@ -39,6 +39,8 @@ class FakePlatforms:
         self.published: dict[str, dict] = {}
         self.fail_next_chunk = False
         self.quota_exceeded = False
+        #: Another reason YouTube refuses an upload with 403 (e.g. "uploadLimitExceeded" for the channel's limit).
+        self.insert_error: str | None = None
         self.requests: list[dict] = []
         self.analytics_rows: dict[str, list] = {}
         #: video id -> [[elapsedVideoTimeRatio, audienceWatchRatio, relativeRetentionPerformance], ...]
@@ -200,6 +202,9 @@ class FakePlatforms:
                 if path == "/upload/youtube/v3/videos" and q.get("uploadType") == "resumable":
                     if server.quota_exceeded:
                         return self._send(403, {"error": {"code": 403, "message": "quota", "errors": [{"reason": "quotaExceeded"}]}})
+                    if server.insert_error:
+                        return self._send(403, {"error": {"code": 403, "message": server.insert_error,
+                                                          "errors": [{"reason": server.insert_error}]}})
                     sid = uuid.uuid4().hex
                     meta = json.loads(body or b"{}")
                     server.uploads[sid] = {"received": 0, "total": int(self.headers["X-Upload-Content-Length"]), "meta": meta}

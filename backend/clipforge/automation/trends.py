@@ -112,12 +112,19 @@ def youtube_trending(db: Session, auth: youtube.Auth, region: str, *, max_result
     return out
 
 
+def upload_reserve(db: Session) -> int:
+    """Quota kept for uploads: at least QUOTA_RESERVE, more when more Shorts wait to go out today."""
+    from ..publishing import schedule
+
+    return max(QUOTA_RESERVE, schedule.youtube_uploads_waiting(db) * google.UPLOAD_COST)
+
+
 def youtube_search(db: Session, auth: youtube.Auth, query: str, region: str, *, days: int = 7,
                    creative_commons: bool = False, channel_id: str | None = None, max_results: int = 10,
                    duration: str | None = None) -> list[Signal]:
     """Most viewed recent videos for a query (``search.list`` + one ``videos.list`` for their numbers,
     tags and category). ``duration``: YouTube's ``videoDuration`` filter (``short`` = under 4 minutes)."""
-    if google.quota_remaining(db) < QUOTA_RESERVE + google.QUOTA_COST["search.list"]:
+    if google.quota_remaining(db) < upload_reserve(db) + google.QUOTA_COST["search.list"]:
         raise PlatformError("youtube", "Saving today's YouTube quota for uploads; searches resume tomorrow.",
                             reason="quota_reserve")
     params = {"part": "snippet", "q": query, "type": "video", "order": "viewCount", "regionCode": region,
