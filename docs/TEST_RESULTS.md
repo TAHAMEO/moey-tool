@@ -4,6 +4,26 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Force publish, quota saver, error report, fast local AI (2026-12-03, 0.5.3)
+
+Full backend suite: **449 passed, 0 failed, 6 skipped** (the same environment-only skips). New tests:
+
+| File | Tests | What |
+|---|---|---|
+| `test_force_publish.py` | 6 | switch off → refused, *Drafts only* → refused, nothing chosen → refused; a forced video skips CLIPFORGE's daily limit and runs before a normal post asked for earlier (priority 5, 10 tries); re-forcing skips the published one; YouTube "quota exceeded" → waits until 00:10 Pacific, the page shows what it waits for, then it posts by itself; YouTube channel upload limit → waits about 4 hours; emergency stop ends force; clips that failed the quality checks are not forced |
+| `test_quota_saver.py` | 4 | what used the quota (per operation), how many Shorts still fit, warning when the Shorts waiting today don't fit, YouTube's own "quota exceeded" trusted over CLIPFORGE's count, a raised daily quota, trend searches stop early to keep room for waiting uploads |
+| `test_error_report.py` | 3 | private values removed from settings, the zip holds the report, checks, failed jobs, settings and the end of each log with no keys/tokens, admin only |
+| `test_fast_local_ai.py` | 4 | picking the small model, easy jobs (titles, tags, chapter names, understanding a message) use it without thinking while clip choice keeps the big model, the switch, the status shows the model |
+
+Also fixed while testing: a publish job that had to wait (quota, daily limit) was not re-queued with
+its wait time because its de-duplication key matched the job still running, so it was retried only by
+the 5-minute check. It now gets its own key and waits until the right time.
+
+The video page (tick clips, *Force publish selected*, confirm box, waiting banner), the dashboard quota
+warning and Settings → Publishing were built (`next build`) and rendered in Chromium against sample
+data at desktop and phone width: no console errors, no sideways scrolling. Not run here: real YouTube
+uploads and a real small model in Ollama (the tests use local fakes of their documented APIs).
+
 ## Trending videos as a Full automation source (2026-11-29, 0.5.1)
 
 Full backend suite: **430 passed, 0 failed, 6 skipped** (the same environment-only skips). The last two

@@ -202,19 +202,47 @@ QUOTA_COST = {"videos.list": 1, "channels.list": 1, "videos.insert": 1600, "vide
               "captions.download": 200, "captions.update": 450, "thumbnails.set": 50, "playlistItems.insert": 50,
               "search.list": 100, "playlistItems.list": 1}
 DAILY_QUOTA = 10_000
+#: One Short on YouTube: the upload, its caption track, the thumbnail, a playlist entry and a few checks.
+UPLOAD_COST = (QUOTA_COST["videos.insert"] + QUOTA_COST["captions.insert"] + QUOTA_COST["thumbnails.set"]
+               + QUOTA_COST["playlistItems.insert"] + 4 * QUOTA_COST["videos.list"])
+
+
+def _quota_day() -> str:
+    return utcnow().astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
+
+
+def _quota_row(db: Session, *, create: bool = False) -> PlatformQuotaUsage | None:
+    day = _quota_day()
+    row = db.execute(select(PlatformQuotaUsage).where(PlatformQuotaUsage.platform == "youtube",
+                                                      PlatformQuotaUsage.day == day)).scalar_one_or_none()
+    if row is None and create:
+        row = PlatformQuotaUsage(platform="youtube", day=day, units=0, calls=0, operations={}, exhausted=False)
+        db.add(row)
+    return row
+
+
+def daily_quota(db: Session) -> int:
+    """The project's daily YouTube API quota: 10,000 units unless Google granted more (Settings → Publishing)."""
+    from ..services import app_settings
+
+    return int(app_settings.get_section(db, "publishing").youtube_daily_quota)
 
 
 def record_quota(db: Session, operation: str) -> int:
-    day = utcnow().astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
-    row = db.execute(select(PlatformQuotaUsage).where(PlatformQuotaUsage.platform == "youtube",
-                                                      PlatformQuotaUsage.day == day)).scalar_one_or_none()
-    if row is None:
-        row = PlatformQuotaUsage(platform="youtube", day=day, units=0, calls=0)
-        db.add(row)
-    row.units += QUOTA_COST.get(operation, 1)
-    row.calls += 1
+    row = _quota_row(db, create=True)
+    cost = QUOTA_COST.get(operation, 1)
+    row.units = (row.units or 0) + cost
+    row.calls = (row.calls or 0) + 1
+    row.operations = {**(row.operations or {}), operation: int((row.operations or {}).get(operation, 0)) + cost}
     db.flush()
     return row.units
+
+
+def mark_quota_exhausted(db: Session) -> None:
+    """YouTube answered "quota exceeded": its count is the real one, so nothing more is tried until the reset."""
+    row = _quota_row(db, create=True)
+    row.exhausted = True
+    db.flush()
 
 
 def next_quota_reset() -> datetime:
@@ -225,7 +253,33 @@ def next_quota_reset() -> datetime:
 
 
 def quota_remaining(db: Session) -> int:
-    day = utcnow().astimezone(ZoneInfo("America/Los_Angeles")).date().isoformat()
-    row = db.execute(select(PlatformQuotaUsage).where(PlatformQuotaUsage.platform == "youtube",
-                                                      PlatformQuotaUsage.day == day)).scalar_one_or_none()
-    return DAILY_QUOTA - (row.units if row else 0)
+    row = _quota_row(db)
+    if row is not None and row.exhausted:
+        return 0
+    return daily_quota(db) - (row.units if row else 0)
+
+
+def quota_status(db: Session, *, waiting_uploads: int = 0) -> dict:
+    """Today's YouTube quota for the dashboard: used, left, what used it, Shorts that still fit, and a
+    warning when the Shorts waiting to go out today don't fit."""
+    row = _quota_row(db)
+    limit = daily_quota(db)
+    remaining = quota_remaining(db)
+    uploads_left = max(0, remaining // UPLOAD_COST)
+    if row is not None and row.exhausted:
+        warning = "YouTube says today's quota is used up. Uploads wait for the reset and then go out by themselves."
+    elif uploads_left == 0:
+        warning = "Not enough quota left today for another Short. Uploads wait for the reset and then go out by themselves."
+    elif waiting_uploads > uploads_left:
+        warning = (f"{waiting_uploads} Shorts are waiting but only about {uploads_left} fit in today's quota; "
+                   "the rest go out after the reset.")
+    elif uploads_left <= 1:
+        warning = "Only about one more Short fits in today's quota."
+    else:
+        warning = None
+    return {"limit": limit, "used": row.units if row else 0,
+            "remaining": remaining, "upload_cost": UPLOAD_COST, "uploads_left": uploads_left,
+            "waiting_uploads": waiting_uploads, "exhausted": bool(row is not None and row.exhausted),
+            "resets_at": next_quota_reset().isoformat(),
+            "by_operation": dict(sorted(((row.operations or {}) if row else {}).items(), key=lambda kv: -kv[1])),
+            "warning": warning}

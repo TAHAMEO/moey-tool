@@ -31,6 +31,20 @@ usually better decisions, more time per answer on a CPU. The reasoning gets its 
 cannot use up the answer's tokens. If a model still spends everything on thinking and returns no
 answer, it is asked once more without thinking. Answers are validated exactly as before.
 
+## Small fast model for easy jobs
+
+**Small fast model for easy jobs** (Settings → AI → Local AI, on by default) sends the easy jobs —
+titles, tags, descriptions and captions (`metadata`), chapter names, understanding a chat message
+(`intent`), short chat answers and memory notes — to a small model on this PC **without thinking**.
+On a CPU that is seconds instead of minutes. Choosing, ranking and editing clips (Perfect 30, Funny,
+re-ranking, the second look) and the assistant's actions keep the big editorial model.
+
+The small model is the first installed of `qwen2.5:3b`, `llama3.2:3b`, `qwen3:4b`, `phi3.5`,
+`gemma2:2b`, `qwen2.5:1.5b`, else the largest other installed 1.5–4.5B model (1B models are too weak
+for good titles). You can name another one (`fast_model`). With no small model installed, easy jobs
+use the usual model but still skip thinking; the Local AI card suggests downloading Qwen 2.5 3B
+(about 2 GB). Every answer is validated exactly as before, and a failing model falls back as before.
+
 ## The assistant (Brain Chat) with full access
 
 The assistant can change **any setting** (114 of them, read from the settings models with their
@@ -80,6 +94,11 @@ Skills steer decisions; they never bypass a check: every answer is still validat
 schema and the editorial rules.
 
 ## Tests
+
+`tests/test_fast_local_ai.py` (contract, fake Ollama): which small model is picked; easy jobs use it
+without thinking while editorial jobs keep the big model with thinking; switched off restores the old
+routing; without a small model easy jobs still skip thinking; the Local AI status names the model.
+
 
 `tests/test_local_ai_agent.py` (12): thinking with its own budget, the retry without thinking,
 the local time limit (a 2 s answer with a 1 s task limit succeeds), the activity endpoint, the

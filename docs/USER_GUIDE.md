@@ -121,6 +121,36 @@ chat ("publish clip 1 tomorrow at 6pm"). Times are in your own time zone.
   back to private meanwhile); *emergency stop* cancels every schedule. *Pause* only stops
   CLIPFORGE's own work — posts already handed to YouTube still go live.
 
+### Force publish (publish now, no matter what)
+
+Switch on **Force publish** in Settings → Publishing. Then, on a video in My Videos:
+
+- tick the clips you want (or **Select all**), press **Force publish selected**, choose the platforms
+  and confirm — or press **Force publish** on one clip's package;
+- they go out **right away, ahead of everything else**: no schedule, no best hour, and CLIPFORGE's own
+  daily limits (Settings → Publishing → *uploads per day*) don't apply to them;
+- a **platform's own limit can't be skipped** — YouTube's daily API quota, your channel's upload
+  limit, Instagram's 24-hour limit, TikTok's rate limits. A forced video then shows *Waiting for the
+  platform's limit to reset* with the time of the next try, and **goes out by itself** after the
+  reset (YouTube's quota resets at midnight Pacific Time; the channel upload limit is checked again
+  every 4 hours). **Try again now** retries at once; **Stop** ends the force publish;
+- forced videos still pass the quality checks first. *Emergency stop*, *Hold publishing* and *Drafts
+  only* still stop them (the emergency stop also ends force publishing).
+
+Posting many videos a day can get a channel reviewed for spam by the platform — force publish is for
+when you've decided that a video must go out now.
+
+### YouTube quota
+
+Every YouTube upload uses about **2,100 units** of your Google project's daily API quota (10,000 unless
+Google granted you more — set yours in Settings → Publishing). The Dashboard and Settings → Accounts
+show the units left, **about how many more Shorts fit today**, what used the quota (uploads, caption
+tracks, trend searches…), and a warning when the Shorts waiting to go out today don't fit. Uploads
+that don't fit wait for the reset and then go out by themselves. Full automation's trend searches
+stop early to keep room for the Shorts waiting today. When YouTube itself says the quota is used up,
+CLIPFORGE believes it (its own count can differ, e.g. when another app uses the same Google project)
+and tries nothing more until the reset.
+
 ### Processing a whole folder
 
 **My Videos → Process a folder** runs one recipe over many videos:
@@ -241,7 +271,7 @@ kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 
 | Section | |
 |---|---|
-| Publishing | Ask me first / Publish automatically / Drafts only; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels, Pinterest); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); Pinterest link to the full video; made-for-kids |
+| Publishing | Ask me first / Publish automatically / Drafts only; **Force publish** (see above); your YouTube API quota; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels, Pinterest); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); Pinterest link to the full video; made-for-kids |
 | Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages, Pinterest and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; the Pinterest board; a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
 | Sources | Download public videos (on/off): YouTube, Instagram, TikTok, Facebook, Twitch past broadcasts and clips, Pinterest, X, Vimeo, Reddit, Dailymotion — up to Full HD |
 | Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
@@ -250,8 +280,8 @@ kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 | Media library | Music, sound effects, B-roll, logos and original masters — only files you confirm you have the rights to |
 | Automation & safety | Pause, emergency stop, per-integration switches, storage clean-up |
 | Account & security | Password, people and roles (owner), activity log (admins) |
-| Your data | Export everything, export memory, back up now, delete all content (owner) |
-| Advanced | Technical details and system diagnostics |
+| Your data | Export everything, export memory, back up now, **download error report**, delete all content (owner) |
+| Advanced | Technical details, system diagnostics and the error report |
 
 ### Clean cuts, smooth motion, frame rate and framing
 
@@ -349,6 +379,11 @@ uploads from unverified API projects private until the project passes YouTube's 
 
 **Can I undo a strategy change?** Yes: Learning Center → Strategy & tests → *Make active* on any
 earlier version.
+
+**Something isn't working — what do I send?** Settings → Your data → **Download error report** (or
+Settings → Advanced). It is one zip with the version, the system checks, what failed in the last 7 days
+and the end of the logs. Keys, passwords, account tokens and e-mail addresses are removed, and no
+videos or transcripts are in it.
 
 **How do I stop everything immediately?** Say `emergency stop` in Brain Chat or use the button on
 the Dashboard. It cancels running jobs and blocks publishing and external AI until you clear it.

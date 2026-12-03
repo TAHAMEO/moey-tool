@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ExternalLink, RotateCcw, Trash2, Zap } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import { ChapterList } from "@/components/videos/EditorialPanel";
 import { api, formatDate, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { AllSettings, JobDetail, ProjectDetail } from "@/lib/types";
+import type { AllSettings, ForcePublishResult, JobDetail, ProjectDetail } from "@/lib/types";
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -24,6 +24,11 @@ export default function ProjectPage() {
   const { data: settings } = useResource<AllSettings>("/settings");
   const technical = settings?.ui.show_diagnostics ?? false;
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [forcePlatforms, setForcePlatforms] = useState<string[] | null>(null);
+  const [confirmForce, setConfirmForce] = useState(false);
+  const [forcing, setForcing] = useState(false);
+  const forceOn = Boolean(settings?.publishing.force_publish) && can("editor");
 
   if (!project) {
     return <div className="mx-auto max-w-6xl space-y-4 px-4 py-8 sm:px-6"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64" /></div>;
@@ -31,6 +36,36 @@ export default function ProjectPage() {
   const workflow = project.jobs.find((j) => j.type === "workflow.video");
   const running = workflow && ["queued", "running", "waiting", "paused"].includes(workflow.status);
   const access = project.access;
+
+  // Clips that can still go out (a package not yet published).
+  const publishable = project.clips.filter((c) => c.packages.some((p) => p.status !== "published"));
+  const platformsOf = [...new Set(project.clips.filter((c) => picked.has(c.id)).flatMap((c) => c.packages.map((p) => p.platform)))];
+  const chosenPlatforms = forcePlatforms ?? platformsOf;
+  const forceCount = project.clips.filter((c) => picked.has(c.id))
+    .flatMap((c) => c.packages).filter((p) => p.status !== "published" && chosenPlatforms.includes(p.platform)).length;
+
+  function pick(clipId: string, value: boolean) {
+    setPicked((prev) => { const next = new Set(prev); if (value) next.add(clipId); else next.delete(clipId); return next; });
+  }
+
+  async function forcePublish() {
+    setForcing(true);
+    try {
+      const res = await api<ForcePublishResult>("/packages/force-publish", {
+        method: "POST", body: { clip_ids: [...picked], platforms: chosenPlatforms },
+      });
+      const skipped = res.skipped.length ? ` ${res.skipped.length} skipped: ${[...new Set(res.skipped.map((s) => s.reason))].join(" ")}` : "";
+      toast(res.started.length ? "success" : "error",
+        res.started.length ? `Force publishing ${res.started.length} video${res.started.length === 1 ? "" : "s"}.${skipped}` : `Nothing was started.${skipped}`);
+      setConfirmForce(false);
+      setPicked(new Set());
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not force publish");
+    } finally {
+      setForcing(false);
+    }
+  }
 
   async function remove() {
     await api(`/projects/${id}`, { method: "DELETE" });
@@ -109,8 +144,26 @@ export default function ProjectPage() {
 
       <ChapterList chapters={project.chapters ?? []} />
 
+      {forceOn && publishable.length > 0 && (
+        <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-2 p-3 text-[13px]">
+          <Zap className="size-4 text-warning" />
+          <span className="font-medium">Force publish</span>
+          <span className="text-muted">{picked.size ? `${picked.size} clip${picked.size === 1 ? "" : "s"} selected` : "tick the clips to publish now"}</span>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(publishable.map((c) => c.id)))}>Select all</Button>
+            {picked.size > 0 && <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>}
+            <Button size="sm" icon={<Zap className="size-3.5" />} disabled={!picked.size}
+              onClick={() => { setForcePlatforms(null); setConfirmForce(true); }}>Force publish selected</Button>
+          </div>
+        </Card>
+      )}
+
       <div className="space-y-5">
-        {project.clips.map((clip) => <ClipCard key={clip.id} clip={clip} onChanged={reload} technical={technical} />)}
+        {project.clips.map((clip) => (
+          <ClipCard key={clip.id} clip={clip} onChanged={reload} technical={technical} forceEnabled={forceOn}
+            selected={picked.has(clip.id)}
+            onSelect={forceOn && clip.packages.some((p) => p.status !== "published") ? (v) => pick(clip.id, v) : undefined} />
+        ))}
         {!running && project.clips.length === 0 && project.errors.length === 0 && (
           <p className="text-sm text-muted">No clips were produced for this project.</p>
         )}
@@ -131,6 +184,26 @@ export default function ProjectPage() {
           {workflow && <JobTimeline jobId={workflow.id} />}
         </details>
       )}
+
+      <Modal open={confirmForce} onClose={() => setConfirmForce(false)} title="Force publish now?"
+        footer={<><Button variant="ghost" onClick={() => setConfirmForce(false)}>Cancel</Button>
+          <Button loading={forcing} disabled={!forceCount} icon={<Zap className="size-3.5" />} onClick={forcePublish}>Publish {forceCount} now</Button></>}>
+        <div className="space-y-3 text-sm">
+          <div className="flex flex-wrap gap-2">
+            {platformsOf.map((pl) => (
+              <label key={pl} className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-[13px]">
+                <input type="checkbox" className="accent-[var(--primary)]" checked={chosenPlatforms.includes(pl)}
+                  onChange={(e) => setForcePlatforms(e.target.checked ? [...chosenPlatforms, pl] : chosenPlatforms.filter((x) => x !== pl))} />
+                {platformName(pl)}
+              </label>
+            ))}
+          </div>
+          <p className="text-muted">
+            {forceCount} video{forceCount === 1 ? "" : "s"} go out right away, ahead of everything else — no schedule, no daily limit.
+            If a platform's own limit is reached (YouTube's daily quota or upload limit, Instagram's 24-hour limit), the rest wait for the reset and then go out by themselves.
+          </p>
+        </div>
+      </Modal>
 
       <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete this project?"
         footer={<><Button variant="ghost" onClick={() => setConfirmDelete(false)}>Cancel</Button><Button variant="danger" onClick={remove}>Delete</Button></>}>

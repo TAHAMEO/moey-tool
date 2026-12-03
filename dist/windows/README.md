@@ -1,16 +1,28 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.5.2.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.3.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.5.2.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.3.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.3** was built with `installer/windows/build.sh 0.5.3` from this source (SHA-256
+dfa1f7200d274766e8591e974c42e7450c00e4b1026db9086b59e35dc7b6a0a6). Changes since 0.5.2:
+*Force publish* (Settings → Publishing; then tick clips on a video's page and press *Force publish
+selected*): they go out now, ahead of other work, with no schedule and no CLIPFORGE daily limit, and
+if YouTube's quota or upload limit is hit they wait for the reset and then go out by themselves.
+YouTube quota saver (what used it, how many Shorts still fit, a warning, trend searches keep room for
+waiting uploads). *Download error report* (Settings → Your data, and Diagnostics). A small fast local
+model for easy AI jobs (titles, tags, chapter names). Also fixed: a post that had to wait now waits
+until the right time instead of being retried every 5 minutes. The payload was checked for the new
+code, pages and the `app/VERSION` file. The backend suite passes (449 passed, 6 environment-only
+skips). CI: WINDOWS_CI_PLACEHOLDER. Not covered: real YouTube uploads and a real small model in Ollama.
 
 **0.5.2** was built with `installer/windows/build.sh 0.5.2` from this source (SHA-256
 4615af36d5264abfd851e2b653732b9e50ff0cdfa2e3b2f4ee26a37901ff585a). Changes since 0.5.1: in Full

@@ -26,6 +26,7 @@ from ...db.base import get_db
 from ...db.models import OAuthState, SocialAccount
 from ...platforms import apps, drive, facebook, google, instagram, pinterest, social, tiktok, youtube
 from ...platforms.http import PlatformError
+from ...publishing import schedule
 from ...security.audit import audit
 from ...security.crypto import delete_secret, store_secret
 from ..deps import Principal, admin, client_ip, current_principal, viewer
@@ -86,6 +87,7 @@ def list_connections(origin: str | None = None, db: Session = Depends(get_db), _
         "accounts": [_account(a) for a in accounts],
         "apps": {**apps.status(db, origin), "youtube_api_key": settings.youtube_api_key is not None},
         "youtube_quota_remaining": google.quota_remaining(db),
+        "youtube_quota": google.quota_status(db, waiting_uploads=schedule.youtube_uploads_waiting(db)),
     }
 
 

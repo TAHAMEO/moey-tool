@@ -116,7 +116,10 @@ function Diagnostics() {
   const { data } = useResource<Diag>(open ? "/diagnostics" : null);
   return (
     <div className="p-4">
-      <button onClick={() => setOpen(!open)} className="text-[13px] font-semibold hover:text-primary">{open ? "Hide" : "Show"} system diagnostics</button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button onClick={() => setOpen(!open)} className="text-[13px] font-semibold hover:text-primary">{open ? "Hide" : "Show"} system diagnostics</button>
+        <a href="/api/diagnostics/report" className="text-[13px] font-medium text-primary hover:underline">Download error report</a>
+      </div>
       {open && (
         <div className="mt-3 space-y-2">
           {data ? Object.entries(data).map(([key, value]) => (

@@ -43,6 +43,11 @@ class AISettings(_Section):
     #: (logged, undoable; spending money and publishing automatically still ask first);
     #: "ask" — propose every change for you to confirm.
     agent_access: Literal["full", "ask"] = "full"
+    #: Easy jobs (titles, tags, captions, chapter names, understanding a chat message) go to a small,
+    #: fast model on this PC without thinking; the big model is kept for choosing and editing clips.
+    fast_easy_jobs: bool = True
+    #: The small model for easy jobs; empty = automatic (the best installed 2–4B model, e.g. qwen2.5:3b).
+    fast_model: str = Field("", max_length=120)
 
 
 class PublishingSettings(_Section):
@@ -75,6 +80,12 @@ class PublishingSettings(_Section):
     #: A held post whose time passed while CLIPFORGE was not running is still
     #: published if it is at most this late; otherwise it waits for the owner.
     late_grace_minutes: int = Field(180, ge=5, le=10080)
+    #: Your Google project's daily YouTube API quota (10,000 unless Google granted you more).
+    youtube_daily_quota: int = Field(10_000, ge=1_000, le=10_000_000)
+    #: Force publish: lets you pick videos that go out right away, ahead of everything else, ignoring
+    #: CLIPFORGE's daily limits and schedules. Platform limits (YouTube quota, upload limits) can't be
+    #: skipped: a forced video waits for the reset and then goes out by itself.
+    force_publish: bool = False
 
     @field_validator("timezone")
     @classmethod

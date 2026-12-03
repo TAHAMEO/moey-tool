@@ -51,6 +51,18 @@ export function DataSection() {
         {can("admin") && <Button size="sm" variant="secondary" loading={backingUp} icon={<Archive className="size-3.5" />} onClick={backup}>Back up now</Button>}
       </Row>
       {can("admin") && (
+        <Row className="space-y-2">
+          <p className="text-[13px] font-semibold">Something not working?</p>
+          <a href="/api/diagnostics/report" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-[13px] font-medium hover:bg-surface-2">
+            <Download className="size-3.5" /> Download error report
+          </a>
+          <p className="text-[12px] text-muted">
+            One zip with the version, the system checks, what failed recently and the end of the logs — send it to whoever helps you.
+            No videos, transcripts, keys, passwords or account tokens are in it.
+          </p>
+        </Row>
+      )}
+      {can("admin") && (
         <Row>
           <p className="text-[13px] font-semibold">Backups</p>
           <p className="mt-0.5 text-[12px] text-muted">A database and memory backup runs every day; the last 14 are kept on the server. Copy them off the server regularly.</p>

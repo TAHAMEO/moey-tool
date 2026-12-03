@@ -10,6 +10,11 @@ from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..publishing import schedule, service
 
 
+#: What a post held back by a limit waits for (shown on the clip).
+WAIT_LABELS = {"quota": "Waiting for the platform's limit to reset", "daily_limit": "Waiting for tomorrow (daily limit)",
+               "upload_limit": "Waiting: YouTube channel upload limit", "ig_limit": "Waiting: Instagram 24-hour limit"}
+
+
 @handler("workflow.publish", queue="default", needs_secrets=True)
 def publish_job(ctx: JobContext) -> dict:
     package_id = uuid.UUID(ctx.payload["package_id"])
@@ -28,9 +33,14 @@ def publish_job(ctx: JobContext) -> dict:
                 package = db.get(OutputPackage, package_id)
                 if package.status != "scheduled":
                     package.status = "scheduled"  # held back by a daily limit or quota (no owner-chosen time)
-                schedule.ensure_job(db, package, user_id=ctx.user_id, exclude=ctx.job_id, not_before=exc.reschedule_at)
+                job = schedule.ensure_job(db, package, user_id=ctx.user_id, exclude=ctx.job_id,
+                                          not_before=exc.reschedule_at)
+                if job is not None and exc.code in WAIT_LABELS:
+                    job.status_label = WAIT_LABELS[exc.code]  # what the next try waits for
                 schedule.refresh_project_status(db, db.get(Clip, package.clip_id).project_id)
-            return {"_label": "Scheduled", "scheduled_at": exc.reschedule_at.isoformat(), "reason": str(exc)}
+                forced = package.force
+            label = "Waiting for the limit to reset" if forced else "Scheduled"
+            return {"_label": label, "scheduled_at": exc.reschedule_at.isoformat(), "reason": str(exc), "force": forced}
         if exc.retryable:
             raise RetryableError(str(exc)) from exc
         with session_scope() as db:

@@ -53,6 +53,22 @@ class PackageEdit(BaseModel):
     privacy: str | None = Field(None, pattern="^(private|unlisted|public)$")
 
 
+class ForcePublishRequest(BaseModel):
+    #: The packages to force publish, and/or whole clips (all their packages, or only ``platforms``).
+    package_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    clip_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    platforms: list[str] | None = None
+
+
+def _publish_job(db: Session, pkg: OutputPackage) -> dict | None:
+    """The publish job acting on a package (what it waits for and until when), if there is one."""
+    job = db.execute(select(Job).where(Job.type == "workflow.publish", Job.payload["package_id"].astext == str(pkg.id),
+                                       Job.status.in_(queue.ACTIVE)).order_by(Job.created_at)).scalars().first()
+    if job is None:
+        return None
+    return {"id": str(job.id), "status": job.status, "label": job.status_label, "run_after": job.run_after}
+
+
 class PublishRequest(BaseModel):
     #: When the post should go live (ISO 8601 with a time zone). Leave out to publish now.
     scheduled_at: datetime | None = None
@@ -140,6 +156,7 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db), _: Prin
                              "hashtags": pkg.hashtags, "privacy": pkg.privacy, "metadata_method": pkg.metadata_method,
                              "thumbnail_url": _asset_url(pkg.thumbnail_asset_id or pkg.cover_asset_id),
                              "scheduled_at": pkg.scheduled_at, "schedule_mode": schedule.mode(pkg),
+                             "force": pkg.force, "publish_job": _publish_job(db, pkg),
                              "publications": pubs})
         clips_out.append({"id": str(clip.id), "rank": clip.rank, "start_s": clip.start_s, "end_s": clip.end_s,
                           "title": clip.title, "hook": clip.hook, "transcript": clip.transcript_text, "scores": clip.scores,
@@ -235,6 +252,31 @@ def publish_package(package_id: uuid.UUID, request: Request, body: PublishReques
     audit(db, "publish.request", user_id=principal.id, target_type="package", target_id=package_id,
           details={"platform": package.platform}, ip=client_ip(request))
     return {"job_id": str(job.id) if job else None, "scheduled_at": None, "mode": "now"}
+
+
+@router.post("/packages/force-publish")
+def force_publish(body: ForcePublishRequest, request: Request, db: Session = Depends(get_db),
+                  principal: Principal = Depends(editor)) -> dict:
+    """Force publish the chosen videos now: ahead of other work, no schedule, no CLIPFORGE daily limit;
+    platform limits are waited out and the post then goes out by itself (Settings → Publishing)."""
+    ids = set(body.package_ids)
+    if body.clip_ids:
+        query = select(OutputPackage).where(OutputPackage.clip_id.in_(body.clip_ids))
+        if body.platforms:
+            query = query.where(OutputPackage.platform.in_(body.platforms))
+        ids |= {p.id for p in db.execute(query).scalars()}
+    if not ids:
+        raise HTTPException(400, {"code": "empty", "message": "Pick at least one video to force publish."})
+    packages = db.execute(select(OutputPackage).where(OutputPackage.id.in_(ids))
+                          .order_by(OutputPackage.created_at)).scalars().all()
+    try:
+        result = schedule.force_publish(db, list(packages), user_id=principal.id)
+    except schedule.ScheduleError as exc:
+        raise HTTPException(409, {"code": exc.code, "message": str(exc)}) from exc
+    audit(db, "publish.force", user_id=principal.id, target_type="package", target_id=None,
+          details={"started": [s["package_id"] for s in result["started"]],
+                   "skipped": [s["package_id"] for s in result["skipped"]]}, ip=client_ip(request))
+    return result
 
 
 @router.post("/packages/{package_id}/unschedule")

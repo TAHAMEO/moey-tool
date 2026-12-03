@@ -154,6 +154,38 @@ def model_matches(model_id: str, wanted: str) -> bool:
     return model == want or model.startswith(want + "-")
 
 
+#: Jobs a small model does well and fast (short text, no editorial judgement). The rest — choosing,
+#: ranking and editing clips, the assistant's actions — keep the bigger model.
+EASY_TASKS = frozenset({"metadata", "chapter_titles", "intent", "chat_reply", "memory_extract"})
+#: Small models for easy jobs, best first; any other installed 1.5–4.5B chat model is used if none is there.
+FAST_MODELS = ("qwen2.5:3b", "llama3.2:3b", "qwen3:4b", "phi3.5", "gemma2:2b", "qwen2.5:1.5b")
+FAST_BONUS = 7.0  # above an editorial preference (6) — easy jobs don't need the editor
+
+
+def is_easy(task_name: str) -> bool:
+    return task_name.split(":", 1)[0] in EASY_TASKS
+
+
+def model_size_b(model_id: str) -> float | None:
+    """Billions of parameters from a model's name ("qwen2.5:3b" → 3.0), or None."""
+    found = re.search(r"(?:^|[:\-_/ ])(\d+(?:\.\d+)?)b(?![a-z0-9])", model_id.lower())
+    return float(found.group(1)) if found else None
+
+
+def fast_model(local_models: list[str], chosen: str = "") -> str | None:
+    """The small model for easy jobs among the installed local chat models: the owner's choice if it is
+    installed, else the first of FAST_MODELS, else the largest 1.5–4.5B model; None when there is none."""
+    if chosen:
+        return next((m for m in local_models if model_matches(m, chosen)), None)
+    for wanted in FAST_MODELS:
+        for model in local_models:
+            if model_matches(model, wanted):
+                return model
+    small = [(model_size_b(m), m) for m in local_models]
+    small = [(size, m) for size, m in small if size is not None and 1.5 <= size <= 4.5]
+    return max(small)[1] if small else None
+
+
 def preference_bonus(model_id: str, preferred: tuple[str, ...]) -> float:
     for rank, wanted in enumerate(preferred):
         if model_matches(model_id, wanted):
@@ -221,6 +253,11 @@ class ModelHub:
             .where(ProviderConnection.enabled.is_(True))
         ).scalars().all()
 
+        # Easy jobs: the small, fast model on this PC (Settings → AI → Local AI).
+        quick = None
+        if ai.fast_easy_jobs and is_easy(task.name):
+            quick = fast_model([m.model_id for c in rows if c.is_local for m in c.models
+                                if m.enabled and m.capabilities.get("chat", True)], ai.fast_model)
         result: list[Candidate] = []
         for conn in rows:
             if conn.id in task.exclude_connections:
@@ -281,6 +318,9 @@ class ModelHub:
                 if task.prefer_connection and conn.id == task.prefer_connection:
                     score += 8.0
                 score += preference_bonus(model.model_id, task.prefer_models)
+                if quick is not None and conn.is_local and model.model_id == quick:
+                    # Good enough for an easy job: no penalty for its smaller tier, and ahead of the editor.
+                    score += FAST_BONUS + 2.5 * max(0, task.quality - tier) + (2.0 if tier < task.quality else 0.0)
                 result.append(
                     Candidate(conn.id, conn.name, conn.provider_type, model.model_id, conn.is_local, tier,
                               price_in, price_out, estimated, context, est_cost, score)
@@ -329,8 +369,10 @@ class ModelHub:
                             json_mode=task.needs_json, json_schema=json_schema, timeout_s=task.timeout_s)
         # A model on this PC runs on the owner's own hardware (often a CPU): it gets the local time
         # limit and may think first (Settings → AI). A cloud model keeps the task's own limit.
+        # Easy jobs skip thinking when fast easy jobs are on: a title doesn't need minutes of reasoning.
+        think = ai.local_thinking and not (ai.fast_easy_jobs and is_easy(task.name))
         local_params = ChatParams(**{**params.__dict__, "timeout_s": max(task.timeout_s, float(ai.local_timeout_s)),
-                                     "think": ai.local_thinking, "thinking_budget": ai.thinking_budget_tokens})
+                                     "think": think, "thinking_budget": ai.thinking_budget_tokens})
         for cand in candidates[: task.max_providers]:
             try:
                 with session_scope() as db:

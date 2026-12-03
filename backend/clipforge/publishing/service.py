@@ -49,6 +49,9 @@ from ..storage import get_storage, sha256_file
 
 log = logging.getLogger(__name__)
 
+#: YouTube's per-channel upload limit is counted over a rolling day: check again after this long.
+UPLOAD_LIMIT_RETRY = timedelta(hours=4)
+
 
 class PublishError(Exception):
     def __init__(self, message: str, *, code: str, retryable: bool = False, reschedule_at: datetime | None = None):
@@ -143,15 +146,18 @@ def prepare(package_id: uuid.UUID) -> Prepared:
         if publication is not None and publication.status == "published":
             return Prepared(package.id, package.platform, account.id, path, asset.sha256, publication.id, duplicate=True)
         uploaded = publication is not None and bool((publication.upload_state or {}).get("video_id"))
-        # Posts with an owner-chosen time were checked against the daily limit when they were scheduled.
-        if when is None and not uploaded:
+        # Posts with an owner-chosen time were checked against the daily limit when they were scheduled;
+        # forced posts skip CLIPFORGE's own daily limit (platform limits below still apply).
+        if when is None and not uploaded and not package.force:
             limit = schedule.daily_limit(db, package.platform)
             if schedule.day_load(db, package.platform, now, schedule.zone(db), exclude=package.id,
                                  account_id=package.account_id) >= limit:
                 raise PublishError(f"Daily {package.platform} publishing limit ({limit}) reached; it goes out tomorrow.",
                                    code="daily_limit", reschedule_at=schedule.next_local_midnight(db))
+        # A forced post tries as long as the upload itself fits; the other steps resume after the reset.
+        margin = 0 if package.force else 500
         if package.platform == "youtube" and not uploaded \
-                and google.quota_remaining(db) < google.QUOTA_COST["videos.insert"] + 500:
+                and google.quota_remaining(db) < google.QUOTA_COST["videos.insert"] + margin:
             raise PublishError("YouTube API quota for today is nearly used up; it uploads after the quota resets.",
                                code="quota", reschedule_at=google.next_quota_reset())
         if publication is None:
@@ -567,8 +573,14 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
     except PlatformError as exc:
         _update(prep.publication_id, last_error=str(exc)[:1000])
         if exc.reason in ("quotaExceeded", "dailyLimitExceeded"):
+            with session_scope() as db:
+                google.mark_quota_exhausted(db)  # YouTube's count wins: nothing more is tried today
             raise PublishError("YouTube API quota exceeded; it uploads after the daily reset.", code="quota",
                                reschedule_at=google.next_quota_reset()) from exc
+        if exc.reason == "uploadLimitExceeded":
+            # The channel's own upload limit (YouTube counts it over the last 24 hours): try again later.
+            raise PublishError("Your YouTube channel reached its upload limit for now; it tries again in a few hours.",
+                               code="upload_limit", reschedule_at=utcnow() + UPLOAD_LIMIT_RETRY) from exc
         if exc.reason == "quota" and prep.platform in social_publish.PUBLISHERS:
             raise social_publish.quota_retry(prep.platform, exc) from exc
         if exc.reason in ("reauth", "token") or exc.status in (401,):

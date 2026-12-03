@@ -128,7 +128,15 @@ export type Package = {
   scheduled_at: string | null;
   /** youtube: YouTube's own scheduler · held: CLIPFORGE publishes at the time · now: not scheduled */
   schedule_mode: "youtube" | "held" | "now";
+  /** Force publish: goes out as soon as possible; platform limits are waited out. */
+  force?: boolean;
+  /** The publish job acting on it: what it waits for and until when. */
+  publish_job?: { id: string; status: string; label: string; run_after: string | null } | null;
   publications: Publication[];
+};
+export type ForcePublishResult = {
+  started: { package_id: string; platform: string; job_id: string | null; title: string }[];
+  skipped: { package_id: string; platform: string; reason: string }[];
 };
 
 export type ScheduleItem = {
@@ -316,6 +324,7 @@ export type AISettings = {
   local_first: boolean; allow_paid_apis: boolean; daily_budget_usd: number; monthly_budget_usd: number; per_job_budget_usd: number;
   consensus_max_providers: number; llm_rerank_clips: boolean;
   local_thinking: boolean; thinking_budget_tokens: number; local_timeout_s: number; agent_access: "full" | "ask";
+  fast_easy_jobs: boolean; fast_model: string;
 };
 export type LocalAIActivity = {
   calls: { task: string; model: string; ok: boolean; error: string | null; seconds: number | null; at: string }[];
@@ -329,6 +338,7 @@ export type PublishingSettings = {
   max_per_day_tiktok: number; max_per_day_facebook: number; max_per_day_pinterest: number;
   tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
   tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean; pinterest_link_source: boolean;
+  youtube_daily_quota: number; force_publish: boolean;
 };
 export type SourceSettings = { public_downloads: boolean };
 export type ClipSettings = {
@@ -386,6 +396,7 @@ export type ConnectionsResponse = {
   apps: { google: GoogleAppStatus; instagram: InstagramAppStatus; tiktok: SocialAppStatus; facebook: SocialAppStatus;
     pinterest: SocialAppStatus; youtube_api_key: boolean };
   youtube_quota_remaining: number;
+  youtube_quota?: YouTubeQuota;
 };
 
 export type LiveSession = {
@@ -465,6 +476,8 @@ export type LocalAIStatus = {
   install_url: string;
   chat_ready: boolean;
   pulling: (JobSummary & { model: string }) | null;
+  /** The small model easy jobs go to (null: none installed or switched off). */
+  fast_model?: string | null; fast_suggestion?: string;
 };
 
 export type SkillTask = "select" | "edit" | "copy" | "strategy";
@@ -502,4 +515,10 @@ export type AutomationStatus = {
     velocity: number | null; keywords: string[]; license: string | null; scanned_at: string }[];
   learned: { topics?: Record<string, number>; hours?: Record<string, number[]>; posts?: number; updated_at?: string };
   waiting: AutomationWaiting[];
+};
+
+/** Today's YouTube API quota: used, left, what used it and how many Shorts still fit. */
+export type YouTubeQuota = {
+  limit: number; used: number; remaining: number; upload_cost: number; uploads_left: number; waiting_uploads: number;
+  exhausted: boolean; resets_at: string; by_operation: Record<string, number>; warning: string | null;
 };

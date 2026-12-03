@@ -48,6 +48,8 @@ PREP_LEAD = timedelta(minutes=10)  # held posts: upload + processing before the 
 MAX_AHEAD = timedelta(days=366)
 CONFIRM_TIMEOUT = timedelta(hours=2)  # YouTube should have made it public well within this
 PUBLISH_PRIORITY = 40  # due posts go ahead of routine work on the default queue
+FORCE_PRIORITY = 5  # force-published posts go ahead of everything else
+FORCE_ATTEMPTS = 10  # and keep trying through network trouble (platform limits are waited out, not counted)
 REMOTE_STATES = ("scheduled", "held")  # publications whose video waits, private, on YouTube
 
 
@@ -164,17 +166,29 @@ def ensure_job(db: Session, package: OutputPackage, *, user_id: uuid.UUID | None
     if busy:
         return busy[0]  # it re-reads the package's schedule before its next irreversible step
     run_after = max(start_at(package, now), not_before or now)
-    label = "Scheduled" if run_after > now + timedelta(seconds=30) else "Preparing upload"
+    waiting = run_after > now + timedelta(seconds=30)
+    if package.force:
+        label = "Force publish: waiting for the limit to reset" if waiting else "Force publishing"
+    else:
+        label = "Scheduled" if waiting else "Preparing upload"
+    priority = FORCE_PRIORITY if package.force else PUBLISH_PRIORITY
     if jobs:
         job, extra = jobs[0], jobs[1:]
         for other in extra:
             queue.cancel(db, other.id, "Replaced by the new schedule")
-        job.run_after, job.status_label, job.priority = run_after, label, PUBLISH_PRIORITY
+        job.run_after, job.status_label, job.priority = run_after, label, priority
+        if package.force:
+            job.max_attempts = max(job.max_attempts, job.attempts + FORCE_ATTEMPTS)
         return job
     clip = db.get(Clip, package.clip_id)
+    # Re-queued from inside the running publish job (a limit was hit): that job still holds the plain
+    # key until it finishes, so the next try needs its own — otherwise it would be "deduplicated" into
+    # the finishing job and never run at its time.
+    dedupe = f"publish:{package.id}" if exclude is None else f"publish:{package.id}:after:{exclude}"
     return queue.enqueue(db, "workflow.publish", {"package_id": str(package.id)}, run_after=run_after,
-                         dedupe_key=f"publish:{package.id}", project_id=clip.project_id if clip else None,
-                         user_id=user_id, status_label=label, priority=PUBLISH_PRIORITY)
+                         dedupe_key=dedupe, project_id=clip.project_id if clip else None,
+                         user_id=user_id, status_label=label, priority=priority,
+                         max_attempts=FORCE_ATTEMPTS if package.force else 3)
 
 
 def kick(db: Session, *, at: datetime | None = None) -> None:
@@ -201,6 +215,7 @@ def apply(db: Session, package: OutputPackage, when: datetime) -> datetime:
             "Pick another day or raise the limit in Settings → Publishing.", code="daily_limit")
     package.scheduled_at = when
     package.status = "scheduled"
+    package.force = False  # an owner-chosen time replaces a force publish
     db.flush()
     return when
 
@@ -246,6 +261,7 @@ def unschedule(db: Session, package: OutputPackage, *, reason: str = "Schedule c
         raise ScheduleError("This clip is not scheduled.", code="not_scheduled")
     package.scheduled_at = None
     package.status = "ready"
+    package.force = False  # cancelling also ends a force publish
     for job in active_jobs(db, package.id):
         if job.parent_id is None and job.status in ("queued", "paused"):
             queue.cancel(db, job.id, reason)
@@ -256,12 +272,68 @@ def unschedule(db: Session, package: OutputPackage, *, reason: str = "Schedule c
     return {"package_id": str(package.id), "remote_private": remote is not None}
 
 
+def youtube_uploads_waiting(db: Session) -> int:
+    """YouTube Shorts due to upload before the quota resets: approved or waiting ones with no time, or a
+    time before the reset, not uploaded yet. Used to keep quota for them (trend searches wait) and to warn."""
+    reset = google.next_quota_reset()
+    uploaded = select(Publication.package_id).where(Publication.external_id.is_not(None))
+    query = select(func.count()).select_from(OutputPackage).where(
+        OutputPackage.platform == "youtube", OutputPackage.status.in_(("approved", "scheduled")),
+        (OutputPackage.scheduled_at.is_(None)) | (OutputPackage.scheduled_at < reset),
+        OutputPackage.id.not_in(uploaded))
+    return int(db.execute(query).scalar_one())
+
+
+def force_publish(db: Session, packages: list[OutputPackage], *, user_id: uuid.UUID | None = None) -> dict:
+    """Force publish the owner's chosen packages: each goes out as soon as possible, ahead of other work,
+    with no schedule and without CLIPFORGE's own daily limit. A platform limit (YouTube's daily quota or
+    upload limit, Instagram's 24-hour limit, TikTok's rate limits) can't be skipped: the post waits for the
+    reset and then goes out by itself. Emergency stop, hold and draft-only still apply."""
+    from ..db.models import Render
+
+    publishing = app_settings.get_section(db, "publishing")
+    if not publishing.force_publish:
+        raise ScheduleError("Force publish is off. Switch it on in Settings → Publishing first.", code="force_off")
+    if publishing.policy == "draft_only":
+        raise ScheduleError("Publishing policy is draft-only, so nothing is published (Settings → Publishing).",
+                            code="draft_only")
+    started, skipped = [], []
+    for package in packages:
+        clip = db.get(Clip, package.clip_id)
+        render = db.get(Render, package.render_id) if package.render_id else None
+        if package.status == "published":
+            skipped.append({"package_id": str(package.id), "platform": package.platform, "reason": "Already published."})
+            continue
+        if render is None or render.status != "done" or not (render.quality_report or {}).get("passed"):
+            skipped.append({"package_id": str(package.id), "platform": package.platform,
+                            "reason": "Its clip hasn't passed the quality checks (or isn't rendered yet)."})
+            continue
+        if not publishing_allowed(db, package.platform):
+            skipped.append({"package_id": str(package.id), "platform": package.platform,
+                            "reason": f"Publishing to {display_name(package.platform)} is switched off or stopped."})
+            continue
+        package.force = True
+        package.scheduled_at = None
+        package.status = "approved"
+        db.flush()
+        job = None
+        if remote_publication(db, package.id) is not None:
+            kick(db)  # already uploaded and waiting (private) on YouTube: make it live now
+        else:
+            job = ensure_job(db, package, user_id=user_id)
+        started.append({"package_id": str(package.id), "platform": package.platform,
+                        "job_id": str(job.id) if job else None, "title": package.title or (clip.title if clip else "")})
+        refresh_project_status(db, clip.project_id if clip else None)
+    return {"started": started, "skipped": skipped}
+
+
 def cancel_all(db: Session, *, reason: str) -> int:
     """Emergency stop: every schedule is cancelled; waiting YouTube uploads are kept private."""
     count = 0
     for package in db.execute(select(OutputPackage).where(OutputPackage.status == "scheduled")).scalars():
         package.status = "ready"
         package.scheduled_at = None
+        package.force = False  # the emergency stop also ends force publishing
         count += 1
     if count or db.execute(select(func.count()).select_from(Publication)
                            .where(Publication.status.in_(REMOTE_STATES))).scalar_one():
