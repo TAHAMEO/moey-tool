@@ -22,7 +22,7 @@ waiting uploads). *Download error report* (Settings → Your data, and Diagnosti
 model for easy AI jobs (titles, tags, chapter names). Also fixed: a post that had to wait now waits
 until the right time instead of being retried every 5 minutes. The payload was checked for the new
 code, pages and the `app/VERSION` file. The backend suite passes (449 passed, 6 environment-only
-skips). CI: WINDOWS_CI_PLACEHOLDER. Not covered: real YouTube uploads and a real small model in Ollama.
+skips). The *Windows installer* workflow built a setup.exe from the same source and passed every check on real Windows Server 2022 and 2025 ([run 47086542246](https://github.com/TAHAMEO/moey-tool/actions/runs/47086542246)). Not covered: real YouTube uploads and a real small model in Ollama.
 
 **0.5.2** was built with `installer/windows/build.sh 0.5.2` from this source (SHA-256
 4615af36d5264abfd851e2b653732b9e50ff0cdfa2e3b2f4ee26a37901ff585a). Changes since 0.5.1: in Full
