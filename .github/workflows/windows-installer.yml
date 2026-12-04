@@ -246,3 +246,88 @@ jobs:
           if ($problems) { Show-Logs; $problems | ForEach-Object { "FAILED: $_" }; exit 1 }
           Show-Logs
           "OK: installed, answered without sign-in, stopped, started, updated and uninstalled"
+
+  # The path a real video takes, on real Windows, exactly as on the owner's PC: setup downloads the
+  # speech model, a spoken video is uploaded in pieces, Brain Chat is asked for Shorts and the app's
+  # workers prepare, transcribe, find and render the clips. Then the same with local AI (Ollama).
+  windows-pipeline:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipForge-Setup
+          path: setup
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          sparse-checkout: installer/windows/tests
+      - name: Install (with the speech model, like on the owner's PC)
+        shell: powershell
+        run: |
+          $dir = "C:\ClipForge Pipeline"
+          $exe = (Get-ChildItem setup\ClipForge-Setup-*.exe | Select-Object -First 1).FullName
+          $p = Start-Process -FilePath $exe -ArgumentList @("/S", "/D=$dir") -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(50 * 60 * 1000)) { Get-Content "$dir\install.log"; "FAILED: setup did not finish"; exit 1 }
+          Get-Content "$dir\install.log" | Select-Object -Last 30
+          if ($p.ExitCode -ne 0) { "FAILED: setup exit code $($p.ExitCode)"; exit 1 }
+          "CLIPFORGE_DIR=$dir" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Make spoken test videos (Windows' own voice)
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          "voices: " + (($voice.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }) -join ", ")
+          $talks = @{
+            "talk-1" = "Here is the biggest mistake I see small businesses make with pricing. They compete on price. And that is a race to the bottom that nobody wins. Think about it. If your only reason for a customer to choose you is that you are cheaper, then the moment somebody is cheaper than you, that customer is gone. So what should you do instead? Compete on value. Ask your customers one simple question. What would it cost you if this problem was never solved? When they answer, you will know exactly what your work is worth. Now, the second thing. Stop giving discounts to close a deal. Every discount tells the customer that your first price was not real. It kills trust. If you must move on price, take something away from the offer instead. Fewer hours, fewer features, a longer timeline. That way the price still means something. And the third thing, which surprised me the most. When we raised our prices by thirty percent, we did not lose customers. We got better customers. They paid on time, they complained less, and they referred their friends. So here is my challenge for you this week. Look at your lowest priced offer and ask yourself, is this attracting the customers I actually want? If the answer is no, raise the price. You might be surprised what happens next."
+            "talk-2" = "Most people think motivation comes before action. It is actually the other way around. Action creates motivation. Let me explain with a story. Two years ago I could not run for more than five minutes. I hated running. Every morning I waited to feel motivated, and every morning that feeling never came. Then a friend gave me a strange rule. Just put on your shoes. That is it. You do not have to run. You only have to put on your shoes. And something funny happened. Once the shoes were on, I usually went outside. Once I was outside, I usually ran a little. The small action pulled me into the bigger one. Here is the science behind it. Your brain rewards progress, not plans. Every small win releases a little bit of dopamine, and that feeling is what we call motivation. So if you are waiting to feel ready, stop waiting. Make the first step so small that it feels silly. Write one sentence. Do one push up. Send one email. The secret is that the first step is not about the result. It is about proving to yourself that you are the kind of person who starts. And people who start are the people who finish."
+          }
+          $ff = & "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe" -c "from pathlib import Path; from clipforge import desktop; print(Path(desktop._ffmpeg_dir())/'ffmpeg.exe')"
+          foreach ($name in $talks.Keys) {
+            $wav = Join-Path $env:RUNNER_TEMP "$name.wav"
+            $voice.SetOutputToWaveFile($wav)
+            $voice.Speak($talks[$name])
+            $voice.SetOutputToNull()
+            $mp4 = Join-Path $env:RUNNER_TEMP "$name.mp4"
+            $ErrorActionPreference = "Continue"
+            & $ff -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30" -i $wav -c:v libx264 -preset ultrafast -c:a aac -shortest $mp4
+            $ErrorActionPreference = "Stop"
+            "$name.mp4: $((Get-Item $mp4).Length) bytes"
+          }
+      - name: A spoken video becomes Shorts (no AI service)
+        shell: powershell
+        run: |
+          $py = "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe"
+          $ErrorActionPreference = "Continue"
+          & $py repo\installer\windows\tests\pipeline_check.py (Join-Path $env:RUNNER_TEMP "talk-1.mp4") --minutes 40
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            foreach ($log in Get-ChildItem "$env:CLIPFORGE_DIR\logs" -Filter *.log) { "----- $($log.Name) -----"; Get-Content $log.FullName -Tail 60 }
+          }
+          exit $code
+      - name: With local AI (Ollama and a small model)
+        shell: powershell
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "ollama.zip"
+          Invoke-WebRequest -UseBasicParsing "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip" -OutFile $zip
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\ollama"
+          $ollama = "$env:RUNNER_TEMP\ollama\ollama.exe"
+          Start-Process -FilePath $ollama -ArgumentList "serve" -WindowStyle Hidden
+          Start-Sleep -Seconds 5
+          $ErrorActionPreference = "Continue"
+          & $ollama pull qwen2.5:3b 2>&1 | Select-Object -Last 2
+          & $ollama list
+          # CLIPFORGE finds Ollama on this PC by itself when it starts: restart it, then make Shorts.
+          $launcher = "$env:CLIPFORGE_DIR\app\installer\windows\scripts\clipforge.ps1"
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $launcher stop -NoWindow
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $launcher start -NoWindow
+          $py = "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe"
+          (Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:3000/api/providers/local") | ConvertTo-Json -Depth 4 -Compress
+          & $py repo\installer\windows\tests\pipeline_check.py (Join-Path $env:RUNNER_TEMP "talk-2.mp4") --minutes 60 --expect-ai
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            foreach ($log in Get-ChildItem "$env:CLIPFORGE_DIR\logs" -Filter *.log) { "----- $($log.Name) -----"; Get-Content $log.FullName -Tail 80 }
+          }
+          exit $code
