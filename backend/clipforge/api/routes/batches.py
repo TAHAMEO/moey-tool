@@ -64,13 +64,13 @@ def _batch(db: Session, batch_id: uuid.UUID) -> Batch:
 
 # ------------------------------------------------------------------ batches
 @router.get("/batches")
-def list_batches(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def list_batches(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     batches = db.execute(select(Batch).where(Batch.status != "cancelled").order_by(Batch.created_at.desc()).limit(50)).scalars()
     return [service.summary(db, batch) for batch in batches]
 
 
 @router.post("/batches")
-def create_batch(body: NewBatch, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+def create_batch(body: NewBatch, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     """A batch for videos picked in the browser; add each one with POST /batches/{id}/items as it finishes uploading."""
     recipe = _recipe(body.recipe)
     batch = service.create_batch(db, name=body.name or "Folder upload", recipe=recipe, origin="upload", user_id=principal.id)
@@ -80,12 +80,12 @@ def create_batch(body: NewBatch, request: Request, db: Session = Depends(get_db)
 
 
 @router.get("/batches/{batch_id}")
-def get_batch(batch_id: uuid.UUID, db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def get_batch(batch_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     return service.summary(db, _batch(db, batch_id), items=True)
 
 
 @router.post("/batches/{batch_id}/items")
-def add_item(batch_id: uuid.UUID, body: NewItem, db: Session = Depends(get_db), _: Principal = Depends(editor)) -> dict:
+def add_item(batch_id: uuid.UUID, body: NewItem, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
     batch = _batch(db, batch_id)
     asset = db.get(MediaAsset, body.asset_id)
     if asset is None or asset.kind != "upload":
@@ -99,7 +99,7 @@ def add_item(batch_id: uuid.UUID, body: NewItem, db: Session = Depends(get_db), 
 
 
 @router.post("/batches/{batch_id}/{action}")
-def batch_action(batch_id: uuid.UUID, action: str, request: Request, db: Session = Depends(get_db),
+def batch_action(batch_id: uuid.UUID, action: str, request: Request, db: Session = Depends(get_db, scope="function"),
                  principal: Principal = Depends(editor)) -> dict:
     batch = _batch(db, batch_id)
     if action == "close":
@@ -119,7 +119,7 @@ def batch_action(batch_id: uuid.UUID, action: str, request: Request, db: Session
 
 # ---------------------------------------------------------------- folders
 @router.get("/folders")
-def browse_folders(path: str = "", db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def browse_folders(path: str = "", db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     """The inbox and its sub-folders (folders CLIPFORGE can watch), plus the folders already watched."""
     try:
         listing = service.browse(path)
@@ -131,7 +131,7 @@ def browse_folders(path: str = "", db: Session = Depends(get_db), _: Principal =
 
 
 @router.post("/folders")
-def watch_folder(body: NewFolder, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+def watch_folder(body: NewFolder, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     recipe = _recipe(body.recipe)
     try:
         folder = service.create_watch_folder(db, path=body.path, recipe=recipe, name=body.name, user_id=principal.id,
@@ -146,7 +146,7 @@ def watch_folder(body: NewFolder, request: Request, db: Session = Depends(get_db
 
 
 @router.patch("/folders/{folder_id}")
-def change_folder(folder_id: uuid.UUID, body: FolderChange, request: Request, db: Session = Depends(get_db),
+def change_folder(folder_id: uuid.UUID, body: FolderChange, request: Request, db: Session = Depends(get_db, scope="function"),
                   principal: Principal = Depends(editor)) -> dict:
     folder = db.get(WatchFolder, folder_id)
     if folder is None:
@@ -173,7 +173,7 @@ def change_folder(folder_id: uuid.UUID, body: FolderChange, request: Request, db
 
 
 @router.delete("/folders/{folder_id}")
-def stop_watching(folder_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+def stop_watching(folder_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
                   principal: Principal = Depends(editor)) -> dict:
     """Stop watching; the videos already processed and their projects stay."""
     folder = db.get(WatchFolder, folder_id)

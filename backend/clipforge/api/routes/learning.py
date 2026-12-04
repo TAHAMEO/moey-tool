@@ -27,12 +27,12 @@ class RecordReview(BaseModel):
 
 
 @router.get("/analytics/summary")
-def analytics_summary(platform: str | None = None, db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def analytics_summary(platform: str | None = None, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     return compare.summary(db, platform)
 
 
 @router.get("/analytics/publications")
-def publications(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def publications(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     out = []
     rows = db.execute(select(Publication, OutputPackage).join(OutputPackage, OutputPackage.id == Publication.package_id)
                       .order_by(Publication.created_at.desc()).limit(200)).all()
@@ -47,7 +47,7 @@ def publications(db: Session = Depends(get_db), _: Principal = Depends(viewer)) 
 
 
 @router.post("/analytics/collect/{publication_id}")
-def collect_now(publication_id: uuid.UUID, db: Session = Depends(get_db), _: Principal = Depends(editor)) -> dict:
+def collect_now(publication_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
     job = queue.enqueue(db, "analytics.collect", {"publication_id": str(publication_id)},
                         dedupe_key=f"analytics-manual:{publication_id}")
     return {"job_id": str(job.id)}
@@ -58,7 +58,7 @@ MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 @router.post("/analytics/import")
 async def import_metrics(request: Request, file: UploadFile = File(...), platform: str | None = Form(None),
-                         db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+                         db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     """Metrics the APIs don't give (YouTube Studio's "viewed vs. swiped away", Instagram skip rate,
     …) from a CSV export. Rows are matched to published clips by video id or exact title."""
     if platform not in (None, "", "youtube", "instagram"):
@@ -84,7 +84,7 @@ class ManualMetrics(BaseModel):
 
 
 @router.post("/analytics/publications/{publication_id}/metrics")
-def manual_metrics(publication_id: uuid.UUID, body: ManualMetrics, request: Request, db: Session = Depends(get_db),
+def manual_metrics(publication_id: uuid.UUID, body: ManualMetrics, request: Request, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(editor)) -> dict:
     """Numbers typed in by you (e.g. read off YouTube Studio)."""
     try:
@@ -98,27 +98,27 @@ def manual_metrics(publication_id: uuid.UUID, body: ManualMetrics, request: Requ
 
 
 @router.get("/analytics/retention")
-def retention_report(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def retention_report(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     """Early retention per clip, flops to re-edit or delete, hook/title styles ranked by what kept
     viewers, and the source segments that made the strongest openings."""
     return retention.evaluate(db, app_settings.get_section(db, "shorts"))
 
 
 @router.get("/analytics/costs")
-def cost_report(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def cost_report(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     """What making and posting Shorts cost: metered AI spend and processing time, per published Short."""
     return costs.channel_costs(db)
 
 
 @router.get("/analytics/ab-tests")
-def ab_tests(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def ab_tests(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     from ...shorts import abtest
 
     return abtest.evaluate(db)
 
 
 @router.get("/learning/records")
-def records(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def records(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     rows = db.execute(select(LearningRecord).order_by(LearningRecord.created_at.desc()).limit(200)).scalars()
     return [{"id": str(r.id), "kind": r.kind, "finding": r.finding, "evidence": r.evidence, "platform": r.platform,
              "confidence": r.confidence, "limitations": r.limitations, "causal_claim": r.causal_claim,
@@ -128,7 +128,7 @@ def records(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> li
 
 
 @router.patch("/learning/records/{record_id}")
-def review_record(record_id: uuid.UUID, body: RecordReview, request: Request, db: Session = Depends(get_db),
+def review_record(record_id: uuid.UUID, body: RecordReview, request: Request, db: Session = Depends(get_db, scope="function"),
                   principal: Principal = Depends(editor)) -> dict:
     record = db.get(LearningRecord, record_id)
     if record is None:
@@ -140,7 +140,7 @@ def review_record(record_id: uuid.UUID, body: RecordReview, request: Request, db
 
 
 @router.get("/learning/strategies")
-def strategies(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def strategies(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     engine.ensure_default_strategy(db)
     rows = db.execute(select(Strategy).order_by(Strategy.version.desc())).scalars()
     return [{"id": str(s.id), "version": s.version, "name": s.name, "status": s.status, "params": s.params,
@@ -149,7 +149,7 @@ def strategies(db: Session = Depends(get_db), _: Principal = Depends(viewer)) ->
 
 
 @router.post("/learning/strategies/{strategy_id}/activate")
-def activate(strategy_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+def activate(strategy_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
              principal: Principal = Depends(admin)) -> dict:
     strategy = db.get(Strategy, strategy_id)
     if strategy is None:
@@ -164,7 +164,7 @@ def activate(strategy_id: uuid.UUID, request: Request, db: Session = Depends(get
 
 
 @router.get("/learning/experiments")
-def experiments(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def experiments(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     rows = db.execute(select(Experiment).order_by(Experiment.started_at.desc())).scalars()
     return [{"id": str(e.id), "name": e.name, "hypothesis": e.hypothesis, "platform": e.platform, "status": e.status,
              "allocation": e.allocation, "metric": e.metric, "min_samples_per_arm": e.min_samples_per_arm,
@@ -174,6 +174,6 @@ def experiments(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -
 
 
 @router.post("/learning/run")
-def run_learning(db: Session = Depends(get_db), _: Principal = Depends(editor)) -> dict:
+def run_learning(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
     job = queue.enqueue(db, "learning.run", {}, dedupe_key="learning-run")
     return {"job_id": str(job.id)}

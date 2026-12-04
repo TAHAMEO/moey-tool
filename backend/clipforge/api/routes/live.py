@@ -48,7 +48,7 @@ def _free_port(db: Session) -> int:
 
 
 @router.post("/sessions")
-def create_session(body: NewSession, request: Request, db: Session = Depends(get_db),
+def create_session(body: NewSession, request: Request, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(editor)) -> dict:
     session_id = uuid.uuid4()
     if body.source_url:
@@ -84,13 +84,13 @@ def create_session(body: NewSession, request: Request, db: Session = Depends(get
 
 
 @router.get("/sessions")
-def list_sessions(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def list_sessions(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     rows = db.execute(select(LiveSession).order_by(LiveSession.created_at.desc()).limit(50)).scalars()
     return [_summary(db, s) for s in rows]
 
 
 @router.get("/sessions/{session_id}/credentials")
-def credentials(session_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+def credentials(session_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
                 principal: Principal = Depends(admin)) -> dict:
     session = db.get(LiveSession, session_id)
     if session is None or session.secret_id is None:
@@ -101,7 +101,7 @@ def credentials(session_id: uuid.UUID, request: Request, db: Session = Depends(g
 
 
 @router.post("/sessions/{session_id}/stop")
-def stop_session(session_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+def stop_session(session_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
                  principal: Principal = Depends(editor)) -> dict:
     session = db.get(LiveSession, session_id)
     if session is None:

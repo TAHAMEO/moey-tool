@@ -121,7 +121,7 @@ def _load(db: Session, conn_id: uuid.UUID) -> ProviderConnection:
 
 
 @router.get("")
-def list_providers(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def list_providers(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     rows = db.execute(
         select(ProviderConnection).options(selectinload(ProviderConnection.models)).order_by(ProviderConnection.created_at)
     ).scalars().all()
@@ -134,7 +134,7 @@ def list_providers(db: Session = Depends(get_db), _: Principal = Depends(viewer)
 
 
 @router.post("")
-def add_provider(body: ProviderCreate, request: Request, db: Session = Depends(get_db),
+def add_provider(body: ProviderCreate, request: Request, db: Session = Depends(get_db, scope="function"),
                  principal: Principal = Depends(admin)) -> dict:
     needs_key = body.provider_type in ("openai", "gemini", "anthropic")
     if needs_key and not (body.api_key and body.api_key.strip()):
@@ -166,7 +166,7 @@ def add_provider(body: ProviderCreate, request: Request, db: Session = Depends(g
 
 
 @router.patch("/{conn_id}")
-def update_provider(conn_id: uuid.UUID, body: ProviderUpdate, request: Request, db: Session = Depends(get_db),
+def update_provider(conn_id: uuid.UUID, body: ProviderUpdate, request: Request, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(admin)) -> dict:
     conn = _load(db, conn_id)
     if body.name is not None:
@@ -192,14 +192,14 @@ def update_provider(conn_id: uuid.UUID, body: ProviderUpdate, request: Request, 
 
 
 @router.post("/{conn_id}/test")
-def retest(conn_id: uuid.UUID, db: Session = Depends(get_db), _: Principal = Depends(admin)) -> dict:
+def retest(conn_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(admin)) -> dict:
     conn = _load(db, conn_id)
     report = test_connection(db, conn)
     return {"connection": _serialize(db, _load(db, conn_id)), "test": report}
 
 
 @router.patch("/{conn_id}/models/{model_row_id}")
-def update_model(conn_id: uuid.UUID, model_row_id: uuid.UUID, body: ModelUpdate, db: Session = Depends(get_db),
+def update_model(conn_id: uuid.UUID, model_row_id: uuid.UUID, body: ModelUpdate, db: Session = Depends(get_db, scope="function"),
                  _: Principal = Depends(admin)) -> dict:
     model = db.get(ProviderModel, model_row_id)
     if model is None or model.connection_id != conn_id:
@@ -216,7 +216,7 @@ def update_model(conn_id: uuid.UUID, model_row_id: uuid.UUID, body: ModelUpdate,
 
 
 @router.delete("/{conn_id}")
-def remove_provider(conn_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+def remove_provider(conn_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(admin)) -> dict:
     conn = _load(db, conn_id)
     secret_id = conn.secret_id

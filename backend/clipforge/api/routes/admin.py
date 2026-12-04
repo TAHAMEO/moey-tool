@@ -46,7 +46,7 @@ def _rows(db: Session, model, fields: list[str]) -> list[dict[str, Any]]:
 
 
 @router.post("/backup")
-def backup_now(request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+def backup_now(request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     from ...handlers.maintenance_jobs import run_backup
 
     try:
@@ -69,7 +69,7 @@ def list_backups(_: Principal = Depends(admin)) -> list[dict]:
 
 
 @router.get("/export")
-def export_data(request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)):
+def export_data(request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)):
     data = {
         "exported_at": utcnow().isoformat(),
         "settings": app_settings.get_all(db),
@@ -97,7 +97,7 @@ def export_data(request: Request, db: Session = Depends(get_db), principal: Prin
 
 
 @router.post("/delete-all-data")
-def delete_all(body: DeleteAll, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(owner)) -> dict:
+def delete_all(body: DeleteAll, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(owner)) -> dict:
     """Owner-only: removes all content data (projects, media, analytics, memory). Accounts/settings remain."""
     if body.confirm != "DELETE ALL DATA":
         raise HTTPException(400, {"code": "confirm", "message": "Type DELETE ALL DATA to confirm."})

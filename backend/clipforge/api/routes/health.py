@@ -61,7 +61,7 @@ def health() -> dict:
 
 
 @router.get("/health/ready")
-def ready(db: Session = Depends(get_db)):
+def ready(db: Session = Depends(get_db, scope="function")):
     checks = _checks(db)
     ok = checks["database"]["ok"] and checks["ffmpeg"]["ok"]
     return JSONResponse({"ready": ok, "workers": checks["workers"]["ok"]}, status_code=200 if ok else 503)
@@ -86,7 +86,7 @@ def about(_: Principal = Depends(viewer)) -> dict:
 
 
 @router.get("/diagnostics/report")
-def error_report(request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> Response:
+def error_report(request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> Response:
     """One zip to send when something goes wrong: version, checks, recent failures and the end of the logs
     — without videos, keys, passwords or account tokens (see services/error_report.py)."""
     from ...security.audit import audit
@@ -98,7 +98,7 @@ def error_report(request: Request, db: Session = Depends(get_db), principal: Pri
 
 
 @router.get("/diagnostics")
-def diagnostics(db: Session = Depends(get_db), _: Principal = Depends(admin)) -> dict:
+def diagnostics(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(admin)) -> dict:
     from ...media.transcription import engines_status
 
     checks = _checks(db)

@@ -218,7 +218,8 @@ Once a model is connected, the card also sets how it works:
 - **What it did lately**: each answer, how long it took, and whether it ran out of time.
 
 LM Studio, Jan and a llama.cpp server are found too (*Use it*). On the Windows app a running
-Ollama that already has a model is connected automatically the first time Brain Chat needs one.
+Ollama that already has a model is connected automatically the first time CLIPFORGE needs AI —
+choosing clips, writing titles and chapters, or Brain Chat — with no restart.
 Docker installs: start the optional server with `docker compose --profile local-ai up -d`
 (`CLIPFORGE_OLLAMA_URL` points elsewhere if you run Ollama yourself).
 

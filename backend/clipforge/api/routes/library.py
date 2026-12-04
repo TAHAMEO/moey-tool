@@ -28,7 +28,7 @@ KINDS = {"music": {".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg"}, "sfx": {".m
 
 
 @router.get("")
-def list_items(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def list_items(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     rows = db.execute(select(LibraryItem).order_by(LibraryItem.created_at.desc())).scalars()
     return [{"id": str(i.id), "kind": i.kind, "title": i.title, "tags": i.tags, "license_note": i.license_note,
              "rights_confirmed": i.rights_confirmed, "url": f"/api/media/{i.asset_id}" if i.asset_id else None,
@@ -38,7 +38,7 @@ def list_items(db: Session = Depends(get_db), _: Principal = Depends(viewer)) ->
 @router.post("")
 def add_item(request: Request, file: UploadFile = File(...), kind: str = Form(...), title: str = Form(""),
              license_note: str = Form(""), rights_confirmed: bool = Form(False), tags: str = Form(""),
-             db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+             db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     # Sync on purpose: FastAPI runs it in the threadpool, keeping file I/O off the event loop.
     name = Path(file.filename or "file").name[:200]
     ext = _check(kind, name, rights_confirmed)
@@ -69,7 +69,7 @@ class FromUpload(BaseModel):
 
 
 @router.post("/from-upload")
-def add_item_from_upload(body: FromUpload, request: Request, db: Session = Depends(get_db),
+def add_item_from_upload(body: FromUpload, request: Request, db: Session = Depends(get_db, scope="function"),
                          principal: Principal = Depends(editor)) -> dict:
     """Add a file sent in pieces (``/uploads``, purpose ``library``) to the library."""
     from ...services import chunked_uploads as cu
@@ -130,7 +130,7 @@ def _store_item(db: Session, request: Request, principal: Principal, tmp: Path, 
 
 
 @router.delete("/{item_id}")
-def delete_item(item_id: uuid.UUID, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+def delete_item(item_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     item = db.get(LibraryItem, item_id)
     if item is None:
         raise HTTPException(404, {"code": "not_found", "message": "Item not found."})
