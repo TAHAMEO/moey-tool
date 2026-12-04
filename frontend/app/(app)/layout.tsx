@@ -115,6 +115,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="min-w-0">
               <p className="truncate text-[13px] font-medium">{me.display_name || me.email}</p>
               {!me.local && <p className="text-[12px] capitalize text-faint">{me.role}</p>}
+              <Link href="/settings#about" className="text-[12px] text-faint hover:text-primary">About CLIPFORGE</Link>
             </div>
             <div className="flex">
               <ThemeToggle />

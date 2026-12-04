@@ -123,10 +123,16 @@ chat ("publish clip 1 tomorrow at 6pm"). Times are in your own time zone.
 
 ### Force publish (publish now, no matter what)
 
-Switch on **Force publish** in Settings → Publishing. Then, on a video in My Videos:
+There's no setting to find first — using it switches **Force publish** on (an admin's OK is needed for
+that; the switch is also on the **Dashboard**, on every video page and in Settings → Publishing):
 
-- tick the clips you want (or **Select all**), press **Force publish selected**, choose the platforms
-  and confirm — or press **Force publish** on one clip's package;
+- **My Videos → Force publish**, tap the videos (or **Select all**) and press **Force publish N** —
+  every clip of those videos goes out;
+- **on a video**: tick the clips you want (or **Select all**), press **Force publish selected**, choose
+  the platforms and confirm — or press **Force publish** on one clip's package;
+- **Schedule**: **Now** on any waiting or ready post, or tick several and press **Force publish N**;
+- **Brain Chat**: *"force publish all my videos"*, *"force publish clip 2 to YouTube"*
+  (*"turn force publish off"* switches it off);
 - they go out **right away, ahead of everything else**: no schedule, no best hour, and CLIPFORGE's own
   daily limits (Settings → Publishing → *uploads per day*) don't apply to them;
 - a **platform's own limit can't be skipped** — YouTube's daily API quota, your channel's upload

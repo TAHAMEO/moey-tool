@@ -56,6 +56,47 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
   );
 }
 
+/** The address to register with Instagram, TikTok, Facebook or Pinterest. With the shared relay page
+ *  (built in) it is one fixed address to copy — nothing to host, like YouTube. */
+function RedirectAddress({ label, https, direct, shared, relay, setRelay }: {
+  label: string; https: boolean; direct: string; shared: string | null | undefined; relay: string; setRelay: (v: string) => void;
+}) {
+  if (https) return <CopyLine value={direct} />;
+  const own = (
+    <>
+      <Label>Your relay page address (https://…)</Label>
+      <Input value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="https://you.github.io/clipforge/connect.html" />
+    </>
+  );
+  if (shared) {
+    return (
+      <div className="space-y-1.5">
+        <CopyLine value={relay.trim() || shared} />
+        <p className="text-[12px]">The same address works for Instagram, TikTok, Facebook and Pinterest. It only sends the sign-in back to
+          CLIPFORGE on this computer — nothing to set up or host.</p>
+        <details className="text-[12px]">
+          <summary className="cursor-pointer text-faint">Use my own relay page instead (advanced)</summary>
+          <div className="mt-2 space-y-1.5">
+            <p>Publish <a href="/api/connections/relay-page" download className="font-medium text-primary hover:underline">connect.html</a> on
+              any HTTPS host and enter its address; register that address instead.</p>
+            {own}
+          </div>
+        </details>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5">
+      <p>{label} only returns to https:// addresses, and this copy runs on http://. {" "}
+        <a href="/api/connections/relay-page" download className="font-medium text-primary hover:underline">Download the relay page</a>{" "}
+        (<span className="font-mono">connect.html</span>), publish it once on any HTTPS host (for example GitHub Pages — the same page
+        serves Instagram, TikTok, Facebook and Pinterest), enter its address below and register that address here. It only ever forwards the
+        sign-in to CLIPFORGE on this computer.</p>
+      {own}
+    </div>
+  );
+}
+
 const ext = (href: string, label: string) => (
   <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline">
     {label} <ExternalLink className="size-3" />
@@ -71,7 +112,8 @@ function AppSetup({ provider, data, onClose, onSaved }: {
   const [kind, setKind] = useState<"desktop" | "web">(local ? "desktop" : "web");
   const [id, setId] = useState("");
   const [secret, setSecret] = useState("");
-  const [relay, setRelay] = useState(data.apps.instagram.relay_url ?? "");
+  const igApp = data.apps.instagram;
+  const [relay, setRelay] = useState(igApp.relay_url && igApp.relay_url !== igApp.shared_relay_url ? igApp.relay_url : "");
   const [saving, setSaving] = useState(false);
   const ig = data.apps.instagram;
 
@@ -96,7 +138,8 @@ function AppSetup({ provider, data, onClose, onSaved }: {
   return (
     <Modal open onClose={onClose} wide title={provider === "google" ? "Set up Google sign-in (once)" : "Set up Instagram sign-in (once)"}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button loading={saving} disabled={!id.trim() || !secret.trim()} onClick={save}>Save and connect</Button></>}>
+        <Button loading={saving} disabled={!id.trim() || !secret.trim() || (provider === "instagram" && !ig.https && !ig.shared_relay_url && !relay.trim())}
+          onClick={save}>Save and connect</Button></>}>
       <div className="space-y-4 text-muted">
         <p className="text-[13px]">
           Google and Instagram only let apps sign in that are registered with them. You register CLIPFORGE once (about 5 minutes);
@@ -129,15 +172,8 @@ function AppSetup({ provider, data, onClose, onSaved }: {
             <Step n={2}><p>In the app, open <em>Instagram → API setup with Instagram login</em>. Under <em>Generate access tokens</em>, add your Instagram Business or Creator account (as a tester while the app is in development).</p></Step>
             <Step n={3}>
               <p>Under <em>Set up Instagram business login → Business login settings</em>, add this <em>OAuth redirect URI</em>:</p>
-              {ig.https
-                ? <CopyLine value={ig.direct_redirect_uri} />
-                : <>
-                    <p>Instagram only returns to https:// addresses, and this copy runs on http://. Publish the small relay page
-                      <span className="font-mono"> deploy/oauth-relay/connect.html</span> (one page for Instagram, TikTok, Facebook and Pinterest) on any HTTPS host (for example GitHub Pages), enter its address
-                      below, and register that address as the redirect URI. It only ever forwards the sign-in to CLIPFORGE on this computer.</p>
-                    <Label>Relay page address (https://…)</Label>
-                    <Input value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="https://you.github.io/clipforge/instagram.html" />
-                  </>}
+              <RedirectAddress label="Instagram" https={ig.https} direct={ig.direct_redirect_uri} shared={ig.shared_relay_url}
+                relay={relay} setRelay={setRelay} />
             </Step>
             <Step n={4}><p>Copy the <em>Instagram app ID</em> and <em>Instagram app secret</em> from the same page:</p></Step>
           </ol>
@@ -186,7 +222,7 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
   const toast = useToast();
   const [id, setId] = useState("");
   const [secret, setSecret] = useState("");
-  const [relay, setRelay] = useState(app.relay_url ?? "");
+  const [relay, setRelay] = useState(app.relay_url && app.relay_url !== app.shared_relay_url ? app.relay_url : "");
   const [saving, setSaving] = useState(false);
 
   async function save() {
@@ -205,21 +241,12 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
     }
   }
 
-  const redirect = app.https ? <CopyLine value={app.direct_redirect_uri} /> : (
-    <div className="space-y-1.5">
-      <p>{app.label} only returns to https:// addresses, and this copy runs on http://. {" "}
-        <a href="/api/connections/relay-page" download className="font-medium text-primary hover:underline">Download the relay page</a>{" "}
-        (<span className="font-mono">connect.html</span>), publish it once on any HTTPS host (for example GitHub Pages — the same page
-        serves Instagram, TikTok, Facebook and Pinterest), enter its address below and register that address here. It only ever forwards the
-        sign-in to CLIPFORGE on this computer.</p>
-      <Label>Relay page address (https://…)</Label>
-      <Input value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="https://you.github.io/clipforge/connect.html" />
-    </div>
-  );
+  const redirect = <RedirectAddress label={app.label} https={app.https} direct={app.direct_redirect_uri} shared={app.shared_relay_url}
+    relay={relay} setRelay={setRelay} />;
   return (
     <Modal open onClose={onClose} wide title={`Set up ${app.label} sign-in (once)`}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button loading={saving} disabled={!id.trim() || !secret.trim() || (!app.https && !relay.trim())} onClick={save}>Save and connect</Button></>}>
+        <Button loading={saving} disabled={!id.trim() || !secret.trim() || (!app.https && !app.shared_relay_url && !relay.trim())} onClick={save}>Save and connect</Button></>}>
       <div className="space-y-4 text-muted">
         <p className="text-[13px]">
           {app.label} only lets registered apps post for you. You register CLIPFORGE once (about 5 minutes); after that, connecting is one click.

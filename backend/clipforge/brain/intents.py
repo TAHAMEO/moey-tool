@@ -106,6 +106,10 @@ def wants_settings(text: str) -> bool:
     return bool(named or skill or (_SETTING_WORDS.search(lower) and _CHANGE_WORDS.search(lower)))
 
 
+#: "force publish", "force post", "publish … forcefully", "force upload".
+FORCE_RE = re.compile(r"\bforce[ -]?(publish|post|upload)|\b(publish|post|upload)\w*\b.{0,60}\bforce(fully|d)?\b")
+
+
 @dataclass
 class ParsedRequest:
     intent: str
@@ -131,6 +135,10 @@ class ParsedRequest:
     target_seconds: float | None = None
     #: Stage 3 visual features asked for in this request ({"broll", "split", "motion", "pacing"}).
     visual: dict = field(default_factory=dict)
+    #: "force publish …": out now, no schedule, no daily limit (Settings → Publishing → Force publish).
+    force: bool = False
+    #: "turn force publish on/off": switch the setting itself (True/False), no AI model needed.
+    force_switch: bool | None = None
     confidence: float = 0.9
 
     def to_dict(self) -> dict:
@@ -317,6 +325,14 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
 
     # --- publishing / approvals -----------------------------------------------
     refs = [int(n) for n in re.findall(r"\b(?:clip|short|reel|#)\s*(\d{1,2})\b", lower)]
+    if FORCE_RE.search(lower):
+        # "turn on force publish" / "disable force publish": the setting, not an order to publish.
+        if re.search(r"\b(turn|switch|set)\b.{0,30}\b(on|off)\b|\b(enable|disable|activate|deactivate)\b", lower):
+            switch_on = not re.search(r"\b(off|disable|deactivate)\b", lower)
+            return ParsedRequest("edit", force_switch=switch_on, **base)
+        asking = text.rstrip().endswith("?") or re.match(r"^(what|when|why|how|which|who|is|are|does|do|can i)\b", lower)
+        if not asking and not re.search(r"\b(don'?t|do not|never|stop)\b", lower):
+            return ParsedRequest("publish", platforms=_platforms(lower), clip_refs=refs, force=True, **base)
     if re.search(r"^(approve|approved|yes,? (publish|post)|go ahead|looks good,? publish|ship it)\b", lower):
         return ParsedRequest("approve", clip_refs=refs, **base)
     # A question about posting ("what is the best time to post?") is not an order to publish.

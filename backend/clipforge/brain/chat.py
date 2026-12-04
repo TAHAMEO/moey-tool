@@ -338,6 +338,8 @@ def _act_publish(state: ChatState, *, approve_only: bool = False) -> ChatState:
         policy = app_settings.get_section(db, "publishing").policy
         if policy == "draft_only":
             return {"facts": {"policy": policy}, "actions": [{"step": "Checked publishing policy", "detail": "draft only"}]}
+        if not approve_only and (parsed.get("force") or intents.FORCE_RE.search(state["text"].lower())):
+            return _force_publish(state, db)
         waiting = db.execute(select(Job).where(Job.type == "workflow.video", Job.status == "waiting")
                              .order_by(Job.updated_at.desc())).scalars().all()
         waiting = [j for j in waiting if (j.checkpoint or {}).get("waiting", {}).get("type") == "approval"]
@@ -402,6 +404,44 @@ def _act_publish(state: ChatState, *, approve_only: bool = False) -> ChatState:
         return {"facts": {"published_jobs": len(jobs), "project_title": project.title},
                 "cards": [{"type": "job", "job_id": str(j.id), "project_id": str(project.id)} for j in jobs[:4]],
                 "actions": [{"step": "Queued publishing", "detail": f"{len(jobs)} package(s) from {project.title}"}]}
+
+
+def _force_publish(state: ChatState, db) -> ChatState:
+    """ "Force publish …": the latest video's clips (or clip N), or every video's ("force publish all my
+    videos"), out now — no schedule, no daily limit; platform limits are waited out (schedule.force_publish)."""
+    parsed = state["parsed"]
+    lower = state["text"].lower()
+    everything = bool(re.search(r"\beverything\b|\ball\b.{0,30}\b(videos|projects|clips|shorts|reels)\b", lower)) \
+        and not parsed.get("clip_refs")
+    query = (select(OutputPackage, Clip).join(Clip, Clip.id == OutputPackage.clip_id)
+             .where(OutputPackage.status.in_(("ready", "approved", "failed", "scheduled"))))
+    project = None
+    if not everything:
+        project = _latest_project_with_packages(db)
+        if project is None:
+            return {"facts": {"no_packages": True}, "actions": [{"step": "Looked for clips to publish", "detail": "none"}]}
+        query = query.where(Clip.project_id == project.id)
+    chosen = [pkg for pkg, clip in db.execute(query.order_by(OutputPackage.created_at)).all()
+              if (not parsed.get("clip_refs") or clip.rank in parsed["clip_refs"])
+              and (not parsed.get("platforms") or pkg.platform in parsed["platforms"])]
+    if not chosen:
+        return {"facts": {"no_packages": True}, "actions": [{"step": "Looked for clips to publish", "detail": "none"}]}
+    turned_on = False
+    if not app_settings.get_section(db, "publishing").force_publish:
+        _require(state, "admin")
+        app_settings.update_section(db, "publishing", {"force_publish": True}, user_id=uuid.UUID(state["user_id"]))
+        turned_on = True
+    try:
+        result = schedule.force_publish(db, chosen, user_id=uuid.UUID(state["user_id"]))
+    except schedule.ScheduleError as exc:
+        return {"facts": {"schedule_error": str(exc)}, "actions": [{"step": "Force publish", "detail": str(exc)}]}
+    reasons = sorted({s["reason"] for s in result["skipped"]})
+    facts = {"forced": {"started": len(result["started"]), "skipped": len(result["skipped"]), "reasons": reasons,
+                        "turned_on": turned_on, "scope": "all videos" if everything else f"“{project.title}”"}}
+    cards = ([{"type": "link", "href": f"/videos/{project.id}", "label": "Open the video"}] if project
+             else [{"type": "link", "href": "/schedule", "label": "Open Schedule"}])
+    return {"facts": facts, "cards": cards,
+            "actions": [{"step": "Force publish", "detail": f"{len(result['started'])} started, {len(result['skipped'])} skipped"}]}
 
 
 def _act_approve(state: ChatState) -> ChatState:
@@ -567,6 +607,8 @@ def _act_edit(state: ChatState) -> ChatState:
     """Change or judge existing clips, or control the app, through the assistant (brain/assistant.py)."""
     from . import assistant
 
+    if state["parsed"].get("force_switch") is not None:
+        return _switch_force_publish(state, bool(state["parsed"]["force_switch"]))
     result = assistant.make_plan(state["text"], conversation_id=state.get("conversation_id"),
                                  memories=state.get("memories") or [], turns=state.get("turns") or [])
     plan, facts, via = result["plan"], result["facts"], result["via"]
@@ -586,6 +628,26 @@ def _act_edit(state: ChatState) -> ChatState:
     else:
         actions.append({"step": "Understood by", "detail": via})
     return {"facts": {"assistant": info}, "actions": actions, "cards": cards}
+
+
+def _switch_force_publish(state: ChatState, on: bool) -> ChatState:
+    """"Turn force publish on/off": the Settings → Publishing switch, straight away (admins only)."""
+    if not auth.role_at_least(state["user_role"], "admin"):
+        info = {"problems": ["Only an admin can switch Force publish on or off."]}
+        return {"facts": {"assistant": info}, "actions": [], "cards": []}
+    with session_scope() as db:
+        was = app_settings.get_section(db, "publishing").force_publish
+        if was != on:
+            app_settings.update_section(db, "publishing", {"force_publish": on}, user_id=uuid.UUID(state["user_id"]))
+    if on:
+        reply = ("Force publish is on." if was else "Force publish is now on.") + (
+            " Say “force publish all my videos” (or clip numbers), or pick videos in My Videos → Force publish — "
+            "they go out now, with no schedule and no daily limit.")
+    else:
+        reply = "Force publish is off." if not was else ("Force publish is now off. Posts already being force published "
+                                                         "keep going; Stop on a post ends it.")
+    step = {"step": "Force publish", "detail": "on" if on else "off"}
+    return {"facts": {"assistant": {"reply": reply}}, "actions": [step], "cards": []}
 
 
 def _act_conversation(state: ChatState) -> ChatState:
@@ -759,6 +821,19 @@ def _reply_publish(state: ChatState) -> str:
                 + " I'll mark each one published only after the platform confirms it.")
         if plan.get("assumed_time"):
             text += " You didn't give a time of day, so I used 09:00 — tell me if you want another time."
+        return text
+    if facts.get("forced"):
+        forced = facts["forced"]
+        text = ("Force publish is now on. " if forced["turned_on"] else "")
+        if forced["started"]:
+            text += (f"Force publishing {forced['started']} post(s) from {forced['scope']} now — ahead of everything else, "
+                     "with no schedule and no daily limit. If a platform's own limit is reached (YouTube's daily quota, "
+                     "Instagram's 24-hour limit), I wait for the reset and then post them by myself. I'll mark each one "
+                     "published only after the platform confirms it.")
+        else:
+            text += "Nothing was started."
+        if forced["skipped"]:
+            text += f" Skipped {forced['skipped']}: " + " ".join(forced["reasons"])
         return text
     if facts.get("policy") == "draft_only":
         return "Publishing is set to draft-only, so I won't upload anything. Change the publishing policy in Settings if you want me to publish."

@@ -173,6 +173,11 @@ class Settings(BaseSettings):
     pinterest_app_secret: SecretStr | None = None
     #: HTTPS relay page (deploy/oauth-relay/connect.html) for TikTok, Facebook and Pinterest sign-ins.
     oauth_relay_url: str | None = None
+    #: The shared sign-in relay every copy can use (the same static page, published once by the CLIPFORGE
+    #: project). It only ever forwards a sign-in to CLIPFORGE on the same computer, so nobody has to host
+    #: their own. Used when no other relay is set; "off" switches it off. A top-level "relay_url" in
+    #: oauth-apps.json overrides it.
+    shared_relay_url: str = "https://tahameo.github.io/moey-tool/connect.html"
     tiktok_auth_base: str = "https://www.tiktok.com"
     tiktok_api_base: str = "https://open.tiktokapis.com"
     facebook_auth_base: str = "https://www.facebook.com"

@@ -104,6 +104,14 @@ def test_sign_in_needs_https_or_the_relay(owner_client, social, monkeypatch):
     monkeypatch.setenv("CLIPFORGE_PUBLIC_BASE_URL", "http://localhost:3000")
     get_settings.cache_clear()
     owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1"})
+    # Nothing to host: the shared relay page is used by default, so connecting is like YouTube.
+    shared = owner_client.post("/api/connections/tiktok/start", json={"origin": "http://localhost:3000"}).json()
+    assert parse_qs(urlsplit(shared["auth_url"]).query)["redirect_uri"] == [get_settings().shared_relay_url]
+    status = owner_client.get("/api/connections?origin=http://localhost:3000").json()["apps"]["tiktok"]
+    assert status["redirect_uri"] == status["shared_relay_url"] == get_settings().shared_relay_url
+    # With the shared relay switched off (and no relay of one's own), an http:// copy is refused, plainly.
+    monkeypatch.setenv("CLIPFORGE_SHARED_RELAY_URL", "off")
+    get_settings.cache_clear()
     refused = owner_client.post("/api/connections/tiktok/start", json={"origin": "http://localhost:3000"})
     assert refused.status_code == 400 and "relay" in refused.json()["error"]["message"]
     owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1",
@@ -114,6 +122,13 @@ def test_sign_in_needs_https_or_the_relay(owner_client, social, monkeypatch):
     assert query["state"][0].startswith("tiktok.") and query["state"][0].endswith(".l3000")  # where the relay forwards
     bad = owner_client.put("/api/connections/apps/tiktok", json={"client_id": "not valid!", "client_secret": "x" * 20})
     assert bad.status_code == 422
+    # A copy with its own https:// address never goes through the shared relay.
+    monkeypatch.setenv("CLIPFORGE_SHARED_RELAY_URL", "https://relay.example/connect.html")
+    monkeypatch.setenv("CLIPFORGE_PUBLIC_BASE_URL", "https://clips.example.com")
+    get_settings.cache_clear()
+    owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1"})
+    direct = owner_client.post("/api/connections/tiktok/start", json={"origin": "https://clips.example.com"}).json()
+    assert parse_qs(urlsplit(direct["auth_url"]).query)["redirect_uri"] == ["https://clips.example.com/api/connections/tiktok/callback"]
 
 
 # ------------------------------------------------------------------ TikTok

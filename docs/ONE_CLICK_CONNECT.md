@@ -57,16 +57,20 @@ Instagram uses Meta's *Instagram API with Instagram login* (Business or Creator 
 3. **Business login settings → OAuth redirect URIs.** Instagram only returns to **https://**
    addresses:
    - On a server with HTTPS: `https://your.domain/api/connections/instagram/callback`.
-   - On a PC (`http://localhost`): publish the **sign-in relay page**
-     [`deploy/oauth-relay/instagram.html`](../deploy/oauth-relay/instagram.html) on any HTTPS host
-     and register *its* address. The page is static: it reads the sign-in result and forwards it
-     to CLIPFORGE **on the same computer** (`http://localhost:<port>` or `127.0.0.1`) — the port
-     comes from the sign-in request CLIPFORGE made; any other destination is refused. It stores
-     nothing and makes no network requests. Free hosting that works: GitHub Pages (put the file
-     in a public repository's `docs/` folder or a `gh-pages` branch and enable Pages), Netlify,
-     Cloudflare Pages.
-4. Copy the **Instagram app ID** and **Instagram app secret** into CLIPFORGE's set-up (plus the
-   relay page address), or into `oauth-apps.json`.
+   - On a PC (`http://localhost`): register the **shared sign-in page**
+     `https://tahameo.github.io/moey-tool/connect.html` — CLIPFORGE's set-up shows it with a copy
+     button. Nothing to host: it is CLIPFORGE's own static page
+     ([`deploy/oauth-relay/connect.html`](../deploy/oauth-relay/connect.html), published by
+     `.github/workflows/relay-page.yml`). It reads the sign-in result and forwards it to CLIPFORGE
+     **on the same computer** (`http://localhost:<port>` or `127.0.0.1`) — the port comes from the
+     sign-in request CLIPFORGE made; any other destination is refused. It stores nothing and makes
+     no network requests.
+   - Prefer your own copy? Publish `connect.html` on any HTTPS host (GitHub Pages, Netlify,
+     Cloudflare Pages) and enter its address under *Use my own relay page instead*, or set
+     `relay_url` in `oauth-apps.json` / `CLIPFORGE_SHARED_RELAY_URL`. `CLIPFORGE_SHARED_RELAY_URL=off`
+     turns the shared page off.
+4. Copy the **Instagram app ID** and **Instagram app secret** into CLIPFORGE's set-up, or into
+   `oauth-apps.json`.
 5. For other people's accounts, the app needs Meta's *App Review* for
    `instagram_business_basic`, `instagram_business_content_publish` and
    `instagram_business_manage_insights` and must be switched to *Live*.
@@ -75,11 +79,15 @@ Instagram uses Meta's *Instagram API with Instagram login* (Business or Creator 
 
 Same pattern: an app registered once (about 5 minutes; Settings → Accounts walks through it with
 the exact redirect address to copy), then one-click Connect. All three only return to `https://`
-addresses — on a PC, publish **one** relay page,
-[`deploy/oauth-relay/connect.html`](../deploy/oauth-relay/connect.html), on any HTTPS host (GitHub
-Pages works). It serves Instagram, TikTok, Facebook and Pinterest; it forwards the sign-in only to
-CLIPFORGE on the same computer (the platform and port come from CLIPFORGE's own `state`; anything
-else is refused).
+addresses — on a PC every one of them uses the **same shared sign-in page**,
+`https://tahameo.github.io/moey-tool/connect.html` (the set-up shows it with a copy button), so there
+is nothing to host. It forwards the sign-in only to CLIPFORGE on the same computer (the platform and
+port come from CLIPFORGE's own `state`; anything else is refused). A server with HTTPS uses its own
+`/api/connections/<platform>/callback` address instead.
+
+**For whoever runs this repository:** the shared page is published by GitHub Pages from the default
+branch. Turn it on once: repository **Settings → Pages → Build and deployment → Source: GitHub
+Actions**, then run the *Sign-in relay page* workflow (or push a change to `deploy/oauth-relay/`).
 
 | Platform | Where | What to add | Notes |
 |---|---|---|---|

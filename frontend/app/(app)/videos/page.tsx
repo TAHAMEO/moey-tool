@@ -1,15 +1,16 @@
 "use client";
 
-import { Clapperboard, FolderInput } from "lucide-react";
+import { Check, Clapperboard, FolderInput, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { AccessBadge, StatusBadge } from "@/components/status";
-import { Button, EmptyState, PageHeader, Skeleton, Tabs } from "@/components/ui";
+import { useToast } from "@/components/toast";
+import { Button, Card, EmptyState, Modal, PageHeader, Skeleton, Tabs } from "@/components/ui";
 import { BatchesPanel, FolderBatchDialog } from "@/components/videos/FolderBatch";
-import { timeAgo } from "@/lib/api";
+import { api, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { ProjectSummary } from "@/lib/types";
+import type { ForcePublishResult, ProjectSummary } from "@/lib/types";
 
 type Filter = "all" | "active" | "ready" | "published" | "attention";
 
@@ -28,13 +29,71 @@ export default function VideosPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const { data, loading } = useResource<ProjectSummary[]>(`/projects?limit=200${batch ? `&batch_id=${batch}` : ""}`, { poll: 8000 });
   const [filter, setFilter] = useState<Filter>("all");
+  const toast = useToast();
+  // Force publish whole videos: pick them here, every clip of each goes out now.
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [confirm, setConfirm] = useState(false);
+  const [forcing, setForcing] = useState(false);
+  const pickable = (p: ProjectSummary) => p.clips > 0;
+  function toggle(id: string) {
+    setPicked((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  }
+  function stopSelecting() { setSelecting(false); setPicked(new Set()); }
+  async function forcePublish() {
+    setForcing(true);
+    try {
+      const res = await api<ForcePublishResult>("/packages/force-publish", {
+        method: "POST", body: { project_ids: [...picked], turn_on: true },
+      });
+      const skipped = res.skipped.length ? ` ${res.skipped.length} skipped: ${[...new Set(res.skipped.map((s) => s.reason))].join(" ")}` : "";
+      toast(res.started.length ? "success" : "error",
+        res.started.length ? `Force publishing ${res.started.length} post${res.started.length === 1 ? "" : "s"}.${skipped}` : `Nothing was started.${skipped}`);
+      setConfirm(false);
+      stopSelecting();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not force publish");
+    } finally {
+      setForcing(false);
+    }
+  }
   const items = (data ?? []).filter(FILTERS[filter]);
   const count = (f: Filter) => (data ?? []).filter(FILTERS[f]).length;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <PageHeader title="My Videos" description="Every source you've sent, the clips made from it, and where they were published."
-        action={can("editor") ? <Button icon={<FolderInput className="size-4" />} onClick={() => setFolderDialog(true)}>Process a folder</Button> : undefined} />
+        action={can("editor") ? (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" icon={<Zap className="size-4" />} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+              {selecting ? "Cancel" : "Force publish"}
+            </Button>
+            <Button icon={<FolderInput className="size-4" />} onClick={() => setFolderDialog(true)}>Process a folder</Button>
+          </div>
+        ) : undefined} />
+      {selecting && (
+        <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-2 p-3 text-[13px]">
+          <Zap className="size-4 text-warning" />
+          <span className="font-medium">Force publish</span>
+          <span className="text-muted">{picked.size ? `${picked.size} video${picked.size === 1 ? "" : "s"} selected` : "tap the videos to publish all their clips now — no schedule, no daily limit"}</span>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(items.filter(pickable).map((p) => p.id)))}>Select all</Button>
+            <Button size="sm" icon={<Zap className="size-3.5" />} disabled={!picked.size} onClick={() => setConfirm(true)}>
+              Force publish {picked.size || ""}
+            </Button>
+          </div>
+        </Card>
+      )}
+      <Modal open={confirm} onClose={() => setConfirm(false)} title="Force publish now?"
+        footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
+          <Button loading={forcing} icon={<Zap className="size-3.5" />} onClick={forcePublish}>Publish now</Button></>}>
+        <p className="text-sm text-muted">
+          Every clip of the {picked.size} video{picked.size === 1 ? "" : "s"} you picked goes out right away to its platforms, ahead of
+          everything else — no schedule, no daily limit. Clips already published, or that failed their quality checks, are skipped.
+          If a platform's own limit is reached (YouTube's daily quota, Instagram's 24-hour limit), the rest wait for the reset and
+          then go out by themselves. This also switches Force publish on.
+        </p>
+      </Modal>
       <BatchesPanel refreshKey={refreshKey} onFilter={setBatch} activeFilter={batch} />
       <FolderBatchDialog open={folderDialog} onClose={() => setFolderDialog(false)} onStarted={() => setRefreshKey((k) => k + 1)} />
       <Tabs value={filter} onChange={setFilter} tabs={[
@@ -53,8 +112,18 @@ export default function VideosPage() {
       )}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((p) => (
-          <Link key={p.id} href={`/videos/${p.id}`} className="group animate-fade-up overflow-hidden rounded-2xl border border-border bg-surface shadow-card transition-colors hover:border-primary/40">
+          <Link key={p.id} href={`/videos/${p.id}`}
+            onClick={(e) => { if (selecting) { e.preventDefault(); if (pickable(p)) toggle(p.id); } }}
+            aria-pressed={selecting ? picked.has(p.id) : undefined}
+            className={`group animate-fade-up overflow-hidden rounded-2xl border bg-surface shadow-card transition-colors hover:border-primary/40 ${
+              picked.has(p.id) ? "border-primary ring-2 ring-primary/40" : "border-border"} ${selecting && !pickable(p) ? "opacity-40" : ""}`}>
             <div className="relative aspect-[3/4] bg-surface-2">
+              {selecting && pickable(p) && (
+                <span className={`absolute right-2 top-2 z-[1] flex size-6 items-center justify-center rounded-full border-2 ${
+                  picked.has(p.id) ? "border-primary bg-primary text-white" : "border-white bg-black/30"}`}>
+                  {picked.has(p.id) && <Check className="size-4" />}
+                </span>
+              )}
               {p.thumbnail_url
                 ? <img src={p.thumbnail_url} alt="" className="size-full object-cover" />
                 : <div className="flex size-full items-center justify-center text-faint"><Clapperboard className="size-7" /></div>}

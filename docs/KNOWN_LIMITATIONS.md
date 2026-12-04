@@ -86,9 +86,12 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Instagram has no scheduling in its API**, so scheduled Reels are published by CLIPFORGE at the
   time: CLIPFORGE must be running then. Public YouTube videos are scheduled with YouTube itself and
   go out even when CLIPFORGE is off.
-- **Instagram sign-in needs an HTTPS redirect address**; installations on `http://localhost` use
-  the static relay page (`deploy/oauth-relay/instagram.html`), which you publish once on any HTTPS
-  host. Google Desktop-app clients need nothing extra.
+- **Instagram, TikTok, Facebook and Pinterest sign-in need an HTTPS redirect address**;
+  installations on `http://localhost` use the shared static sign-in page
+  (`https://tahameo.github.io/moey-tool/connect.html`, from `deploy/oauth-relay/connect.html`). It
+  only works once GitHub Pages is switched on for the repository (see ONE_CLICK_CONNECT.md), and every
+  platform still needs its app registered once with that address. Google Desktop-app clients need
+  nothing extra.
 - **Unverified Google projects** upload to YouTube as private until the project passes YouTube's
   API audit; apps in *Testing* get refresh tokens that expire after 7 days.
 - **YouTube API quota**: 10,000 units/day by default ≈ four uploads with captions and thumbnails.

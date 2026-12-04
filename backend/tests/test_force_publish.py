@@ -153,3 +153,43 @@ def _project_of(package_id: uuid.UUID) -> str:
 
     with session_scope() as db:
         return str(db.get(Clip, db.get(OutputPackage, package_id).clip_id).project_id)
+
+
+def test_whole_videos_are_forced_from_my_videos_and_the_button_switches_it_on(platforms, tmp_path, owner_client):
+    connect("youtube", "UC_OWNER")
+    package_id = _make_package(tmp_path, "youtube")
+    project_id = _project_of(package_id)
+    # Off, but pressed with turn_on (My Videos → Force publish → pick videos): switched on and started.
+    res = owner_client.post("/api/packages/force-publish", json={"project_ids": [project_id], "turn_on": True})
+    assert res.status_code == 200, res.text
+    assert [s["package_id"] for s in res.json()["started"]] == [str(package_id)]
+    assert owner_client.get("/api/settings").json()["publishing"]["force_publish"] is True
+    _run_default()
+    assert _get(package_id).status == "published"
+
+
+def test_brain_chat_force_publishes_and_switches_it_on(platforms, tmp_path, owner_client):
+    from clipforge.brain import intents
+
+    connect("youtube", "UC_OWNER")
+    package_id = _make_package(tmp_path, "youtube")
+    conv = owner_client.post("/api/chat/conversations", json={}).json()["id"]
+    reply = owner_client.post(f"/api/chat/conversations/{conv}/messages", json={"text": "force publish all my videos"}).json()
+    assert reply["meta"]["intent"] == "publish", reply
+    assert "Force publish is now on" in reply["content"] and "Force publishing 1 post" in reply["content"]
+    assert _get(package_id).force is True
+    _run_default()
+    assert _get(package_id).status == "published"
+    # The setting and questions about it are not orders to publish.
+    assert intents.parse("turn off force publish").intent == "edit"
+    assert intents.parse("what is force publish?").intent != "publish"
+    assert intents.parse("please force publish clip 3 to youtube").clip_refs == [3]
+    # "turn force publish off/on" switches the setting itself — no AI model needed.
+    assert intents.parse("turn force publish off").force_switch is False
+    assert intents.parse("enable force publish").force_switch is True
+    reply = owner_client.post(f"/api/chat/conversations/{conv}/messages", json={"text": "turn force publish off"}).json()
+    assert "Force publish is now off" in reply["content"], reply
+    assert owner_client.get("/api/settings").json()["publishing"]["force_publish"] is False
+    reply = owner_client.post(f"/api/chat/conversations/{conv}/messages", json={"text": "switch force publish on"}).json()
+    assert "Force publish is now on" in reply["content"], reply
+    assert owner_client.get("/api/settings").json()["publishing"]["force_publish"] is True

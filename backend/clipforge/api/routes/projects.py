@@ -27,6 +27,7 @@ from ...jobs import queue
 from ...media.caption_styles import CaptionStyleName
 from ...publishing import schedule
 from ...security.audit import audit
+from ...services import app_settings, auth
 from ...storage import get_storage
 from ..deps import Principal, client_ip, editor, viewer
 
@@ -57,7 +58,11 @@ class ForcePublishRequest(BaseModel):
     #: The packages to force publish, and/or whole clips (all their packages, or only ``platforms``).
     package_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
     clip_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    #: Whole videos from My Videos: every clip of each.
+    project_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
     platforms: list[str] | None = None
+    #: Switch Force publish on first if it is off (the owner pressed the button: that is the consent).
+    turn_on: bool = False
 
 
 def _publish_job(db: Session, pkg: OutputPackage) -> dict | None:
@@ -260,8 +265,11 @@ def force_publish(body: ForcePublishRequest, request: Request, db: Session = Dep
     """Force publish the chosen videos now: ahead of other work, no schedule, no CLIPFORGE daily limit;
     platform limits are waited out and the post then goes out by itself (Settings → Publishing)."""
     ids = set(body.package_ids)
-    if body.clip_ids:
-        query = select(OutputPackage).where(OutputPackage.clip_id.in_(body.clip_ids))
+    clip_ids = set(body.clip_ids)
+    if body.project_ids:
+        clip_ids |= set(db.execute(select(Clip.id).where(Clip.project_id.in_(body.project_ids))).scalars())
+    if clip_ids:
+        query = select(OutputPackage).where(OutputPackage.clip_id.in_(clip_ids))
         if body.platforms:
             query = query.where(OutputPackage.platform.in_(body.platforms))
         ids |= {p.id for p in db.execute(query).scalars()}
@@ -269,6 +277,10 @@ def force_publish(body: ForcePublishRequest, request: Request, db: Session = Dep
         raise HTTPException(400, {"code": "empty", "message": "Pick at least one video to force publish."})
     packages = db.execute(select(OutputPackage).where(OutputPackage.id.in_(ids))
                           .order_by(OutputPackage.created_at)).scalars().all()
+    if body.turn_on and not app_settings.get_section(db, "publishing").force_publish:
+        if not auth.role_at_least(principal.user.role, "admin"):
+            raise HTTPException(403, {"code": "forbidden", "message": "Only an admin can switch Force publish on."})
+        app_settings.update_section(db, "publishing", {"force_publish": True}, user_id=principal.id, ip=client_ip(request))
     try:
         result = schedule.force_publish(db, list(packages), user_id=principal.id)
     except schedule.ScheduleError as exc:
