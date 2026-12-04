@@ -159,6 +159,19 @@ def test_whole_videos_are_forced_from_my_videos_and_the_button_switches_it_on(pl
     connect("youtube", "UC_OWNER")
     package_id = _make_package(tmp_path, "youtube")
     project_id = _project_of(package_id)
+    # Only an admin may switch it on: an editor pressing the button is refused and nothing starts.
+    from sqlalchemy import update
+
+    from clipforge.db.models import User
+
+    with session_scope() as db:
+        db.execute(update(User).values(role="editor"))
+    res = owner_client.post("/api/packages/force-publish", json={"project_ids": [project_id], "turn_on": True})
+    assert res.status_code == 403, res.text
+    assert _get(package_id).force is not True
+    with session_scope() as db:
+        db.execute(update(User).values(role="owner"))
+    assert owner_client.get("/api/settings").json()["publishing"]["force_publish"] is False
     # Off, but pressed with turn_on (My Videos → Force publish → pick videos): switched on and started.
     res = owner_client.post("/api/packages/force-publish", json={"project_ids": [project_id], "turn_on": True})
     assert res.status_code == 200, res.text

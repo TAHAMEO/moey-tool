@@ -76,8 +76,10 @@ clips" — works best with an AI model. A local one costs nothing and keeps ever
 3. Click **Download** under *Qwen 2.5 3B* (1.9 GB; recommended). The card shows the progress; when
    it finishes the model is connected and Brain Chat uses it.
 
-A running Ollama that already has a model is connected by itself the first time Brain Chat needs
-one. LM Studio and Jan are found too. On a PC with 16 GB of memory or more, *Qwen 2.5 7B* gives
+A running Ollama that already has a model is connected by itself the first time CLIPFORGE needs AI
+— choosing clips, titles, chapters or Brain Chat — with no restart and nothing to click (before
+0.5.4 only Brain Chat did this, so clips from a video were chosen without the AI until it was
+connected in AI Connections). LM Studio and Jan are found too. On a PC with 16 GB of memory or more, *Qwen 2.5 7B* gives
 better answers. Without any model, the chat still does specific edits ("make clip 2 5 seconds
 shorter") and everything else in CLIPFORGE works.
 

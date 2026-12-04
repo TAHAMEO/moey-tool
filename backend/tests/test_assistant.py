@@ -193,6 +193,36 @@ def test_auto_connect_only_when_needed(monkeypatch):
             assert local_ai.auto_connect(db) is False  # already connected: nothing to do
 
 
+def test_every_ai_job_connects_a_running_ollama_by_itself(monkeypatch):
+    """Making clips (not only Brain Chat) uses an Ollama the owner installed and started themselves.
+    Seen on real Windows: with Ollama running and a model pulled, the clips were chosen without AI."""
+    from clipforge.providers.base import ChatMessage
+    from clipforge.providers.hub import TaskSpec, hub
+
+    with FakeProviderServer() as ollama:
+        ollama.behavior["models"] = ["qwen2.5:3b"]
+        ollama.behavior["reply"] = "A good title"
+        monkeypatch.setattr(get_settings(), "ollama_url", ollama.base)
+        monkeypatch.setattr(get_settings(), "local_ai_autoconnect", True)
+        local_ai._last_auto[0] = 0.0
+        with session_scope() as db:
+            assert not local_ai.chat_model_ready(db)
+        result = hub.complete(TaskSpec("clip_titles"), [ChatMessage(role="user", content="Title this clip")])
+        assert result.model == "qwen2.5:3b" and result.text == "A good title"
+        with session_scope() as db:
+            assert local_ai.chat_model_ready(db)
+    # Switched off: nothing is connected by itself.
+    with session_scope() as db:
+        for conn in db.execute(select(ProviderConnection)).scalars():
+            db.delete(conn)
+    monkeypatch.setattr(get_settings(), "local_ai_autoconnect", False)
+    local_ai._last_auto[0] = 0.0
+    from clipforge.providers.base import NoProviderAvailable
+
+    with pytest.raises(NoProviderAvailable):
+        hub.complete(TaskSpec("clip_titles"), [ChatMessage(role="user", content="Title this clip")])
+
+
 def test_no_proxy_for_this_pc():
     from clipforge.providers.adapters import _direct
 

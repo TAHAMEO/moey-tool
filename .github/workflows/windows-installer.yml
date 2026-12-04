@@ -319,12 +319,9 @@ jobs:
           $ErrorActionPreference = "Continue"
           & $ollama pull qwen2.5:3b 2>&1 | Select-Object -Last 2
           & $ollama list
-          # CLIPFORGE finds Ollama on this PC by itself when it starts: restart it, then make Shorts.
-          $launcher = "$env:CLIPFORGE_DIR\app\installer\windows\scripts\clipforge.ps1"
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $launcher stop -NoWindow
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $launcher start -NoWindow
+          # Like an owner who installs Ollama while CLIPFORGE is running: no restart and nothing to click —
+          # the first AI job connects the running Ollama by itself.
           $py = "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe"
-          (Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:3000/api/providers/local") | ConvertTo-Json -Depth 4 -Compress
           & $py repo\installer\windows\tests\pipeline_check.py (Join-Path $env:RUNNER_TEMP "talk-2.mp4") --minutes 60 --expect-ai
           $code = $LASTEXITCODE
           if ($code -ne 0) {

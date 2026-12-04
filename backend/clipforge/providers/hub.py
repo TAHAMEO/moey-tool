@@ -359,6 +359,14 @@ class ModelHub:
 
         with session_scope() as db:
             candidates, skipped = self.candidates(db, task, prompt_chars)
+            if not candidates:
+                # Nothing connected yet: an Ollama already running on this PC with a model is connected by
+                # itself — for every AI job (clip choice, titles, chapters…), not only Brain Chat. Quick and
+                # at most once a minute when nothing answers (Settings: local_ai_autoconnect).
+                from . import local_ai
+
+                if local_ai.auto_connect(db):
+                    candidates, skipped = self.candidates(db, task, prompt_chars)
             ai = app_settings.get_section(db, "ai")
         if not candidates:
             reason = "; ".join(skipped[:6]) if skipped else "no AI provider is connected"

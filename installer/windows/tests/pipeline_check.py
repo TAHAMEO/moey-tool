@@ -72,6 +72,14 @@ def show_failure(api: Api, job_id: str, depth: int = 0) -> None:
             show_failure(api, child["id"], depth + 1)
 
 
+def show_local_ai(api: Api, when: str) -> None:
+    """What CLIPFORGE sees of the AI on this PC (AI Connections → Local AI)."""
+    local = api.call("GET", "/api/providers/local")
+    servers = [f"{s.get('kind')}: running={s.get('running')} models={s.get('models')} "
+               f"connection={(s.get('connection') or {}).get('status')}" for s in local.get("servers", [])]
+    print(f"local AI {when}: chat_ready={local.get('chat_ready')} | " + " | ".join(servers), flush=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("video", type=Path)
@@ -84,6 +92,8 @@ def main() -> int:
     api = Api(args.base)
     me = api.call("GET", "/api/auth/me")
     api.csrf = me.get("csrf_token", "")
+    if args.expect_ai:
+        show_local_ai(api, "before")
     asset_id = upload(api, args.video)
     conversation = api.call("POST", "/api/chat/conversations", {"title": "pipeline check"})
     reply = api.call("POST", f"/api/chat/conversations/{conversation['id']}/messages",
@@ -160,9 +170,16 @@ def main() -> int:
         print(f"  task {task['task']}: {task['calls']} calls")
     if usage.get("failed_calls_month"):
         print(f"  failed AI calls: {usage['failed_calls_month']}")
-    if args.expect_ai and not calls:
-        print("FAILED: local AI is connected but was not used")
-        return 1
+    if args.expect_ai:
+        show_local_ai(api, "after")
+        activity = api.call("GET", "/api/providers/local/activity?limit=50")
+        for call in reversed(activity.get("calls", [])):
+            print(f"  local AI: {call.get('task')} {call.get('model')} ok={call.get('ok')} "
+                  f"{call.get('seconds')} s {call.get('error') or ''}")
+        print(f"  local AI summary: {activity.get('summary')}")
+        if not calls:
+            print("FAILED: Ollama is running with a model but CLIPFORGE did not use it")
+            return 1
     print(f"OK: uploaded, transcribed, found and rendered {len(rendered)} clips in {int(time.monotonic() - started)} s")
     return 0
 
