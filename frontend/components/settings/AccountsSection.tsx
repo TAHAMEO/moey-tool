@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, Pin, PlayCircle, Tv, Users } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, Pin, PlayCircle, Tv, Users, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
@@ -9,7 +9,7 @@ import { Button, Input, Label, Modal, Select } from "@/components/ui";
 import { api, formatDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { ConnectionsResponse, SocialAccount, SocialAppStatus } from "@/lib/types";
+import type { AccountTestResult, ConnectionsResponse, JobSummary, SocialAccount, SocialAppStatus } from "@/lib/types";
 import { Row, SettingsSection } from "./shared";
 
 const PLATFORMS = [
@@ -275,6 +275,7 @@ const QUOTA_NAMES: Record<string, string> = {
   "videos.insert": "uploads", "captions.insert": "caption tracks", "thumbnails.set": "thumbnails", "playlistItems.insert": "playlists",
   "search.list": "trend searches", "videos.list": "checks", "videos.update": "updates", "captions.list": "caption checks",
   "channels.list": "channel checks", "playlistItems.list": "upload lists", "captions.download": "caption downloads",
+  "videos.delete": "test-upload clean-up",
 };
 
 export function AccountsSection() {
@@ -287,6 +288,7 @@ export function AccountsSection() {
   const [setup, setSetup] = useState<{ provider: "google" | "instagram" | SocialProvider; then: Platform } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SocialAccount | null>(null);
+  const [testing, setTesting] = useState<SocialAccount | null>(null);
   const pending = useRef<string | null>(null);
 
   const finished = useCallback((message: { type?: string; connected?: string | null; error?: string | null }) => {
@@ -387,6 +389,7 @@ export function AccountsSection() {
                           options={(a.meta?.boards ?? []).map((b) => ({ value: b.id, label: b.name }))} className="h-7 w-40" />
                       </span>
                     )}
+                    {can("admin") && a.test_upload && <button className="text-[12px] text-primary underline-offset-2 hover:underline" onClick={() => setTesting(a)}>Test</button>}
                     {can("admin") && <button className="text-[12px] text-muted underline-offset-2 hover:text-danger hover:underline" onClick={() => setRemoving(a)}>Disconnect</button>}
                   </div>
                 ))}
@@ -453,10 +456,84 @@ export function AccountsSection() {
       <Modal open={problem !== null} onClose={() => setProblem(null)} title="Can't connect from here" footer={<Button onClick={() => setProblem(null)}>OK</Button>}>
         <p className="text-sm text-muted">{problem}</p>
       </Modal>
+      {testing && <AccountTest account={testing} onClose={() => { setTesting(null); reload(); }}
+        onReconnect={() => { const p = PLATFORMS.find((x) => x.key === testing.platform); setTesting(null); if (p) void connect(p); }} />}
       <Modal open={removing !== null} onClose={() => setRemoving(null)} title={`Disconnect ${removing?.display_name}?`}
         footer={<><Button variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button><Button variant="danger" onClick={disconnect}>Disconnect</Button></>}>
         <p className="text-sm text-muted">Access is revoked and the stored tokens are deleted. Scheduled uploads to this account will stop. Videos already published stay online.</p>
       </Modal>
     </SettingsSection>
+  );
+}
+
+/** Settings → Accounts → Test: a quick check (nothing uploaded) or one test upload that is never posted. */
+function AccountTest({ account, onClose, onReconnect }: { account: SocialAccount; onClose: () => void; onReconnect: () => void }) {
+  const [running, setRunning] = useState<"check" | "upload" | null>(null);
+  const [live, setLive] = useState<string[]>([]);
+  const [result, setResult] = useState<AccountTestResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  async function start(mode: "check" | "upload") {
+    setRunning(mode);
+    setResult(null);
+    setError(null);
+    setLive([]);
+    try {
+      if (mode === "check") {
+        setResult(await api<AccountTestResult>(`/connections/${account.id}/test`, { body: { mode } }));
+        return;
+      }
+      const { job_id } = await api<{ job_id: string }>(`/connections/${account.id}/test`, { body: { mode } });
+      // The upload runs in the background (it can take a few minutes): follow it here.
+      while (alive.current) {
+        const job = await api<JobSummary & { result: AccountTestResult | null; events: { message: string }[] }>(`/jobs/${job_id}`);
+        setLive(job.events.map((e) => e.message).filter((m) => m && m !== "Queued"));
+        if (job.status === "completed" && job.result) { setResult(job.result); break; }
+        if (job.status === "failed" || job.status === "cancelled") { setError(job.error?.message ?? "The test stopped."); break; }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The test could not start");
+    } finally {
+      if (alive.current) setRunning(null);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Test ${account.display_name}`}
+      footer={<>
+        <Button variant="ghost" onClick={onClose}>Close</Button>
+        <Button variant="secondary" loading={running === "check"} disabled={running !== null} onClick={() => void start("check")}>Quick check</Button>
+        <Button loading={running === "upload"} disabled={running !== null} onClick={() => void start("upload")}>Test upload</Button>
+      </>}>
+      <div className="space-y-3 text-sm">
+        <p className="text-muted"><span className="font-medium text-text">Quick check</span> — makes sure the sign-in still works and posting is allowed. Nothing is uploaded.</p>
+        <p className="text-muted"><span className="font-medium text-text">Test upload</span> — {account.test_upload}</p>
+        {running === "upload" && (
+          <div className="rounded-xl border border-border bg-surface-2/50 p-3 text-[13px]">
+            <p className="font-medium">Testing… this can take a few minutes.</p>
+            {live.map((step, i) => <p key={i} className="mt-1 flex items-center gap-1.5 text-muted"><CheckCircle2 className="size-3.5 text-success" />{step}</p>)}
+          </div>
+        )}
+        {error && <p className="rounded-xl bg-danger-soft p-3 text-[13px] text-danger">{error}</p>}
+        {result && (
+          <div className={clsx("rounded-xl border p-3", result.ok ? "border-success/30 bg-success-soft/40" : "border-danger/30 bg-danger-soft/40")}>
+            <p className={clsx("font-semibold", result.ok ? "text-success" : "text-danger")}>{result.summary}</p>
+            <ul className="mt-2 space-y-1 text-[13px]">
+              {result.steps.map((step, i) => (
+                <li key={i} className="flex items-start gap-1.5">
+                  {step.ok ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" /> : <XCircle className="mt-0.5 size-3.5 shrink-0 text-danger" />}
+                  <span><span className="font-medium">{step.label}</span>{step.detail && <span className="text-muted"> — {step.detail}</span>}</span>
+                </li>
+              ))}
+            </ul>
+            {result.left_behind && <p className="mt-2 text-[13px] font-medium text-warning">{result.left_behind}</p>}
+            {result.reconnect && <Button size="sm" className="mt-3" onClick={onReconnect}>Reconnect {account.display_name}</Button>}
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }

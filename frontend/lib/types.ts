@@ -375,6 +375,8 @@ export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook" | 
 export type SocialAccount = {
   id: string; platform: "youtube" | "instagram" | "google_drive" | "tiktok" | "facebook" | "pinterest"; display_name: string;
   external_id: string; status: string; scopes: string[]; connected_at: string; token_expires_at: string | null;
+  /** What "Test upload" does on this platform (null: it can't be tested, e.g. Google Drive). */
+  test_upload?: string | null;
   meta: { username?: string | null; account_type?: string | null; channel_title?: string | null; email?: string | null;
     page_name?: string | null; board_id?: string | null; boards?: { id: string; name: string }[]; default?: boolean;
     label?: string | null; avatar_url?: string | null };
@@ -539,4 +541,15 @@ export interface HardwareStatus {
   allowed: boolean;
   video: { device: "gpu" | "cpu"; label: string; tried: Record<string, string> };
   speech: { device: "gpu" | "cpu"; label: string; detail: string };
+}
+
+/** POST /connections/{id}/test (quick check) or the result of an account.test job (test upload). */
+export interface AccountTestResult {
+  ok: boolean;
+  platform: string;
+  mode: "check" | "upload";
+  summary: string;
+  steps: { label: string; ok: boolean; detail: string }[];
+  reconnect: boolean;
+  left_behind: string | null;
 }

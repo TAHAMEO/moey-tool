@@ -27,6 +27,8 @@ class FakeSocial:
         self.tiktok_spam_limit = False
         self.facebook_code = "fb-good-code"
         self.facebook_reels: dict[str, dict] = {}
+        self.facebook_pages = {"111": "Moey Clips", "222": "Moey Gaming"}
+        self.facebook_deleted: list[str] = []
         self.pinterest_code = "pin-good-code"
         self.pinterest_media: dict[str, dict] = {}
         self.pins: list[dict] = []
@@ -190,6 +192,20 @@ class FakeSocial:
                         self._send(400, {"error": {"code": 100, "message": "upload_phase missing"}})
                     return True
                 video = re.match(r"^/(\d+)$", sub)
+                if video and self.command == "DELETE":
+                    reel = server.facebook_reels.pop(video.group(1), None)
+                    if reel is None or not token.startswith("fb-page-"):
+                        self._send(400, {"error": {"code": 100, "message": "Unsupported delete request."}})
+                    else:
+                        server.facebook_deleted.append(video.group(1))
+                        self._send(200, {"success": True})
+                    return True
+                if video and video.group(1) in server.facebook_pages:
+                    if token != f"fb-page-{video.group(1)}":
+                        self._send(400, {"error": {"code": 190, "message": "Invalid OAuth access token."}})
+                    else:
+                        self._send(200, {"id": video.group(1), "name": server.facebook_pages[video.group(1)]})
+                    return True
                 if video and video.group(1) in server.facebook_reels:
                     reel = server.facebook_reels[video.group(1)]
                     reel["polls"] += 1
@@ -301,6 +317,9 @@ class FakeSocial:
                 self._route()
 
             def do_PUT(self):
+                self._route()
+
+            def do_DELETE(self):
                 self._route()
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

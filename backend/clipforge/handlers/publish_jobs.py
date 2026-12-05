@@ -54,3 +54,14 @@ def publish_job(ctx: JobContext) -> dict:
         return {"_label": "Scheduled", **result}
     label = "Already published" if result.get("duplicate") else "Published"
     return {"_label": label, **result}
+
+
+@handler("account.test", queue="default", needs_secrets=True)
+def account_test_job(ctx: JobContext) -> dict:
+    """Settings → Accounts → Test → "Test upload": one test video, never posted (publishing/account_test.py)."""
+    from ..publishing import account_test
+
+    ctx.progress(0.05, label="Testing the account", stage="publish")
+    result = account_test.run(uuid.UUID(ctx.payload["account_id"]), "upload",
+                              on_step=lambda label: ctx.event(label, stage="publish"), cancelled=ctx.cancelled)
+    return {"_label": "Working" if result["ok"] else "Not working", **result}

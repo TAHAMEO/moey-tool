@@ -41,6 +41,9 @@ class FakePlatforms:
         self.quota_exceeded = False
         #: Another reason YouTube refuses an upload with 403 (e.g. "uploadLimitExceeded" for the channel's limit).
         self.insert_error: str | None = None
+        #: Why YouTube refuses videos.delete (e.g. "insufficientPermissions"), if it should.
+        self.delete_error: str | None = None
+        self.deleted_videos: list[str] = []
         self.requests: list[dict] = []
         self.analytics_rows: dict[str, list] = {}
         #: video id -> [[elapsedVideoTimeRatio, audienceWatchRatio, relativeRetentionPerformance], ...]
@@ -246,6 +249,23 @@ class FakePlatforms:
                                              "media_type": "VIDEO", "media_product_type": "REELS", "timestamp": "2026-11-18T12:00:00+0000",
                                              "caption": server.containers[cid]["params"].get("caption")}
                     return self._send(200, {"id": mid})
+                return self._send(404, {"error": {"message": f"no route {path}"}})
+
+            # ---------------------------------------------------------------- DELETE
+            def do_DELETE(self):
+                path, q, _body = self._route("DELETE")
+                if path == "/youtube/v3/videos":  # videos.delete
+                    vid = q.get("id")
+                    if server.delete_error:
+                        return self._send(403, {"error": {"code": 403, "message": server.delete_error,
+                                                          "errors": [{"reason": server.delete_error}]}})
+                    if vid not in server.uploaded_videos and vid not in server.videos:
+                        return self._send(404, {"error": {"code": 404, "message": "videoNotFound",
+                                                          "errors": [{"reason": "videoNotFound"}]}})
+                    server.uploaded_videos.pop(vid, None)
+                    server.videos.pop(vid, None)
+                    server.deleted_videos.append(vid)
+                    return self._send(204)
                 return self._send(404, {"error": {"message": f"no route {path}"}})
 
             # ---------------------------------------------------------------- PUT

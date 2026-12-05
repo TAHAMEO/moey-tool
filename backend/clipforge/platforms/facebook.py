@@ -81,6 +81,17 @@ def access_token(db: Session, account: SocialAccount) -> str:
     return data["access_token"]
 
 
+def page_info(token: str, page_id: str) -> dict:
+    """The Page's name — proves the stored Page token still works."""
+    return _json(request("facebook", "GET", _graph(f"/{page_id}"), params={"fields": "id,name", "access_token": token}))
+
+
+def delete_video(token: str, video_id: str) -> bool:
+    """Remove a video (used for the never-finished test upload). True when Facebook confirms it."""
+    response = request("facebook", "DELETE", _graph(f"/{video_id}"), params={"access_token": token}, max_attempts=2)
+    return response.status_code == 200 and bool((response.json() or {}).get("success"))
+
+
 # ------------------------------------------------------------------ posting a Reel
 def start_reel(token: str, page_id: str) -> dict:
     data = _json(request("facebook", "POST", _graph(f"/{page_id}/video_reels"),
