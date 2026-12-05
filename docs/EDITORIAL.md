@@ -68,8 +68,8 @@ is used only if every word was actually spoken.
 |---|---|---|
 | `CLIPFORGE_FASTER_WHISPER_MODEL` | `large-v3-turbo` | preferred model (~1.6 GB) |
 | `CLIPFORGE_FASTER_WHISPER_FALLBACK_MODEL` | `medium` | used when the preferred one is not installed; any other installed model (e.g. `small`) is the last resort |
-| `CLIPFORGE_FASTER_WHISPER_COMPUTE_TYPE` | `int8` | CPU: `int8`, `int8_float32`, `float32`; GPU: `float16`, `int8_float16` |
-| `CLIPFORGE_FASTER_WHISPER_DEVICE` | `cpu` | `cpu`, `cuda`, `auto` |
+| `CLIPFORGE_FASTER_WHISPER_COMPUTE_TYPE` | `int8` | CPU: `int8`, `int8_float32`, `float32`; GPU: `float16`, `int8_float16` (`int8` becomes `int8_float16` on the card) |
+| `CLIPFORGE_FASTER_WHISPER_DEVICE` | `auto` | `auto` (an NVIDIA card when *Use the graphics card* is on and CUDA works, else the processor; any failure on the card moves speech to the processor), `cpu`, `cuda` |
 | `CLIPFORGE_FASTER_WHISPER_CPU_THREADS` | `0` | 0 = all cores |
 | `CLIPFORGE_FASTER_WHISPER_BEAM_SIZE` | `5` | |
 | `CLIPFORGE_ASR_KEEP_FILLERS` | `true` | per-window hint so "um/uh" (and Hindi/Urdu hesitations) are transcribed |

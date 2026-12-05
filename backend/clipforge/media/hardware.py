@@ -4,8 +4,8 @@
 only after a real test encode with exactly the settings a render uses has worked on this PC. If a
 render on the card still fails, it is redone on the processor at once and the card is not used
 again until CLIPFORGE restarts. Without a working card, the processor encodes with x264 — the
-"faster" preset for Shorts (measured on a 1080x1920 clip: about 23% less encoding time than
-"medium" at the same SSIM, see docs/TEST_RESULTS.md).
+"faster" preset for Shorts (measured on a 20 s 1080x1920 clip with motion and light grain: about
+15% less encoding time than "medium", SSIM 0.9614 vs 0.9619, file 3% larger; see docs/TEST_RESULTS.md).
 
 **Speech.** faster-whisper runs on an NVIDIA card (CUDA) when one is found and its libraries
 load; otherwise — or if anything goes wrong on the card — on the processor, as before.
@@ -67,6 +67,7 @@ class _State:
     cuda: bool | None = None
     cuda_detail: str = ""
     cuda_failed: bool = False  # speech failed on the card since start-up
+    speech_probe: dict[str, bool] = field(default_factory=dict)  # model -> the card passed the speech test
 
 
 _state = _State()
@@ -185,6 +186,51 @@ def run_encode(build, *, run, **kwargs) -> Encoder | None:
 
 
 # ----------------------------------------------------------------------------- speech
+#: How long loading the speech model on the card and recognising one second may take in the test.
+SPEECH_PROBE_TIMEOUT_S = 240.0
+#: Runs in a separate Python process (one line: a safe command line on every system).
+_SPEECH_PROBE = ("import sys, numpy as np; from faster_whisper import WhisperModel; "
+                 "m = WhisperModel(sys.argv[1], device='cuda', compute_type=sys.argv[2]); "
+                 "s, _ = m.transcribe(np.zeros(16000, dtype=np.float32), language='en', beam_size=1, vad_filter=False); "
+                 "list(s)")
+
+
+def _run_speech_probe(model_ref: str, compute: str) -> tuple[bool, str]:
+    import subprocess
+    import sys
+
+    try:
+        proc = subprocess.run([sys.executable, "-c", _SPEECH_PROBE, model_ref, compute], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=SPEECH_PROBE_TIMEOUT_S, check=False)
+    except subprocess.TimeoutExpired:
+        return False, f"no answer within {SPEECH_PROBE_TIMEOUT_S:.0f} s"
+    except OSError as exc:
+        return False, str(exc)[:200]
+    if proc.returncode == 0:
+        return True, "ok"
+    lines = [line.strip() for line in (proc.stderr + proc.stdout).splitlines() if line.strip()]
+    return False, (lines[-1] if lines else f"stopped with exit code {proc.returncode}")[:200]
+
+
+def speech_on_gpu_works(model_ref: str, compute: str) -> bool:
+    """Load the speech model on the card and recognise one second of silence, once per model, in a
+    separate process: a missing NVIDIA library (cuDNN, cuBLAS) can end the whole process instead of
+    raising an error, and that must never take a worker down. A failure moves speech to the processor
+    until CLIPFORGE restarts."""
+    with _lock:
+        known = _state.speech_probe.get(model_ref)
+    if known is not None:
+        return known
+    ok, reason = _run_speech_probe(model_ref, compute)
+    with _lock:
+        _state.speech_probe[model_ref] = ok
+    if ok:
+        log.info("Speech recognition runs on the NVIDIA graphics card")
+    else:
+        speech_on_gpu_failed(f"the test on the card failed: {reason}")
+    return ok
+
+
 def cuda_failed() -> bool:
     return _state.cuda_failed
 

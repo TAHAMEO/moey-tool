@@ -260,6 +260,11 @@ class FasterWhisperEngine(Engine):
         if model_ref is None:
             raise TranscriptionUnavailable("faster-whisper model not available")
         audio = ffmpeg_tools.read_wav(wav, start_s, end_s).astype(np.float32) / 32768.0
+        device, compute = self.device()
+        if device == "cuda":
+            from . import hardware
+
+            hardware.speech_on_gpu_works(model_ref, compute)  # tested once in a separate process
         if self.device()[0] != "cuda":
             return self._transcribe(self._load(model_ref), audio, start_s, language)
         try:

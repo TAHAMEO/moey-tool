@@ -162,10 +162,72 @@ def test_speech_uses_an_nvidia_card_when_there_is_one(monkeypatch):
     assert transcription.FasterWhisperEngine.device() == ("cpu", "int8")
 
 
+def _fake_engine(monkeypatch, loads: list[str]):
+    """An engine whose model fails on the card (like a missing cuBLAS) and works on the processor."""
+
+    class Word:
+        word, start, end, probability = " hello", 0.1, 0.4, 0.9
+
+    class Segment:
+        words = [Word()]
+
+    class Model:
+        def __init__(self, device):
+            self.device = device
+
+        def detect_language(self, audio, vad_filter=False):
+            return "en", 0.99, []
+
+        def transcribe(self, audio, **kwargs):
+            if self.device == "cuda":
+                raise RuntimeError("Library cublas64_12.dll is not found or cannot be loaded")
+            return iter([Segment()]), None
+
+    engine = transcription.FasterWhisperEngine()
+    monkeypatch.setattr(engine, "_local_model", lambda: "fake")
+
+    def load(ref, device=None):
+        name = (device or engine.device())[0]
+        loads.append(name)
+        return Model(name)
+
+    monkeypatch.setattr(engine, "_load", load)
+    monkeypatch.setattr(ffmpeg_tools, "read_wav", lambda wav, a, b: np.zeros(16000 * 2, dtype=np.int16))
+    return engine
+
+
+def test_speech_is_tested_on_the_card_in_a_separate_process_first(monkeypatch, tmp_path):
+    _settings(monkeypatch, faster_whisper_device="auto", faster_whisper_compute_type="int8")
+    monkeypatch.setattr(hardware, "cuda_available",
+                        lambda: (not hardware.cuda_failed(), hardware._state.cuda_detail or "1 NVIDIA card(s) found"))
+    probes = []
+
+    def probe(model_ref, compute):
+        probes.append((model_ref, compute))
+        return False, "Could not locate cudnn_ops64_9.dll"  # what ends a process when it happens in it
+
+    monkeypatch.setattr(hardware, "_run_speech_probe", probe)
+    loads: list[str] = []
+    engine = _fake_engine(monkeypatch, loads)
+    for _ in range(2):
+        words = engine.transcribe(tmp_path / "x.wav", 5.0, 7.0, "en")
+        assert [w.text for w in words] == ["hello"]
+    assert probes == [("fake", "int8_float16")]  # tested once
+    assert loads == ["cpu", "cpu"]  # the model was never loaded on the card in this process
+    assert "cudnn_ops64_9.dll" in hardware.status()["speech"]["detail"]
+
+
+def test_the_speech_test_process_reports_why_it_failed(tmp_path):
+    # Real subprocess: an empty folder is no model, so the test process stops with a reason.
+    ok, reason = hardware._run_speech_probe(str(tmp_path), "int8_float16")
+    assert ok is False and 0 < len(reason) <= 200
+
+
 def test_speech_moves_to_the_processor_when_the_card_fails(monkeypatch, tmp_path):
     _settings(monkeypatch, faster_whisper_device="auto", faster_whisper_compute_type="int8")
     monkeypatch.setattr(hardware, "cuda_available",
                         lambda: (not hardware.cuda_failed(), "1 NVIDIA card(s) found"))
+    monkeypatch.setattr(hardware, "_run_speech_probe", lambda ref, compute: (True, "ok"))  # passed the test…
 
     class Word:
         word, start, end, probability = " hello", 0.1, 0.4, 0.9

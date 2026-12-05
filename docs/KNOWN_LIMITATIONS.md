@@ -48,6 +48,16 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Editorial rules** (Perfect 30, Funny, chapters) were tuned on synthetic and text-to-speech
   recordings only; their thresholds need checking on real podcasts, interviews and comedy.
 
+- **Graphics-card encoding and speech (0.5.7)** were tested only where there is no graphics card:
+  the test machines and the Windows CI runner have none, so what was checked is the probe (each
+  encoder reports why it can't be used, and the Windows run checks the shipped FFmpeg accepts
+  CLIPFORGE's settings for each card encoder it has), the fall-back to the processor when a card
+  fails mid-render (with real FFmpeg) and the speech fall-back (simulated). Encoding on a real NVIDIA,
+  Intel or AMD card, and its speed there, has not been measured.
+- **Account tests (0.5.7)** are contract-tested against local fakes of the platforms' documented
+  APIs, not against the real services. Deleting a never-finished Facebook Reel is best effort (the
+  Reel is never posted either way).
+
 ## Platform rules (by design, not bugs)
 
 - **TikTok**: apps that haven't passed TikTok's audit can only post privately (and TikTok may require
@@ -103,6 +113,12 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Instagram** has a rolling 24-hour publishing limit and no caption-file upload (captions are
   always burned in).
 
+- **A TikTok test upload leaves a draft in your TikTok inbox**: TikTok's API has no way to upload
+  without either posting or sending it to the inbox. Only you see it; delete it in the TikTok app.
+- **A YouTube test upload costs about 1,650 quota units** (the upload itself is 1,600) — roughly
+  three quarters of one Short with captions and a thumbnail. Use *Quick check* (1 unit) for routine
+  checks.
+
 ## Functional limits
 
 - **Shorts stages work from the transcript.** Re-hook points, power words, titles and first-frame
@@ -152,6 +168,9 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   (YouTube Analytics typically 1–3 days), Instagram no longer reports impressions for Reels, and
   an experiment needs at least 8 published videos per arm before it concludes. Until then the
   Learning Center shows only correlations, labelled as such.
+- **Learning from 👍 / 👎 is deliberately small**: it re-weights the same ten local scores within
+  fixed limits, sets a preferred length and adds topic hints. It can't teach CLIPFORGE something none
+  of the scores measure, and it needs at least 3 👍 and 3 👎 before it changes what to look for.
 - **Scores are heuristics**: the 10 "potential" scores rank moments within a video; they are not
   view predictions.
 - **Music, B-roll and logos** come only from the owner's own library (rights confirmed). There is
