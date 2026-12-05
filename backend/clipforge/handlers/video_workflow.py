@@ -139,7 +139,22 @@ def acquire_node(state: VideoState, config) -> VideoState:
             return {"access": _access_after_download(state, access, reported, message),
                     "notes": [f"Download not possible: {reported}"]}
         _fail(state, message, code="acquire", label="Source unavailable")
-    return {"acquired": outcome.result or {}}
+    acquired = outcome.result or {}
+    _adopt_title(state["project_id"], acquired.get("title"))
+    return {"acquired": acquired}
+
+
+def _adopt_title(project_id: str, title: str | None) -> None:
+    """Give the project the video's real title once the download brings it. Dailymotion, Vimeo, TikTok and
+    the other sites only tell it with the video, so until then the project has a stand-in title
+    ("Dailymotion video x5kesuj"); a title the owner or YouTube's details already gave is kept."""
+    if not title or not str(title).strip():
+        return
+    with session_scope() as db:
+        project = db.get(Project, uuid.UUID(project_id))
+        if project is not None and (project.request or {}).get("placeholder_title"):
+            project.title = str(title).strip()[:300]
+            project.request = {**project.request, "placeholder_title": False}
 
 
 def _access_after_download(state: VideoState, access: dict, reported: str, message: str) -> dict:

@@ -340,3 +340,26 @@ def test_the_shared_sign_in_page_is_offered_only_while_it_is_online(monkeypatch)
     assert apps.shared_relay() is None
     monkeypatch.setattr(apps, "relay_online", lambda url: True)
     assert apps.shared_relay() == get_settings().shared_relay_url
+
+
+def test_a_downloaded_videos_real_title_replaces_the_stand_in(owner_client):
+    # Found on real Windows: a Dailymotion video stayed "Dailymotion video x5kesuj" in My Videos although
+    # the download brought its real title (YouTube's comes earlier, from its details, and always worked).
+    from sqlalchemy import select
+
+    from clipforge.db.base import session_scope
+    from clipforge.db.models import Project
+    from clipforge.handlers import video_workflow
+
+    conv = owner_client.post("/api/chat/conversations", json={}).json()["id"]
+    reply = owner_client.post(f"/api/chat/conversations/{conv}/messages",
+                              json={"text": "Make 2 shorts from https://www.dailymotion.com/video/x5kesuj"}).json()
+    assert reply["meta"]["intent"] == "process_source", reply
+    with session_scope() as db:
+        project = db.execute(select(Project).order_by(Project.created_at.desc())).scalars().first()
+        project_id, stand_in = str(project.id), project.title
+    assert stand_in == "Dailymotion video x5kesuj"
+    video_workflow._adopt_title(project_id, "  ")  # no title in the download: the stand-in stays
+    video_workflow._adopt_title(project_id, "Office Christmas Party Review")
+    video_workflow._adopt_title(project_id, "A later title")  # only the stand-in is replaced, once
+    assert owner_client.get(f"/api/projects/{project_id}").json()["title"] == "Office Christmas Party Review"
