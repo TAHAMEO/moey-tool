@@ -15,7 +15,7 @@ export function AboutSection() {
       <Row>
         {!data ? <Skeleton className="h-20" /> : (
           <div className="flex flex-wrap items-start gap-4">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-white">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand text-white shadow-glow">
               <Sparkles className="size-6" />
             </div>
             <div className="min-w-0 flex-1 space-y-1">

@@ -1,10 +1,11 @@
 "use client";
 
 import clsx from "clsx";
-import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, GraduationCap, LogOut, Menu, Moon, OctagonPause, Rocket, Settings, Sparkles, Sun, Wand2, X } from "lucide-react";
+import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, GraduationCap, Info, LogOut, Menu, Moon, OctagonPause, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { BrandMark } from "@/components/brand";
 import { browserZone } from "@/components/schedule";
 import { Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -22,6 +23,18 @@ const NAV = [
   { href: "/learning", label: "Learning Center", icon: GraduationCap },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
+// The sidebar shows the same pages in the same order, in two groups.
+const NAV_GROUPS = [
+  { title: "Studio", items: NAV.slice(0, 5) },
+  { title: "AI & setup", items: NAV.slice(5) },
+];
+
+/** "Abdul Ahad" → "AA", "taha.amin@…" → "TA" (whole characters, so an emoji or accented letter stays intact). */
+function initials(name: string): string {
+  const words = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
+  const first = (word: string) => Array.from(word)[0] ?? "";
+  return (first(words[0] ?? "") + (words.length > 1 ? first(words[words.length - 1]) : "")).toUpperCase() || "?";
+}
 
 function ThemeToggle() {
   const [theme, setTheme] = useState<"light" | "dark" | null>(null);
@@ -40,7 +53,7 @@ function ThemeToggle() {
     setTheme(next);
   };
   return (
-    <button onClick={toggle} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text" aria-label="Toggle theme">
+    <button onClick={toggle} className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-2 hover:text-text" aria-label="Toggle theme">
       {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
     </button>
   );
@@ -72,100 +85,122 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!ready || !me) {
     return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <Spinner className="size-6" />
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4">
+        <BrandMark className="size-11" />
+        <Spinner className="size-5" />
       </div>
     );
   }
 
   const control = settings?.control;
+  const name = me.display_name || me.email;
   const nav = (
-    <nav className="flex flex-col gap-0.5">
-      {NAV.map(({ href, label, icon: Icon }) => {
-        const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            className={clsx(
-              "flex items-center gap-3 rounded-[10px] px-3 py-2 text-sm font-medium transition-colors",
-              active ? "bg-primary-soft text-primary" : "text-muted hover:bg-surface-2 hover:text-text",
-            )}
-          >
-            <Icon className="size-[18px]" aria-hidden />
-            {label}
-          </Link>
-        );
-      })}
+    <nav className="flex flex-col">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.title} className="mb-3">
+          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{group.title}</p>
+          <div className="flex flex-col gap-0.5">
+            {group.items.map(({ href, label, icon: Icon }) => {
+              const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={clsx(
+                    "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                    active ? "bg-white/[0.08] text-text" : "text-muted hover:bg-white/[0.05] hover:text-text",
+                  )}
+                >
+                  {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
+                  <Icon className={clsx("size-[18px] transition-colors", active ? "text-primary" : "text-faint group-hover:text-muted")} aria-hidden />
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
+  );
+  const account = (
+    <div className="rounded-2xl border border-border bg-white/[0.04] p-2.5">
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-[12px] font-semibold text-white" aria-hidden>
+          {initials(name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-medium">{name}</p>
+          {!me.local && <p className="text-[12px] capitalize text-faint">{me.role}</p>}
+        </div>
+        <div className="flex">
+          <ThemeToggle />
+          {!me.local && (
+            <button onClick={signOut} className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-2 hover:text-text" aria-label="Sign out">
+              <LogOut className="size-4" />
+            </button>
+          )}
+        </div>
+      </div>
+      <Link href="/settings#about" className="mt-2 flex items-center gap-1.5 border-t border-border px-1 pt-2 text-[12px] text-faint transition-colors hover:text-primary">
+        <Info className="size-3.5" aria-hidden />
+        About CLIPFORGE
+      </Link>
+    </div>
+  );
+  const brand = (
+    <Link href="/" className="flex items-center gap-3 px-2">
+      <BrandMark />
+      <span className="leading-tight">
+        <span className="block text-[15px] font-semibold tracking-[0.06em] text-text">CLIPFORGE</span>
+        <span className="block text-[11px] text-faint">AI Shorts studio</span>
+      </span>
+    </Link>
   );
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-surface px-3 py-4 lg:flex">
-        <Link href="/" className="mb-6 flex items-center gap-2.5 px-2">
-          <div className="flex size-8 items-center justify-center rounded-[10px] bg-primary text-primary-fg">
-            <Sparkles className="size-[18px]" />
-          </div>
-          <span className="text-[15px] font-semibold tracking-tight">CLIPFORGE</span>
-        </Link>
-        {nav}
-        <div className="mt-auto border-t border-border pt-3">
-          <div className="flex items-center justify-between px-2">
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium">{me.display_name || me.email}</p>
-              {!me.local && <p className="text-[12px] capitalize text-faint">{me.role}</p>}
-              <Link href="/settings#about" className="text-[12px] text-faint hover:text-primary">About CLIPFORGE</Link>
-            </div>
-            <div className="flex">
-              <ThemeToggle />
-              {!me.local && (
-                <button onClick={signOut} className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text" aria-label="Sign out">
-                  <LogOut className="size-4" />
-                </button>
-              )}
-            </div>
-          </div>
+      <aside className="ink hidden w-64 shrink-0 lg:block">
+        <div className="ink-glow sticky top-0 flex h-dvh flex-col px-3 py-5">
+          <div className="mb-6">{brand}</div>
+          <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">{nav}</div>
+          <div className="pt-3">{account}</div>
         </div>
       </aside>
 
       {open && (
-        <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setOpen(false)}>
-          <aside className="h-full w-64 bg-surface px-3 py-4 shadow-card" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-6 flex items-center justify-between px-2">
-              <span className="text-[15px] font-semibold">CLIPFORGE</span>
-              <button onClick={() => setOpen(false)} aria-label="Close menu" className="rounded-lg p-1 text-muted">
+        <div className="fixed inset-0 z-40 bg-[#07070e]/55 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)}>
+          <aside className="ink ink-glow animate-slide-in flex h-full w-72 max-w-[85vw] flex-col px-3 py-5 shadow-pop" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-6 flex items-center justify-between gap-2">
+              {brand}
+              <button onClick={() => setOpen(false)} aria-label="Close menu" className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-text">
                 <X className="size-5" />
               </button>
             </div>
-            {nav}
-            <div className="mt-6 flex gap-1 px-1">
-              <ThemeToggle />
-              {!me.local && (
-                <button onClick={signOut} className="rounded-lg p-2 text-muted hover:bg-surface-2" aria-label="Sign out">
-                  <LogOut className="size-4" />
-                </button>
-              )}
-            </div>
+            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">{nav}</div>
+            <div className="pt-3">{account}</div>
           </aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur lg:hidden">
-          <button onClick={() => setOpen(true)} aria-label="Open menu" className="rounded-lg p-1.5 text-muted hover:bg-surface-2">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-surface/75 px-4 backdrop-blur-xl lg:hidden">
+          <button onClick={() => setOpen(true)} aria-label="Open menu" className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-text">
             <Menu className="size-5" />
           </button>
-          <span className="text-[15px] font-semibold">CLIPFORGE</span>
+          <Link href="/" className="flex items-center gap-2">
+            <BrandMark className="size-7 rounded-lg" />
+            <span className="text-[15px] font-semibold tracking-[0.06em]">CLIPFORGE</span>
+          </Link>
         </header>
         {control && (control.paused || control.emergency_stop) && (
-          <div className={clsx("flex items-center gap-2 px-4 py-2 text-[13px] font-medium",
-            control.emergency_stop ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning")}>
-            <OctagonPause className="size-4" />
+          <div className={clsx("flex items-center gap-2 border-b px-4 py-2 text-[13px] font-medium sm:px-6",
+            control.emergency_stop ? "border-danger/20 bg-danger-soft text-danger" : "border-warning/20 bg-warning-soft text-warning")}>
+            <OctagonPause className="size-4 shrink-0" />
             {control.emergency_stop
               ? "Emergency stop is on — no jobs, publishing or external AI calls run."
               : "Automation is paused — new jobs wait until you resume."}
-            <Link href="/dashboard" className="ml-auto underline underline-offset-2">Manage</Link>
+            <Link href="/dashboard" className="ml-auto shrink-0 underline underline-offset-2 hover:opacity-80">Manage</Link>
           </div>
         )}
         <main className="min-w-0 flex-1">{children}</main>

@@ -4,6 +4,93 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## New look, real Windows in Microsoft Edge (2026-12-05, 0.5.6)
+
+A new design for the whole web app. Every page, button, label and feature works as before (the Edge
+click-through test finds them by the same names); only the look changed. Four small problems found
+while checking it were fixed, plus one server problem found while testing.
+
+**What changed** (`frontend/`)
+
+- Colours and shapes (`app/globals.css`): an indigo → violet → magenta brand gradient for the main
+  buttons, switches, progress bars, the logo and the app icon; a soft colour wash behind the pages;
+  new light and dark colours; softer shadows.
+- App frame (`app/(app)/layout.tsx`): a dark "ink" sidebar in light and dark mode, with the pages in
+  two groups, *Studio* and *AI & setup* (same pages, same order); a gradient marker on the open page; a
+  card with your initials, the theme switch, *Sign out* and *About CLIPFORGE*. On a phone: a see-through
+  top bar with the logo and a menu that slides in.
+- Brain Chat: a new welcome (a glowing logo, a gradient title, suggestion cards with icons), gradient
+  chat bubbles, and a floating message box.
+- Shared parts (`components/ui.tsx`, `status.tsx`, `toast.tsx`): larger page titles with an accent bar,
+  rounder fields with a soft focus ring, drop-downs with a matching arrow, tabs with count pills, stat
+  cards with icon tiles, a blurred backdrop behind pop-ups, messages with icon chips, and video cards
+  with a colour placeholder that lift on hover.
+- Sign-in and set-up pages (`components/AuthCard.tsx`): a split layout with a short CLIPFORGE intro on
+  large screens.
+
+**Fixed along the way**
+
+1. A focused text field showed two outlines (a page-wide focus outline drawn on top of the field's
+   own focus style; the message box in Brain Chat showed a box inside a box). Now one ring.
+2. On a phone, a new chat opened scrolled to the bottom, so the welcome title was cut off. An empty
+   chat now opens at the top.
+3. Settings on a phone: the section menu slid under the top bar when you scrolled. It now stays
+   visible under it.
+4. Small grey text (hints, times) was hard to read: about 3.4:1 against white in light mode and 4.1:1 in
+   dark mode (4.5:1 is the usual minimum). Now 4.5:1 or more on the page and on cards in both modes.
+5. Server: rarely, a request that the web app passes on to the API came back as "500" ("Failed to proxy
+   … ECONNRESET" in the web server's log) although the API answered every request it got. Seen once in
+   a local click-through. The web server (Node.js) keeps connections to the API for 5 seconds when
+   idle, and the API (uvicorn) also closed idle connections after 5 seconds; when both happened at the
+   same moment, a request went out on a connection the API was closing. The API now keeps idle
+   connections for 75 seconds, so the web server always closes them first (`clipforge api`, which the
+   Windows app, Docker and systemd all use). Checked on a real connection left idle for 10 seconds: the
+   old setting closed it, the new one answered the next request. This race could not be made to
+   happen on purpose (230 requests sent 5 seconds apart all passed), so the check is on the cause.
+
+**Checks**
+
+- `npm run typecheck` and `npm run build`: pass.
+- Screenshots in Chromium 158 of 10 pages in light mode and 6 in dark mode at 1440×900, and 6 pages at
+  iPhone 13 size; also the phone menu, a pop-up (*Force publish now?*), keyboard focus, and the sign-in
+  page on desktop and phone in both modes. No page errors, console errors, server errors or sideways
+  scrolling; the pop-up is on top of everything else.
+- Contrast: white text on the gradient 4.7:1 to 6.1:1; sidebar text 5.7:1 or more; small grey text 4.5:1
+  or more (light) and 4.8:1 or more (dark) on the page and on cards.
+- The Edge click-through (`installer/windows/tests/ui_check.cjs`) run locally in Chromium on the final
+  build: every check passed except the video step, which needs the background worker that this test
+  machine does not run (the Windows run below makes the Shorts).
+- New test: `test_reliability.py::test_api_keeps_idle_connections_longer_than_the_web_server`.
+- Full backend suite on the final code: **475 passed, 0 failed, 6 skipped** (the same environment-only
+  skips).
+
+**Results on real Windows** (*Windows installer* workflow, Windows Server 2022 and 2025). Every job
+passed in all three runs:
+
+- [Run 47538458751](https://github.com/TAHAMEO/moey-tool/actions/runs/47538458751): the new look.
+- [Run 47539110923](https://github.com/TAHAMEO/moey-tool/actions/runs/47539110923): the readable grey
+  text and the 0.5.6 installer.
+- [Run 47540063710](https://github.com/TAHAMEO/moey-tool/actions/runs/47540063710): the final code, the
+  same source as the 0.5.6 installer:
+  - Edge 158 with the new look: every step passed, with no console errors and no server errors. Brain
+    Chat opened with no sign-in; a video attached in Brain Chat made 2 Shorts; the video page showed the
+    clips and the Force publish bar; *Force publish selected* asked first, then said "Nothing was
+    started. 2 skipped: Connect your YouTube channel in Settings → Connections first."; My Videos'
+    *Force publish* button and select mode worked; "turn off force publish" switched it off; every page
+    opened; the Instagram, Facebook, TikTok and Pinterest connect buttons were in Settings.
+  - YouTube: all 3 links refused GitHub's server ("Sign in to confirm you're not a bot"), reported as a
+    warning.
+  - Dailymotion link (x5kesuj): downloaded in 2 s, prepared in 9 s, transcribed in 49 s, clips found
+    in 6 s, rendered in 41 s and 35 s — **2 Shorts in 155 s**, both passed the quality checks.
+  - The spoken video without AI: 2 Shorts in 186 s. With Ollama and qwen2.5:3b: 3 AI calls, all
+    answered (average 34 s, no timeouts), 2 Shorts in 274 s.
+  - Setup checks (silent install, run, stop, start, update, uninstall) passed on Windows Server 2022
+    and 2025.
+
+Not covered: a YouTube link on a home PC (YouTube refuses GitHub's servers; please try one on your own
+PC), and real posting to YouTube, Instagram, TikTok, Facebook and Pinterest (needs your accounts).
+
+
 ## Bug check, real Windows in Microsoft Edge, real video links (2026-12-05, 0.5.5)
 
 Full backend suite on the final code: **474 passed, 0 failed, 6 skipped** (the same environment-only

@@ -38,9 +38,11 @@ export default function ConnectedPage() {
 
   const ok = result?.connected;
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-bg p-4">
-      <div className="max-w-sm text-center">
-        {result && (ok ? <CheckCircle2 className="mx-auto mb-3 size-8 text-success" /> : <XCircle className="mx-auto mb-3 size-8 text-danger" />)}
+    <main className="flex min-h-dvh items-center justify-center p-4">
+      <div className="animate-fade-up w-full max-w-sm rounded-2xl border border-border bg-surface/90 px-6 py-8 text-center shadow-pop backdrop-blur">
+        {result && (ok
+          ? <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-success-soft"><CheckCircle2 className="size-6 text-success" /></span>
+          : <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-danger-soft"><XCircle className="size-6 text-danger" /></span>)}
         <h1 className="text-lg font-semibold">{!result ? "Finishing sign-in…" : ok ? "Connected" : "Not connected"}</h1>
         <p className="mt-1 text-sm text-muted">{result?.error ?? "You can close this window."}</p>
       </div>

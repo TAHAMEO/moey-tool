@@ -3,79 +3,132 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* CLIPFORGE design tokens. Every page styles itself with these names (bg-surface, text-muted, border-border…),
+   so a change here restyles the whole app. Light is the default; dark follows Windows or the sidebar toggle. */
 :root {
-  --bg: #f6f6f8;
+  --bg: #f5f5fa;
   --surface: #ffffff;
-  --surface-2: #f1f1f4;
-  --border: #e4e4ea;
-  --text: #0f1115;
-  --muted: #5d6372;
-  --faint: #8b91a0;
+  --surface-2: #f2f1f8;
+  --border: #e5e3ef;
+  --text: #0d0e1a;
+  --muted: #565b70;
+  --faint: #6b7085; /* small hints and times: 4.5:1 or more on the page and cards */
   --primary: #5b47e0;
-  --primary-hover: #4c39cf;
+  --primary-hover: #4a36d0;
   --primary-soft: #eeebff;
   --primary-fg: #ffffff;
   --accent: #ffd400;
   --success: #12854a;
-  --success-soft: #e6f6ed;
+  --success-soft: #e4f6ec;
   --warning: #b45309;
-  --warning-soft: #fdf3e2;
+  --warning-soft: #fdf2e1;
   --danger: #d12d2d;
-  --danger-soft: #fdecec;
+  --danger-soft: #fdebeb;
   --info: #2563eb;
-  --info-soft: #e8f0fe;
-  --shadow: 0 1px 2px rgba(16, 17, 21, 0.04), 0 4px 16px rgba(16, 17, 21, 0.05);
+  --info-soft: #e7effe;
+  /* The brand: indigo → violet → magenta. White text on it stays readable everywhere (4.7:1 or more). */
+  --brand-1: #5b47e0;
+  --brand-2: #7c3aed;
+  --brand-3: #c026d3;
+  --brand: linear-gradient(135deg, var(--brand-1) 0%, var(--brand-2) 52%, var(--brand-3) 100%);
+  --brand-text: linear-gradient(120deg, var(--brand-1), var(--brand-2) 50%, var(--brand-3));
+  --shadow: 0 1px 2px rgba(20, 16, 56, 0.04), 0 10px 30px -14px rgba(20, 16, 56, 0.14);
+  --shadow-lg: 0 2px 6px rgba(20, 16, 56, 0.05), 0 28px 70px -24px rgba(20, 16, 56, 0.3);
+  --glow: 0 10px 26px -10px rgba(110, 60, 230, 0.62);
+  /* The soft colour wash behind every page. */
+  --aurora-1: rgba(91, 71, 224, 0.12);
+  --aurora-2: rgba(192, 38, 211, 0.08);
+  --aurora-3: rgba(14, 165, 233, 0.06);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0b0c10;
-    --surface: #14161c;
-    --surface-2: #1b1e26;
-    --border: #262a34;
-    --text: #eceef2;
-    --muted: #a0a6b3;
-    --faint: #737a88;
+    --bg: #07070e;
+    --surface: #10111b;
+    --surface-2: #171826;
+    --border: #252739;
+    --text: #edeef7;
+    --muted: #a3a7bd;
+    --faint: #80859a;
     --primary: #8b7bff;
     --primary-hover: #9d8fff;
-    --primary-soft: #221d44;
+    --primary-soft: #1f1a46;
     --primary-fg: #0b0c10;
     --success: #3ccf7f;
-    --success-soft: #10291c;
+    --success-soft: #0f2a1d;
     --warning: #f0a54a;
     --warning-soft: #2c2010;
     --danger: #ff6b6b;
-    --danger-soft: #2f1414;
+    --danger-soft: #301516;
     --info: #6aa1ff;
     --info-soft: #132239;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+    --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.7);
+    --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 8px rgba(0, 0, 0, 0.45), 0 30px 80px -24px rgba(0, 0, 0, 0.8);
+    --glow: 0 10px 30px -10px rgba(139, 92, 246, 0.6);
+    --aurora-1: rgba(124, 58, 237, 0.2);
+    --aurora-2: rgba(192, 38, 211, 0.12);
+    --aurora-3: rgba(14, 165, 233, 0.06);
+    --brand-text: linear-gradient(120deg, #a99dff, #c9a6ff 50%, #f29de9);
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #0b0c10;
-  --surface: #14161c;
-  --surface-2: #1b1e26;
-  --border: #262a34;
-  --text: #eceef2;
-  --muted: #a0a6b3;
-  --faint: #737a88;
+  --bg: #07070e;
+  --surface: #10111b;
+  --surface-2: #171826;
+  --border: #252739;
+  --text: #edeef7;
+  --muted: #a3a7bd;
+  --faint: #80859a;
   --primary: #8b7bff;
   --primary-hover: #9d8fff;
-  --primary-soft: #221d44;
+  --primary-soft: #1f1a46;
   --primary-fg: #0b0c10;
   --success: #3ccf7f;
-  --success-soft: #10291c;
+  --success-soft: #0f2a1d;
   --warning: #f0a54a;
   --warning-soft: #2c2010;
   --danger: #ff6b6b;
-  --danger-soft: #2f1414;
+  --danger-soft: #301516;
   --info: #6aa1ff;
   --info-soft: #132239;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.7);
+  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 8px rgba(0, 0, 0, 0.45), 0 30px 80px -24px rgba(0, 0, 0, 0.8);
+  --glow: 0 10px 30px -10px rgba(139, 92, 246, 0.6);
+  --aurora-1: rgba(124, 58, 237, 0.2);
+  --aurora-2: rgba(192, 38, 211, 0.12);
+  --aurora-3: rgba(14, 165, 233, 0.06);
+  --brand-text: linear-gradient(120deg, #a99dff, #c9a6ff 50%, #f29de9);
   color-scheme: dark;
+}
+
+/* The sidebar: always the deep "ink" look, in light and dark mode. Everything inside it that uses the tokens
+   (text-muted, bg-surface-2…) follows automatically. .ink-glow adds the coloured light (on the part that stays
+   in view); the plain .ink colour matches its bottom, so a column taller than the window has no seam. */
+.ink {
+  --surface: #0e0f1d;
+  --surface-2: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #f3f3fa;
+  --muted: #a7aac4;
+  --faint: #8b8eae;
+  --primary: #b4a9ff;
+  --primary-hover: #c5bdff;
+  --primary-soft: rgba(139, 123, 255, 0.16);
+  --primary-fg: #0b0c10;
+  --brand-text: linear-gradient(120deg, #a99dff, #c9a6ff 50%, #f29de9);
+  color: var(--text);
+  color-scheme: dark;
+  background-color: #0b0b18;
+}
+
+.ink-glow {
+  background:
+    radial-gradient(420px 280px at 0% 0%, rgba(124, 58, 237, 0.3), transparent 70%),
+    radial-gradient(380px 320px at 100% 100%, rgba(192, 38, 211, 0.16), transparent 70%),
+    linear-gradient(180deg, #12132b 0%, #0b0b18 100%);
 }
 
 @theme inline {
@@ -101,27 +154,75 @@
   --color-info-soft: var(--info-soft);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+  --shadow-glow: var(--glow);
 }
 
-html,
-body {
-  background: var(--bg);
-  color: var(--text);
+/* The brand gradient as a background, and as text colour. */
+@utility bg-brand {
+  background-image: var(--brand);
 }
 
-body {
-  font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01";
-  -webkit-font-smoothing: antialiased;
+@utility text-gradient {
+  background-image: var(--brand-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-::selection {
-  background: var(--primary-soft);
+/* A quiet drop-down arrow for <select> (grey, readable on light and dark). */
+@utility select-chevron {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868aa0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 16px 16px;
 }
 
-:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+/* In the base layer, so a component's own focus:outline-none / focus:ring styles win (utilities come later). */
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* A fixed colour wash behind the pages: painted once, it doesn't move or repaint while scrolling. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 100% -8%, var(--aurora-2), transparent 62%),
+      radial-gradient(1000px 560px at 15% -14%, var(--aurora-1), transparent 60%),
+      radial-gradient(800px 520px at 55% 112%, var(--aurora-3), transparent 62%);
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 24%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--faint) 45%, transparent) transparent;
+  }
 }
 
 @keyframes fade-up {
@@ -136,7 +237,7 @@ body {
 }
 
 .animate-fade-up {
-  animation: fade-up 220ms ease-out both;
+  animation: fade-up 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @keyframes shimmer {
@@ -149,14 +250,57 @@ body {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, var(--surface-2) 0%, var(--border) 50%, var(--surface-2) 100%);
+  background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in oklab, var(--border) 70%, var(--surface)) 50%, var(--surface-2) 100%);
   background-size: 800px 100%;
   animation: shimmer 1.4s linear infinite;
-  border-radius: 8px;
+  border-radius: 10px;
+}
+
+/* The phone menu slides in from the left. */
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in {
+  animation: slide-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* A slow breathing glow, for the logo on the Brain Chat welcome. */
+@keyframes halo {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+
+.animate-halo {
+  animation: halo 4s ease-in-out infinite;
+}
+
+/* Where a video has no picture yet: a soft brand wash instead of a grey box. */
+.thumb-placeholder {
+  background:
+    radial-gradient(120% 75% at 0% 0%, color-mix(in oklab, var(--brand-1) 20%, transparent), transparent 62%),
+    radial-gradient(110% 80% at 100% 100%, color-mix(in oklab, var(--brand-3) 16%, transparent), transparent 62%),
+    var(--surface-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
+  .animate-slide-in,
+  .animate-halo,
   .skeleton {
     animation: none;
   }

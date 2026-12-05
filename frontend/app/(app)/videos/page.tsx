@@ -118,18 +118,20 @@ export default function VideosPage() {
           <Link key={p.id} href={`/videos/${p.id}`}
             onClick={(e) => { if (selecting) { e.preventDefault(); if (pickable(p)) toggle(p.id); } }}
             aria-pressed={selecting ? picked.has(p.id) : undefined}
-            className={`group animate-fade-up overflow-hidden rounded-2xl border bg-surface shadow-card transition-colors hover:border-primary/40 ${
+            className={`group animate-fade-up overflow-hidden rounded-2xl border bg-surface shadow-card transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-pop ${
               picked.has(p.id) ? "border-primary ring-2 ring-primary/40" : "border-border"} ${selecting && !pickable(p) ? "opacity-40" : ""}`}>
-            <div className="relative aspect-[3/4] bg-surface-2">
+            <div className="thumb-placeholder relative aspect-[3/4] overflow-hidden">
               {selecting && pickable(p) && (
                 <span className={`absolute right-2 top-2 z-[1] flex size-6 items-center justify-center rounded-full border-2 ${
-                  picked.has(p.id) ? "border-primary bg-primary text-white" : "border-white bg-black/30"}`}>
+                  picked.has(p.id) ? "border-transparent bg-brand text-white shadow-glow" : "border-white bg-black/30 backdrop-blur-sm"}`}>
                   {picked.has(p.id) && <Check className="size-4" />}
                 </span>
               )}
               {p.thumbnail_url
-                ? <img src={p.thumbnail_url} alt="" className="size-full object-cover" />
-                : <div className="flex size-full items-center justify-center text-faint"><Clapperboard className="size-7" /></div>}
+                ? <img src={p.thumbnail_url} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                : <div className="flex size-full items-center justify-center">
+                    <span className="flex size-14 items-center justify-center rounded-full bg-surface/70 text-primary shadow-card ring-1 ring-border backdrop-blur"><Clapperboard className="size-6" /></span>
+                  </div>}
               <div className="absolute left-2 top-2"><StatusBadge label={p.status_label} status={p.status} /></div>
             </div>
             <div className="p-3">

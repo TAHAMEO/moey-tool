@@ -211,3 +211,21 @@ def test_rerendered_clip_is_publishable_with_its_new_video():
         assert repoint_packages(db, clip.id) == 1
         assert youtube.render_id == new.id
         assert published.render_id == old.id  # what went out stays as it was
+
+
+# ------------------------------------------------------------------ API connections
+def test_api_keeps_idle_connections_longer_than_the_web_server(monkeypatch):
+    """The web app passes /api on to the API over pooled connections that Node.js drops after 5 s idle.
+    The API must keep them open longer, or both close at once and a request fails with a 500."""
+    import argparse
+
+    import uvicorn
+
+    from clipforge import cli
+
+    seen: dict = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: seen.update(kwargs, app=app))
+    assert cli.cmd_api(argparse.Namespace(host="127.0.0.1", port=8000, workers=1)) == 0
+    assert seen["app"] == "clipforge.api.app:create_app"
+    assert seen["timeout_keep_alive"] >= 30  # Node.js's pool: 5 s; uvicorn's own default was 5 s too
+    assert seen["proxy_headers"] is False  # unchanged: forwarded headers are read by the app itself

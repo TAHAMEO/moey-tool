@@ -14,7 +14,7 @@ const TONES: Record<Tone, string> = {
 
 export function Badge({ tone = "neutral", children, className }: { tone?: Tone; children: React.ReactNode; className?: string }) {
   return (
-    <span className={clsx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium", TONES[tone], className)}>
+    <span className={clsx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium ring-1 ring-inset ring-current/15", TONES[tone], className)}>
       {children}
     </span>
   );
@@ -109,7 +109,7 @@ export function StepProgress({ step, className }: { step: JobStep; className?: s
   const percent = Math.floor(Math.min(1, bytesShare ?? step.progress) * 100);
   const live = liveDetailText(step.detail);
   return (
-    <div className={clsx("rounded-xl bg-surface-2 px-3 py-2.5", className)} aria-live="polite">
+    <div className={clsx("rounded-xl bg-surface-2 px-3 py-2.5 ring-1 ring-inset ring-border/60", className)} aria-live="polite">
       <div className="mb-1.5 flex items-center justify-between gap-3 text-[12px]">
         <span className="truncate font-medium text-text">
           {step.label}
@@ -119,7 +119,7 @@ export function StepProgress({ step, className }: { step: JobStep; className?: s
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60" role="progressbar" aria-valuenow={percent}
         aria-valuemin={0} aria-valuemax={100} aria-label={step.label}>
-        <div className="h-full rounded-full bg-primary transition-all duration-500" style={{ width: `${Math.max(2, Math.min(100, percent))}%` }} />
+        <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${Math.max(2, Math.min(100, percent))}%` }} />
       </div>
       {live && <p className="mt-1.5 text-[11px] tabular-nums text-muted">{live}</p>}
     </div>

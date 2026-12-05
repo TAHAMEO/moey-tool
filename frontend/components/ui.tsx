@@ -18,14 +18,14 @@ export function Button({ variant = "primary", size = "md", loading, icon, classN
       {...rest}
       disabled={disabled || loading}
       className={clsx(
-        "inline-flex items-center justify-center gap-2 rounded-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-        size === "sm" && "h-8 px-3 text-[13px]",
-        size === "md" && "h-10 px-4 text-sm",
-        size === "lg" && "h-12 px-5 text-[15px]",
-        variant === "primary" && "bg-primary text-primary-fg hover:bg-primary-hover shadow-sm",
-        variant === "secondary" && "border border-border bg-surface text-text hover:bg-surface-2",
+        "inline-flex select-none items-center justify-center gap-2 font-medium transition-[background-color,border-color,box-shadow,filter,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0",
+        size === "sm" && "h-8 rounded-lg px-3 text-[13px]",
+        size === "md" && "h-10 rounded-xl px-4 text-sm",
+        size === "lg" && "h-12 rounded-xl px-5 text-[15px]",
+        variant === "primary" && "bg-brand text-white shadow-glow hover:brightness-110",
+        variant === "secondary" && "border border-border bg-surface text-text shadow-xs hover:border-primary/40 hover:bg-surface-2/60",
         variant === "ghost" && "text-muted hover:bg-surface-2 hover:text-text",
-        variant === "danger" && "bg-danger text-white hover:opacity-90",
+        variant === "danger" && "bg-danger text-white shadow-[0_10px_24px_-12px_var(--danger)] hover:brightness-110",
         className,
       )}
     >
@@ -47,7 +47,7 @@ export function SectionHeader({ title, description, action }: { title: string; d
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 className="text-[15px] font-semibold tracking-tight text-text">{title}</h2>
+        <h2 className="text-base font-semibold tracking-tight text-text">{title}</h2>
         {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
       </div>
       {action}
@@ -57,38 +57,26 @@ export function SectionHeader({ title, description, action }: { title: string; d
 
 export function PageHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-text">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-muted">{description}</p>}
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        <div className="mb-3 h-1 w-10 rounded-full bg-brand" aria-hidden />
+        <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-text sm:text-[30px]">{title}</h1>
+        {description && <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-muted">{description}</p>}
       </div>
       {action}
     </div>
   );
 }
 
+const FIELD =
+  "w-full rounded-xl border border-border bg-surface text-sm text-text shadow-xs transition-[border-color,box-shadow] placeholder:text-faint hover:border-faint/50 focus:border-primary/60 focus:outline-none focus:ring-4 focus:ring-primary/15";
+
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      {...rest}
-      className={clsx(
-        "h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-sm text-text placeholder:text-faint focus:border-primary focus:outline-none",
-        className,
-      )}
-    />
-  );
+  return <input {...rest} className={clsx("h-10 px-3.5", FIELD, className)} />;
 }
 
 export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return (
-    <textarea
-      {...rest}
-      className={clsx(
-        "w-full rounded-[10px] border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-faint focus:border-primary focus:outline-none",
-        className,
-      )}
-    />
-  );
+  return <textarea {...rest} className={clsx("px-3.5 py-2.5", FIELD, className)} />;
 }
 
 export function Label({ children, hint }: { children: ReactNode; hint?: string }) {
@@ -110,7 +98,7 @@ export function Select({ value, onChange, options, className }: {
     <select
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className={clsx("h-10 w-full rounded-[10px] border border-border bg-surface px-3 text-sm text-text focus:border-primary focus:outline-none", className)}
+      className={clsx("select-chevron h-10 cursor-pointer appearance-none pl-3.5 pr-9", FIELD, className)}
     >
       {options.map((option) => (
         <option key={option.value} value={option.value}>
@@ -141,9 +129,11 @@ export function Toggle({ checked, onChange, label, description, disabled }: {
         aria-label={label}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={clsx("relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors", checked ? "bg-primary" : "bg-border")}
+        className={clsx("relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-[background-color,box-shadow] duration-200",
+          checked ? "bg-brand shadow-[0_4px_14px_-4px_rgba(124,58,237,0.65)]" : "bg-border")}
       >
-        <span className={clsx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", checked ? "left-[22px]" : "left-0.5")} />
+        <span className={clsx("absolute top-0.5 size-5 rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-[left] duration-200",
+          checked ? "left-[22px]" : "left-0.5")} />
       </button>
     </label>
   );
@@ -151,11 +141,11 @@ export function Toggle({ checked, onChange, label, description, disabled }: {
 
 export function ProgressBar({ value, tone = "primary" }: { value: number; tone?: "primary" | "success" | "danger" | "warning" }) {
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={Math.round(value * 100)}>
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60" role="progressbar" aria-valuenow={Math.round(value * 100)}>
       <div
         className={clsx(
-          "h-full rounded-full transition-all duration-500",
-          tone === "primary" && "bg-primary",
+          "h-full rounded-full transition-[width] duration-500",
+          tone === "primary" && "bg-brand",
           tone === "success" && "bg-success",
           tone === "danger" && "bg-danger",
           tone === "warning" && "bg-warning",
@@ -176,11 +166,11 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function EmptyState({ icon, title, description, action }: { icon: ReactNode; title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border px-6 py-14 text-center">
-      <div className="mb-3 flex size-11 items-center justify-center rounded-xl bg-primary-soft text-primary">{icon}</div>
-      <p className="text-sm font-semibold text-text">{title}</p>
-      {description && <p className="mt-1 max-w-sm text-[13px] text-muted">{description}</p>}
-      {action && <div className="mt-4">{action}</div>}
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface/60 px-6 py-14 text-center">
+      <div className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-brand text-white shadow-glow">{icon}</div>
+      <p className="text-[15px] font-semibold text-text">{title}</p>
+      {description && <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-muted">{description}</p>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
@@ -203,23 +193,23 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
   // Rendered at the end of <body>: an animated (transformed) ancestor would otherwise trap the
   // fixed-position overlay inside it and let later page content paint over the dialog.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#07070e]/55 p-0 backdrop-blur-[3px] sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={clsx("animate-fade-up max-h-[90vh] w-full overflow-y-auto rounded-t-2xl border border-border bg-surface shadow-card sm:rounded-2xl",
+        className={clsx("animate-fade-up max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-border bg-surface shadow-pop sm:rounded-2xl",
           wide ? "sm:max-w-2xl" : "sm:max-w-lg")}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h3 className="text-[15px] font-semibold">{title}</h3>
-          <button onClick={onClose} className="rounded-lg p-1 text-muted hover:bg-surface-2" aria-label="Close">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+          <h3 className="text-base font-semibold tracking-tight">{title}</h3>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-text" aria-label="Close">
             <X className="size-4" />
           </button>
         </div>
         <div className="px-5 py-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>}
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-surface-2/50 px-5 py-3">{footer}</div>}
       </div>
     </div>
   , document.body);
@@ -227,7 +217,7 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
 
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (value: T) => void; tabs: { value: T; label: string; count?: number }[] }) {
   return (
-    <div className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1" role="tablist">
+    <div className="mb-5 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-surface-2/70 p-1" role="tablist">
       {tabs.map((tab) => (
         <button
           key={tab.value}
@@ -235,12 +225,15 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
           aria-selected={tab.value === value}
           onClick={() => onChange(tab.value)}
           className={clsx(
-            "whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
-            tab.value === value ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text",
+            "whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-[background-color,color,box-shadow]",
+            tab.value === value ? "bg-surface text-text shadow-card" : "text-muted hover:text-text",
           )}
         >
           {tab.label}
-          {tab.count !== undefined && <span className="ml-1.5 text-faint">{tab.count}</span>}
+          {tab.count !== undefined && (
+            <span className={clsx("ml-1.5 rounded-full px-1.5 py-px text-[11px] tabular-nums",
+              tab.value === value ? "bg-primary-soft text-primary" : "bg-border/60 text-muted")}>{tab.count}</span>
+          )}
         </button>
       ))}
     </div>
@@ -250,11 +243,11 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
 export function Stat({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode }) {
   return (
     <Card className="p-4">
-      <div className="flex items-center justify-between text-[13px] text-muted">
+      <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-muted">
         {label}
-        {icon && <span className="text-faint">{icon}</span>}
+        {icon && <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">{icon}</span>}
       </div>
-      <div className="mt-2 text-2xl font-semibold tracking-tight">{value}</div>
+      <div className="mt-2 text-[28px] font-semibold leading-tight tracking-tight tabular-nums">{value}</div>
       {hint && <div className="mt-1 text-[12px] text-muted">{hint}</div>}
     </Card>
   );

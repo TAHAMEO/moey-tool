@@ -30,6 +30,12 @@ def _setup_logging() -> None:
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+# How long the API keeps an idle connection open. Longer than the web server's connection pool keeps one
+# (Node.js: 5 s), so the web server always closes it first: with equal limits a request could go out on a
+# connection the API was closing at that very moment, and the page got "500" ("Failed to proxy … ECONNRESET").
+API_KEEP_ALIVE_SECONDS = 75
+
+
 def cmd_api(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -42,7 +48,8 @@ def cmd_api(args: argparse.Namespace) -> int:
     # Forwarded headers are interpreted by the app itself (see deps.client_ip and
     # CLIPFORGE_TRUSTED_PROXY_HOPS), never by uvicorn, so there is one source of truth.
     uvicorn.run("clipforge.api.app:create_app", factory=True, host=args.host, port=args.port,
-                proxy_headers=False, log_level=settings.log_level.lower(), workers=args.workers)
+                proxy_headers=False, log_level=settings.log_level.lower(), workers=args.workers,
+                timeout_keep_alive=API_KEEP_ALIVE_SECONDS)
     return 0
 
 
