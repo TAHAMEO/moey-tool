@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { ArrowUp, Film, Link2, MessageSquarePlus, Paperclip, PlayCircle, Radio, Scissors, Sparkles, Wand2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BrandMark } from "@/components/brand";
 import { MessageView } from "@/components/chat/MessageView";
 import { browserZone } from "@/components/schedule";
 import { useToast } from "@/components/toast";
@@ -46,6 +47,7 @@ export default function BrainChatPage() {
   const [showList, setShowList] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const loadConversations = useCallback(async () => {
@@ -73,7 +75,9 @@ export default function BrainChatPage() {
   }, [active]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    // An empty chat opens at the top of the welcome (on a phone it is taller than the screen).
+    if (!messages.length && !sending) scrollRef.current?.scrollTo({ top: 0 });
+    else bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, sending]);
 
   useEffect(() => {
@@ -151,11 +155,11 @@ export default function BrainChatPage() {
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] lg:h-dvh">
-      <aside className={clsx("absolute z-20 h-full w-72 shrink-0 flex-col border-r border-border bg-surface md:static md:flex",
+      <aside className={clsx("absolute z-20 h-full w-72 shrink-0 flex-col border-r border-border bg-surface shadow-pop md:static md:flex md:bg-surface/60 md:shadow-none md:backdrop-blur-xl",
         showList ? "flex" : "hidden")}>
         <div className="flex items-center justify-between px-4 py-4">
-          <span className="text-[13px] font-semibold text-muted">Conversations</span>
-          <Button size="sm" variant="ghost" icon={<MessageSquarePlus className="size-4" />}
+          <span className="text-[13px] font-semibold text-text">Conversations</span>
+          <Button size="sm" variant="secondary" icon={<MessageSquarePlus className="size-4" />}
             onClick={() => { setActive(null); setMessages([]); setShowList(false); inputRef.current?.focus(); }}>
             New
           </Button>
@@ -163,8 +167,9 @@ export default function BrainChatPage() {
         <div className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
           {conversations.map((c) => (
             <button key={c.id} onClick={() => { setActive(c.id); setShowList(false); }}
-              className={clsx("block w-full truncate rounded-lg px-3 py-2 text-left text-[13px] transition-colors",
-                c.id === active ? "bg-primary-soft font-medium text-primary" : "text-muted hover:bg-surface-2 hover:text-text")}>
+              className={clsx("relative block w-full truncate rounded-xl px-3 py-2 text-left text-[13px] transition-colors",
+                c.id === active ? "bg-primary-soft font-medium text-text" : "text-muted hover:bg-surface-2 hover:text-text")}>
+              {c.id === active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
               <span className="block truncate">{c.title}</span>
               <span className="text-[11px] text-faint">{timeAgo(c.updated_at)}</span>
             </button>
@@ -174,27 +179,33 @@ export default function BrainChatPage() {
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-2.5 md:hidden">
+        <div className="flex items-center gap-2 border-b border-border bg-surface/60 px-4 py-2.5 backdrop-blur md:hidden">
           <Button size="sm" variant="secondary" onClick={() => setShowList(!showList)}>Conversations</Button>
         </div>
-        <div className="flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
             {loadingMessages && <div className="flex justify-center py-10"><Spinner className="size-5" /></div>}
             {empty && (
-              <div className="animate-fade-up py-10 text-center sm:py-16">
-                <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-fg shadow-sm">
-                  <Sparkles className="size-6" />
+              <div className="animate-fade-up py-8 text-center sm:py-14">
+                <div className="relative mx-auto mb-7 size-14">
+                  <div className="animate-halo absolute -inset-3 rounded-[28px] bg-brand blur-xl" aria-hidden />
+                  <BrandMark className="relative size-14 rounded-2xl" />
                 </div>
-                <h1 className="text-2xl font-semibold tracking-tight">What should we make today?</h1>
-                <p className="mx-auto mt-2 max-w-md text-sm text-muted">
+                <h1 className="text-[28px] font-semibold tracking-[-0.02em] sm:text-[34px]">
+                  What should we make <span className="text-gradient">today?</span>
+                </h1>
+                <p className="mx-auto mt-3 max-w-lg text-[15px] leading-relaxed text-muted">
                   Paste a link and tell me what you want. I check what access is available, find the strongest moments, edit
                   captioned clips and prepare them for YouTube and Instagram.
                 </p>
-                <div className="mx-auto mt-6 grid max-w-xl gap-2 sm:grid-cols-2">
+                <div className="mx-auto mt-8 grid max-w-2xl gap-2.5 sm:grid-cols-2">
                   {SUGGESTIONS.map(({ icon: Icon, text: s }) => (
                     <button key={s} onClick={() => { setText(s); inputRef.current?.focus(); }}
-                      className="flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3.5 py-3 text-left text-[13px] text-muted shadow-card transition-colors hover:border-primary hover:text-text">
-                      <Icon className="size-4 shrink-0 text-primary" /> {s.replace(/: $/, "…")}
+                      className="group flex items-center gap-3 rounded-2xl border border-border bg-surface/80 p-2.5 text-left sm:p-3 text-[13px] text-muted shadow-card backdrop-blur transition-[border-color,box-shadow,color,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:text-text hover:shadow-pop">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary transition-colors group-hover:bg-brand group-hover:text-white sm:size-9">
+                        <Icon className="size-4" />
+                      </span>
+                      <span className="min-w-0">{s.replace(/: $/, "…")}</span>
                     </button>
                   ))}
                 </div>
@@ -203,7 +214,7 @@ export default function BrainChatPage() {
             {messages.map((m) => <MessageView key={m.id} message={m} />)}
             {sending && (
               <div className="flex items-center gap-3 text-[13px] text-muted">
-                <div className="flex size-7 items-center justify-center rounded-lg bg-primary-soft text-primary"><Spinner className="text-primary" /></div>
+                <div className="flex size-7 items-center justify-center rounded-lg bg-brand shadow-glow"><Spinner className="text-white!" /></div>
                 Working on it…
               </div>
             )}
@@ -211,17 +222,17 @@ export default function BrainChatPage() {
           </div>
         </div>
 
-        <form onSubmit={send} className="border-t border-border bg-surface/80 px-4 py-3 backdrop-blur sm:px-6">
+        <form onSubmit={send} className="px-4 pb-3 pt-2 sm:px-6 sm:pb-4">
           <div className="mx-auto max-w-3xl">
             {(links.length > 0 || upload) && (
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {links.map((l) => (
-                  <span key={l.url} className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-2.5 py-1 text-[12px] font-medium text-primary">
+                  <span key={l.url} className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-2.5 py-1 text-[12px] font-medium text-primary ring-1 ring-inset ring-primary/15">
                     <Link2 className="size-3" /> {platformName(l.platform)}
                   </span>
                 ))}
                 {upload && (
-                  <span className="inline-flex min-w-40 items-center gap-2 rounded-full bg-surface-2 px-2.5 py-1 text-[12px]">
+                  <span className="inline-flex min-w-40 items-center gap-2 rounded-full bg-surface px-2.5 py-1 text-[12px] shadow-xs ring-1 ring-inset ring-border">
                     <Paperclip className="size-3" /> <span className="max-w-40 truncate">{upload.name}</span>
                     {upload.assetId ? (
                       <span className="text-faint">{formatBytes(upload.size)}</span>
@@ -233,16 +244,17 @@ export default function BrainChatPage() {
                         </span>
                       </>
                     )}
-                    <button type="button" aria-label={upload.assetId ? "Remove file" : "Cancel upload"} onClick={removeUpload}>
+                    <button type="button" aria-label={upload.assetId ? "Remove file" : "Cancel upload"} onClick={removeUpload}
+                      className="rounded-full p-0.5 text-muted transition-colors hover:bg-surface-2 hover:text-text">
                       <X className="size-3" />
                     </button>
                   </span>
                 )}
               </div>
             )}
-            <div className="flex items-end gap-2 rounded-2xl border border-border bg-surface p-2 shadow-card focus-within:border-primary">
+            <div className="flex items-end gap-2 rounded-2xl border border-border bg-surface p-2 shadow-pop transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
               <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach a video or audio file"
-                className="rounded-xl p-2 text-muted hover:bg-surface-2 hover:text-text">
+                className="rounded-xl p-2 text-muted transition-colors hover:bg-surface-2 hover:text-text">
                 <Paperclip className="size-[18px]" />
               </button>
               <input ref={fileRef} type="file" hidden accept={MEDIA_ACCEPT}
@@ -257,7 +269,7 @@ export default function BrainChatPage() {
                 <ArrowUp className="size-4" />
               </Button>
             </div>
-            <p className="mt-1.5 text-center text-[11px] text-faint">Links are processed only through access you're authorized to use. Uploads are optional.</p>
+            <p className="mt-2 text-center text-[11px] text-faint">Links are processed only through access you're authorized to use. Uploads are optional.</p>
           </div>
         </form>
       </section>

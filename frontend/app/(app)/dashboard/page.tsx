@@ -193,12 +193,14 @@ export default function DashboardPage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {projects?.map((p) => (
                 <Link key={p.id} href={`/videos/${p.id}`} className="group">
-                  <div className="aspect-[9/12] overflow-hidden rounded-xl border border-border bg-surface-2">
+                  <div className="thumb-placeholder aspect-[9/12] overflow-hidden rounded-xl border border-border transition-[border-color,box-shadow] group-hover:border-primary/40 group-hover:shadow-card">
                     {p.thumbnail_url
-                      ? <img src={p.thumbnail_url} alt="" className="size-full object-cover transition-transform group-hover:scale-[1.02]" />
-                      : <div className="flex size-full items-center justify-center text-faint"><Clapperboard className="size-6" /></div>}
+                      ? <img src={p.thumbnail_url} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                      : <div className="flex size-full items-center justify-center">
+                          <span className="flex size-11 items-center justify-center rounded-full bg-surface/70 text-primary shadow-card ring-1 ring-border backdrop-blur"><Clapperboard className="size-5" /></span>
+                        </div>}
                   </div>
-                  <p className="mt-1.5 truncate text-[13px] font-medium">{p.title}</p>
+                  <p className="mt-2 truncate text-[13px] font-medium transition-colors group-hover:text-primary">{p.title}</p>
                   <StatusBadge label={p.status_label} status={p.status} />
                 </Link>
               ))}

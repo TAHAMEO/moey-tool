@@ -79,7 +79,7 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <PageHeader title="Settings" description={editable ? "Changes save automatically." : "You can view settings; an admin can change them."} />
       <div className="lg:grid lg:grid-cols-[200px_1fr] lg:gap-10">
-        <nav aria-label="Settings sections" className="sticky top-0 z-10 -mx-4 mb-6 flex gap-1 overflow-x-auto bg-bg px-4 py-2 lg:top-8 lg:mx-0 lg:mb-0 lg:block lg:self-start lg:space-y-0.5 lg:px-0 lg:py-0">
+        <nav aria-label="Settings sections" className="sticky top-14 z-10 -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border bg-bg/85 px-4 py-2 backdrop-blur-lg sm:-mx-6 sm:px-6 lg:top-8 lg:mx-0 lg:mb-0 lg:block lg:self-start lg:space-y-0.5 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
           {SECTIONS.map((s) => (
             <a key={s.id} href={`#${s.id}`} onClick={() => setActive(s.id)}
               className={clsx("block whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",

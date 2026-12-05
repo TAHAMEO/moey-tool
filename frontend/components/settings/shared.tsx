@@ -32,7 +32,7 @@ export function SettingsSection({ id, title, description, children }: { id: stri
   return (
     <section id={id} className="scroll-mt-24">
       <div className="mb-3">
-        <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
         {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
       </div>
       <Card className="divide-y divide-border">{children}</Card>

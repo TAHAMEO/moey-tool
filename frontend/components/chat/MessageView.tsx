@@ -54,7 +54,7 @@ function SettingsChanged({ card }: { card: Extract<Card, { type: "settings_chang
   const toast = useToast();
   const [undone, setUndone] = useState(false);
   return (
-    <div className="mt-3 max-w-xl rounded-xl border border-border bg-surface p-3">
+    <div className="mt-3 max-w-xl rounded-2xl border border-border bg-surface p-3.5 shadow-card">
       <p className="text-[13px] font-medium">{undone ? "Change undone" : "Setting changed"}</p>
       <ul className="mt-1.5 text-[13px] text-muted">
         {Object.entries(card.patch).map(([k, v]) => (
@@ -78,7 +78,7 @@ function SettingsSuggestion({ card }: { card: Extract<Card, { type: "settings_su
   const toast = useToast();
   const [done, setDone] = useState(false);
   return (
-    <div className="mt-3 max-w-xl rounded-xl border border-border bg-surface p-3">
+    <div className="mt-3 max-w-xl rounded-2xl border border-border bg-surface p-3.5 shadow-card">
       <p className="text-[13px] font-medium">{card.reason ? "This change needs your OK" : "Make this a default setting?"}</p>
       {card.reason && <p className="mt-0.5 text-[12px] text-muted">Because {card.reason}.</p>}
       <ul className="mt-1.5 text-[13px] text-muted">
@@ -106,7 +106,7 @@ function MemoryMatches({ card }: { card: Extract<Card, { type: "memory_matches" 
   return (
     <ul className="mt-3 max-w-xl space-y-1.5">
       {items.map((item) => (
-        <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-[13px]">
+        <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-[13px] shadow-xs">
           <span>{item.memory}</span>
           <button aria-label="Delete memory" className="rounded-lg p-1.5 text-muted hover:bg-danger-soft hover:text-danger" onClick={async () => {
             await api(`/memory/${item.id}`, { method: "DELETE" });
@@ -129,7 +129,7 @@ export function MessageView({ message }: { message: Message }) {
   if (isUser) {
     return (
       <div className="animate-fade-up flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[14px] text-primary-fg shadow-sm sm:max-w-[70%]">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand px-4 py-2.5 text-[14px] text-white shadow-glow sm:max-w-[70%]">
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
           {(message.meta?.attachments?.length ?? 0) > 0 && <p className="mt-1 text-[12px] opacity-80">+ uploaded file</p>}
         </div>
@@ -138,7 +138,7 @@ export function MessageView({ message }: { message: Message }) {
   }
   return (
     <div className="animate-fade-up flex gap-3">
-      <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+      <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand text-white shadow-glow">
         <Sparkles className="size-4" />
       </div>
       <div className="min-w-0 flex-1 text-[14px] leading-relaxed text-text">
@@ -150,7 +150,7 @@ export function MessageView({ message }: { message: Message }) {
               <ChevronDown className={clsx("size-3.5 transition-transform", showActions && "rotate-180")} />
             </button>
             {showActions && (
-              <ol className="mt-2 space-y-1 border-l-2 border-border pl-3 text-[13px]">
+              <ol className="mt-2 space-y-1 border-l-2 border-primary/30 pl-3 text-[13px]">
                 {actions.map((a, i) => (
                   <li key={i}><span className="font-medium">{a.step}</span> <span className="text-muted">— {a.detail}</span></li>
                 ))}

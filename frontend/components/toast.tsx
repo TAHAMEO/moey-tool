@@ -22,14 +22,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={clsx(
-              "animate-fade-up pointer-events-auto flex items-start gap-2.5 rounded-xl border border-border bg-surface px-4 py-3 text-sm shadow-card",
-            )}
+            className="animate-fade-up pointer-events-auto flex items-start gap-3 rounded-2xl border border-border bg-surface/95 px-3.5 py-3 text-sm shadow-pop backdrop-blur"
           >
-            {toast.tone === "success" && <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />}
-            {toast.tone === "error" && <XCircle className="mt-0.5 size-4 shrink-0 text-danger" />}
-            {toast.tone === "info" && <Info className="mt-0.5 size-4 shrink-0 text-info" />}
-            <span className="text-text">{toast.message}</span>
+            <span className={clsx("flex size-6 shrink-0 items-center justify-center rounded-full",
+              toast.tone === "success" && "bg-success-soft text-success",
+              toast.tone === "error" && "bg-danger-soft text-danger",
+              toast.tone === "info" && "bg-info-soft text-info")} aria-hidden>
+              {toast.tone === "success" && <CheckCircle2 className="size-4" />}
+              {toast.tone === "error" && <XCircle className="size-4" />}
+              {toast.tone === "info" && <Info className="size-4" />}
+            </span>
+            <span className="pt-0.5 text-text">{toast.message}</span>
           </div>
         ))}
       </div>
