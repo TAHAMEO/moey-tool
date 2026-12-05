@@ -139,6 +139,8 @@ class ClipSettings(_Section):
     #: 9:16 framing of square videos and close-ups: "auto" (wider 4:5 window over a blurred fill),
     #: "fill" (crop to fill the screen) or "fit" (always the whole frame over a blurred fill).
     framing: Literal["auto", "fill", "fit"] = "auto"
+    #: Pick new clips with what the owner rated 👍 / 👎 before (learning/taste.py).
+    learn_from_ratings: bool = True
 
 
 class ShortsSettings(_Section):

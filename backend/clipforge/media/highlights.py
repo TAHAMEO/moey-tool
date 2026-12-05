@@ -69,6 +69,8 @@ class SelectionRequest:
     llm_rerank: bool = True
     job_id: Any = None
     project_id: Any = None
+    #: Topics the owner said they don't want (clips they rated 👎 "not my topic"): lowers relevance.
+    avoid: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -154,7 +156,7 @@ class _Index:
         return np.asarray(self.sigs.levels_db[a:b] or [self.level_mean])
 
 
-def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, interest_vecs) -> Candidate:
+def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, interest_vecs, avoid_vecs=None) -> Candidate:
     sents = idx.sents[i:j + 1]
     feats = idx.per_sentence[i:j + 1]
     start, end = sents[0].start, sents[-1].end
@@ -233,6 +235,9 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     if interest_vecs is not None and len(interest_vecs):
         best = float(np.max(interest_vecs @ window_vec))
         relevance = 0.7 * relevance + 0.3 * _clip01((best - 0.35) / 0.4)
+    if avoid_vecs is not None and len(avoid_vecs):
+        # Close to a topic the owner rated "not my topic": less relevant (an unrelated clip is unaffected).
+        relevance = _clip01(relevance - 0.6 * _clip01((float(np.max(avoid_vecs @ window_vec)) - 0.45) / 0.35))
     scores["relevance"] = relevance
 
     target = req.target_s or min(req.max_s, max(req.min_s, (req.min_s + req.max_s) / 2))
@@ -266,6 +271,7 @@ class Prepared:
     idx: _Index
     focus_vec: Any
     interest_vecs: Any
+    avoid_vecs: Any = None
 
 
 def prepare(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> Prepared:
@@ -273,18 +279,19 @@ def prepare(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> Pr
     embedder = get_embedder()
     focus_vec = np.asarray(embedder.embed_one(req.focus), dtype=np.float32) if req.focus else None
     interest_vecs = np.asarray(embedder.embed(req.interests[:20]), dtype=np.float32) if req.interests else None
-    return Prepared(idx, focus_vec, interest_vecs)
+    avoid_vecs = np.asarray(embedder.embed(req.avoid[:10]), dtype=np.float32) if req.avoid else None
+    return Prepared(idx, focus_vec, interest_vecs, avoid_vecs)
 
 
 def score_window(prep: Prepared, i: int, j: int, req: SelectionRequest) -> Candidate:
     """Score sentences i..j (inclusive) with the ten local criteria."""
-    return _window(prep.idx, i, j, req, prep.focus_vec, prep.interest_vecs)
+    return _window(prep.idx, i, j, req, prep.focus_vec, prep.interest_vecs, prep.avoid_vecs)
 
 
 def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, max_windows: int = 8000,
              prep: Prepared | None = None) -> list[Candidate]:
     prep = prep or prepare(words, sigs, req)
-    idx, focus_vec, interest_vecs = prep.idx, prep.focus_vec, prep.interest_vecs
+    idx, focus_vec, interest_vecs, avoid_vecs = prep.idx, prep.focus_vec, prep.interest_vecs, prep.avoid_vecs
     if not idx.sents:
         return []
     out: list[Candidate] = []
@@ -295,12 +302,12 @@ def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, m
             if duration > req.max_s:
                 break
             if duration >= req.min_s:
-                out.append(_window(idx, i, j, req, focus_vec, interest_vecs))
+                out.append(_window(idx, i, j, req, focus_vec, interest_vecs, avoid_vecs))
                 if len(out) >= max_windows:
                     return out
     if not out:
         # Source shorter than the minimum: offer the whole thing as one clip.
-        out.append(_window(idx, 0, len(idx.sents) - 1, req, focus_vec, interest_vecs))
+        out.append(_window(idx, 0, len(idx.sents) - 1, req, focus_vec, interest_vecs, avoid_vecs))
     return out
 
 

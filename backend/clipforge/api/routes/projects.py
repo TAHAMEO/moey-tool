@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import datetime, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -43,6 +44,13 @@ class ClipEdit(BaseModel):
     caption_style: CaptionStyleName | None = None
     burn_captions: bool | None = None
     rerender: bool = True
+
+
+class ClipRating(BaseModel):
+    #: 1 = 👍, -1 = 👎, 0 = take the rating back.
+    rating: Literal[-1, 0, 1]
+    #: Optional: why (a key of learning.taste.REASONS that goes with this rating).
+    reason: str | None = Field(None, max_length=40)
 
 
 class PackageEdit(BaseModel):
@@ -169,7 +177,8 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "scoring_method": clip.scoring_method, "renders": renders, "packages": packages,
                           "hook_score": clip.hook_score, "loop_score": clip.loop_score, "shorts": clip.shorts or {},
                           "transcript_url": _asset_url(((clip.shorts or {}).get("seo") or {}).get("transcript_asset_id")),
-                          "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial})
+                          "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial,
+                          "rating": clip.rating, "rating_reason": clip.rating_reason})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
     return {**_project_summary(db, project), "instruction": project.instruction, "request": project.request,
             "limitations": project.limitations, "errors": project.errors,
@@ -195,6 +204,28 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     audit(db, "clip.edit", user_id=principal.id, target_type="clip", target_id=clip_id,
           details=body.model_dump(exclude_none=True), ip=client_ip(request))
     return {"ok": True, "render_job_id": str(job.id) if job else None}
+
+
+@router.put("/clips/{clip_id}/rating")
+def rate_clip(clip_id: uuid.UUID, body: ClipRating, request: Request, db: Session = Depends(get_db, scope="function"),
+              principal: Principal = Depends(editor)) -> dict:
+    """👍 / 👎 on a clip (and optionally why): new clips are picked with what the owner likes."""
+    from ...learning import taste
+
+    clip = db.get(Clip, clip_id)
+    if clip is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Clip not found."})
+    reason = body.reason or None
+    if reason is not None and (body.rating == 0 or reason not in taste.REASONS or taste.REASONS[reason][1] != body.rating):
+        raise HTTPException(422, {"code": "invalid_reason", "message": "That reason doesn't go with this rating."})
+    clip.rating = body.rating or None
+    clip.rating_reason = reason if body.rating else None
+    clip.rated_at = utcnow() if body.rating else None
+    db.flush()
+    audit(db, "clip.rate", user_id=principal.id, target_type="clip", target_id=clip_id,
+          details={"rating": body.rating, "reason": reason}, ip=client_ip(request))
+    learned = taste.compute(db)
+    return {"ok": True, "rating": clip.rating, "rating_reason": clip.rating_reason, "taste": learned.to_dict()}
 
 
 @router.patch("/packages/{package_id}")

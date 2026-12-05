@@ -85,6 +85,10 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
             label="Create in-between frames" description="Above the video's own frame rate, new frames are made from the motion. Much slower to render, and fast movement can smear. Off: frames are repeated, but zooms and camera moves are still drawn for every frame." />
         )}
       </Row>
+      <Row>
+        <Toggle checked={c.learn_from_ratings ?? true} disabled={!editable} onChange={(v) => set({ learn_from_ratings: v })}
+          label="Learn from my 👍 / 👎" description="New clips are picked with what you liked and disliked before: the kind of moment, the length and the topics. See what was learned in the Learning Center." />
+      </Row>
       <Row className="space-y-4">
         <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}
           label="Add background music from my library" description="Only tracks you uploaded and confirmed you hold the rights to are ever used." />
