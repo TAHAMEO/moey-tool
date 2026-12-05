@@ -145,6 +145,9 @@ jobs:
           $diag = Invoke-RestMethod -UseBasicParsing -WebSession $session "http://127.0.0.1:3000/api/diagnostics"
           "diagnostics: database=$($diag.database.ok) ffmpeg=$($diag.ffmpeg.ok) workers=$($diag.workers.ok) memory=$($diag.memory.ok) downloader=$($diag.downloader.ok)"
           foreach ($part in @("database", "ffmpeg", "workers", "memory", "downloader")) { if (-not $diag.$part.ok) { $problems += "diagnostics: $part is not OK" } }
+          $hw = Invoke-RestMethod -UseBasicParsing -WebSession $session "http://127.0.0.1:3000/api/settings/hardware"
+          "hardware: Shorts on $($hw.video.label); speech on $($hw.speech.label) ($($hw.speech.detail))"
+          if (-not $hw.video.label -or -not $hw.speech.label) { $problems += "Settings can't show whether the graphics card is used" }
           foreach ($page in @("/", "/schedule", "/videos", "/settings")) {
             $status = try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 "http://127.0.0.1:3000$page").StatusCode } catch { "$_" }
             "page $page -> $status"
@@ -200,7 +203,7 @@ jobs:
           $render = & $py (Join-Path $env:GITHUB_WORKSPACE "repo\installer\windows\tests\render_check.py") 2>&1 | Out-String
           $renderCode = $LASTEXITCODE
           $ErrorActionPreference = "Stop"
-          ($render -split "`n" | Where-Object { $_ -match "^(ffmpeg|render|live|mezzanine|console|edit copy|Traceback|  File|\S+Error)" }) | ForEach-Object { Write-Host $_ }
+          ($render -split "`n" | Where-Object { $_ -match "^(ffmpeg|hardware|render|live|mezzanine|console|edit copy|Traceback|  File|\S+Error)" }) | ForEach-Object { Write-Host $_ }
           if ($renderCode -ne 0) { $problems += "rendering a clip failed (see above)" }
 
           # The settings file locked so its owner lost access (what 0.4.0 left behind on some PCs):
