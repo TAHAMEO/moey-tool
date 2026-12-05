@@ -311,7 +311,10 @@ jobs:
         shell: powershell
         run: |
           $zip = Join-Path $env:RUNNER_TEMP "ollama.zip"
-          Invoke-WebRequest -UseBasicParsing "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip" -OutFile $zip
+          # A large download from GitHub's release servers: retry and resume when the connection drops.
+          curl.exe -L --fail --silent --show-error --retry 8 --retry-all-errors --retry-delay 15 -C - -o $zip "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip"
+          if ($LASTEXITCODE -ne 0) { "FAILED: could not download Ollama (curl exit $LASTEXITCODE)"; exit 1 }
+          "Ollama download: $([math]::Round((Get-Item $zip).Length / 1MB)) MB"
           Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\ollama"
           $ollama = "$env:RUNNER_TEMP\ollama\ollama.exe"
           Start-Process -FilePath $ollama -ArgumentList "serve" -WindowStyle Hidden
