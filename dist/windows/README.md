@@ -1,16 +1,30 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.5.3.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.4.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.5.3.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.4.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.4** was built with `installer/windows/build.sh 0.5.4` from this source (SHA-256
+f2cb53865590ff5a702f45ba69bfa3a522bebda3393ca0ab36908324339a80e5). Changes since 0.5.3: *Force publish* is
+now easy to find — My Videos → *Force publish* → pick videos; on a video, a switch and ticks on the
+clips; *Now* on any post in Schedule; a switch on the Dashboard; and in Brain Chat ("force publish all
+my videos", "turn force publish off"). Pressing it switches the setting on (admins only).
+Instagram, TikTok, Facebook and Pinterest set-up now shows **one sign-in address to copy**
+(`https://tahameo.github.io/moey-tool/connect.html`) — nothing to host. New *Settings → About*:
+version, and made by Abdul Ahad and Taha Amin. **Fixed:** a running Ollama is now used for every AI
+job — before, only Brain Chat connected it by itself, so clips from a video were chosen without the
+AI until it was connected by hand; and every request now saves its changes *before* it answers —
+before, a quick next request could miss them (a new sign-in, an uploaded video), which could show as
+*Please sign in* or "not found" errors (both found by the new real-Windows video test). The payload was checked for the new code, pages and
+`app/VERSION`. The backend suite passes (456 passed, 6 environment-only skips). The *Windows installer* workflow built a setup.exe from the same source and passed every check on real Windows Server 2022 and 2025, including the new test that turns a real spoken video into Shorts with the speech model, once without AI and once with Ollama and a small model ([run 47452363827](https://github.com/TAHAMEO/moey-tool/actions/runs/47452363827)). Not covered: a real Instagram/TikTok/Facebook/Pinterest sign-in, and the shared sign-in page until GitHub Pages is switched on for the repository.
 
 **0.5.3** was built with `installer/windows/build.sh 0.5.3` from this source (SHA-256
 dfa1f7200d274766e8591e974c42e7450c00e4b1026db9086b59e35dc7b6a0a6). Changes since 0.5.2:

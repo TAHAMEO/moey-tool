@@ -4,6 +4,58 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Force publish everywhere, easier sign-in, About, real Windows video test (2026-12-04, 0.5.4)
+
+Full backend suite on the final code: **456 passed, 0 failed, 6 skipped** (the same environment-only
+skips). New and changed tests:
+
+| File | Tests | What |
+|---|---|---|
+| `test_force_publish.py` | 8 (2 new) | whole videos from My Videos (`project_ids`): every clip goes out, and pressing the button switches Force publish on (admins only; an editor gets 403); Brain Chat "force publish all my videos" switches it on and publishes; "turn force publish off" / "switch force publish on" change the setting without an AI model; "turn on force publish" and "what is force publish?" are not orders to publish |
+| `test_assistant.py` | 1 new | with nothing connected and an Ollama with a model running, an ordinary AI job (not Brain Chat) connects it by itself and uses it; with auto-connect off, nothing is connected (fails without the fix) |
+| `test_commit_before_answer.py` | 2 (new) | at the moment the answer to *create the owner* starts, the user and the session are already saved (seen from another database connection), so the cookie works on the very next request; no route uses the old late-commit form (both fail without the fix) |
+| `test_about.py` | 2 (new) | `GET /api/about` gives the version and the creators Abdul Ahad and Taha Amin; it needs a sign-in |
+| `test_connect.py`, `test_social_platforms.py` | changed | Instagram, TikTok, Facebook and Pinterest use the shared sign-in page by default on `http://localhost`; `CLIPFORGE_SHARED_RELAY_URL=off` refuses as before; an `https://` address returns straight to CLIPFORGE |
+
+**A real spoken video on real Windows** (new `windows-pipeline` job in the *Windows installer*
+workflow, `installer/windows/tests/pipeline_check.py`): the setup.exe is installed silently **with the
+speech model** on Windows Server 2022, Windows' own voice reads a script into a video, and the video
+goes through the app the way the owner uses it — uploaded in pieces, Brain Chat asked for Shorts, then
+prepare, transcribe (real faster-whisper model), find the clips and render — once without any AI
+service and once with Ollama and a small local model (qwen2.5:3b). The script prints every step,
+every error a step had and, if anything fails, the failed job's events.
+
+**Found and fixed on real Windows:** with Ollama running and a model pulled, the first run made and
+rendered the Shorts but **without the AI** ("AI used: none"): only Brain Chat connected a running
+Ollama by itself, so clip choice, titles and chapters never used it until it was connected by hand
+in AI Connections. The model hub now connects it for every AI job (`providers/hub.py`).
+
+**Found and fixed on real Windows (2):** the next run signed in (new session and cookie) and its very
+next request was refused with *Please sign in*. FastAPI runs a dependency's clean-up — here the
+database commit — only **after the answer has been sent**, so a quick next request could miss what the
+previous one saved: a new session, an uploaded video, a new conversation. It also meant a failed commit
+could follow an answer that already said OK. Every route now commits before it answers
+(`Depends(get_db, scope="function")`).
+
+**Result** ([run 47452363827](https://github.com/TAHAMEO/moey-tool/actions/runs/47452363827), every job
+passed). Without AI: the 87 MB spoken video was uploaded, transcribed (43 s), analysed (7 s) and both
+clips were rendered (about 50 s each) — 181 s in all, both clips passed the quality checks. With
+Ollama started while CLIPFORGE was running (no restart, nothing clicked): before the video, CLIPFORGE
+saw Ollama running with qwen2.5:3b but not connected; the video's first AI job connected it, and the
+small model re-ranked the clips (46.8 s) and wrote the titles and captions (59.7 s and 19.8 s, for
+example *The Myth of Motivation*) — 2 clips rendered in 298 s, 3 AI calls, no timeouts. The setup
+checks (silent install, no sign-in, renders, live stream, update, uninstall) passed on Windows Server
+2022 and 2025 in the same run. Earlier runs of this test found the two defects above
+([47432187340](https://github.com/TAHAMEO/moey-tool/actions/runs/47432187340),
+[47438741386](https://github.com/TAHAMEO/moey-tool/actions/runs/47438741386)); one lost its connection
+while downloading Ollama, so the download now retries and resumes.
+
+The new screens (My Videos selection, the video page switch, Schedule *Now*, the Dashboard switch, the
+sign-in set-up with the shared address, Settings → About) were built (`next build`) and rendered in
+Chromium against sample data at desktop and phone width: no console errors, no sideways scrolling.
+Not run here: a real Instagram/TikTok/Facebook/Pinterest sign-in (needs a registered app and a person
+at the consent screen) and the published sign-in page itself (needs GitHub Pages switched on).
+
 ## Force publish, quota saver, error report, fast local AI (2026-12-03, 0.5.3)
 
 Full backend suite: **449 passed, 0 failed, 6 skipped** (the same environment-only skips). New tests:
