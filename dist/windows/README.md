@@ -12,6 +12,25 @@ it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WI
 
 ## Tested
 
+**0.5.6** was built with `installer/windows/build.sh 0.5.6` from this source (SHA-256
+fca4e38b609cd6d68015996a98c94b3c783fe17c2880579977b3c007e2f7919a). A new look for the whole app; every
+page, button and feature works as before: a brand gradient for the main buttons, switches and logo, a
+dark sidebar with the pages in two groups (same order), a new Brain Chat welcome, rounder fields and
+cards, and a split sign-in page. Fixed along the way: a focused text field showed two outlines; on a
+phone a new chat opened scrolled down (the welcome was cut off); the Settings section menu slid under
+the phone's top bar; small grey text was hard to read (now 4.5:1 or more); and, rarely, a request passed
+from the web app to the API failed with "500" (both closed idle connections after 5 seconds; the API now
+keeps them 75 seconds). The payload was checked for the new design and `app/VERSION`. The backend suite
+passes (475 passed, 6 environment-only skips). The *Windows installer* workflow built a setup.exe from
+the same source and passed every check on real Windows Server 2022 and 2025
+([run 47540063710](https://github.com/TAHAMEO/moey-tool/actions/runs/47540063710)): the installed app
+clicked through in Microsoft Edge with the new look (a video attached in Brain Chat made 2 Shorts; Force
+publish on the video page and in My Videos; every page opens; no console errors), a real Dailymotion
+link pasted in Brain Chat made 2 Shorts in 155 s, and a spoken video made 2 Shorts in 186 s without AI
+and in 274 s with Ollama. YouTube again refused GitHub's test servers, so please try a YouTube link on
+your own PC. Details: `docs/TEST_RESULTS.md`. Not covered: real posting to
+YouTube, Instagram, TikTok, Facebook and Pinterest (needs your accounts).
+
 **0.5.5** was built with `installer/windows/build.sh 0.5.5` from this source (SHA-256
 0bbdb0e994c7e0f46a08a8a35ad29809990f43660aa3da1d99dfc1dbe8101cee). A bug check, then tests on real
 Windows in Microsoft Edge and with real video links. **Fixed:** a video downloaded from a link could
