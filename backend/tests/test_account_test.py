@@ -87,6 +87,14 @@ def test_a_youtube_test_video_that_cannot_be_deleted_is_reported(platforms):
     assert f"https://studio.youtube.com/video/{video_id}/edit" in result["left_behind"]
 
 
+def test_youtube_channel_upload_limit_is_not_called_a_connection_problem(platforms):
+    account_id = connect("youtube", "UC_OWNER")
+    platforms.insert_error = "uploadLimitExceeded"
+    result = account_test.run(account_id, "upload")
+    assert not result["ok"] and not result["reconnect"]
+    assert "daily upload limit" in result["summary"] and "tomorrow" in result["summary"]
+
+
 # ------------------------------------------------------------------ Instagram
 def test_instagram_test_upload_is_processed_but_never_published(platforms):
     account_id = connect("instagram", platforms.ig_user_id, meta={"account_type": "BUSINESS", "username": "owner_reels"})

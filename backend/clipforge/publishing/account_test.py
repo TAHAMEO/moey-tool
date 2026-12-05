@@ -87,6 +87,9 @@ def explain(exc: PlatformError) -> tuple[str, bool]:
     if reason in ("token", "reauth", "access_token_invalid") or exc.status == 401 \
             or "reconnect" in text.lower() or "invalid_grant" in text:
         return "The sign-in no longer works. Reconnect the account (Settings → Accounts).", True
+    if reason == "uploadLimitExceeded":
+        return ("YouTube's own daily upload limit for this channel is reached (it is not a problem with the "
+                "connection). Try again tomorrow."), False
     if reason in ("quotaExceeded", "dailyLimitExceeded", "quota", "4", "17", "32", "613") or "spam" in reason \
             or "too many" in text.lower():
         return f"{exc.platform.title()} is limiting requests right now. Try again later. ({text[:200]})", False
