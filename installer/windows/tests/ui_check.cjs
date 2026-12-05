@@ -6,7 +6,8 @@
 //   node ui_check.cjs VIDEO SCREENSHOT_DIR [--base http://127.0.0.1:3000] [--minutes 30]
 //
 // Needs playwright-core (npm i playwright-core) and Microsoft Edge; it uses Edge as installed, nothing is downloaded.
-// No account is connected on a test computer, so nothing is really posted: Force publish has to say why.
+// Nothing is ever posted: with no account connected (a test computer) Force publish has to say what to connect;
+// on a PC with a connected account the Publish button is not pressed at all.
 
 const { chromium } = (() => { try { return require("playwright-core"); } catch { return require("playwright"); } })();
 const fs = require("fs");
@@ -39,12 +40,16 @@ async function check(name, fn) {
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
   page.on("pageerror", (err) => problems.push(`page crashed on ${page.url()}: ${err.message}`));
-  page.on("console", (m) => { if (m.type() === "error") notes.push(`${page.url()}: ${m.text().slice(0, 300)}`); });
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const where = (m.location() || {}).url;
+    notes.push(`${page.url().replace(base, "") || "/"}: ${m.text().slice(0, 300)}${where ? ` (${where.replace(base, "")})` : ""}`);
+  });
   page.on("response", (r) => {
     const status = r.status();
-    if (r.url().includes("/api/") && (status >= 500 || status === 401)) {
-      problems.push(`${status} ${r.request().method()} ${r.url().replace(base, "")}`);
-    }
+    const what = `${status} ${r.request().method()} ${r.url().replace(base, "")}`;
+    if (r.url().includes("/api/") && (status >= 500 || status === 401)) problems.push(what);
+    else if (status >= 400) notes.push(`${page.url().replace(base, "") || "/"}: ${what}`);  // which file was missing
   });
   const snap = async (name) => {
     shot += 1;
@@ -108,15 +113,27 @@ async function check(name, fn) {
       await snap("video-page");
     });
     await check("Force publish selected asks first, then says what happened", async () => {
+      // Never post for real: on a PC with a connected account the dialog is only opened and cancelled.
+      const connected = (await api("GET", "/connections")).accounts.filter((a) => a.status === "connected");
       await page.getByRole("button", { name: "Select all" }).click();
       await page.getByRole("button", { name: "Force publish selected" }).click();
       await page.getByText("Force publish now?").waitFor();
       await snap("force-publish-confirm");
+      if (connected.length) {
+        log(`     ${connected.length} account(s) connected: not pressing Publish (this test never posts)`);
+        await page.getByRole("button", { name: "Cancel" }).click();
+        return;
+      }
       await page.getByRole("button", { name: /^Publish \d+ now$/ }).click();
+      // Nothing is connected on a test PC: the app has to say so at once instead of starting posts that can't go out.
       const toast = page.getByText(/Force publishing \d+ video|Nothing was started/).first();
       await toast.waitFor({ timeout: 60_000 });
-      log(`     the app said: ${(await toast.innerText()).slice(0, 300)}`);
+      const said = await toast.innerText();
+      log(`     the app said: ${said.slice(0, 300)}`);
       await snap("force-publish-result");
+      if (!/Nothing was started/.test(said) || !/Connect your YouTube channel/.test(said)) {
+        throw new Error(`with no account connected it should ask to connect YouTube first, but said: ${said.slice(0, 200)}`);
+      }
       const settings = await api("GET", "/settings");
       if (!settings.publishing.force_publish) throw new Error("Force publish was not switched on");
     });

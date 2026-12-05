@@ -7,10 +7,11 @@ Only the standard library: it runs with the installed app's Python against http:
     python pipeline_check.py VIDEO [--base http://127.0.0.1:3000] [--minutes 45] [--shorts 2]
     python pipeline_check.py --url https://www.youtube.com/watch?v=... [--url another] [--minutes 45]
 
-With --url a real link is pasted in Brain Chat instead (the first link that YouTube says exists). If YouTube
-asks this computer to sign in to prove it isn't a bot (it does that to some cloud servers, rarely to home
-connections), the app's own message is printed and the exit code is 3, so the caller can tell that apart
-from a CLIPFORGE failure (exit code 1).
+With --url a real link is pasted in Brain Chat instead. Links are tried in order: one that no longer exists
+(the platform's oEmbed answer) is skipped, and so is one the platform refuses to this computer - YouTube's
+"confirm you're not a bot", a sign-in wall, a region block; YouTube does that to many cloud servers and
+rarely to home connections. CLIPFORGE's own message for that is printed. If every link was refused the exit
+code is 3, so the caller can tell that apart from a CLIPFORGE failure (exit code 1).
 
 Prints every step as it happens, and on any failure the failed job's error and its last events, so a
 problem *before the render* shows what broke. Exit code 0 only when the clips were rendered.
@@ -30,8 +31,13 @@ import urllib.request
 from pathlib import Path
 
 TERMINAL = {"completed", "failed", "cancelled"}
-BLOCKED = 3  # exit code: the platform refused this computer (bot check), not a CLIPFORGE failure
-BOT_CHECK = re.compile(r"isn't a bot|not a bot|confirm you.?re not|sign in to confirm", re.I)
+BLOCKED = 3  # exit code: the platforms refused this computer (bot check, sign-in, region), not a CLIPFORGE failure
+# CLIPFORGE's own words (ingestion/public_download.py) when a platform refuses the computer it runs on.
+REFUSED = re.compile(r"isn't a bot|not a bot|confirm you.?re not|sign in to confirm|signed-in|"
+                     r"unavailable in this server's country|limiting downloads", re.I)
+# Where each platform says whether a public video exists (oEmbed): no sign-in, no key.
+OEMBED = {"youtube.com": "https://www.youtube.com/oembed", "youtu.be": "https://www.youtube.com/oembed",
+          "vimeo.com": "https://vimeo.com/api/oembed.json", "dailymotion.com": "https://www.dailymotion.com/services/oembed"}
 
 
 class Api:
@@ -86,18 +92,23 @@ def show_failure(api: Api, job_id: str, depth: int = 0) -> str:
     return errors
 
 
-def pick_link(urls: list[str]) -> str:
-    """The first link YouTube says exists (its public oEmbed answer), so a removed video doesn't fail the test."""
-    for url in urls:
-        query = urllib.parse.urlencode({"url": url, "format": "json"})
-        try:
-            with urllib.request.urlopen(f"https://www.youtube.com/oembed?{query}", timeout=30) as response:
-                info = json.loads(response.read().decode("utf-8", errors="replace"))
-            print(f"link: {url} - {info.get('title')!r} by {info.get('author_name')!r}", flush=True)
-            return url
-        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-            print(f"link: {url} not usable ({exc})", flush=True)
-    raise SystemExit("FAILED: none of the test links exists on YouTube any more")
+def link_exists(url: str) -> bool:
+    """Whether the platform says this public video still exists, so a removed video doesn't fail the test."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    endpoint = next((e for h, e in OEMBED.items() if host == h or host.endswith("." + h)), None)
+    if endpoint is None:
+        return True
+    query = urllib.parse.urlencode({"url": url, "format": "json"})
+    try:
+        request = urllib.request.Request(f"{endpoint}?{query}", headers={"User-Agent": "CLIPFORGE-test"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            info = json.loads(response.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        print(f"link: {url} not usable ({exc})", flush=True)
+        return False
+    print(f"link: {url} - {info.get('title')!r} by {info.get('author_name')!r}"
+          + (f", {info['duration']} s" if info.get("duration") else ""), flush=True)
+    return True
 
 
 def show_local_ai(api: Api, when: str) -> None:
@@ -106,6 +117,15 @@ def show_local_ai(api: Api, when: str) -> None:
     servers = [f"{s.get('kind')}: running={s.get('running')} models={s.get('models')} "
                f"connection={(s.get('connection') or {}).get('status')}" for s in local.get("servers", [])]
     print(f"local AI {when}: chat_ready={local.get('chat_ready')} | " + " | ".join(servers), flush=True)
+
+
+def refused(text: str) -> bool:
+    match = REFUSED.search(text)
+    if match:
+        print("BLOCKED: the platform refused this computer (CLIPFORGE's message is above). CLIPFORGE told the owner "
+              "in plain words and stopped, as it should; this is the platform refusing the server, not a CLIPFORGE "
+              "error.", flush=True)
+    return bool(match)
 
 
 def main() -> int:
@@ -125,19 +145,36 @@ def main() -> int:
     api.csrf = me.get("csrf_token", "")
     if args.expect_ai:
         show_local_ai(api, "before")
+    if not args.url:
+        return run_once(api, args, {"text": f"Make {args.shorts} vertical shorts from this video",
+                                    "attachments": [upload(api, args.video)]})
+    tried = 0
+    for link in args.url:
+        if not link_exists(link):
+            continue
+        tried += 1
+        code = run_once(api, args, {"text": f"Make {args.shorts} vertical shorts from this video {link}",
+                                    "attachments": []})
+        if code != BLOCKED:
+            return code
+        print(f"{link}: refused to this computer, trying the next link", flush=True)
+    if not tried:
+        print("FAILED: none of the test links exists any more")
+        return 1
+    print("BLOCKED: every link was refused to this computer by its platform")
+    return BLOCKED
+
+
+def run_once(api: Api, args: argparse.Namespace, message: dict) -> int:
+    """Ask Brain Chat for Shorts and follow the video's job to the rendered clips."""
     before = {j["id"] for j in api.call("GET", "/api/jobs?limit=50") if j["type"] == "workflow.video"}
     conversation = api.call("POST", "/api/chat/conversations", {"title": "pipeline check"})
-    if args.url:
-        link = pick_link(args.url)
-        message = {"text": f"Make {args.shorts} vertical shorts from this video {link}", "attachments": []}
-    else:
-        message = {"text": f"Make {args.shorts} vertical shorts from this video", "attachments": [upload(api, args.video)]}
     reply = api.call("POST", f"/api/chat/conversations/{conversation['id']}/messages", message, timeout=600)
     print(f"brain chat: {json.dumps(reply, ensure_ascii=False, default=str)[:600]}", flush=True)
 
     started = time.monotonic()
     deadline = started + args.minutes * 60
-    workflow, seen, reported = None, "", set()
+    workflow, seen, reported, errors = None, "", set(), []
     while time.monotonic() < deadline:
         jobs = api.call("GET", "/api/jobs?limit=20")
         workflow = next((j for j in jobs if j["type"] == "workflow.video" and j["id"] not in before), None)
@@ -155,16 +192,18 @@ def main() -> int:
         for child in detail.get("children", []):  # a step that failed once and is retried: show why at once
             if child.get("error") and (child["id"], child["attempts"]) not in reported:
                 reported.add((child["id"], child["attempts"]))
-                print(f"        ! {child['type']} attempt {child['attempts']}: "
-                      f"{(child['error'] or {}).get('message', child['error'])}", flush=True)
+                errors.append(str((child["error"] or {}).get("message", child["error"])))
+                print(f"        ! {child['type']} attempt {child['attempts']}: {errors[-1]}", flush=True)
         waiting = detail.get("waiting") or {}
         if detail["status"] in TERMINAL or (detail["status"] == "waiting" and waiting.get("type") == "approval"):
             break
         time.sleep(5)
     else:
-        print(f"FAILED: still not done after {args.minutes:.0f} minutes")
-        if workflow:
-            show_failure(api, workflow["id"])
+        print(f"still not done after {args.minutes:.0f} minutes")
+        text = " ".join(errors) + (" " + show_failure(api, workflow["id"]) if workflow else "")
+        if args.url and refused(text):
+            return BLOCKED
+        print("FAILED: the video was not finished in time")
         return 1
 
     detail = api.call("GET", f"/api/jobs/{workflow['id']}")
@@ -177,11 +216,8 @@ def main() -> int:
             took = f"{(datetime.fromisoformat(child['finished_at']) - datetime.fromisoformat(child['started_at'])).total_seconds():.0f} s"
         print(f"  {child['type']:<20} {child['status']:<10} {took}")
     if detail["status"] in ("failed", "cancelled"):
-        errors = show_failure(api, workflow["id"])
-        if args.url and BOT_CHECK.search(errors):
-            print("BLOCKED: YouTube asked this computer to sign in to prove it isn't a bot. CLIPFORGE showed the "
-                  "owner its plain message (above) and stopped, as it should; this is YouTube refusing the server, "
-                  "not a CLIPFORGE error.")
+        text = " ".join(errors) + " " + show_failure(api, workflow["id"])
+        if args.url and refused(text):
             return BLOCKED
         print("FAILED: the video workflow ended as", detail["status"])
         return 1
@@ -199,6 +235,9 @@ def main() -> int:
     if project.get("errors"):
         print(f"project errors: {json.dumps(project['errors'], ensure_ascii=False)[:2000]}")
     if not rendered:
+        # A refused download ends calmly ("Access required"), with the platform's refusal on the download step.
+        if args.url and refused(" ".join(errors) + " " + json.dumps(project.get("errors") or [], ensure_ascii=False)):
+            return BLOCKED
         print("FAILED: no clip was rendered")
         print(json.dumps(clips[:2], indent=1, default=str)[:4000])
         return 1
@@ -219,7 +258,8 @@ def main() -> int:
         if not calls:
             print("FAILED: Ollama is running with a model but CLIPFORGE did not use it")
             return 1
-    print(f"OK: uploaded, transcribed, found and rendered {len(rendered)} clips in {int(time.monotonic() - started)} s")
+    print(f"OK: {'downloaded' if args.url else 'uploaded'}, transcribed, found and rendered {len(rendered)} clips "
+          f"in {int(time.monotonic() - started)} s")
     return 0
 
 

@@ -396,7 +396,8 @@ jobs:
         run: |
           $py = "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe"
           $ErrorActionPreference = "Continue"
-          # Open-licence films first (Blender Foundation, CC BY), then the oldest video on YouTube as a fallback.
+          # Open-licence films first (Blender Foundation, CC BY), then the oldest video on YouTube. YouTube often asks
+          # cloud servers like this one to prove they aren't a bot: that is a warning, not a failure.
           & $py repo\installer\windows\tests\pipeline_check.py --minutes 40 `
             --url "https://www.youtube.com/watch?v=R6MlUcmOul8" `
             --url "https://www.youtube.com/watch?v=eRsGyueVLvQ" `
@@ -404,6 +405,29 @@ jobs:
           $code = $LASTEXITCODE
           if ($code -eq 3) {
             "::warning title=YouTube refused the test server::YouTube asked this GitHub server to prove it is not a bot. CLIPFORGE showed its plain message and stopped, as it should. On a home connection this check is rare."
+            exit 0
+          }
+          if ($code -ne 0) {
+            foreach ($log in Get-ChildItem "$env:CLIPFORGE_DIR\logs" -Filter *.log) { "----- $($log.Name) -----"; Get-Content $log.FullName -Tail 60 }
+          }
+          exit $code
+      # The same downloader as YouTube (yt-dlp, then ffmpeg) with platforms that don't block cloud servers as
+      # often: a link becomes Shorts on real Windows. Spoken videos first; a link that is gone is skipped.
+      - name: Paste a real Dailymotion or Vimeo link in Brain Chat
+        if: always() && env.CLIPFORGE_DIR != ''
+        shell: powershell
+        run: |
+          $py = "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe"
+          $ErrorActionPreference = "Continue"
+          & $py repo\installer\windows\tests\pipeline_check.py --minutes 40 `
+            --url "https://www.dailymotion.com/video/x5kesuj" `
+            --url "https://www.dailymotion.com/video/x2iuewm" `
+            --url "https://vimeo.com/75629013" `
+            --url "https://vimeo.com/76979871" `
+            --url "https://vimeo.com/1084537"
+          $code = $LASTEXITCODE
+          if ($code -eq 3) {
+            "::warning title=The platforms refused the test server::Dailymotion and Vimeo refused this GitHub server. CLIPFORGE showed its plain message and stopped, as it should."
             exit 0
           }
           if ($code -ne 0) {
