@@ -187,7 +187,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
             <Button size="sm" variant="secondary" icon={<CalendarClock className="size-3.5" />} onClick={() => openPublish("later")} disabled={!can("editor")}>Schedule…</Button>
           </>
         )}
-        {!published && !forced && can("editor") && (
+        {!published && !forced && (can("admin") || (can("editor") && forceEnabled)) && (
           <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} loading={busy} onClick={forcePublish} disabled={!can("editor")}>Force publish</Button>
         )}
         {published?.url && (

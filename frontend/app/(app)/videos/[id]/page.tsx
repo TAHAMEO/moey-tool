@@ -29,7 +29,8 @@ export default function ProjectPage() {
   const [confirmForce, setConfirmForce] = useState(false);
   const [forcing, setForcing] = useState(false);
   const forceSwitch = Boolean(settings?.publishing.force_publish);
-  const canForce = can("editor");
+  // Pressing Force publish switches it on, which only an admin may do; editors can use it once it's on.
+  const canForce = can("admin") || (can("editor") && forceSwitch);
   const forceOn = forceSwitch && canForce;
   const [switching, setSwitching] = useState(false);
 

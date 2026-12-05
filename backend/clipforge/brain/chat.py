@@ -338,7 +338,8 @@ def _act_publish(state: ChatState, *, approve_only: bool = False) -> ChatState:
         policy = app_settings.get_section(db, "publishing").policy
         if policy == "draft_only":
             return {"facts": {"policy": policy}, "actions": [{"step": "Checked publishing policy", "detail": "draft only"}]}
-        if not approve_only and (parsed.get("force") or intents.FORCE_RE.search(state["text"].lower())):
+        # Only when the parser said so: it already left out "don't force it" and questions.
+        if not approve_only and parsed.get("force"):
             return _force_publish(state, db)
         waiting = db.execute(select(Job).where(Job.type == "workflow.video", Job.status == "waiting")
                              .order_by(Job.updated_at.desc())).scalars().all()
@@ -411,7 +412,8 @@ def _force_publish(state: ChatState, db) -> ChatState:
     videos"), out now — no schedule, no daily limit; platform limits are waited out (schedule.force_publish)."""
     parsed = state["parsed"]
     lower = state["text"].lower()
-    everything = bool(re.search(r"\beverything\b|\ball\b.{0,30}\b(videos|projects|clips|shorts|reels)\b", lower)) \
+    # "all my videos" / "everything": every video. "all clips" / "all shorts": the latest video's clips.
+    everything = bool(re.search(r"\beverything\b|\ball\b.{0,30}\b(videos|projects)\b", lower)) \
         and not parsed.get("clip_refs")
     query = (select(OutputPackage, Clip).join(Clip, Clip.id == OutputPackage.clip_id)
              .where(OutputPackage.status.in_(("ready", "approved", "failed", "scheduled"))))

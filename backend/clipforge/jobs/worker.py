@@ -243,9 +243,13 @@ class Worker:
         except Exception as exc:
             transient = _is_transient(exc)
             log.exception("Job %s (%s) failed%s", job.id, job.type, " (transient)" if transient else "")
+            # A RetryableError's text is written for the owner ("No speech model is installed ... press Retry"):
+            # show it as it is. Anything else is unexpected, so its kind stays in front for the error report.
+            text = str(exc)[:800]
             queue.fail(
                 job.id,
-                {"message": f"{exc.__class__.__name__}: {str(exc)[:800]}", "code": "exception",
+                {"message": text if isinstance(exc, RetryableError) and text else f"{exc.__class__.__name__}: {text}",
+                 "code": "exception",
                  "trace": traceback.format_exc(limit=6)[-3000:]},
                 retryable=transient,
             )

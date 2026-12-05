@@ -331,3 +331,88 @@ jobs:
             foreach ($log in Get-ChildItem "$env:CLIPFORGE_DIR\logs" -Filter *.log) { "----- $($log.Name) -----"; Get-Content $log.FullName -Tail 80 }
           }
           exit $code
+
+  # The owner's own clicks, on real Windows: the installed app in Microsoft Edge (attach a video in Brain Chat,
+  # Force publish on the video page and in My Videos, every page), then a real YouTube link pasted in Brain Chat.
+  # Nothing is posted anywhere: no account is connected on a test computer.
+  windows-real:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipForge-Setup
+          path: setup
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          sparse-checkout: installer/windows/tests
+      - name: Install (with the speech model, like on the owner's PC)
+        shell: powershell
+        run: |
+          $dir = "C:\ClipForge Real"
+          $exe = (Get-ChildItem setup\ClipForge-Setup-*.exe | Select-Object -First 1).FullName
+          $p = Start-Process -FilePath $exe -ArgumentList @("/S", "/D=$dir") -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(50 * 60 * 1000)) { Get-Content "$dir\install.log"; "FAILED: setup did not finish"; exit 1 }
+          Get-Content "$dir\install.log" | Select-Object -Last 15
+          if ($p.ExitCode -ne 0) { "FAILED: setup exit code $($p.ExitCode)"; exit 1 }
+          "CLIPFORGE_DIR=$dir" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Make a spoken test video (Windows' own voice)
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $wav = Join-Path $env:RUNNER_TEMP "talk.wav"
+          $voice.SetOutputToWaveFile($wav)
+          $voice.Speak("Here is the biggest mistake I see small businesses make with pricing. They compete on price. And that is a race to the bottom that nobody wins. If your only reason for a customer to choose you is that you are cheaper, then the moment somebody is cheaper than you, that customer is gone. So what should you do instead? Compete on value. Ask your customers one simple question. What would it cost you if this problem was never solved? When they answer, you will know exactly what your work is worth. Now, the second thing. Stop giving discounts to close a deal. Every discount tells the customer that your first price was not real. It kills trust. If you must move on price, take something away from the offer instead. And the third thing, which surprised me the most. When we raised our prices by thirty percent, we did not lose customers. We got better customers. They paid on time, they complained less, and they referred their friends. So here is my challenge for you this week. Look at your lowest priced offer and ask yourself, is this attracting the customers I actually want? If the answer is no, raise the price.")
+          $voice.SetOutputToNull()
+          $ff = & "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe" -c "from pathlib import Path; from clipforge import desktop; print(Path(desktop._ffmpeg_dir())/'ffmpeg.exe')"
+          $mp4 = Join-Path $env:RUNNER_TEMP "talk.mp4"
+          $ErrorActionPreference = "Continue"
+          & $ff -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30" -i $wav -c:v libx264 -preset ultrafast -c:a aac -shortest $mp4
+          "talk.mp4: $((Get-Item $mp4).Length) bytes"
+      - name: Click through the app in Microsoft Edge
+        shell: powershell
+        run: |
+          $ui = Join-Path $env:RUNNER_TEMP "ui"
+          New-Item -ItemType Directory -Force $ui | Out-Null
+          Copy-Item repo\installer\windows\tests\ui_check.cjs $ui
+          Push-Location $ui
+          $ErrorActionPreference = "Continue"
+          npm init -y | Out-Null
+          npm install --no-audit --no-fund playwright-core 2>&1 | Select-Object -Last 2
+          node ui_check.cjs (Join-Path $env:RUNNER_TEMP "talk.mp4") (Join-Path $env:RUNNER_TEMP "screenshots") --minutes 30
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) {
+            foreach ($log in Get-ChildItem "$env:CLIPFORGE_DIR\logs" -Filter *.log) { "----- $($log.Name) -----"; Get-Content $log.FullName -Tail 60 }
+          }
+          exit $code
+      - name: Paste a real YouTube link in Brain Chat
+        if: always() && env.CLIPFORGE_DIR != ''
+        shell: powershell
+        run: |
+          $py = "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe"
+          $ErrorActionPreference = "Continue"
+          # Open-licence films first (Blender Foundation, CC BY), then the oldest video on YouTube as a fallback.
+          & $py repo\installer\windows\tests\pipeline_check.py --minutes 40 `
+            --url "https://www.youtube.com/watch?v=R6MlUcmOul8" `
+            --url "https://www.youtube.com/watch?v=eRsGyueVLvQ" `
+            --url "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+          $code = $LASTEXITCODE
+          if ($code -eq 3) {
+            "::warning title=YouTube refused the test server::YouTube asked this GitHub server to prove it is not a bot. CLIPFORGE showed its plain message and stopped, as it should. On a home connection this check is rare."
+            exit 0
+          }
+          if ($code -ne 0) {
+            foreach ($log in Get-ChildItem "$env:CLIPFORGE_DIR\logs" -Filter *.log) { "----- $($log.Name) -----"; Get-Content $log.FullName -Tail 60 }
+          }
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore

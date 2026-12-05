@@ -28,11 +28,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -79,22 +82,52 @@ def _built_in() -> dict:
     return {}
 
 
+_relay_checks: dict[str, tuple[float, bool]] = {}
+_relay_lock = threading.Lock()
+
+
+def relay_online(url: str) -> bool:
+    """Is the shared sign-in page really published? Offering an address that isn't there would end every
+    sign-in on a "404 not found" page. Remembered for an hour when it answers, 10 minutes when not."""
+    if not get_settings().shared_relay_check:
+        return True
+    now = time.monotonic()
+    with _relay_lock:
+        known = _relay_checks.get(url)
+        if known and now < known[0]:
+            return known[1]
+    try:
+        with httpx.Client(timeout=4.0, follow_redirects=True) as client:
+            page = client.get(url)
+        ok = page.status_code == 200 and "CLIPFORGE sign-in" in page.text
+    except httpx.HTTPError:
+        ok = False  # offline, or the address is blocked
+    if not ok:
+        log.info("The shared sign-in page %s isn't available; set-up asks for a relay page instead", url)
+    with _relay_lock:
+        _relay_checks[url] = (now + (3600 if ok else 600), ok)
+    return ok
+
+
 def shared_relay() -> str | None:
     """The relay page used when none is set for an app: oauth-apps.json's "relay_url", else the shared
-    one published by the CLIPFORGE project (CLIPFORGE_SHARED_RELAY_URL; "off" switches it off). Not used
-    when CLIPFORGE has its own https:// address: the platforms then return straight to it."""
+    one published by the CLIPFORGE project (CLIPFORGE_SHARED_RELAY_URL; "off" switches it off) — only
+    while that page is really online. Not used when CLIPFORGE has its own https:// address: the
+    platforms then return straight to it."""
     if public_origin().startswith("https://"):
         return None
-    for url in (_built_in().get("relay_url"), get_settings().shared_relay_url):
+    for url, shared in ((_built_in().get("relay_url"), False), (get_settings().shared_relay_url, True)):
         if not url:
             continue
         if url.strip().lower() in ("off", "none", "false", "0"):
             return None
         try:
-            if valid := validate_relay_url(url):
-                return valid
+            valid = validate_relay_url(url)
         except ValueError:
             log.warning("Ignoring a relay page address that isn't https://: %s", url)
+            continue
+        if valid and (not shared or relay_online(valid)):
+            return valid
     return None
 
 

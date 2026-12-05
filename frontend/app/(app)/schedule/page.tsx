@@ -10,7 +10,7 @@ import { Button, Card, EmptyState, Modal, PageHeader, SectionHeader, Skeleton } 
 import { api, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { ConnectionsResponse, ForcePublishResult, ReadyPost, ScheduleItem, ScheduleOverview } from "@/lib/types";
+import type { AllSettings, ConnectionsResponse, ForcePublishResult, ReadyPost, ScheduleItem, ScheduleOverview } from "@/lib/types";
 
 /** "Today", "Tomorrow", or "Monday 24 November" in the viewer's time zone. */
 function dayLabel(value: string | null): string {
@@ -40,6 +40,7 @@ export default function SchedulePage() {
   const toast = useToast();
   const { data, reload } = useResource<ScheduleOverview>("/schedule", { poll: 20000 });
   const { data: connections } = useResource<ConnectionsResponse>("/connections");
+  const { data: settings } = useResource<AllSettings>("/settings");
   const [target, setTarget] = useState<Target | null>(null);
   const [when, setWhen] = useState<ScheduleChoice>(defaultChoice(null));
   const [busy, setBusy] = useState(false);
@@ -119,6 +120,8 @@ export default function SchedulePage() {
   }
 
   const editor = can("editor");
+  // Force publish switches the setting on, which only an admin may do; editors can use it once it's on.
+  const canForce = can("admin") || (editor && Boolean(settings?.publishing.force_publish));
   const readySelected = data.ready.filter((p) => selected.includes(p.package_id));
   const missingAccounts = ["youtube", "instagram"].filter((p) => !connected(p));
 
@@ -164,8 +167,8 @@ export default function SchedulePage() {
                     : <Badge tone="info">CLIPFORGE posts it</Badge>}
                   {editor && (
                     <div className="ml-auto flex shrink-0 gap-1">
-                      <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} onClick={() => forceNow([item.package_id])}
-                        title="Force publish: now, no schedule, no daily limit">Now</Button>
+                      {canForce && <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} onClick={() => forceNow([item.package_id])}
+                        title="Force publish: now, no schedule, no daily limit">Now</Button>}
                       <Button size="sm" variant="secondary" onClick={() => open([{ package_id: item.package_id, platform: item.platform, privacy: item.privacy, title: item.title }], item.scheduled_at)}>
                         {item.status === "missed" ? "New time" : "Change"}
                       </Button>
@@ -187,10 +190,10 @@ export default function SchedulePage() {
           description="Clips CLIPFORGE has finished. Tick several to schedule them in one go, spaced out."
           action={editor && data.ready.length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} disabled={readySelected.length === 0}
+              {canForce && <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} disabled={readySelected.length === 0}
                 onClick={() => forceNow(readySelected.map((p) => p.package_id))}>
                 Force publish {readySelected.length > 0 ? readySelected.length : ""}
-              </Button>
+              </Button>}
               <Button size="sm" icon={<CalendarPlus className="size-3.5" />} disabled={readySelected.length === 0}
                 onClick={() => open(readySelected)}>
                 Schedule {readySelected.length > 0 ? readySelected.length : ""} selected
@@ -220,8 +223,8 @@ export default function SchedulePage() {
                 {post.status === "failed" && <Badge tone="danger">Last attempt failed</Badge>}
                 {editor && (
                   <div className="ml-auto flex shrink-0 gap-1">
-                    <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} onClick={() => forceNow([post.package_id])}
-                      title="Force publish: now, no schedule, no daily limit">Now</Button>
+                    {canForce && <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} onClick={() => forceNow([post.package_id])}
+                      title="Force publish: now, no schedule, no daily limit">Now</Button>}
                     <Button size="sm" variant="secondary" icon={<CalendarClock className="size-3.5" />}
                       onClick={() => open([{ package_id: post.package_id, platform: post.platform, privacy: post.privacy, title: post.title }])}>
                       Schedule…

@@ -302,3 +302,41 @@ def test_the_relay_page_can_be_downloaded_from_the_app(owner_client):
     assert page.status_code == 200 and "text/html" in page.headers["content-type"]
     assert 'PROVIDERS = ["instagram", "tiktok", "facebook", "pinterest"]' in page.text
     assert "connect.html" in page.headers.get("content-disposition", "")
+
+
+def test_the_shared_sign_in_page_is_offered_only_while_it_is_online(monkeypatch):
+    """Until the page is published (GitHub Pages), set-up must not hand out an address that ends on a 404."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from clipforge.config import get_settings
+    from clipforge.platforms import apps
+
+    class Page(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            found = self.path == "/connect.html"
+            body = b"<title>CLIPFORGE sign-in</title>" if found else b"404 not found"
+            self.send_response(200 if found else 404)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setattr(get_settings(), "shared_relay_check", True)
+    monkeypatch.setattr(apps, "_relay_checks", {})
+    try:
+        assert apps.relay_online(f"{base}/connect.html") is True
+        assert apps.relay_online(f"{base}/missing.html") is False
+        assert apps.relay_online("http://127.0.0.1:9/connect.html") is False  # nothing answers there
+    finally:
+        server.shutdown()
+    # Not online: no shared address (set-up asks for a relay page, as before); online: offered.
+    monkeypatch.setattr(apps, "relay_online", lambda url: False)
+    assert apps.shared_relay() is None
+    monkeypatch.setattr(apps, "relay_online", lambda url: True)
+    assert apps.shared_relay() == get_settings().shared_relay_url

@@ -178,6 +178,8 @@ class Settings(BaseSettings):
     #: their own. Used when no other relay is set; "off" switches it off. A top-level "relay_url" in
     #: oauth-apps.json overrides it.
     shared_relay_url: str = "https://tahameo.github.io/moey-tool/connect.html"
+    #: Offer the shared page only while it answers (so nobody registers an address that isn't there).
+    shared_relay_check: bool = True
     tiktok_auth_base: str = "https://www.tiktok.com"
     tiktok_api_base: str = "https://open.tiktokapis.com"
     facebook_auth_base: str = "https://www.facebook.com"

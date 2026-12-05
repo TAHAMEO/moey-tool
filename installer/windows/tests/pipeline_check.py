@@ -5,6 +5,12 @@ model, downloaded the first time like on the owner's PC), find the clips and ren
 Only the standard library: it runs with the installed app's Python against http://127.0.0.1:3000.
 
     python pipeline_check.py VIDEO [--base http://127.0.0.1:3000] [--minutes 45] [--shorts 2]
+    python pipeline_check.py --url https://www.youtube.com/watch?v=... [--url another] [--minutes 45]
+
+With --url a real link is pasted in Brain Chat instead (the first link that YouTube says exists). If YouTube
+asks this computer to sign in to prove it isn't a bot (it does that to some cloud servers, rarely to home
+connections), the app's own message is printed and the exit code is 3, so the caller can tell that apart
+from a CLIPFORGE failure (exit code 1).
 
 Prints every step as it happens, and on any failure the failed job's error and its last events, so a
 problem *before the render* shows what broke. Exit code 0 only when the clips were rendered.
@@ -15,13 +21,17 @@ from __future__ import annotations
 import argparse
 import http.cookiejar
 import json
+import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 TERMINAL = {"completed", "failed", "cancelled"}
+BLOCKED = 3  # exit code: the platform refused this computer (bot check), not a CLIPFORGE failure
+BOT_CHECK = re.compile(r"isn't a bot|not a bot|confirm you.?re not|sign in to confirm", re.I)
 
 
 class Api:
@@ -58,18 +68,36 @@ def upload(api: Api, video: Path) -> str:
     return done["asset_id"]
 
 
-def show_failure(api: Api, job_id: str, depth: int = 0) -> None:
-    """The job's error and its last steps, then the same for each child that failed or is retrying."""
+def show_failure(api: Api, job_id: str, depth: int = 0) -> str:
+    """The job's error and its last steps, then the same for each child that failed or is retrying.
+    Returns the errors' text."""
     job = api.call("GET", f"/api/jobs/{job_id}")
     pad = "  " * depth
     print(f"{pad}== {job['type']} [{job['status']}] attempts {job['attempts']}/{job['max_attempts']}: {job.get('label')}")
+    errors = ""
     if job.get("error"):
-        print(f"{pad}   error: {json.dumps(job['error'], ensure_ascii=False)[:3000]}")
+        errors = json.dumps(job["error"], ensure_ascii=False)
+        print(f"{pad}   error: {errors[:3000]}")
     for event in job.get("events", [])[-25:]:
         print(f"{pad}   {event['at'][11:19]} {event['level']:<7} {event.get('stage') or '':<10} {event['message'][:400]}")
     for child in job.get("children", []):
         if child["status"] == "failed" or child.get("error"):
-            show_failure(api, child["id"], depth + 1)
+            errors += " " + show_failure(api, child["id"], depth + 1)
+    return errors
+
+
+def pick_link(urls: list[str]) -> str:
+    """The first link YouTube says exists (its public oEmbed answer), so a removed video doesn't fail the test."""
+    for url in urls:
+        query = urllib.parse.urlencode({"url": url, "format": "json"})
+        try:
+            with urllib.request.urlopen(f"https://www.youtube.com/oembed?{query}", timeout=30) as response:
+                info = json.loads(response.read().decode("utf-8", errors="replace"))
+            print(f"link: {url} - {info.get('title')!r} by {info.get('author_name')!r}", flush=True)
+            return url
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            print(f"link: {url} not usable ({exc})", flush=True)
+    raise SystemExit("FAILED: none of the test links exists on YouTube any more")
 
 
 def show_local_ai(api: Api, when: str) -> None:
@@ -82,23 +110,29 @@ def show_local_ai(api: Api, when: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("video", type=Path)
+    parser.add_argument("video", type=Path, nargs="?")
+    parser.add_argument("--url", action="append", default=[], help="paste this link instead of uploading a file")
     parser.add_argument("--base", default="http://127.0.0.1:3000")
     parser.add_argument("--minutes", type=float, default=45)
     parser.add_argument("--shorts", type=int, default=2)
     parser.add_argument("--expect-ai", action="store_true", help="local AI is connected: it must have been used")
     args = parser.parse_args()
+    if not args.video and not args.url:
+        parser.error("give a video file or --url")
 
     api = Api(args.base)
     me = api.call("GET", "/api/auth/me")
     api.csrf = me.get("csrf_token", "")
     if args.expect_ai:
         show_local_ai(api, "before")
-    asset_id = upload(api, args.video)
+    before = {j["id"] for j in api.call("GET", "/api/jobs?limit=50") if j["type"] == "workflow.video"}
     conversation = api.call("POST", "/api/chat/conversations", {"title": "pipeline check"})
-    reply = api.call("POST", f"/api/chat/conversations/{conversation['id']}/messages",
-                     {"text": f"Make {args.shorts} vertical shorts from this video", "attachments": [asset_id]},
-                     timeout=600)
+    if args.url:
+        link = pick_link(args.url)
+        message = {"text": f"Make {args.shorts} vertical shorts from this video {link}", "attachments": []}
+    else:
+        message = {"text": f"Make {args.shorts} vertical shorts from this video", "attachments": [upload(api, args.video)]}
+    reply = api.call("POST", f"/api/chat/conversations/{conversation['id']}/messages", message, timeout=600)
     print(f"brain chat: {json.dumps(reply, ensure_ascii=False, default=str)[:600]}", flush=True)
 
     started = time.monotonic()
@@ -106,7 +140,7 @@ def main() -> int:
     workflow, seen, reported = None, "", set()
     while time.monotonic() < deadline:
         jobs = api.call("GET", "/api/jobs?limit=20")
-        workflow = next((j for j in jobs if j["type"] == "workflow.video"), None)
+        workflow = next((j for j in jobs if j["type"] == "workflow.video" and j["id"] not in before), None)
         if workflow is None:
             time.sleep(3)
             continue
@@ -143,8 +177,13 @@ def main() -> int:
             took = f"{(datetime.fromisoformat(child['finished_at']) - datetime.fromisoformat(child['started_at'])).total_seconds():.0f} s"
         print(f"  {child['type']:<20} {child['status']:<10} {took}")
     if detail["status"] in ("failed", "cancelled"):
+        errors = show_failure(api, workflow["id"])
+        if args.url and BOT_CHECK.search(errors):
+            print("BLOCKED: YouTube asked this computer to sign in to prove it isn't a bot. CLIPFORGE showed the "
+                  "owner its plain message (above) and stopped, as it should; this is YouTube refusing the server, "
+                  "not a CLIPFORGE error.")
+            return BLOCKED
         print("FAILED: the video workflow ended as", detail["status"])
-        show_failure(api, workflow["id"])
         return 1
 
     project = api.call("GET", f"/api/projects/{workflow['project_id']}")

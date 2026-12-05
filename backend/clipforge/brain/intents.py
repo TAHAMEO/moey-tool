@@ -108,6 +108,12 @@ def wants_settings(text: str) -> bool:
 
 #: "force publish", "force post", "publish … forcefully", "force upload".
 FORCE_RE = re.compile(r"\bforce[ -]?(publish|post|upload)|\b(publish|post|upload)\w*\b.{0,60}\bforce(fully|d)?\b")
+_FORCE_NAME = r"(the\s+)?force[ -]?(publish|post|upload)\w*(\s+(option|setting|switch|mode))?"
+#: Switching the setting: "turn on force publish", "switch force publish off", "enable force publishing".
+FORCE_TOGGLE_RE = re.compile(rf"\b(turn|switch|set)\s+(on|off)\s+{_FORCE_NAME}|\b(turn|switch|set)\s+{_FORCE_NAME}\s+(on|off)\b"
+                             rf"|\b(enable|disable|activate|deactivate)\s+{_FORCE_NAME}")
+#: "don't force it", "no need to force", "without forcing", "not forced", "stop force publishing".
+FORCE_NEGATED_RE = re.compile(r"\b(don'?t|do not|doesn'?t|never|stop|no need( to)?|not|without|no)\b[^.!?]{0,20}\bforc")
 
 
 @dataclass
@@ -326,12 +332,16 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     # --- publishing / approvals -----------------------------------------------
     refs = [int(n) for n in re.findall(r"\b(?:clip|short|reel|#)\s*(\d{1,2})\b", lower)]
     if FORCE_RE.search(lower):
-        # "turn on force publish" / "disable force publish": the setting, not an order to publish.
-        if re.search(r"\b(turn|switch|set)\b.{0,30}\b(on|off)\b|\b(enable|disable|activate|deactivate)\b", lower):
-            switch_on = not re.search(r"\b(off|disable|deactivate)\b", lower)
-            return ParsedRequest("edit", force_switch=switch_on, **base)
-        asking = text.rstrip().endswith("?") or re.match(r"^(what|when|why|how|which|who|is|are|does|do|can i)\b", lower)
-        if not asking and not re.search(r"\b(don'?t|do not|never|stop)\b", lower):
+        polite = re.match(r"^(please\s+)?(can|could|would|will)\s+you\b", lower)
+        asking = (re.match(r"^(what|when|why|how|which|who|is|are|was|were|does|do|did|has|have|can i)\b", lower)
+                  or (text.rstrip().endswith("?") and not polite))
+        # "turn on force publish" / "switch force publish off" / "disable force publish": the setting itself,
+        # not an order to publish. The on/off must be about force publish ("turn off the music" is not).
+        toggle = FORCE_TOGGLE_RE.search(lower)
+        if toggle and not asking:
+            return ParsedRequest("edit", force_switch=not re.search(r"\b(off|disable|deactivate)\b", toggle.group(0)),
+                                 **base)
+        if not asking and not FORCE_NEGATED_RE.search(lower):
             return ParsedRequest("publish", platforms=_platforms(lower), clip_refs=refs, force=True, **base)
     if re.search(r"^(approve|approved|yes,? (publish|post)|go ahead|looks good,? publish|ship it)\b", lower):
         return ParsedRequest("approve", clip_refs=refs, **base)

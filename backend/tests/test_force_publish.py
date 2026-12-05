@@ -206,3 +206,36 @@ def test_brain_chat_force_publishes_and_switches_it_on(platforms, tmp_path, owne
     reply = owner_client.post(f"/api/chat/conversations/{conv}/messages", json={"text": "switch force publish on"}).json()
     assert "Force publish is now on" in reply["content"], reply
     assert owner_client.get("/api/settings").json()["publishing"]["force_publish"] is True
+
+
+@pytest.mark.parametrize("text,intent,force,switch", [
+    ("publish clip 2 but don't force it", "publish", False, None),
+    ("publish clip 1, no need to force it", "publish", False, None),
+    ("did you turn force publish off?", "question", False, None),
+    ("is force publish on?", "question", False, None),
+    ("force publish clip 2 and turn off the music", "publish", True, None),
+    ("can you turn on force publish?", "edit", False, True),
+    ("switch force publish off", "edit", False, False),
+    ("disable force publishing", "edit", False, False),
+    ("force publish now, not later", "publish", True, None),
+])
+def test_what_counts_as_a_force_publish_order(text, intent, force, switch):
+    from clipforge.brain import intents
+
+    parsed = intents.parse(text)
+    assert (parsed.intent, parsed.force, parsed.force_switch) == (intent, force, switch), text
+
+
+def test_dont_force_it_publishes_normally_and_all_clips_means_this_video(platforms, tmp_path, owner_client):
+    connect("youtube", "UC_OWNER")
+    older = _make_package(tmp_path, "youtube", noise=True)
+    newer = _make_package(tmp_path, "youtube")
+    conv = owner_client.post("/api/chat/conversations", json={}).json()["id"]
+    # A normal publish request that mentions not forcing: Force publish stays off, nothing forced.
+    owner_client.post(f"/api/chat/conversations/{conv}/messages", json={"text": "publish clip 1 but don't force it"})
+    assert owner_client.get("/api/settings").json()["publishing"]["force_publish"] is False
+    assert _get(older).force is not True and _get(newer).force is not True
+    # "all clips" is the latest video's clips, not every video's.
+    reply = owner_client.post(f"/api/chat/conversations/{conv}/messages", json={"text": "force publish all clips"}).json()
+    assert "Force publishing 1 post" in reply["content"], reply["content"]
+    assert _get(newer).force is True and _get(older).force is not True

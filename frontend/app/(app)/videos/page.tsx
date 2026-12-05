@@ -10,7 +10,7 @@ import { BatchesPanel, FolderBatchDialog } from "@/components/videos/FolderBatch
 import { api, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { ForcePublishResult, ProjectSummary } from "@/lib/types";
+import type { AllSettings, ForcePublishResult, ProjectSummary } from "@/lib/types";
 
 type Filter = "all" | "active" | "ready" | "published" | "attention";
 
@@ -24,6 +24,9 @@ const FILTERS: Record<Filter, (p: ProjectSummary) => boolean> = {
 
 export default function VideosPage() {
   const { can } = useAuth();
+  const { data: settings } = useResource<AllSettings>("/settings");
+  // Force publish switches the setting on, which only an admin may do; editors can use it once it's on.
+  const canForce = can("admin") || (can("editor") && Boolean(settings?.publishing.force_publish));
   const [batch, setBatch] = useState<string | null>(null);
   const [folderDialog, setFolderDialog] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -65,9 +68,9 @@ export default function VideosPage() {
       <PageHeader title="My Videos" description="Every source you've sent, the clips made from it, and where they were published."
         action={can("editor") ? (
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" icon={<Zap className="size-4" />} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+            {canForce && <Button variant="secondary" icon={<Zap className="size-4" />} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
               {selecting ? "Cancel" : "Force publish"}
-            </Button>
+            </Button>}
             <Button icon={<FolderInput className="size-4" />} onClick={() => setFolderDialog(true)}>Process a folder</Button>
           </div>
         ) : undefined} />
