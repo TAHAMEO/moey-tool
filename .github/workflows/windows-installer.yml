@@ -398,7 +398,7 @@ jobs:
           $ErrorActionPreference = "Continue"
           # Open-licence films first (Blender Foundation, CC BY), then the oldest video on YouTube. YouTube often asks
           # cloud servers like this one to prove they aren't a bot: that is a warning, not a failure.
-          & $py repo\installer\windows\tests\pipeline_check.py --minutes 40 `
+          & $py repo\installer\windows\tests\pipeline_check.py --minutes 25 `
             --url "https://www.youtube.com/watch?v=R6MlUcmOul8" `
             --url "https://www.youtube.com/watch?v=eRsGyueVLvQ" `
             --url "https://www.youtube.com/watch?v=jNQXAC9IVRw"
@@ -419,7 +419,7 @@ jobs:
         run: |
           $py = "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe"
           $ErrorActionPreference = "Continue"
-          & $py repo\installer\windows\tests\pipeline_check.py --minutes 40 `
+          & $py repo\installer\windows\tests\pipeline_check.py --minutes 25 `
             --url "https://www.dailymotion.com/video/x5kesuj" `
             --url "https://www.dailymotion.com/video/x2iuewm" `
             --url "https://vimeo.com/75629013" `

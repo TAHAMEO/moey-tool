@@ -77,6 +77,9 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   copyright applies). Age-restricted, members-only, private, paid and DRM videos are never
   downloaded. YouTube sometimes asks data-centre IP addresses to sign in ("confirm you're not a
   bot"); CLIPFORGE reports that rather than working around it — home connections are rarely asked.
+  GitHub's test servers are always asked, so the automatic real-Windows test can't download from
+  YouTube; it checks that CLIPFORGE says so plainly, and runs a Dailymotion or Vimeo link (the same
+  downloader) all the way to rendered Shorts instead.
 - **Instagram** shows many posts only to signed-in users; for those the project reports
   `LOGIN_REQUIRED`. Your own Reels always work through the official API once Instagram is connected.
 - **YouTube livestreams** have no live media feed for apps. Live clipping needs your encoder to
