@@ -12,7 +12,7 @@
   --border: #e5e3ef;
   --text: #0d0e1a;
   --muted: #565b70;
-  --faint: #868aa0;
+  --faint: #6b7085; /* small hints and times: 4.5:1 or more on the page and cards */
   --primary: #5b47e0;
   --primary-hover: #4a36d0;
   --primary-soft: #eeebff;
@@ -50,7 +50,7 @@
     --border: #252739;
     --text: #edeef7;
     --muted: #a3a7bd;
-    --faint: #6f7489;
+    --faint: #80859a;
     --primary: #8b7bff;
     --primary-hover: #9d8fff;
     --primary-soft: #1f1a46;
@@ -81,7 +81,7 @@
   --border: #252739;
   --text: #edeef7;
   --muted: #a3a7bd;
-  --faint: #6f7489;
+  --faint: #80859a;
   --primary: #8b7bff;
   --primary-hover: #9d8fff;
   --primary-soft: #1f1a46;
