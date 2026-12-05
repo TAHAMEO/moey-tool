@@ -80,7 +80,7 @@ def relay_page(_: Principal = Depends(viewer)):
 
 
 @router.get("")
-def list_connections(origin: str | None = None, db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def list_connections(origin: str | None = None, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     settings = get_settings()
     accounts = db.execute(select(SocialAccount).order_by(SocialAccount.connected_at)).scalars()
     return {
@@ -93,7 +93,7 @@ def list_connections(origin: str | None = None, db: Session = Depends(get_db), _
 
 # ------------------------------------------------------------ app set-up (once)
 @router.put("/apps/google")
-def save_google_app(body: GoogleAppIn, request: Request, db: Session = Depends(get_db),
+def save_google_app(body: GoogleAppIn, request: Request, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(admin)) -> dict:
     """Save the Google OAuth client in CLIPFORGE (encrypted); used right away, no restart."""
     try:
@@ -110,7 +110,7 @@ def save_google_app(body: GoogleAppIn, request: Request, db: Session = Depends(g
 
 
 @router.put("/apps/instagram")
-def save_instagram_app(body: MetaAppIn, request: Request, db: Session = Depends(get_db),
+def save_instagram_app(body: MetaAppIn, request: Request, db: Session = Depends(get_db, scope="function"),
                        principal: Principal = Depends(admin)) -> dict:
     try:
         apps.save_meta(db, app_id=body.app_id, app_secret=body.app_secret, relay_url=body.relay_url)
@@ -132,7 +132,7 @@ CLIENTS = {"tiktok": tiktok, "facebook": facebook, "pinterest": pinterest}
 
 
 @router.put("/apps/{provider}")
-def save_social_app(provider: Social, body: SocialAppIn, request: Request, db: Session = Depends(get_db),
+def save_social_app(provider: Social, body: SocialAppIn, request: Request, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(admin)) -> dict:
     """Save the TikTok, Facebook or Pinterest app once (encrypted); used right away."""
     try:
@@ -148,7 +148,7 @@ def save_social_app(provider: Social, body: SocialAppIn, request: Request, db: S
 
 @router.delete("/apps/{provider}")
 def forget_app(provider: Literal["google", "instagram", "tiktok", "facebook", "pinterest"], request: Request,
-               db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+               db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     if provider in CLIENTS:
         apps.forget_oauth_app(db, provider)
     else:
@@ -178,7 +178,7 @@ def _done(origin: str, *, connected: str | None = None, error: str | None = None
 
 
 @router.post("/google/start")
-def google_start(body: GoogleStart, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+def google_start(body: GoogleStart, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     try:
         return {"auth_url": google.start(db, principal.id, body.purpose, origin=body.origin)}
     except google.OAuthNotConfigured as exc:
@@ -187,7 +187,7 @@ def google_start(body: GoogleStart, db: Session = Depends(get_db), principal: Pr
 
 @router.get("/google/callback")
 def google_callback(request: Request, state: str = "", code: str = "", error: str = "",
-                    db: Session = Depends(get_db), principal: Principal = Depends(current_principal)):
+                    db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(current_principal)):
     base = _landing(db, state)
     if error or not code:
         return _done(base, error=error or "cancelled")
@@ -213,7 +213,7 @@ def google_callback(request: Request, state: str = "", code: str = "", error: st
 
 
 @router.post("/instagram/start")
-def instagram_start(body: InstagramStart | None = None, db: Session = Depends(get_db),
+def instagram_start(body: InstagramStart | None = None, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(admin)) -> dict:
     try:
         return {"auth_url": instagram.start(db, principal.id, origin=body.origin if body else None)}
@@ -223,7 +223,7 @@ def instagram_start(body: InstagramStart | None = None, db: Session = Depends(ge
 
 @router.get("/instagram/callback")
 def instagram_callback(request: Request, state: str = "", code: str = "", error: str = "",
-                       db: Session = Depends(get_db), principal: Principal = Depends(current_principal)):
+                       db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(current_principal)):
     base = _landing(db, state)
     if error or not code:
         return _done(base, error=error or "cancelled")
@@ -257,7 +257,7 @@ class SocialStart(BaseModel):
 
 
 @router.post("/{provider}/start")
-def social_start(provider: Social, body: SocialStart | None = None, db: Session = Depends(get_db),
+def social_start(provider: Social, body: SocialStart | None = None, db: Session = Depends(get_db, scope="function"),
                  principal: Principal = Depends(admin)) -> dict:
     try:
         return {"auth_url": CLIENTS[provider].start(db, principal.id, origin=body.origin if body else None)}
@@ -267,7 +267,7 @@ def social_start(provider: Social, body: SocialStart | None = None, db: Session 
 
 @router.get("/{provider}/callback")
 def social_callback(provider: Social, request: Request, state: str = "", code: str = "", error: str = "",
-                    db: Session = Depends(get_db), principal: Principal = Depends(current_principal)):
+                    db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(current_principal)):
     base = _landing(db, state)
     if error or not code:
         return _done(base, error=error or "cancelled")
@@ -315,7 +315,7 @@ class AccountPatch(BaseModel):
 
 
 @router.patch("/{account_id}")
-def update_account(account_id: uuid.UUID, body: AccountPatch, db: Session = Depends(get_db),
+def update_account(account_id: uuid.UUID, body: AccountPatch, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(admin)) -> dict:
     """Account choices: the Pinterest board to pin to, the default account for its platform, a label."""
     account = db.get(SocialAccount, account_id)
@@ -337,7 +337,7 @@ def update_account(account_id: uuid.UUID, body: AccountPatch, db: Session = Depe
 
 
 @router.post("/{account_id}/boards")
-def refresh_boards(account_id: uuid.UUID, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+def refresh_boards(account_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     account = db.get(SocialAccount, account_id)
     if account is None or account.platform != "pinterest":
         raise HTTPException(404, {"code": "not_found", "message": "Pinterest connection not found."})
@@ -353,7 +353,7 @@ def refresh_boards(account_id: uuid.UUID, db: Session = Depends(get_db), princip
 
 
 @router.delete("/{account_id}")
-def disconnect(account_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+def disconnect(account_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
                principal: Principal = Depends(admin)) -> dict:
     account = db.get(SocialAccount, account_id)
     if account is None:

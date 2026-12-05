@@ -28,11 +28,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -79,6 +82,55 @@ def _built_in() -> dict:
     return {}
 
 
+_relay_checks: dict[str, tuple[float, bool]] = {}
+_relay_lock = threading.Lock()
+
+
+def relay_online(url: str) -> bool:
+    """Is the shared sign-in page really published? Offering an address that isn't there would end every
+    sign-in on a "404 not found" page. Remembered for an hour when it answers, 10 minutes when not."""
+    if not get_settings().shared_relay_check:
+        return True
+    now = time.monotonic()
+    with _relay_lock:
+        known = _relay_checks.get(url)
+        if known and now < known[0]:
+            return known[1]
+    try:
+        with httpx.Client(timeout=4.0, follow_redirects=True) as client:
+            page = client.get(url)
+        ok = page.status_code == 200 and "CLIPFORGE sign-in" in page.text
+    except httpx.HTTPError:
+        ok = False  # offline, or the address is blocked
+    if not ok:
+        log.info("The shared sign-in page %s isn't available; set-up asks for a relay page instead", url)
+    with _relay_lock:
+        _relay_checks[url] = (now + (3600 if ok else 600), ok)
+    return ok
+
+
+def shared_relay() -> str | None:
+    """The relay page used when none is set for an app: oauth-apps.json's "relay_url", else the shared
+    one published by the CLIPFORGE project (CLIPFORGE_SHARED_RELAY_URL; "off" switches it off) — only
+    while that page is really online. Not used when CLIPFORGE has its own https:// address: the
+    platforms then return straight to it."""
+    if public_origin().startswith("https://"):
+        return None
+    for url, shared in ((_built_in().get("relay_url"), False), (get_settings().shared_relay_url, True)):
+        if not url:
+            continue
+        if url.strip().lower() in ("off", "none", "false", "0"):
+            return None
+        try:
+            valid = validate_relay_url(url)
+        except ValueError:
+            log.warning("Ignoring a relay page address that isn't https://: %s", url)
+            continue
+        if valid and (not shared or relay_online(valid)):
+            return valid
+    return None
+
+
 def _saved(db: Session, purpose: str) -> dict | None:
     row = db.execute(select(Secret).where(Secret.purpose == purpose).order_by(Secret.created_at.desc())).scalars().first()
     if row is None:
@@ -106,13 +158,14 @@ def google_app(db: Session | None) -> GoogleApp | None:
 
 def meta_app(db: Session | None) -> MetaApp | None:
     if db is not None and (saved := _saved(db, META_PURPOSE)):
-        return MetaApp(saved["app_id"], saved["app_secret"], saved.get("relay_url") or None, "saved")
+        return MetaApp(saved["app_id"], saved["app_secret"], saved.get("relay_url") or shared_relay(), "saved")
     built = _built_in().get("instagram") or {}
     if built.get("app_id") and built.get("app_secret"):
-        return MetaApp(str(built["app_id"]), built["app_secret"], built.get("relay_url") or None, "built_in")
+        return MetaApp(str(built["app_id"]), built["app_secret"], built.get("relay_url") or shared_relay(), "built_in")
     settings = get_settings()
     if settings.meta_app_id and settings.meta_app_secret:
-        return MetaApp(settings.meta_app_id, settings.meta_app_secret.get_secret_value(), settings.instagram_relay_url, "env")
+        return MetaApp(settings.meta_app_id, settings.meta_app_secret.get_secret_value(),
+                       settings.instagram_relay_url or shared_relay(), "env")
     return None
 
 
@@ -224,7 +277,7 @@ def status(db: Session, origin: str | None = None) -> dict:
                       "app_id": meta.app_id if meta else None, "relay_url": meta.relay_url if meta else None,
                       "redirect_uri": i_redirect, "relay_target": i_target, "problem": i_problem if meta else None,
                       "direct_redirect_uri": public_origin() + INSTAGRAM_CALLBACK,
-                      "https": public_origin().startswith("https://")},
+                      "https": public_origin().startswith("https://"), "shared_relay_url": shared_relay()},
         **social_status(db, origin),
     }
 
@@ -266,16 +319,16 @@ def oauth_app(db: Session | None, provider: str) -> OAuthApp | None:
         return None
     purpose = f"oauth-app:{provider}"
     if db is not None and (saved := _saved(db, purpose)):
-        return OAuthApp(provider, saved["client_id"], saved["client_secret"], saved.get("relay_url") or None, "saved")
+        return OAuthApp(provider, saved["client_id"], saved["client_secret"], saved.get("relay_url") or shared_relay(), "saved")
     built = _built_in().get(provider) or {}
     if built.get("client_id") and built.get("client_secret"):
         return OAuthApp(provider, str(built["client_id"]), built["client_secret"],
-                        built.get("relay_url") or _built_in().get("relay_url") or None, "built_in")
+                        built.get("relay_url") or shared_relay(), "built_in")
     settings = get_settings()
     id_name, secret_name = SOCIAL_APPS[provider]["env"]
     client_id, secret = getattr(settings, id_name), getattr(settings, secret_name)
     if client_id and secret:
-        return OAuthApp(provider, client_id, secret.get_secret_value(), settings.oauth_relay_url, "env")
+        return OAuthApp(provider, client_id, secret.get_secret_value(), settings.oauth_relay_url or shared_relay(), "env")
     return None
 
 
@@ -328,6 +381,7 @@ def social_status(db: Session, origin: str | None = None) -> dict:
                          "client_id": app.client_id if app else None, "relay_url": app.relay_url if app else None,
                          "redirect_uri": redirect, "relay_target": target, "problem": problem,
                          "direct_redirect_uri": public_origin() + callback_path(provider),
-                         "https": public_origin().startswith("https://"), "console": spec["console"],
+                         "https": public_origin().startswith("https://"), "shared_relay_url": shared_relay(),
+                         "console": spec["console"],
                          "label": spec["label"], "id_name": spec["id_name"]}
     return out

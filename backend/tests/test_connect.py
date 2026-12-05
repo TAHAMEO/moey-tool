@@ -128,8 +128,13 @@ def test_instagram_through_the_relay_page(platforms, owner_client, monkeypatch, 
     with session_scope() as db:
         account = db.execute(select(SocialAccount).where(SocialAccount.platform == "instagram")).scalar_one()
         assert account.display_name == "owner_reels" and account.meta["account_type"] == "BUSINESS"
-    # Without a relay, http:// copies can't use Instagram's sign-in at all — said plainly.
+    # Without a relay of its own, the shared relay page is used: nothing to host.
     owner_client.put("/api/connections/apps/instagram", json={"app_id": "1234567890", "app_secret": "a" * 32})
+    shared = owner_client.post("/api/connections/instagram/start", json={"origin": "http://localhost:3000"}).json()
+    assert parse_qs(urlsplit(shared["auth_url"]).query)["redirect_uri"] == [get_settings().shared_relay_url]
+    # With the shared relay switched off, http:// copies can't use Instagram's sign-in at all — said plainly.
+    monkeypatch.setenv("CLIPFORGE_SHARED_RELAY_URL", "off")
+    get_settings.cache_clear()
     blocked = owner_client.post("/api/connections/instagram/start", json={"origin": "http://localhost:3000"})
     assert blocked.status_code == 400 and "https://" in blocked.json()["error"]["message"]
 

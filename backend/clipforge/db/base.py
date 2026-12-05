@@ -85,7 +85,12 @@ def session_scope() -> Iterator[Session]:
 
 
 def get_db() -> Iterator[Session]:
-    """FastAPI dependency: one transaction per request."""
+    """FastAPI dependency: one transaction per request.
+
+    Always use it as ``Depends(get_db, scope="function")``: the changes are then committed *before* the
+    answer is sent. With FastAPI's default scope the commit runs after the answer has gone out, so the
+    next request could miss what this one saved (seen on Windows: a new sign-in cookie, then "Please sign
+    in" on the very next request), and a failed commit would follow an answer that already said OK."""
     session = session_factory()()
     try:
         yield session

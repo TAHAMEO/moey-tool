@@ -1,0 +1,49 @@
+# Publishes the CLIPFORGE sign-in relay page (deploy/oauth-relay/connect.html) on GitHub Pages:
+#   https://<owner>.github.io/<repo>/connect.html
+# Instagram, TikTok, Facebook and Pinterest only return a sign-in to https:// addresses. This one
+# static page (no data stored, no network requests) receives it and forwards it to CLIPFORGE on the
+# SAME computer (http://localhost), so nobody has to host a relay page of their own. Every copy uses
+# it by default (CLIPFORGE_SHARED_RELAY_URL).
+#
+# One-time: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+name: Sign-in relay page
+
+on:
+  push:
+    paths:
+      - "deploy/oauth-relay/**"
+      - ".github/workflows/relay-page.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: relay-page
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    # Only the default branch may deploy to GitHub Pages.
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}connect.html
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy/oauth-relay
+      - name: The page only forwards to this computer
+        run: |
+          grep -q 'var host = match\[1\] === "l" ? "localhost" : "127.0.0.1";' deploy/oauth-relay/connect.html
+          mkdir -p site && cp deploy/oauth-relay/connect.html deploy/oauth-relay/instagram.html site/
+          printf '<!doctype html><meta charset="utf-8"><title>CLIPFORGE sign-in relay</title><p>CLIPFORGE sign-in relay: <a href="connect.html">connect.html</a></p>\n' > site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

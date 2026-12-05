@@ -32,7 +32,7 @@ class PullBody(BaseModel):
 
 
 @router.get("")
-async def status(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+async def status(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     servers = await run_in_threadpool(local_ai.detect)
     for found in servers:
         conn = local_ai.find_connection(db, found["kind"])
@@ -55,7 +55,7 @@ async def status(db: Session = Depends(get_db), _: Principal = Depends(viewer)) 
 
 
 @router.get("/activity")
-def activity(limit: int = 25, db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def activity(limit: int = 25, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     """What the AI models on this PC did lately: each answer with its task, model, time taken and
     outcome — so "it used my laptop but did nothing" can be seen and explained."""
     from ...db.models import AIUsage, ProviderConnection
@@ -77,7 +77,7 @@ def activity(limit: int = 25, db: Session = Depends(get_db), _: Principal = Depe
 
 
 @router.post("/connect")
-def connect(body: ConnectBody, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+def connect(body: ConnectBody, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     found = local_ai._probe(local_ai.server(body.kind), 1.5)
     if not found["running"]:
         raise HTTPException(409, {"code": "not_running", "message": (
@@ -89,7 +89,7 @@ def connect(body: ConnectBody, request: Request, db: Session = Depends(get_db), 
 
 
 @router.post("/pull")
-def pull(body: PullBody, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+def pull(body: PullBody, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     name = body.model.strip()
     if not local_ai.valid_model_name(name):
         raise HTTPException(400, {"code": "model", "message": "That is not a valid model name (for example qwen2.5:3b)."})

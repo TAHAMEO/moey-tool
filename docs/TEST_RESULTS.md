@@ -4,6 +4,144 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Bug check, real Windows in Microsoft Edge, real video links (2026-12-05, 0.5.5)
+
+Full backend suite on the final code: **474 passed, 0 failed, 6 skipped** (the same environment-only
+skips). New tests:
+
+| File | Tests | What |
+|---|---|---|
+| `test_ffmpeg_pipes.py` | 4 (new) | a stand-in ffmpeg prints 300 KB of decode errors, far more than a pipe holds: with and without progress, `ffmpeg.run` finishes and keeps the last lines for the error message (both hang without the fix); an ffmpeg that freezes is stopped with a message to press Retry; Cancel works while ffmpeg prints nothing |
+| `test_force_publish.py` | 11 (new) | 9 wordings: "publish clip 2 but don't force it" and "no need to force it" are a normal publish; "is force publish on?" and "did you turn force publish off?" are questions; "can you turn on force publish?", "switch force publish off" and "disable force publishing" only change the setting; "force publish clip 2 and turn off the music" forces clip 2 and switches nothing off. In a chat, "force publish all clips" forces the latest video's clips only. With no account connected, Force publish starts nothing and says "Connect your YouTube channel in Settings → Connections first."; once the channel is connected, the same press starts it |
+| `test_jobs_runtime.py` | 1 (new) | a step's own message ("No speech model is installed. Check the internet connection and press Retry.") is shown as written, without "RetryableError:" in front; an unexpected crash still names its kind ("KeyError: 'missing'") |
+| `test_social_platforms.py` | 2 (new) | the shared sign-in page is offered only while it answers (a page that is there: offered; a 404 or nothing answering: not offered); a video downloaded from a Dailymotion link gets its real title in place of the stand-in "Dailymotion video x5kesuj", and a blank title keeps the stand-in |
+
+**Code review** (6 findings, all fixed, each with a test above):
+
+1. "publish clip 2 but don't force it" still forced the post: Brain Chat looked for the words "force publish" again after the parser had said no.
+2. "force publish clip 2 and turn off the music" switched Force publish off, and so did a question such as "did you turn force publish off?". Now only an on/off about Force publish itself changes it, and questions change nothing.
+3. "no need to force it" was read as an order to force.
+4. "force publish all clips" forced the clips of every video, not of the latest video.
+5. Set-up offered the shared sign-in page while it was not online (it isn't until GitHub Pages is switched on), so the sign-in ended on a 404. CLIPFORGE now opens the page first (again every 10 minutes while it is down, every hour while it is up) and otherwise asks for your own https address; `CLIPFORGE_SHARED_RELAY_CHECK=false` skips the check.
+6. Editors saw Force publish buttons (My Videos, Schedule *Now*, the video page) that the server refused with 403. They now show for admins, and for editors once an admin has switched Force publish on.
+
+**The installed app in real Microsoft Edge** (new step in the `windows-real` job,
+`installer/windows/tests/ui_check.cjs`): the setup.exe is installed on Windows Server 2022 and the app
+is clicked through in Edge the way the owner uses it. Brain Chat opens with no sign-in; a spoken video
+is attached and Brain Chat is asked for "2 vertical shorts"; the Shorts are made; the video page shows
+the clips; *Force publish selected* asks first and then says what happened; My Videos' *Force
+publish* button selects videos; Brain Chat "turn off force publish" switches it off; and every page
+opens (Dashboard, Schedule, Autopilot, Connections, Skills, Learning, Settings with About). A page
+crash, a server error (5xx), a *please sign in* (401) or a failed check fails the test; console
+errors and missing files are listed. Nothing is ever posted.
+
+**Real video links** (new steps in `windows-real`, `pipeline_check.py --url`): a real link is pasted
+in Brain Chat and must end in rendered Shorts. YouTube refuses GitHub's servers ("Sign in to confirm
+you're not a bot") for every video tried, so the test reports that as a warning and goes on; then
+Dailymotion and Vimeo links are tried in turn until one works.
+
+**Found and fixed on real Windows:**
+
+- **Force publish with no account connected** said "Force publishing 2 videos." and the posts then
+  failed. Now nothing starts and it says "Nothing was started. 2 skipped: Connect your YouTube channel
+  in Settings → Connections first." (before: [run 47477348969](https://github.com/TAHAMEO/moey-tool/actions/runs/47477348969);
+  after: [run 47477896250](https://github.com/TAHAMEO/moey-tool/actions/runs/47477896250)).
+- **A downloaded video stopped at *Preparing media* (19%) for 40 minutes**
+  ([run 47478822872](https://github.com/TAHAMEO/moey-tool/actions/runs/47478822872)). ffmpeg wrote its
+  decode errors to a pipe that CLIPFORGE read only at the end. The pipe filled up (about 4 KB on
+  Windows), so ffmpeg waited to write and CLIPFORGE waited for ffmpeg, for ever. Any step that runs
+  ffmpeg could hang this way, rendering included. Now ffmpeg's messages are read while it runs, and an
+  ffmpeg that makes no progress for 10 minutes is stopped with a message to press Retry
+  (`vendor/autoclip/ffmpeg.py`). Every other place that starts a program was checked: its output is
+  read or goes to a file.
+- **The video kept the stand-in name "Dailymotion video x5kesuj"**: the real title is now used once
+  the video is downloaded (`handlers/video_workflow.py`).
+- **"RetryableError:" at the start of messages** shown to the owner: messages are now shown as written
+  (`jobs/worker.py`).
+- **No icon in the browser tab** (`/favicon.ico` 404 in Edge's console): the CLIPFORGE mark is now the
+  tab icon (`frontend/app/icon.svg`).
+
+**Results on real Windows:**
+
+- [Run 47483558549](https://github.com/TAHAMEO/moey-tool/actions/runs/47483558549) (the ffmpeg fix),
+  every job passed:
+  - Edge: every step passed, no console errors.
+  - Dailymotion link (x5kesuj): downloaded in 2 s, prepared in 8 s, transcribed in 47 s, clips found
+    in 6 s, rendered in 42 s and 34 s — **2 Shorts in 155 s**, both passed the quality checks.
+  - The spoken video without AI: 2 Shorts in 181 s. With Ollama and qwen2.5:3b, connected by itself:
+    3 AI calls, all answered (average 25 s, no timeouts), 2 Shorts in 243 s.
+  - Setup checks (silent install, no sign-in, renders, live stream, update, uninstall) passed on
+    Windows Server 2022 and 2025.
+- [Run 47484510248](https://github.com/TAHAMEO/moey-tool/actions/runs/47484510248) (the final code,
+  the same source as the 0.5.5 installer), every job passed:
+  - Edge 158: every step passed, no console errors. Force publish with nothing connected said
+    "Nothing was started. 2 skipped: Connect your YouTube channel in Settings → Connections first."
+  - YouTube: all 3 links refused GitHub's server ("Sign in to confirm you're not a bot"), reported as a
+    warning.
+  - Dailymotion link (x5kesuj): downloaded in 2 s, prepared in 10 s, transcribed in 69 s, clips found
+    in 9 s, rendered in 47 s and 53 s — **2 Shorts in 206 s**, both passed the quality checks. The
+    project took the video's real title ("Office Christmas Party Review …") in place of "Dailymotion
+    video x5kesuj".
+  - The spoken video without AI: 2 Shorts in 115 s. With Ollama and qwen2.5:3b, connected by itself:
+    3 AI calls, all answered (average 14 s, no timeouts), 2 Shorts in 153 s.
+  - Setup checks passed on Windows Server 2022 and 2025.
+
+Not covered: a YouTube link on a home PC (YouTube refuses GitHub's servers; please try one on your own
+PC), and real posting to YouTube, Instagram, TikTok, Facebook and Pinterest (needs your accounts).
+
+
+## Force publish everywhere, easier sign-in, About, real Windows video test (2026-12-04, 0.5.4)
+
+Full backend suite on the final code: **456 passed, 0 failed, 6 skipped** (the same environment-only
+skips). New and changed tests:
+
+| File | Tests | What |
+|---|---|---|
+| `test_force_publish.py` | 8 (2 new) | whole videos from My Videos (`project_ids`): every clip goes out, and pressing the button switches Force publish on (admins only; an editor gets 403); Brain Chat "force publish all my videos" switches it on and publishes; "turn force publish off" / "switch force publish on" change the setting without an AI model; "turn on force publish" and "what is force publish?" are not orders to publish |
+| `test_assistant.py` | 1 new | with nothing connected and an Ollama with a model running, an ordinary AI job (not Brain Chat) connects it by itself and uses it; with auto-connect off, nothing is connected (fails without the fix) |
+| `test_commit_before_answer.py` | 2 (new) | at the moment the answer to *create the owner* starts, the user and the session are already saved (seen from another database connection), so the cookie works on the very next request; no route uses the old late-commit form (both fail without the fix) |
+| `test_about.py` | 2 (new) | `GET /api/about` gives the version and the creators Abdul Ahad and Taha Amin; it needs a sign-in |
+| `test_connect.py`, `test_social_platforms.py` | changed | Instagram, TikTok, Facebook and Pinterest use the shared sign-in page by default on `http://localhost`; `CLIPFORGE_SHARED_RELAY_URL=off` refuses as before; an `https://` address returns straight to CLIPFORGE |
+
+**A real spoken video on real Windows** (new `windows-pipeline` job in the *Windows installer*
+workflow, `installer/windows/tests/pipeline_check.py`): the setup.exe is installed silently **with the
+speech model** on Windows Server 2022, Windows' own voice reads a script into a video, and the video
+goes through the app the way the owner uses it — uploaded in pieces, Brain Chat asked for Shorts, then
+prepare, transcribe (real faster-whisper model), find the clips and render — once without any AI
+service and once with Ollama and a small local model (qwen2.5:3b). The script prints every step,
+every error a step had and, if anything fails, the failed job's events.
+
+**Found and fixed on real Windows:** with Ollama running and a model pulled, the first run made and
+rendered the Shorts but **without the AI** ("AI used: none"): only Brain Chat connected a running
+Ollama by itself, so clip choice, titles and chapters never used it until it was connected by hand
+in AI Connections. The model hub now connects it for every AI job (`providers/hub.py`).
+
+**Found and fixed on real Windows (2):** the next run signed in (new session and cookie) and its very
+next request was refused with *Please sign in*. FastAPI runs a dependency's clean-up — here the
+database commit — only **after the answer has been sent**, so a quick next request could miss what the
+previous one saved: a new session, an uploaded video, a new conversation. It also meant a failed commit
+could follow an answer that already said OK. Every route now commits before it answers
+(`Depends(get_db, scope="function")`).
+
+**Result** ([run 47452363827](https://github.com/TAHAMEO/moey-tool/actions/runs/47452363827), every job
+passed). Without AI: the 87 MB spoken video was uploaded, transcribed (43 s), analysed (7 s) and both
+clips were rendered (about 50 s each) — 181 s in all, both clips passed the quality checks. With
+Ollama started while CLIPFORGE was running (no restart, nothing clicked): before the video, CLIPFORGE
+saw Ollama running with qwen2.5:3b but not connected; the video's first AI job connected it, and the
+small model re-ranked the clips (46.8 s) and wrote the titles and captions (59.7 s and 19.8 s, for
+example *The Myth of Motivation*) — 2 clips rendered in 298 s, 3 AI calls, no timeouts. The setup
+checks (silent install, no sign-in, renders, live stream, update, uninstall) passed on Windows Server
+2022 and 2025 in the same run. Earlier runs of this test found the two defects above
+([47432187340](https://github.com/TAHAMEO/moey-tool/actions/runs/47432187340),
+[47438741386](https://github.com/TAHAMEO/moey-tool/actions/runs/47438741386)); one lost its connection
+while downloading Ollama, so the download now retries and resumes.
+
+The new screens (My Videos selection, the video page switch, Schedule *Now*, the Dashboard switch, the
+sign-in set-up with the shared address, Settings → About) were built (`next build`) and rendered in
+Chromium against sample data at desktop and phone width: no console errors, no sideways scrolling.
+Not run here: a real Instagram/TikTok/Facebook/Pinterest sign-in (needs a registered app and a person
+at the consent screen) and the published sign-in page itself (needs GitHub Pages switched on).
+
 ## Force publish, quota saver, error report, fast local AI (2026-12-03, 0.5.3)
 
 Full backend suite: **449 passed, 0 failed, 6 skipped** (the same environment-only skips). New tests:

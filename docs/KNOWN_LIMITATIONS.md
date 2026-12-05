@@ -77,6 +77,9 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   copyright applies). Age-restricted, members-only, private, paid and DRM videos are never
   downloaded. YouTube sometimes asks data-centre IP addresses to sign in ("confirm you're not a
   bot"); CLIPFORGE reports that rather than working around it — home connections are rarely asked.
+  GitHub's test servers are always asked, so the automatic real-Windows test can't download from
+  YouTube; it checks that CLIPFORGE says so plainly, and runs a Dailymotion or Vimeo link (the same
+  downloader) all the way to rendered Shorts instead.
 - **Instagram** shows many posts only to signed-in users; for those the project reports
   `LOGIN_REQUIRED`. Your own Reels always work through the official API once Instagram is connected.
 - **YouTube livestreams** have no live media feed for apps. Live clipping needs your encoder to
@@ -86,9 +89,14 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Instagram has no scheduling in its API**, so scheduled Reels are published by CLIPFORGE at the
   time: CLIPFORGE must be running then. Public YouTube videos are scheduled with YouTube itself and
   go out even when CLIPFORGE is off.
-- **Instagram sign-in needs an HTTPS redirect address**; installations on `http://localhost` use
-  the static relay page (`deploy/oauth-relay/instagram.html`), which you publish once on any HTTPS
-  host. Google Desktop-app clients need nothing extra.
+- **Instagram, TikTok, Facebook and Pinterest sign-in need an HTTPS redirect address**;
+  installations on `http://localhost` use the shared static sign-in page
+  (`https://tahameo.github.io/moey-tool/connect.html`, from `deploy/oauth-relay/connect.html`). It
+  only works once GitHub Pages is switched on for the repository (see ONE_CLICK_CONNECT.md); until
+  then CLIPFORGE sees that the page isn't there and doesn't offer it (it checks again every 10
+  minutes), so the set-up asks for your own `https://` address instead. Every platform still needs
+  its app registered once with that address. Google Desktop-app clients need
+  nothing extra.
 - **Unverified Google projects** upload to YouTube as private until the project passes YouTube's
   API audit; apps in *Testing* get refresh tokens that expire after 7 days.
 - **YouTube API quota**: 10,000 units/day by default ≈ four uploads with captions and thumbnails.

@@ -104,6 +104,14 @@ def test_sign_in_needs_https_or_the_relay(owner_client, social, monkeypatch):
     monkeypatch.setenv("CLIPFORGE_PUBLIC_BASE_URL", "http://localhost:3000")
     get_settings.cache_clear()
     owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1"})
+    # Nothing to host: the shared relay page is used by default, so connecting is like YouTube.
+    shared = owner_client.post("/api/connections/tiktok/start", json={"origin": "http://localhost:3000"}).json()
+    assert parse_qs(urlsplit(shared["auth_url"]).query)["redirect_uri"] == [get_settings().shared_relay_url]
+    status = owner_client.get("/api/connections?origin=http://localhost:3000").json()["apps"]["tiktok"]
+    assert status["redirect_uri"] == status["shared_relay_url"] == get_settings().shared_relay_url
+    # With the shared relay switched off (and no relay of one's own), an http:// copy is refused, plainly.
+    monkeypatch.setenv("CLIPFORGE_SHARED_RELAY_URL", "off")
+    get_settings.cache_clear()
     refused = owner_client.post("/api/connections/tiktok/start", json={"origin": "http://localhost:3000"})
     assert refused.status_code == 400 and "relay" in refused.json()["error"]["message"]
     owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1",
@@ -114,6 +122,13 @@ def test_sign_in_needs_https_or_the_relay(owner_client, social, monkeypatch):
     assert query["state"][0].startswith("tiktok.") and query["state"][0].endswith(".l3000")  # where the relay forwards
     bad = owner_client.put("/api/connections/apps/tiktok", json={"client_id": "not valid!", "client_secret": "x" * 20})
     assert bad.status_code == 422
+    # A copy with its own https:// address never goes through the shared relay.
+    monkeypatch.setenv("CLIPFORGE_SHARED_RELAY_URL", "https://relay.example/connect.html")
+    monkeypatch.setenv("CLIPFORGE_PUBLIC_BASE_URL", "https://clips.example.com")
+    get_settings.cache_clear()
+    owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1"})
+    direct = owner_client.post("/api/connections/tiktok/start", json={"origin": "https://clips.example.com"}).json()
+    assert parse_qs(urlsplit(direct["auth_url"]).query)["redirect_uri"] == ["https://clips.example.com/api/connections/tiktok/callback"]
 
 
 # ------------------------------------------------------------------ TikTok
@@ -287,3 +302,64 @@ def test_the_relay_page_can_be_downloaded_from_the_app(owner_client):
     assert page.status_code == 200 and "text/html" in page.headers["content-type"]
     assert 'PROVIDERS = ["instagram", "tiktok", "facebook", "pinterest"]' in page.text
     assert "connect.html" in page.headers.get("content-disposition", "")
+
+
+def test_the_shared_sign_in_page_is_offered_only_while_it_is_online(monkeypatch):
+    """Until the page is published (GitHub Pages), set-up must not hand out an address that ends on a 404."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from clipforge.config import get_settings
+    from clipforge.platforms import apps
+
+    class Page(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            found = self.path == "/connect.html"
+            body = b"<title>CLIPFORGE sign-in</title>" if found else b"404 not found"
+            self.send_response(200 if found else 404)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setattr(get_settings(), "shared_relay_check", True)
+    monkeypatch.setattr(apps, "_relay_checks", {})
+    try:
+        assert apps.relay_online(f"{base}/connect.html") is True
+        assert apps.relay_online(f"{base}/missing.html") is False
+        assert apps.relay_online("http://127.0.0.1:9/connect.html") is False  # nothing answers there
+    finally:
+        server.shutdown()
+    # Not online: no shared address (set-up asks for a relay page, as before); online: offered.
+    monkeypatch.setattr(apps, "relay_online", lambda url: False)
+    assert apps.shared_relay() is None
+    monkeypatch.setattr(apps, "relay_online", lambda url: True)
+    assert apps.shared_relay() == get_settings().shared_relay_url
+
+
+def test_a_downloaded_videos_real_title_replaces_the_stand_in(owner_client):
+    # Found on real Windows: a Dailymotion video stayed "Dailymotion video x5kesuj" in My Videos although
+    # the download brought its real title (YouTube's comes earlier, from its details, and always worked).
+    from sqlalchemy import select
+
+    from clipforge.db.base import session_scope
+    from clipforge.db.models import Project
+    from clipforge.handlers import video_workflow
+
+    conv = owner_client.post("/api/chat/conversations", json={}).json()["id"]
+    reply = owner_client.post(f"/api/chat/conversations/{conv}/messages",
+                              json={"text": "Make 2 shorts from https://www.dailymotion.com/video/x5kesuj"}).json()
+    assert reply["meta"]["intent"] == "process_source", reply
+    with session_scope() as db:
+        project = db.execute(select(Project).order_by(Project.created_at.desc())).scalars().first()
+        project_id, stand_in = str(project.id), project.title
+    assert stand_in == "Dailymotion video x5kesuj"
+    video_workflow._adopt_title(project_id, "  ")  # no title in the download: the stand-in stays
+    video_workflow._adopt_title(project_id, "Office Christmas Party Review")
+    video_workflow._adopt_title(project_id, "A later title")  # only the stand-in is replaced, once
+    assert owner_client.get(f"/api/projects/{project_id}").json()["title"] == "Office Christmas Party Review"

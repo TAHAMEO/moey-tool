@@ -43,7 +43,7 @@ ROUTINE_PREFIXES = ("maintenance.", "analytics.", "learning.", "folders.", "memo
 
 
 @router.get("")
-def list_jobs(active: bool = False, project_id: uuid.UUID | None = None, limit: int = 50, db: Session = Depends(get_db),
+def list_jobs(active: bool = False, project_id: uuid.UUID | None = None, limit: int = 50, db: Session = Depends(get_db, scope="function"),
               _: Principal = Depends(viewer)) -> list[dict]:
     from sqlalchemy import and_, not_, or_
 
@@ -85,7 +85,7 @@ def current_step(db: Session, job: Job) -> dict | None:
 
 
 @router.get("/{job_id}")
-def get_job(job_id: uuid.UUID, db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def get_job(job_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     job = _get(db, job_id)
     events = db.execute(select(JobEvent).where(JobEvent.job_id == job_id).order_by(JobEvent.created_at).limit(300)).scalars()
     children = db.execute(select(Job).where(Job.parent_id == job_id).order_by(Job.created_at)).scalars()
@@ -99,7 +99,7 @@ def get_job(job_id: uuid.UUID, db: Session = Depends(get_db), _: Principal = Dep
 
 
 @router.post("/{job_id}/approve")
-def approve(job_id: uuid.UUID, body: Approval, request: Request, db: Session = Depends(get_db),
+def approve(job_id: uuid.UUID, body: Approval, request: Request, db: Session = Depends(get_db, scope="function"),
             principal: Principal = Depends(editor)) -> dict:
     job = _get(db, job_id)
     waiting = (job.checkpoint or {}).get("waiting", {})
@@ -125,7 +125,7 @@ def approve(job_id: uuid.UUID, body: Approval, request: Request, db: Session = D
 
 
 @router.post("/{job_id}/{action}")
-def job_action(job_id: uuid.UUID, action: str, request: Request, db: Session = Depends(get_db),
+def job_action(job_id: uuid.UUID, action: str, request: Request, db: Session = Depends(get_db, scope="function"),
                principal: Principal = Depends(editor)) -> dict:
     _get(db, job_id)
     try:

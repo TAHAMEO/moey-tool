@@ -19,7 +19,7 @@ SERVABLE = {"clip", "thumbnail", "subtitle", "transcript", "upload", "library"}
 
 
 @router.get("/media/{asset_id}")
-def media(asset_id: uuid.UUID, download: bool = False, db: Session = Depends(get_db), _: Principal = Depends(viewer)):
+def media(asset_id: uuid.UUID, download: bool = False, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)):
     asset = db.get(MediaAsset, asset_id)
     if asset is None or asset.kind not in SERVABLE or (asset.info or {}).get("deleted"):
         raise HTTPException(404, {"code": "not_found", "message": "File not found."})

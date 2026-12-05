@@ -7,7 +7,7 @@ import { useState } from "react";
 import { JobCard } from "@/components/chat/JobCard";
 import { ACCESS_LABELS, AccessBadge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, Modal, Skeleton } from "@/components/ui";
+import { Button, Card, Modal, Skeleton, Toggle } from "@/components/ui";
 import { ClipCard } from "@/components/videos/ClipCard";
 import { ChapterList } from "@/components/videos/EditorialPanel";
 import { api, formatDate, platformName } from "@/lib/api";
@@ -21,14 +21,31 @@ export default function ProjectPage() {
   const toast = useToast();
   const { can } = useAuth();
   const { data: project, reload } = useResource<ProjectDetail>(`/projects/${id}`, { poll: 6000 });
-  const { data: settings } = useResource<AllSettings>("/settings");
+  const { data: settings, reload: reloadSettings } = useResource<AllSettings>("/settings");
   const technical = settings?.ui.show_diagnostics ?? false;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [forcePlatforms, setForcePlatforms] = useState<string[] | null>(null);
   const [confirmForce, setConfirmForce] = useState(false);
   const [forcing, setForcing] = useState(false);
-  const forceOn = Boolean(settings?.publishing.force_publish) && can("editor");
+  const forceSwitch = Boolean(settings?.publishing.force_publish);
+  // Pressing Force publish switches it on, which only an admin may do; editors can use it once it's on.
+  const canForce = can("admin") || (can("editor") && forceSwitch);
+  const forceOn = forceSwitch && canForce;
+  const [switching, setSwitching] = useState(false);
+
+  async function setForceSwitch(on: boolean) {
+    setSwitching(true);
+    try {
+      await api("/settings/publishing", { method: "PATCH", body: { force_publish: on } });
+      reloadSettings();
+      toast("success", on ? "Force publish is on: tick clips and press Force publish." : "Force publish is off.");
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not change Force publish");
+    } finally {
+      setSwitching(false);
+    }
+  }
 
   if (!project) {
     return <div className="mx-auto max-w-6xl space-y-4 px-4 py-8 sm:px-6"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64" /></div>;
@@ -52,8 +69,9 @@ export default function ProjectPage() {
     setForcing(true);
     try {
       const res = await api<ForcePublishResult>("/packages/force-publish", {
-        method: "POST", body: { clip_ids: [...picked], platforms: chosenPlatforms },
+        method: "POST", body: { clip_ids: [...picked], platforms: chosenPlatforms, turn_on: true },
       });
+      if (!forceSwitch) reloadSettings();
       const skipped = res.skipped.length ? ` ${res.skipped.length} skipped: ${[...new Set(res.skipped.map((s) => s.reason))].join(" ")}` : "";
       toast(res.started.length ? "success" : "error",
         res.started.length ? `Force publishing ${res.started.length} video${res.started.length === 1 ? "" : "s"}.${skipped}` : `Nothing was started.${skipped}`);
@@ -144,11 +162,15 @@ export default function ProjectPage() {
 
       <ChapterList chapters={project.chapters ?? []} />
 
-      {forceOn && publishable.length > 0 && (
-        <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-2 p-3 text-[13px]">
-          <Zap className="size-4 text-warning" />
+      {canForce && publishable.length > 0 && (
+        <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[13px]">
+          <Zap className="size-4 shrink-0 text-warning" />
           <span className="font-medium">Force publish</span>
-          <span className="text-muted">{picked.size ? `${picked.size} clip${picked.size === 1 ? "" : "s"} selected` : "tick the clips to publish now"}</span>
+          <Toggle checked={forceSwitch} disabled={switching || !can("admin")} onChange={setForceSwitch}
+            label={forceSwitch ? "On" : "Off"} />
+          <span className="text-muted">
+            {picked.size ? `${picked.size} clip${picked.size === 1 ? "" : "s"} selected` : "tick clips below, then publish them now — no schedule, no daily limit"}
+          </span>
           <div className="ml-auto flex flex-wrap gap-2">
             <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(publishable.map((c) => c.id)))}>Select all</Button>
             {picked.size > 0 && <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>}
@@ -162,7 +184,7 @@ export default function ProjectPage() {
         {project.clips.map((clip) => (
           <ClipCard key={clip.id} clip={clip} onChanged={reload} technical={technical} forceEnabled={forceOn}
             selected={picked.has(clip.id)}
-            onSelect={forceOn && clip.packages.some((p) => p.status !== "published") ? (v) => pick(clip.id, v) : undefined} />
+            onSelect={canForce && clip.packages.some((p) => p.status !== "published") ? (v) => pick(clip.id, v) : undefined} />
         ))}
         {!running && project.clips.length === 0 && project.errors.length === 0 && (
           <p className="text-sm text-muted">No clips were produced for this project.</p>
@@ -198,6 +220,7 @@ export default function ProjectPage() {
               </label>
             ))}
           </div>
+          {!forceSwitch && <p className="rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-warning">This also switches Force publish on.</p>}
           <p className="text-muted">
             {forceCount} video{forceCount === 1 ? "" : "s"} go out right away, ahead of everything else — no schedule, no daily limit.
             If a platform's own limit is reached (YouTube's daily quota or upload limit, Instagram's 24-hour limit), the rest wait for the reset and then go out by themselves.

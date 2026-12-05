@@ -1,16 +1,56 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.5.3.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.5.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.5.3.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.5.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.5** was built with `installer/windows/build.sh 0.5.5` from this source (SHA-256
+0bbdb0e994c7e0f46a08a8a35ad29809990f43660aa3da1d99dfc1dbe8101cee). A bug check, then tests on real
+Windows in Microsoft Edge and with real video links. **Fixed:** a video downloaded from a link could
+stop at *Preparing media* for ever (found on real Windows: a Dailymotion video stuck at 19% for 40
+minutes) — ffmpeg's messages filled a pipe that was read only at the end; now they are read while it
+runs, and an ffmpeg that makes no progress for 10 minutes is stopped with a message to press Retry.
+*Force publish* with no account connected said "Force publishing 2 videos" and the posts then failed;
+now nothing starts and it says what to connect ("Connect your YouTube channel in Settings →
+Connections first."). Brain Chat: "don't force it" and "no need to force it" no longer force, a
+question such as "did you turn force publish off?" no longer switches it off, "turn off the music" in
+a force publish order no longer switches Force publish off, and "force publish all clips" means the
+latest video's clips, not every video's. Editors no longer see Force publish buttons that only
+work for an admin (until an admin switches it on). The shared sign-in page is offered only while it is
+online (until GitHub Pages is switched on, set-up asks for your own https address). Messages no longer
+start with "RetryableError:", a downloaded video gets its real title instead of "Dailymotion video
+x5kesuj", and the browser tab has the CLIPFORGE icon. The payload was checked for the new code and
+`app/VERSION`. The backend suite passes (474 passed, 6 environment-only skips). The *Windows
+installer* workflow built a setup.exe from the same source and passed every check on real Windows
+Server 2022 and 2025 ([run 47484510248](https://github.com/TAHAMEO/moey-tool/actions/runs/47484510248)),
+including the new tests: the installed app clicked through in Microsoft Edge (a video attached in
+Brain Chat made 2 Shorts; Force publish on the video page and in My Videos; every page opens), a real
+Dailymotion link pasted in Brain Chat made 2 Shorts in 206 s, and a spoken video made 2 Shorts in
+115 s without AI and in 153 s with Ollama. YouTube refuses GitHub's test servers ("Sign in to confirm
+you're not a bot"), so a YouTube link could not be tried there — please try one on your own PC. Not
+covered: real posting to YouTube, Instagram, TikTok, Facebook and Pinterest (needs your accounts).
+
+**0.5.4** was built with `installer/windows/build.sh 0.5.4` from this source (SHA-256
+f2cb53865590ff5a702f45ba69bfa3a522bebda3393ca0ab36908324339a80e5). Changes since 0.5.3: *Force publish* is
+now easy to find — My Videos → *Force publish* → pick videos; on a video, a switch and ticks on the
+clips; *Now* on any post in Schedule; a switch on the Dashboard; and in Brain Chat ("force publish all
+my videos", "turn force publish off"). Pressing it switches the setting on (admins only).
+Instagram, TikTok, Facebook and Pinterest set-up now shows **one sign-in address to copy**
+(`https://tahameo.github.io/moey-tool/connect.html`) — nothing to host. New *Settings → About*:
+version, and made by Abdul Ahad and Taha Amin. **Fixed:** a running Ollama is now used for every AI
+job — before, only Brain Chat connected it by itself, so clips from a video were chosen without the
+AI until it was connected by hand; and every request now saves its changes *before* it answers —
+before, a quick next request could miss them (a new sign-in, an uploaded video), which could show as
+*Please sign in* or "not found" errors (both found by the new real-Windows video test). The payload was checked for the new code, pages and
+`app/VERSION`. The backend suite passes (456 passed, 6 environment-only skips). The *Windows installer* workflow built a setup.exe from the same source and passed every check on real Windows Server 2022 and 2025, including the new test that turns a real spoken video into Shorts with the speech model, once without AI and once with Ollama and a small model ([run 47452363827](https://github.com/TAHAMEO/moey-tool/actions/runs/47452363827)). Not covered: a real Instagram/TikTok/Facebook/Pinterest sign-in, and the shared sign-in page until GitHub Pages is switched on for the repository.
 
 **0.5.3** was built with `installer/windows/build.sh 0.5.3` from this source (SHA-256
 dfa1f7200d274766e8591e974c42e7450c00e4b1026db9086b59e35dc7b6a0a6). Changes since 0.5.2:
@@ -22,7 +62,7 @@ waiting uploads). *Download error report* (Settings → Your data, and Diagnosti
 model for easy AI jobs (titles, tags, chapter names). Also fixed: a post that had to wait now waits
 until the right time instead of being retried every 5 minutes. The payload was checked for the new
 code, pages and the `app/VERSION` file. The backend suite passes (449 passed, 6 environment-only
-skips). CI: WINDOWS_CI_PLACEHOLDER. Not covered: real YouTube uploads and a real small model in Ollama.
+skips). The *Windows installer* workflow built a setup.exe from the same source and passed every check on real Windows Server 2022 and 2025 ([run 47086542246](https://github.com/TAHAMEO/moey-tool/actions/runs/47086542246)). Not covered: real YouTube uploads and a real small model in Ollama.
 
 **0.5.2** was built with `installer/windows/build.sh 0.5.2` from this source (SHA-256
 4615af36d5264abfd851e2b653732b9e50ff0cdfa2e3b2f4ee26a37901ff585a). Changes since 0.5.1: in Full

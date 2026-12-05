@@ -11,7 +11,7 @@ SetCompressor /SOLID lzma
 ManifestDPIAware true
 
 !ifndef VERSION
-  !define VERSION "0.5.3"
+  !define VERSION "0.5.5"
 !endif
 !ifndef PAYLOAD
   !define PAYLOAD "build\payload"

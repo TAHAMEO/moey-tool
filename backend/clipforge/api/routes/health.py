@@ -16,7 +16,7 @@ from ...db.models import WorkerHeartbeat
 from ...media import ffmpeg_tools
 from ...media import models as model_registry
 from ...services.redis_client import get_redis
-from ..deps import Principal, admin, client_ip
+from ..deps import Principal, admin, client_ip, viewer
 
 router = APIRouter(tags=["health"])
 
@@ -61,14 +61,32 @@ def health() -> dict:
 
 
 @router.get("/health/ready")
-def ready(db: Session = Depends(get_db)):
+def ready(db: Session = Depends(get_db, scope="function")):
     checks = _checks(db)
     ok = checks["database"]["ok"] and checks["ffmpeg"]["ok"]
     return JSONResponse({"ready": ok, "workers": checks["workers"]["ok"]}, status_code=200 if ok else 503)
 
 
+#: The people who made CLIPFORGE (Settings → About).
+CREATORS = ("Abdul Ahad", "Taha Amin")
+
+
+@router.get("/about")
+def about(_: Principal = Depends(viewer)) -> dict:
+    """Settings → About: the version, who made it, and what it runs on."""
+    import platform
+    import sys
+
+    from ...services.error_report import app_version
+
+    return {"name": "CLIPFORGE", "version": app_version(), "creators": list(CREATORS),
+            "description": "Turns long videos into Shorts, Reels and TikToks — on your own computer.",
+            "computer": f"{platform.system()} {platform.release()} · {platform.machine()}",
+            "python": sys.version.split()[0]}
+
+
 @router.get("/diagnostics/report")
-def error_report(request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> Response:
+def error_report(request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> Response:
     """One zip to send when something goes wrong: version, checks, recent failures and the end of the logs
     — without videos, keys, passwords or account tokens (see services/error_report.py)."""
     from ...security.audit import audit
@@ -80,7 +98,7 @@ def error_report(request: Request, db: Session = Depends(get_db), principal: Pri
 
 
 @router.get("/diagnostics")
-def diagnostics(db: Session = Depends(get_db), _: Principal = Depends(admin)) -> dict:
+def diagnostics(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(admin)) -> dict:
     from ...media.transcription import engines_status
 
     checks = _checks(db)

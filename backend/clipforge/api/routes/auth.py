@@ -57,14 +57,14 @@ def _me(user: User, session: UserSession) -> dict:
 
 
 @router.get("/status")
-def setup_status(db: Session = Depends(get_db)) -> dict:
+def setup_status(db: Session = Depends(get_db, scope="function")) -> dict:
     if get_settings().local_mode:
         return {"setup_required": False, "local": True}
     return {"setup_required": not auth.users_exist(db), "local": False}
 
 
 @router.post("/setup")
-def setup(body: SetupRequest, request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
+def setup(body: SetupRequest, request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> dict:
     ip = client_ip(request)
     try:
         user = auth.create_owner(db, email=body.email, password=body.password, display_name=body.display_name, ip=ip)
@@ -78,7 +78,7 @@ def setup(body: SetupRequest, request: Request, response: Response, db: Session 
 
 
 @router.post("/login")
-def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
+def login(body: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> dict:
     ip = client_ip(request)
     try:
         user = auth.authenticate(db, email=body.email, password=body.password, ip=ip)
@@ -92,7 +92,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
 
 
 @router.post("/logout")
-def logout(request: Request, response: Response, db: Session = Depends(get_db),
+def logout(request: Request, response: Response, db: Session = Depends(get_db, scope="function"),
            principal: Principal = Depends(current_principal)) -> dict:
     auth.revoke_session(db, request.cookies.get(SESSION_COOKIE))
     response.delete_cookie(SESSION_COOKIE, path="/")
@@ -100,7 +100,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db),
 
 
 @router.get("/me")
-def me(request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
+def me(request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> dict:
     session = auth.resolve_session(db, request.cookies.get(SESSION_COOKIE))
     if session is not None:
         return _me(session.user, session)
@@ -114,7 +114,7 @@ def me(request: Request, response: Response, db: Session = Depends(get_db)) -> d
 
 
 @router.post("/password")
-def change_password(body: PasswordChange, request: Request, db: Session = Depends(get_db),
+def change_password(body: PasswordChange, request: Request, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(current_principal)) -> dict:
     try:
         auth.change_password(db, principal.user, current=body.current_password, new=body.new_password,
@@ -125,14 +125,14 @@ def change_password(body: PasswordChange, request: Request, db: Session = Depend
 
 
 @router.get("/users")
-def list_users(db: Session = Depends(get_db), principal: Principal = Depends(owner)) -> list[dict]:
+def list_users(db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(owner)) -> list[dict]:
     users = db.execute(select(User).order_by(User.created_at)).scalars()
     return [{"id": str(u.id), "email": u.email, "role": u.role, "active": u.is_active,
              "last_login_at": u.last_login_at} for u in users]
 
 
 @router.post("/users")
-def add_user(body: NewUser, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(owner)) -> dict:
+def add_user(body: NewUser, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(owner)) -> dict:
     try:
         user = auth.create_user(db, email=body.email, password=body.password, role=body.role,
                                 created_by=principal.id, ip=client_ip(request))

@@ -312,6 +312,14 @@ def force_publish(db: Session, packages: list[OutputPackage], *, user_id: uuid.U
             skipped.append({"package_id": str(package.id), "platform": package.platform,
                             "reason": f"Publishing to {display_name(package.platform)} is switched off or stopped."})
             continue
+        from . import service  # here, not at the top: service imports this module
+
+        if service.account_for(db, package) is None:
+            # Say so now: "Force publishing 2 videos" followed by two failed posts would be wrong.
+            skipped.append({"package_id": str(package.id), "platform": package.platform,
+                            "reason": f"Connect your {service.account_name(package.platform)} in Settings → "
+                                      "Connections first."})
+            continue
         package.force = True
         package.scheduled_at = None
         package.status = "approved"

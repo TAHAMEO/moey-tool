@@ -41,14 +41,14 @@ def _out(skill: skills.Skill) -> dict:
 
 
 @router.get("")
-def list_skills(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def list_skills(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     items = [_out(s) for s in skills.all_skills(db)]
     return {"skills": items, "tasks": list(skills.TASKS),
             "categories": list(skills.Category.__args__)}  # type: ignore[attr-defined]
 
 
 @router.post("")
-def create(body: SkillBody, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+def create(body: SkillBody, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     data = body.model_dump(exclude_none=True)
     if not data.get("name") or not data.get("instructions"):
         raise HTTPException(400, {"code": "invalid", "message": "A skill needs a name and instructions."})
@@ -66,7 +66,7 @@ def create(body: SkillBody, request: Request, db: Session = Depends(get_db), pri
 
 
 @router.patch("/{slug}")
-def update(slug: str, body: SkillBody, request: Request, db: Session = Depends(get_db),
+def update(slug: str, body: SkillBody, request: Request, db: Session = Depends(get_db, scope="function"),
            principal: Principal = Depends(editor)) -> dict:
     if not any(s.slug == slug for s in skills.all_skills(db)):
         raise HTTPException(404, {"code": "not_found", "message": "No such skill."})
@@ -81,7 +81,7 @@ def update(slug: str, body: SkillBody, request: Request, db: Session = Depends(g
 
 
 @router.delete("/{slug}")
-def delete(slug: str, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+def delete(slug: str, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     try:
         what = skills.reset_or_delete(db, slug)
     except skills.SkillError as exc:
@@ -100,7 +100,7 @@ async def draft(body: DraftBody, _: Principal = Depends(editor)) -> dict:
 
 
 @router.post("/{slug}/apply-settings")
-def apply_settings(slug: str, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+def apply_settings(slug: str, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     """Apply a skill's recommended settings (each validated; the ones that need care are listed)."""
     from ...services import settings_catalog
 

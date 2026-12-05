@@ -51,7 +51,7 @@ def search(q: str, scope: Literal["user", "brain"] = "user", principal: Principa
 
 
 @router.post("/memory")
-def add_memory(body: MemoryIn, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> list[dict]:
+def add_memory(body: MemoryIn, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> list[dict]:
     from ...memory.tasks import remember_then_refine
 
     events = remember_then_refine(body.text, user_id=str(principal.id), category="manual")
@@ -60,7 +60,7 @@ def add_memory(body: MemoryIn, request: Request, db: Session = Depends(get_db), 
 
 
 @router.patch("/memory/{memory_id}")
-def correct_memory(memory_id: str, body: MemoryIn, request: Request, db: Session = Depends(get_db),
+def correct_memory(memory_id: str, body: MemoryIn, request: Request, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(editor)) -> dict:
     result = get_memory().update(memory_id, body.text)
     audit(db, "memory.correct", user_id=principal.id, target_type="memory", target_id=memory_id, ip=client_ip(request))
@@ -68,7 +68,7 @@ def correct_memory(memory_id: str, body: MemoryIn, request: Request, db: Session
 
 
 @router.delete("/memory/{memory_id}")
-def delete_memory(memory_id: str, request: Request, db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+def delete_memory(memory_id: str, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     get_memory().delete(memory_id)
     audit(db, "memory.delete", user_id=principal.id, target_type="memory", target_id=memory_id, ip=client_ip(request))
     return {"ok": True}
@@ -86,7 +86,7 @@ def export_memory(principal: Principal = Depends(viewer)):
 
 
 @router.get("/knowledge")
-def list_knowledge(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def list_knowledge(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     rows = db.execute(select(KnowledgeItem).order_by(KnowledgeItem.updated_at.desc()).limit(200)).scalars()
     return [{"id": str(k.id), "topic": k.topic, "question": k.question, "answer": k.answer, "providers": k.providers,
              "agreement": k.agreement, "disagreements": k.disagreements, "confidence": k.confidence,
@@ -103,7 +103,7 @@ def ask(body: Question, principal: Principal = Depends(editor)) -> dict:
 
 
 @router.patch("/knowledge/{item_id}")
-def verify(item_id: uuid.UUID, body: Verification, request: Request, db: Session = Depends(get_db),
+def verify(item_id: uuid.UUID, body: Verification, request: Request, db: Session = Depends(get_db, scope="function"),
            principal: Principal = Depends(editor)) -> dict:
     try:
         item = knowledge.set_verification(db, item_id, body.status, note=body.note)

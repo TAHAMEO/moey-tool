@@ -42,7 +42,7 @@ def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def current_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
+def current_principal(request: Request, db: Session = Depends(get_db, scope="function")) -> Principal:
     session = auth.resolve_session(db, request.cookies.get(SESSION_COOKIE))
     if session is None:
         raise HTTPException(status_code=401, detail={"code": "not_authenticated", "message": "Please sign in."})

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CalendarPlus, CheckCircle2, Clapperboard, Link2, PlaySquare, Send, Trash2 } from "lucide-react";
+import { CalendarClock, CalendarPlus, CheckCircle2, Clapperboard, Link2, PlaySquare, Send, Trash2, Zap } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
@@ -10,7 +10,7 @@ import { Button, Card, EmptyState, Modal, PageHeader, SectionHeader, Skeleton } 
 import { api, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { ConnectionsResponse, ReadyPost, ScheduleItem, ScheduleOverview } from "@/lib/types";
+import type { AllSettings, ConnectionsResponse, ForcePublishResult, ReadyPost, ScheduleItem, ScheduleOverview } from "@/lib/types";
 
 /** "Today", "Tomorrow", or "Monday 24 November" in the viewer's time zone. */
 function dayLabel(value: string | null): string {
@@ -40,6 +40,7 @@ export default function SchedulePage() {
   const toast = useToast();
   const { data, reload } = useResource<ScheduleOverview>("/schedule", { poll: 20000 });
   const { data: connections } = useResource<ConnectionsResponse>("/connections");
+  const { data: settings } = useResource<AllSettings>("/settings");
   const [target, setTarget] = useState<Target | null>(null);
   const [when, setWhen] = useState<ScheduleChoice>(defaultChoice(null));
   const [busy, setBusy] = useState(false);
@@ -90,6 +91,20 @@ export default function SchedulePage() {
     }
   }
 
+  /** Force publish: out now, ahead of everything, no schedule and no daily limit (platform limits are waited out). */
+  async function forceNow(ids: string[]) {
+    try {
+      const res = await api<ForcePublishResult>("/packages/force-publish", { method: "POST", body: { package_ids: ids, turn_on: true } });
+      const skipped = res.skipped.length ? ` ${res.skipped.length} skipped: ${[...new Set(res.skipped.map((s) => s.reason))].join(" ")}` : "";
+      toast(res.started.length ? "success" : "error",
+        res.started.length ? `Force publishing ${res.started.length} post${res.started.length === 1 ? "" : "s"} now.${skipped}` : `Nothing was started.${skipped}`);
+      setSelected([]);
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not force publish");
+    }
+  }
+
   async function cancel(item: ScheduleItem) {
     try {
       await api(`/packages/${item.package_id}/unschedule`, { method: "POST" });
@@ -105,6 +120,8 @@ export default function SchedulePage() {
   }
 
   const editor = can("editor");
+  // Force publish switches the setting on, which only an admin may do; editors can use it once it's on.
+  const canForce = can("admin") || (editor && Boolean(settings?.publishing.force_publish));
   const readySelected = data.ready.filter((p) => selected.includes(p.package_id));
   const missingAccounts = ["youtube", "instagram"].filter((p) => !connected(p));
 
@@ -133,10 +150,10 @@ export default function SchedulePage() {
             <p className={`mb-1 text-[12px] font-semibold uppercase tracking-wide ${group.label.startsWith("Missed") ? "text-warning" : "text-muted"}`}>{group.label}</p>
             <ul className="divide-y divide-border">
               {group.items.map((item) => (
-                <li key={item.package_id} className="flex items-center gap-3 py-2.5">
+                <li key={item.package_id} className="flex flex-wrap items-center gap-3 py-2.5">
                   <span className="w-12 shrink-0 text-[13px] font-semibold tabular-nums">{item.status === "missed" ? "—" : time(item.scheduled_at)}</span>
                   <Thumb url={item.thumbnail_url} />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-40">
                     <Link href={`/videos/${item.project_id}`} className="block truncate text-[13px] font-medium hover:text-primary">{item.title}</Link>
                     <p className="truncate text-[12px] text-muted">
                       {platformName(item.platform)} · {item.project_title}
@@ -149,7 +166,9 @@ export default function SchedulePage() {
                     : item.mode === "youtube" ? <Badge tone="success">{item.uploaded ? "With YouTube" : "YouTube posts it"}</Badge>
                     : <Badge tone="info">CLIPFORGE posts it</Badge>}
                   {editor && (
-                    <div className="flex shrink-0 gap-1">
+                    <div className="ml-auto flex shrink-0 gap-1">
+                      {canForce && <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} onClick={() => forceNow([item.package_id])}
+                        title="Force publish: now, no schedule, no daily limit">Now</Button>}
                       <Button size="sm" variant="secondary" onClick={() => open([{ package_id: item.package_id, platform: item.platform, privacy: item.privacy, title: item.title }], item.scheduled_at)}>
                         {item.status === "missed" ? "New time" : "Change"}
                       </Button>
@@ -170,10 +189,16 @@ export default function SchedulePage() {
         <SectionHeader title="Ready to schedule"
           description="Clips CLIPFORGE has finished. Tick several to schedule them in one go, spaced out."
           action={editor && data.ready.length > 0 ? (
-            <Button size="sm" icon={<CalendarPlus className="size-3.5" />} disabled={readySelected.length === 0}
-              onClick={() => open(readySelected)}>
-              Schedule {readySelected.length > 0 ? readySelected.length : ""} selected
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {canForce && <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} disabled={readySelected.length === 0}
+                onClick={() => forceNow(readySelected.map((p) => p.package_id))}>
+                Force publish {readySelected.length > 0 ? readySelected.length : ""}
+              </Button>}
+              <Button size="sm" icon={<CalendarPlus className="size-3.5" />} disabled={readySelected.length === 0}
+                onClick={() => open(readySelected)}>
+                Schedule {readySelected.length > 0 ? readySelected.length : ""} selected
+              </Button>
+            </div>
           ) : undefined} />
         {data.ready.length === 0 ? (
           <EmptyState icon={<Clapperboard className="size-5" />} title="No finished clips waiting"
@@ -182,14 +207,14 @@ export default function SchedulePage() {
         ) : (
           <ul className="divide-y divide-border">
             {data.ready.map((post: ReadyPost) => (
-              <li key={post.package_id} className="flex items-center gap-3 py-2.5">
+              <li key={post.package_id} className="flex flex-wrap items-center gap-3 py-2.5">
                 {editor && (
                   <input type="checkbox" className="size-4 accent-[var(--color-primary)]" aria-label={`Select ${post.title}`}
                     checked={selected.includes(post.package_id)}
                     onChange={(e) => setSelected((s) => e.target.checked ? [...s, post.package_id] : s.filter((id) => id !== post.package_id))} />
                 )}
                 <Thumb url={post.thumbnail_url} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-40">
                   <Link href={`/videos/${post.project_id}`} className="block truncate text-[13px] font-medium hover:text-primary">{post.title}</Link>
                   <p className="truncate text-[12px] text-muted">
                     {platformName(post.platform)} · {post.duration_s ? `${Math.round(post.duration_s)} s · ` : ""}{post.project_title}
@@ -197,10 +222,14 @@ export default function SchedulePage() {
                 </div>
                 {post.status === "failed" && <Badge tone="danger">Last attempt failed</Badge>}
                 {editor && (
-                  <Button size="sm" variant="secondary" icon={<CalendarClock className="size-3.5" />}
-                    onClick={() => open([{ package_id: post.package_id, platform: post.platform, privacy: post.privacy, title: post.title }])}>
-                    Schedule…
-                  </Button>
+                  <div className="ml-auto flex shrink-0 gap-1">
+                    {canForce && <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} onClick={() => forceNow([post.package_id])}
+                      title="Force publish: now, no schedule, no daily limit">Now</Button>}
+                    <Button size="sm" variant="secondary" icon={<CalendarClock className="size-3.5" />}
+                      onClick={() => open([{ package_id: post.package_id, platform: post.platform, privacy: post.privacy, title: post.title }])}>
+                      Schedule…
+                    </Button>
+                  </div>
                 )}
               </li>
             ))}

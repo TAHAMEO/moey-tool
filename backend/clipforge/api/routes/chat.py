@@ -60,14 +60,14 @@ def _message(m: Message) -> dict:
 
 
 @router.get("/conversations")
-def list_conversations(db: Session = Depends(get_db), principal: Principal = Depends(viewer)) -> list[dict]:
+def list_conversations(db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(viewer)) -> list[dict]:
     rows = db.execute(select(Conversation).where(Conversation.user_id == principal.id)
                       .order_by(Conversation.updated_at.desc()).limit(100)).scalars()
     return [{"id": str(c.id), "title": c.title, "updated_at": c.updated_at} for c in rows]
 
 
 @router.post("/conversations")
-def create_conversation(body: NewConversation, db: Session = Depends(get_db), principal: Principal = Depends(viewer)) -> dict:
+def create_conversation(body: NewConversation, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(viewer)) -> dict:
     conversation = Conversation(user_id=principal.id, title=body.title or "New conversation")
     db.add(conversation)
     db.flush()
@@ -75,13 +75,13 @@ def create_conversation(body: NewConversation, db: Session = Depends(get_db), pr
 
 
 @router.delete("/conversations/{conversation_id}")
-def delete_conversation(conversation_id: uuid.UUID, db: Session = Depends(get_db), principal: Principal = Depends(viewer)) -> dict:
+def delete_conversation(conversation_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(viewer)) -> dict:
     db.delete(_own(db, conversation_id, principal))
     return {"ok": True}
 
 
 @router.get("/conversations/{conversation_id}/messages")
-def list_messages(conversation_id: uuid.UUID, db: Session = Depends(get_db), principal: Principal = Depends(viewer)) -> list[dict]:
+def list_messages(conversation_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(viewer)) -> list[dict]:
     _own(db, conversation_id, principal)
     rows = db.execute(select(Message).where(Message.conversation_id == conversation_id)
                       .order_by(Message.created_at).limit(500)).scalars()
@@ -89,7 +89,7 @@ def list_messages(conversation_id: uuid.UUID, db: Session = Depends(get_db), pri
 
 
 @router.post("/conversations/{conversation_id}/messages")
-def send_message(conversation_id: uuid.UUID, body: NewMessage, db: Session = Depends(get_db),
+def send_message(conversation_id: uuid.UUID, body: NewMessage, db: Session = Depends(get_db, scope="function"),
                  principal: Principal = Depends(viewer)) -> dict:
     _own(db, conversation_id, principal)
     if not body.text.strip() and not body.attachments:
@@ -107,7 +107,7 @@ def send_message(conversation_id: uuid.UUID, body: NewMessage, db: Session = Dep
 
 
 @router.post("/upload")
-def upload(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
+def upload(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db, scope="function"),
            principal: Principal = Depends(editor)) -> dict:
     """Optional fallback input: upload a media file you have rights to, in one request.
 
@@ -142,7 +142,7 @@ class CompleteUpload(BaseModel):
 
 
 @router.post("/upload/complete")
-def complete_upload(body: CompleteUpload, request: Request, db: Session = Depends(get_db),
+def complete_upload(body: CompleteUpload, request: Request, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(editor)) -> dict:
     """Turn an upload sent in pieces (``/uploads``) into a video or audio file for the Brain."""
     from ...services import chunked_uploads as cu

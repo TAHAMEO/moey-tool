@@ -84,6 +84,12 @@ def _when(value: datetime | None) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC") if value else "now"
 
 
+def account_name(platform: str) -> str:
+    """What the owner connects to publish on a platform, in their words."""
+    return {"youtube": "YouTube channel", "instagram": "Instagram professional account",
+            "facebook": "Facebook Page"}.get(platform, f"{display_name(platform)} account")
+
+
 def account_for(db, package: OutputPackage) -> SocialAccount | None:
     """The account a package goes out on: the one chosen for it, else the platform's default account,
     else the first connected one."""
@@ -125,9 +131,8 @@ def prepare(package_id: uuid.UUID) -> Prepared:
                                    "on hold. Pick a new time or publish it now.", code="missed")
         account = account_for(db, package)
         if account is None:
-            name = {"youtube": "YouTube channel", "instagram": "Instagram professional account",
-                    "facebook": "Facebook Page"}.get(package.platform, f"{display_name(package.platform)} account")
-            raise PublishError(f"Connect your {name} in Settings → Connections before publishing.", code="not_connected")
+            raise PublishError(f"Connect your {account_name(package.platform)} in Settings → Connections before "
+                               "publishing.", code="not_connected")
         render = db.get(Render, package.render_id)
         if render is not None and render.status == "expired":
             raise PublishError("This clip's files were removed by storage clean-up. Re-render it (My Videos → Adjust) "

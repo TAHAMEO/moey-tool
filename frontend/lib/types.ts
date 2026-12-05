@@ -379,7 +379,7 @@ export type SocialAccount = {
 export type SocialAppStatus = {
   configured: boolean; source: AppSource; client_id: string | null; relay_url: string | null; redirect_uri: string | null;
   relay_target: string | null; problem: string | null; direct_redirect_uri: string; https: boolean; console: string;
-  label: string; id_name: string;
+  label: string; id_name: string; shared_relay_url?: string | null;
 };
 export type AppSource = "saved" | "built_in" | "env" | null;
 export type GoogleAppStatus = {
@@ -389,6 +389,7 @@ export type GoogleAppStatus = {
 export type InstagramAppStatus = {
   configured: boolean; source: AppSource; app_id: string | null; relay_url: string | null; redirect_uri: string | null;
   relay_target: string | null; problem: string | null; direct_redirect_uri: string; https: boolean;
+  shared_relay_url?: string | null;
 };
 
 export type ConnectionsResponse = {

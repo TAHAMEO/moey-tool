@@ -24,12 +24,12 @@ class ControlBody(BaseModel):
 
 
 @router.get("/settings")
-def get_settings_all(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def get_settings_all(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     return app_settings.get_all(db)
 
 
 @router.patch("/settings/{section}")
-def patch_settings(section: str, patch: dict[str, Any], request: Request, db: Session = Depends(get_db),
+def patch_settings(section: str, patch: dict[str, Any], request: Request, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(admin)) -> dict:
     if section == "control":
         raise HTTPException(400, {"code": "use_control", "message": "Use the control endpoints."})
@@ -41,13 +41,13 @@ def patch_settings(section: str, patch: dict[str, Any], request: Request, db: Se
 
 
 @router.get("/control/integrations")
-def integrations(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> list[dict]:
+def integrations(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
     disabled = set(app_settings.get_section(db, "control").disabled_integrations)
     return [{"name": name, "label": label, "enabled": name not in disabled} for name, label in control.INTEGRATIONS.items()]
 
 
 @router.post("/control/{action}")
-def control_action(action: str, request: Request, body: ControlBody | None = Body(None), db: Session = Depends(get_db),
+def control_action(action: str, request: Request, body: ControlBody | None = Body(None), db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(admin)) -> dict:
     try:
         return control.apply(db, action, user_id=principal.id, ip=client_ip(request),
@@ -57,7 +57,7 @@ def control_action(action: str, request: Request, body: ControlBody | None = Bod
 
 
 @router.get("/usage/summary")
-def usage_summary(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def usage_summary(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     now = datetime.now(UTC)
     day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     month = day.replace(day=1)
@@ -92,7 +92,7 @@ def usage_summary(db: Session = Depends(get_db), _: Principal = Depends(viewer))
 
 
 @router.get("/audit")
-def audit_log(limit: int = 100, db: Session = Depends(get_db), _: Principal = Depends(admin)) -> list[dict]:
+def audit_log(limit: int = 100, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(admin)) -> list[dict]:
     rows = db.execute(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(min(limit, 500))).scalars()
     return [{"id": str(r.id), "action": r.action, "target_type": r.target_type, "target_id": r.target_id,
              "details": r.details, "ip": r.ip, "user_id": str(r.user_id) if r.user_id else None,

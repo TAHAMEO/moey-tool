@@ -311,3 +311,22 @@ def test_retry_reruns_the_failed_step_instead_of_replaying_its_failure():
         queue.retry(db, job_id)
     _drain()
     assert _job(job_id).status == "completed"
+
+
+@handler("test.owner_message")
+def _owner_message(ctx):
+    raise RetryableError("No speech model is installed. Check the internet connection and press Retry.")
+
+
+@handler("test.unexpected")
+def _unexpected(ctx):
+    raise KeyError("missing")
+
+
+def test_a_retryable_error_is_shown_as_written_and_a_crash_keeps_its_kind():
+    with session_scope() as db:
+        owner_job = queue.enqueue(db, "test.owner_message", {}, max_attempts=1).id
+        crash_job = queue.enqueue(db, "test.unexpected", {}, max_attempts=1).id
+    _drain()
+    assert _job(owner_job).error["message"] == "No speech model is installed. Check the internet connection and press Retry."
+    assert _job(crash_job).error["message"] == "KeyError: 'missing'"

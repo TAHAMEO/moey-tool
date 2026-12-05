@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { formatWhen } from "@/components/schedule";
 import { Badge, StatusBadge, StepProgress } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Modal, PageHeader, ProgressBar, SectionHeader, Skeleton, Stat } from "@/components/ui";
+import { Button, Card, EmptyState, Modal, PageHeader, ProgressBar, SectionHeader, Skeleton, Stat, Toggle } from "@/components/ui";
 import { api, money, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -111,7 +111,7 @@ export default function DashboardPage() {
   const { data: projects } = useResource<ProjectSummary[]>("/projects?limit=8", { poll: 10000 });
   const { data: usage } = useResource<Usage>("/usage/summary", { poll: 30000 });
   const { data: connections } = useResource<Connections>("/connections");
-  const { data: settings, reload: reloadSettings } = useResource<{ control: { paused: boolean; emergency_stop: boolean } }>("/settings");
+  const { data: settings, reload: reloadSettings } = useResource<{ control: { paused: boolean; emergency_stop: boolean }; publishing: { force_publish: boolean } }>("/settings");
   const { data: diagnostics } = useResource<Diagnostics>(can("admin") ? "/diagnostics" : null, { poll: 30000 });
   const [confirmStop, setConfirmStop] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -217,6 +217,24 @@ export default function DashboardPage() {
                 {control_.emergency_stop
                   ? <Button className="w-full" variant="secondary" icon={<ShieldAlert className="size-4" />} loading={busy === "clear_emergency"} onClick={() => control("clear_emergency")} disabled={!can("admin")}>Clear emergency stop</Button>
                   : <Button className="w-full" variant="danger" icon={<OctagonPause className="size-4" />} onClick={() => setConfirmStop(true)} disabled={!can("admin")}>Emergency stop</Button>}
+              </div>
+            )}
+            {settings?.publishing && (
+              <div className="mt-3 border-t border-border pt-2">
+                <Toggle checked={settings.publishing.force_publish} disabled={!can("admin") || busy === "force"}
+                  label="Force publish"
+                  description="Publish the clips you pick now — no schedule, no daily limit. In My Videos: Force publish → pick videos."
+                  onChange={async (on) => {
+                    setBusy("force");
+                    try {
+                      await api("/settings/publishing", { method: "PATCH", body: { force_publish: on } });
+                      reloadSettings();
+                    } catch (err) {
+                      toast("error", err instanceof Error ? err.message : "Could not change Force publish");
+                    } finally {
+                      setBusy(null);
+                    }
+                  }} />
               </div>
             )}
             {usage && (

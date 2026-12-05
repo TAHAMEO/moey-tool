@@ -123,10 +123,16 @@ chat ("publish clip 1 tomorrow at 6pm"). Times are in your own time zone.
 
 ### Force publish (publish now, no matter what)
 
-Switch on **Force publish** in Settings → Publishing. Then, on a video in My Videos:
+There's no setting to find first — using it switches **Force publish** on (an admin's OK is needed for
+that; the switch is also on the **Dashboard**, on every video page and in Settings → Publishing):
 
-- tick the clips you want (or **Select all**), press **Force publish selected**, choose the platforms
-  and confirm — or press **Force publish** on one clip's package;
+- **My Videos → Force publish**, tap the videos (or **Select all**) and press **Force publish N** —
+  every clip of those videos goes out;
+- **on a video**: tick the clips you want (or **Select all**), press **Force publish selected**, choose
+  the platforms and confirm — or press **Force publish** on one clip's package;
+- **Schedule**: **Now** on any waiting or ready post, or tick several and press **Force publish N**;
+- **Brain Chat**: *"force publish all my videos"*, *"force publish clip 2 to YouTube"*
+  (*"turn force publish off"* switches it off);
 - they go out **right away, ahead of everything else**: no schedule, no best hour, and CLIPFORGE's own
   daily limits (Settings → Publishing → *uploads per day*) don't apply to them;
 - a **platform's own limit can't be skipped** — YouTube's daily API quota, your channel's upload
@@ -135,7 +141,14 @@ Switch on **Force publish** in Settings → Publishing. Then, on a video in My V
   reset (YouTube's quota resets at midnight Pacific Time; the channel upload limit is checked again
   every 4 hours). **Try again now** retries at once; **Stop** ends the force publish;
 - forced videos still pass the quality checks first. *Emergency stop*, *Hold publishing* and *Drafts
-  only* still stop them (the emergency stop also ends force publishing).
+  only* still stop them (the emergency stop also ends force publishing);
+- a platform that isn't connected yet is skipped, and CLIPFORGE says so right away (*Connect your
+  YouTube channel in Settings → Connections first*) instead of starting posts that can't go out;
+- only an admin can switch Force publish on, so editors see the Force publish buttons once an admin
+  has switched it on;
+- Brain Chat only force publishes when you ask it to: *"publish them, don't force it"* or *"no need
+  to force it"* publishes normally, a question (*"is force publish on?"*) changes nothing, and *"force
+  publish all clips"* means the clips of your latest video (say *"all my videos"* for everything).
 
 Posting many videos a day can get a channel reviewed for spam by the platform — force publish is for
 when you've decided that a video must go out now.
@@ -212,7 +225,8 @@ Once a model is connected, the card also sets how it works:
 - **What it did lately**: each answer, how long it took, and whether it ran out of time.
 
 LM Studio, Jan and a llama.cpp server are found too (*Use it*). On the Windows app a running
-Ollama that already has a model is connected automatically the first time Brain Chat needs one.
+Ollama that already has a model is connected automatically the first time CLIPFORGE needs AI —
+choosing clips, writing titles and chapters, or Brain Chat — with no restart.
 Docker installs: start the optional server with `docker compose --profile local-ai up -d`
 (`CLIPFORGE_OLLAMA_URL` points elsewhere if you run Ollama yourself).
 

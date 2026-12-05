@@ -12,6 +12,12 @@ in ffmpeg-based tools.
 **Progress reporting.** ``-progress pipe:1`` emits machine-readable key=value
 lines; parsing those beats scraping the human-readable stderr banner, which
 changes between ffmpeg versions.
+
+**Never leave a pipe unread.** ffmpeg's messages are read while it runs. A pipe
+nobody reads fills up (about 4 KB on Windows) after a few dozen decode errors —
+common in downloaded streams — and ffmpeg then waits forever to write, and so
+does whoever waits for ffmpeg (CLIPFORGE: a downloaded video stuck at
+"Preparing media" on Windows).
 """
 
 from __future__ import annotations
@@ -20,6 +26,9 @@ import json
 import logging
 import shutil
 import subprocess
+import threading
+import time
+from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -304,27 +313,44 @@ def run(
 
     log.debug("ffmpeg %s", " ".join(command[1:]))
 
+    pumping = bool(on_progress and total_duration_s)
     proc = subprocess.Popen(
         command,
-        stdout=subprocess.PIPE,
+        # stdout only carries the progress lines; nothing else is read from it.
+        stdout=subprocess.PIPE if pumping else subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
         cwd=str(cwd) if cwd else None,
     )
+    # CLIPFORGE: read ffmpeg's messages while it runs (see "Never leave a pipe unread" above); the last
+    # lines are kept for the error message.
+    messages: deque[str] = deque(maxlen=400)
+    reader = threading.Thread(target=_collect, args=(proc.stderr, messages), name="ffmpeg-messages", daemon=True)
+    reader.start()
 
     try:
         if on_progress and total_duration_s and proc.stdout is not None:
-            _pump_progress(proc, total_duration_s, on_progress, cancelled)
+            try:
+                _pump_progress(proc, total_duration_s, on_progress, cancelled)
+            except Stalled as exc:
+                proc.wait()
+                reader.join(timeout=10)
+                raise FFmpegError(str(exc), command=command, stderr="".join(messages)) from None
         elif cancelled is not None:
             _wait_cancellable(proc, cancelled)
-
-        stdout, stderr = proc.communicate()
+        proc.wait()
     except BaseException:
         proc.kill()
         proc.wait()
         raise
+    finally:
+        reader.join(timeout=10)
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None:
+                pipe.close()
+    stderr = "".join(messages)
 
     if proc.returncode != 0:
         raise FFmpegError(
@@ -341,6 +367,25 @@ class Cancelled(RuntimeError):
     """Raised when a cancellation predicate returns True mid-render."""
 
 
+#: CLIPFORGE: with ``-progress`` ffmpeg writes a progress block about every half second while it works.
+#: None for this long means it is stuck: it is stopped and the step fails with a message (and can be
+#: retried) instead of waiting forever.
+STALL_SECONDS = 600.0
+
+
+class Stalled(RuntimeError):
+    """ffmpeg stopped reporting progress for STALL_SECONDS."""
+
+
+def _collect(stream, lines: deque[str]) -> None:
+    """Read a pipe to the end, keeping its last lines (the deque's maxlen)."""
+    try:
+        for line in stream:
+            lines.append(line)
+    except (OSError, ValueError):  # the pipe was closed under us (process killed)
+        pass
+
+
 def _pump_progress(
     proc: subprocess.Popen[str],
     total_duration_s: float,
@@ -348,7 +393,31 @@ def _pump_progress(
     cancelled: Callable[[], bool] | None,
 ) -> None:
     assert proc.stdout is not None
+    last_line = time.monotonic()
+    stopped: list[str] = []  # why the watchdog stopped ffmpeg
+
+    def watch() -> None:
+        # CLIPFORGE: also stops a stuck ffmpeg (no progress line at all) and notices a cancel while no line
+        # arrives; a computer that slept meanwhile doesn't count as ffmpeg being stuck.
+        nonlocal last_line
+        tick = time.monotonic()
+        while proc.poll() is None:
+            time.sleep(2)
+            now = time.monotonic()
+            if now - tick > 60:
+                last_line = now
+            tick = now
+            if cancelled is not None and cancelled():
+                stopped.append("cancelled")
+            elif now - last_line > STALL_SECONDS:
+                stopped.append("stalled")
+            if stopped:
+                proc.kill()
+                return
+
+    threading.Thread(target=watch, name="ffmpeg-watchdog", daemon=True).start()
     for line in proc.stdout:
+        last_line = time.monotonic()
         if cancelled is not None and cancelled():
             proc.kill()
             raise Cancelled("Render cancelled.")
@@ -364,6 +433,11 @@ def _pump_progress(
             on_progress(max(0.0, min(1.0, elapsed / total_duration_s)))
         elif key == "progress" and value == "end":
             on_progress(1.0)
+    if stopped and stopped[0] == "cancelled":
+        raise Cancelled("Render cancelled.")
+    if stopped:
+        raise Stalled(f"ffmpeg stopped making progress for {STALL_SECONDS / 60:.0f} minutes, so it was stopped. "
+                      "Press Retry; if it happens again, the video file may be damaged.")
 
 
 def _wait_cancellable(proc: subprocess.Popen[str], cancelled: Callable[[], bool]) -> None:

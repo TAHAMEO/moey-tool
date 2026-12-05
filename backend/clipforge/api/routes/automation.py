@@ -59,7 +59,7 @@ def _waiting(db: Session) -> list[dict]:
 
 
 @router.get("")
-def status(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def status(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     runs = db.execute(select(AutomationRun).order_by(AutomationRun.started_at.desc()).limit(10)).scalars().all()
     signals = db.execute(select(TrendSignal).order_by(TrendSignal.scanned_at.desc(), TrendSignal.velocity.desc().nulls_last())
                          .limit(30)).scalars().all()
@@ -80,7 +80,7 @@ def status(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dic
 
 
 @router.post("/run")
-def run_now(request: Request, db: Session = Depends(get_db), principal: Principal = Depends(admin)) -> dict:
+def run_now(request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     job = queue.enqueue(db, "automation.run", {"trigger": "manual", "user_id": str(principal.id)},
                         user_id=principal.id, dedupe_key="automation:manual", priority=50, max_attempts=1,
                         status_label="Looking for trends")
@@ -89,7 +89,7 @@ def run_now(request: Request, db: Session = Depends(get_db), principal: Principa
 
 
 @router.patch("/accounts/{account_id}")
-def update_account(account_id: uuid.UUID, body: AccountAutomation, request: Request, db: Session = Depends(get_db),
+def update_account(account_id: uuid.UUID, body: AccountAutomation, request: Request, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(admin)) -> dict:
     account = db.get(SocialAccount, account_id)
     if account is None or account.platform not in PUBLISH_PLATFORMS:

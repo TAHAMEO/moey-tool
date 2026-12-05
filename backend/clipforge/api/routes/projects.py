@@ -27,6 +27,7 @@ from ...jobs import queue
 from ...media.caption_styles import CaptionStyleName
 from ...publishing import schedule
 from ...security.audit import audit
+from ...services import app_settings, auth
 from ...storage import get_storage
 from ..deps import Principal, client_ip, editor, viewer
 
@@ -57,7 +58,11 @@ class ForcePublishRequest(BaseModel):
     #: The packages to force publish, and/or whole clips (all their packages, or only ``platforms``).
     package_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
     clip_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    #: Whole videos from My Videos: every clip of each.
+    project_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
     platforms: list[str] | None = None
+    #: Switch Force publish on first if it is off (the owner pressed the button: that is the consent).
+    turn_on: bool = False
 
 
 def _publish_job(db: Session, pkg: OutputPackage) -> dict | None:
@@ -96,7 +101,7 @@ def _project_summary(db: Session, p: Project) -> dict:
 
 
 @router.get("/projects")
-def list_projects(limit: int = 50, batch_id: uuid.UUID | None = None, db: Session = Depends(get_db),
+def list_projects(limit: int = 50, batch_id: uuid.UUID | None = None, db: Session = Depends(get_db, scope="function"),
                   _: Principal = Depends(viewer)) -> list[dict]:
     query = select(Project).order_by(Project.updated_at.desc()).limit(min(limit, 200))
     if batch_id is not None:
@@ -113,7 +118,7 @@ def _chapters(source_id: uuid.UUID) -> list[dict]:
 
 
 @router.get("/projects/{project_id}")
-def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
@@ -174,7 +179,7 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db), _: Prin
 
 
 @router.patch("/clips/{clip_id}")
-def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session = Depends(get_db),
+def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session = Depends(get_db, scope="function"),
               principal: Principal = Depends(editor)) -> dict:
     from ...services import clip_edits
 
@@ -193,7 +198,7 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
 
 
 @router.patch("/packages/{package_id}")
-def edit_package(package_id: uuid.UUID, body: PackageEdit, request: Request, db: Session = Depends(get_db),
+def edit_package(package_id: uuid.UUID, body: PackageEdit, request: Request, db: Session = Depends(get_db, scope="function"),
                  principal: Principal = Depends(editor)) -> dict:
     package = db.get(OutputPackage, package_id)
     if package is None:
@@ -226,7 +231,7 @@ def _schedule_error(exc: schedule.ScheduleError) -> HTTPException:
 
 @router.post("/packages/{package_id}/publish")
 def publish_package(package_id: uuid.UUID, request: Request, body: PublishRequest | None = None,
-                    db: Session = Depends(get_db), principal: Principal = Depends(editor)) -> dict:
+                    db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     """Publish now, or schedule the exact time the post goes live (``scheduled_at``)."""
     package = _package(db, package_id)
     if package.status == "published":
@@ -255,13 +260,16 @@ def publish_package(package_id: uuid.UUID, request: Request, body: PublishReques
 
 
 @router.post("/packages/force-publish")
-def force_publish(body: ForcePublishRequest, request: Request, db: Session = Depends(get_db),
+def force_publish(body: ForcePublishRequest, request: Request, db: Session = Depends(get_db, scope="function"),
                   principal: Principal = Depends(editor)) -> dict:
     """Force publish the chosen videos now: ahead of other work, no schedule, no CLIPFORGE daily limit;
     platform limits are waited out and the post then goes out by itself (Settings → Publishing)."""
     ids = set(body.package_ids)
-    if body.clip_ids:
-        query = select(OutputPackage).where(OutputPackage.clip_id.in_(body.clip_ids))
+    clip_ids = set(body.clip_ids)
+    if body.project_ids:
+        clip_ids |= set(db.execute(select(Clip.id).where(Clip.project_id.in_(body.project_ids))).scalars())
+    if clip_ids:
+        query = select(OutputPackage).where(OutputPackage.clip_id.in_(clip_ids))
         if body.platforms:
             query = query.where(OutputPackage.platform.in_(body.platforms))
         ids |= {p.id for p in db.execute(query).scalars()}
@@ -269,6 +277,10 @@ def force_publish(body: ForcePublishRequest, request: Request, db: Session = Dep
         raise HTTPException(400, {"code": "empty", "message": "Pick at least one video to force publish."})
     packages = db.execute(select(OutputPackage).where(OutputPackage.id.in_(ids))
                           .order_by(OutputPackage.created_at)).scalars().all()
+    if body.turn_on and not app_settings.get_section(db, "publishing").force_publish:
+        if not auth.role_at_least(principal.user.role, "admin"):
+            raise HTTPException(403, {"code": "forbidden", "message": "Only an admin can switch Force publish on."})
+        app_settings.update_section(db, "publishing", {"force_publish": True}, user_id=principal.id, ip=client_ip(request))
     try:
         result = schedule.force_publish(db, list(packages), user_id=principal.id)
     except schedule.ScheduleError as exc:
@@ -280,7 +292,7 @@ def force_publish(body: ForcePublishRequest, request: Request, db: Session = Dep
 
 
 @router.post("/packages/{package_id}/unschedule")
-def unschedule_package(package_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+def unschedule_package(package_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
                        principal: Principal = Depends(editor)) -> dict:
     """Cancel a scheduled post. A video already uploaded to YouTube stays there, private."""
     package = _package(db, package_id)
@@ -294,7 +306,7 @@ def unschedule_package(package_id: uuid.UUID, request: Request, db: Session = De
 
 
 @router.get("/schedule")
-def upcoming_posts(db: Session = Depends(get_db), _: Principal = Depends(viewer)) -> dict:
+def upcoming_posts(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     """Scheduled and missed posts, soonest first, with how each one will go out."""
     rows = db.execute(select(OutputPackage, Clip, Project)
                       .join(Clip, Clip.id == OutputPackage.clip_id).join(Project, Project.id == Clip.project_id)
@@ -337,7 +349,7 @@ def upcoming_posts(db: Session = Depends(get_db), _: Principal = Depends(viewer)
 
 
 @router.delete("/projects/{project_id}")
-def delete_project(project_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+def delete_project(project_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(editor)) -> dict:
     """Delete a project and its rendered files (source media of shared sources is kept)."""
     project = db.get(Project, project_id)

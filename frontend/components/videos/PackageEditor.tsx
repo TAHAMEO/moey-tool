@@ -79,7 +79,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
     setBusy(true);
     try {
       await save();
-      const res = await api<ForcePublishResult>("/packages/force-publish", { method: "POST", body: { package_ids: [pkg.id] } });
+      const res = await api<ForcePublishResult>("/packages/force-publish", { method: "POST", body: { package_ids: [pkg.id], turn_on: true } });
       if (res.started.length) toast("success", "Force publishing — it goes out now, or as soon as the platform's limit resets.");
       else toast("error", res.skipped[0]?.reason ?? "Could not force publish");
       onChanged();
@@ -187,7 +187,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
             <Button size="sm" variant="secondary" icon={<CalendarClock className="size-3.5" />} onClick={() => openPublish("later")} disabled={!can("editor")}>Schedule…</Button>
           </>
         )}
-        {forceEnabled && !published && !forced && (
+        {!published && !forced && (can("admin") || (can("editor") && forceEnabled)) && (
           <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} loading={busy} onClick={forcePublish} disabled={!can("editor")}>Force publish</Button>
         )}
         {published?.url && (
