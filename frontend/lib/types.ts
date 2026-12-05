@@ -349,7 +349,7 @@ export type ClipSettings = {
   caption_style: "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
-  framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean;
+  framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
@@ -533,3 +533,10 @@ export type TasteSummary = {
   notes: string[]; active: boolean; needs: string | null; enabled: boolean;
   reasons: { key: string; label: string; rating: number }[];
 };
+
+/** GET /settings/hardware: what encodes Shorts and recognises speech on this PC. */
+export interface HardwareStatus {
+  allowed: boolean;
+  video: { device: "gpu" | "cpu"; label: string; tried: Record<string, string> };
+  speech: { device: "gpu" | "cpu"; label: string; detail: string };
+}

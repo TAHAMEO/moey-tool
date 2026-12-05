@@ -132,13 +132,19 @@ def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None
         vf = ("scale='if(gt(min(iw,ih),1080),if(gt(iw,ih),-2,1080),trunc(iw/2)*2)'"
               ":'if(gt(min(iw,ih),1080),if(gt(iw,ih),1080,-2),trunc(ih/2)*2)':flags=lanczos,"
               f"fps={fps:.3f},format=yuv420p,setsar=1")
-        args = [*SAFE_INPUT, "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf,
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-g", str(round(fps * 2)),
-                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart",
-                "-map_metadata", "-1", "-sn", "-dn", str(dest)]
-    else:
-        args = [*SAFE_INPUT, "-i", str(src), "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-                "-ac", "2", "-map_metadata", "-1", str(dest)]
+        from . import hardware
+
+        def build(video: list[str]) -> list[str]:
+            return [*SAFE_INPUT, "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf, *video,
+                    "-g", str(round(fps * 2)), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                    "-movflags", "+faststart", "-map_metadata", "-1", "-sn", "-dn", str(dest)]
+
+        # On the graphics card when it works (redone on the processor if it fails there).
+        hardware.run_encode(build, run=run, kind="mezzanine", duration_s=info.duration_s, on_progress=on_progress,
+                            cancelled=cancelled)
+        return probe(dest)
+    args = [*SAFE_INPUT, "-i", str(src), "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-ac", "2", "-map_metadata", "-1", str(dest)]
     run(args, duration_s=info.duration_s, on_progress=on_progress, cancelled=cancelled)
     return probe(dest)
 

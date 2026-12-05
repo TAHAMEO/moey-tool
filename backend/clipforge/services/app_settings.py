@@ -141,6 +141,8 @@ class ClipSettings(_Section):
     framing: Literal["auto", "fill", "fit"] = "auto"
     #: Pick new clips with what the owner rated 👍 / 👎 before (learning/taste.py).
     learn_from_ratings: bool = True
+    #: Encode video and recognise speech on the graphics card when it really works (media/hardware.py).
+    use_gpu: bool = True
 
 
 class ShortsSettings(_Section):

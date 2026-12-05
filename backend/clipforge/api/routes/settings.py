@@ -28,6 +28,14 @@ def get_settings_all(db: Session = Depends(get_db, scope="function"), _: Princip
     return app_settings.get_all(db)
 
 
+@router.get("/settings/hardware")
+def hardware_status(_: Principal = Depends(viewer)) -> dict:
+    """What encodes Shorts and recognises speech on this PC: the graphics card or the processor, and why."""
+    from ...media import hardware
+
+    return hardware.status()
+
+
 @router.patch("/settings/{section}")
 def patch_settings(section: str, patch: dict[str, Any], request: Request, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(admin)) -> dict:

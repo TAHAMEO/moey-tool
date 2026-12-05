@@ -105,6 +105,12 @@ def diagnostics(db: Session = Depends(get_db, scope="function"), _: Principal = 
     checks["models"] = model_registry.status()
     checks["transcription_engines"] = engines_status()
     checks["memory"] = memory_check()
+    from ...media import hardware
+
+    try:
+        checks["hardware"] = hardware.status()
+    except Exception as exc:  # noqa: BLE001 - a report must never fail on this
+        checks["hardware"] = {"error": str(exc)[:200]}
     from ...ingestion import public_download
     from ...platforms import apps
 
