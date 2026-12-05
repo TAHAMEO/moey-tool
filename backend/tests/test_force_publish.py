@@ -239,3 +239,19 @@ def test_dont_force_it_publishes_normally_and_all_clips_means_this_video(platfor
     reply = owner_client.post(f"/api/chat/conversations/{conv}/messages", json={"text": "force publish all clips"}).json()
     assert "Force publishing 1 post" in reply["content"], reply["content"]
     assert _get(newer).force is True and _get(older).force is not True
+
+
+def test_without_a_connected_account_it_says_so_instead_of_starting(platforms, tmp_path, owner_client):
+    # Nothing connected (like the first day on a new PC): no "Force publishing 1 video" followed by a failed post.
+    package_id = _make_package(tmp_path, "youtube")
+    _force_on()
+    res = owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["started"] == []
+    assert body["skipped"][0]["reason"] == "Connect your YouTube channel in Settings → Connections first."
+    assert _jobs(package_id) == [] and _get(package_id).force is not True
+    # Once the channel is connected, the same press starts it.
+    connect("youtube", "UC_OWNER")
+    res = owner_client.post("/api/packages/force-publish", json={"package_ids": [str(package_id)]})
+    assert [s["package_id"] for s in res.json()["started"]] == [str(package_id)]

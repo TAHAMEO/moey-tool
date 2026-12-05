@@ -89,8 +89,10 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Instagram, TikTok, Facebook and Pinterest sign-in need an HTTPS redirect address**;
   installations on `http://localhost` use the shared static sign-in page
   (`https://tahameo.github.io/moey-tool/connect.html`, from `deploy/oauth-relay/connect.html`). It
-  only works once GitHub Pages is switched on for the repository (see ONE_CLICK_CONNECT.md), and every
-  platform still needs its app registered once with that address. Google Desktop-app clients need
+  only works once GitHub Pages is switched on for the repository (see ONE_CLICK_CONNECT.md); until
+  then CLIPFORGE sees that the page isn't there and doesn't offer it (it checks again every 10
+  minutes), so the set-up asks for your own `https://` address instead. Every platform still needs
+  its app registered once with that address. Google Desktop-app clients need
   nothing extra.
 - **Unverified Google projects** upload to YouTube as private until the project passes YouTube's
   API audit; apps in *Testing* get refresh tokens that expire after 7 days.

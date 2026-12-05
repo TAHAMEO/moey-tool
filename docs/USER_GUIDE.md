@@ -141,7 +141,14 @@ that; the switch is also on the **Dashboard**, on every video page and in Settin
   reset (YouTube's quota resets at midnight Pacific Time; the channel upload limit is checked again
   every 4 hours). **Try again now** retries at once; **Stop** ends the force publish;
 - forced videos still pass the quality checks first. *Emergency stop*, *Hold publishing* and *Drafts
-  only* still stop them (the emergency stop also ends force publishing).
+  only* still stop them (the emergency stop also ends force publishing);
+- a platform that isn't connected yet is skipped, and CLIPFORGE says so right away (*Connect your
+  YouTube channel in Settings → Connections first*) instead of starting posts that can't go out;
+- only an admin can switch Force publish on, so editors see the Force publish buttons once an admin
+  has switched it on;
+- Brain Chat only force publishes when you ask it to: *"publish them, don't force it"* or *"no need
+  to force it"* publishes normally, a question (*"is force publish on?"*) changes nothing, and *"force
+  publish all clips"* means the clips of your latest video (say *"all my videos"* for everything).
 
 Posting many videos a day can get a channel reviewed for spam by the platform — force publish is for
 when you've decided that a video must go out now.

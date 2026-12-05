@@ -88,6 +88,9 @@ port come from CLIPFORGE's own `state`; anything else is refused). A server with
 **For whoever runs this repository:** the shared page is published by GitHub Pages from the default
 branch. Turn it on once: repository **Settings → Pages → Build and deployment → Source: GitHub
 Actions**, then run the *Sign-in relay page* workflow (or push a change to `deploy/oauth-relay/`).
+CLIPFORGE only offers the shared page while it is really there: it opens the page first (at most once
+an hour while it works, every 10 minutes while it doesn't), so nobody is sent to a "404" sign-in.
+`CLIPFORGE_SHARED_RELAY_CHECK=false` skips that check.
 
 | Platform | Where | What to add | Notes |
 |---|---|---|---|
