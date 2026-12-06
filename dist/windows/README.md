@@ -12,6 +12,28 @@ it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WI
 
 ## Tested
 
+**0.5.7** was built with `installer/windows/build.sh 0.5.7` from this source (SHA-256
+eda393d6092b669f88f25e6e287f9a28e45b75274ce18651d1a03fef9e931372). Three new features; nothing that
+worked before was removed. **Clip ratings:** *Like* / *Not for me* on each clip, with optional reasons;
+new clips are picked with what you like (*Learning Center → What you like* explains it; a switch in
+*Settings → Clips & editing* turns it off). **Faster Shorts:** an NVIDIA, Intel or AMD graphics card is
+used only after a real test encode works (speech on an NVIDIA card only after a test in a separate
+process), and a failure goes back to the processor at once; without a card, a faster x264 setting
+(about 15% less encoding time, measured, with almost the same picture quality); a switch shows what is
+used now. **Account test:** *Settings → Accounts → Test* runs a quick check (nothing uploaded) or one
+6-second test upload that is never posted (YouTube private then deleted, about 1,650 quota units;
+TikTok leaves a draft in your inbox that only you see), and explains any problem in plain words. The
+backend suite passes (514 passed, 6 environment-only skips). The *Windows installer* workflow built a setup.exe from the same
+source and passed every check on real Windows Server 2022 and 2025
+([run 47582616556](https://github.com/TAHAMEO/moey-tool/actions/runs/47582616556)): the bundled FFmpeg
+has all three card encoders and accepts their settings; with no card on those servers, CLIPFORGE
+said so and made every test Short on the processor; the new database step ran; the app clicked through
+in Microsoft Edge with no errors (a video attached in Brain Chat made 2 Shorts); a real Dailymotion
+link made 2 Shorts in 185 s; a spoken video made 2 Shorts in 176 s without AI and in 264 s with Ollama;
+install, stop, start, update and uninstall passed. Not covered: a real graphics card (those servers
+have none), real test uploads to your accounts (checked against local copies of each platform's
+documented API), and a YouTube link on your own PC. Details: `docs/TEST_RESULTS.md`.
+
 **0.5.6** was built with `installer/windows/build.sh 0.5.6` from this source (SHA-256
 fca4e38b609cd6d68015996a98c94b3c783fe17c2880579977b3c007e2f7919a). A new look for the whole app; every
 page, button and feature works as before: a brand gradient for the main buttons, switches and logo, a
