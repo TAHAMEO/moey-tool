@@ -277,8 +277,9 @@ Once a model is connected, the card also sets how it works:
   better decisions, longer answers on a CPU. **Thinking length** sets how far.
 - **Time limit per answer** (15 minutes): a model on a laptop CPU needs minutes, not seconds.
 - **What Brain Chat may do**: *Full access* (change any setting and act; every change has
-  **Undo**) or *Ask me first*. Spending money, publishing without asking and deleting files sooner
-  always ask first.
+  **Undo**) or *Ask me first*. Spending money, publishing without asking, public or extra posts and
+  deleting files sooner always ask first. Changes an AI model suggests apply at once only for how
+  clips are made; anything about posting, sources, AI services or automation waits for your OK.
 - **What it did lately**: each answer, how long it took, and whether it ran out of time.
 
 LM Studio, Jan and a llama.cpp server are found too (*Use it*). On the Windows app a running

@@ -223,8 +223,41 @@ def coerce(section: str, name: str, value: Any) -> Any:
     return value if value is None else str(value)
 
 
-def needs_confirmation(section: str, name: str, old: Any, new: Any) -> str | None:
-    """Why this change always needs the owner's yes (None: it may be applied directly)."""
+#: What the assistant may change straight away when an AI model planned the change. The model reads
+#: text from the videos being edited (titles, transcripts), so a request can be steered by whoever
+#: made a video. These settings only shape how clips are chosen, cut, branded and look (like the clip
+#: edits the assistant makes, shown in its answer and in each package before posting), or how this
+#: PC's own models run (None: the whole section). Anything else — what is posted, where, when and how
+#: privately, whose videos are used, which AI services see transcripts and what they may cost, Full
+#: automation, deleting files sooner — waits for the owner's OK.
+MODEL_MAY_CHANGE: dict[str, set[str] | None] = {
+    "clips": None, "shorts": None, "editorial": None, "visual": None, "brand": None, "ui": None, "analytics": None,
+    "ai": {"local_thinking", "thinking_budget_tokens", "local_timeout_s", "fast_easy_jobs", "fast_model"},
+}
+_MODEL_ASKS = {
+    "publishing": "it changes what is posted, where, when or how",
+    "sources": "it changes where videos may come from",
+    "automation": "it changes what Full automation does",
+    "ai": "it changes which AI services are used or what they may cost",
+    "retention": "files would be deleted sooner",
+}
+
+
+def needs_confirmation(section: str, name: str, old: Any, new: Any, *, from_model: bool = False) -> str | None:
+    """Why this change needs the owner's yes (None: it may be applied directly). ``from_model``: an AI
+    model planned it, so only MODEL_MAY_CHANGE applies directly."""
+    why = _always_ask(section, name, old, new)
+    if why or not from_model:
+        return why
+    allowed = MODEL_MAY_CHANGE.get(section, set())
+    if allowed is None or name in allowed:
+        return None
+    if section == "retention" and isinstance(new, int | float) and isinstance(old, int | float) and new >= old:
+        return None  # keeping files longer
+    return _MODEL_ASKS.get(section, "only changes to how clips are made apply straight away")
+
+
+def _always_ask(section: str, name: str, old: Any, new: Any) -> str | None:
     if section == "ai" and name == "agent_access":
         return "the assistant cannot change its own permissions"
     if section == "ai" and name == "allow_paid_apis" and new:
@@ -237,6 +270,16 @@ def needs_confirmation(section: str, name: str, old: Any, new: Any) -> str | Non
         return "it posts more each day"
     if section == "publishing" and name == "default_privacy" and new == "public":
         return "new posts would be public"
+    if section == "publishing" and name == "tiktok_privacy" and new == "PUBLIC_TO_EVERYONE":
+        return "TikTok posts would be public"
+    if section == "publishing" and name == "tiktok_mode" and new == "direct":
+        return "TikTok posts would go out directly instead of waiting as drafts in your TikTok inbox"
+    if section == "publishing" and name == "platforms" and set(new or []) - set(old or []):
+        return "clips would also be posted to " + ", ".join(sorted(set(new or []) - set(old or [])))
+    if section == "publishing" and name == "force_publish" and new:
+        return "videos could be posted at once, without a schedule or daily limit"
+    if section == "publishing" and name == "made_for_kids":
+        return "it changes what you declare to YouTube about your audience"
     if section == "retention" and isinstance(new, int | float) and isinstance(old, int | float) and new < old:
         return "files would be deleted sooner"
     if section == "sources" and name == "public_downloads" and new:

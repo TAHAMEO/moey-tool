@@ -57,9 +57,16 @@ content are treated as **data**:
   them cannot change instructions or permissions;
 - scanned for injection signals (e.g. "ignore previous instructions") every time they are placed in
   a prompt; matches are logged as warnings;
-- never used to choose actions: actions come from the user's own message, are checked against the
-  user's role, and anything outward-facing (publishing) needs approval unless the owner chose
-  automatic publishing.
+- not trusted to choose actions. The fences are advice to the model, not a barrier: a model that
+  has read a video's title or transcript may still follow instructions planted there. So the
+  actions an AI model plans are limited by what they can do, whatever the model was told: they are
+  checked against the user's role, settings outside clip editing and this PC's model options
+  (publishing, privacy, platforms, sources, AI services and budgets, automation, deleting files
+  sooner) are only proposed for the owner's OK, a model never switches publishing or automation
+  back on, and skills a model saves stay off until the owner switches them on
+  (`services/settings_catalog.py`, `brain/assistant.py`). Global controls in chat run only on an
+  order in the owner's own words ("stop everything"), never on a question or a mention. Anything
+  outward-facing (publishing) needs approval unless the owner chose automatic publishing.
 
 ## Network fetching (SSRF)
 

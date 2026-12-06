@@ -360,8 +360,12 @@ def _clips_for(db, project_id: str, ref: int | None) -> list[Clip]:
     return [c for c in clips if c.rank == ref]
 
 
-def execute(plan: Plan, facts: dict, *, user_id: str, role: str) -> dict:
-    """Carry out the plan's steps; returns {done: [...], problems: [...], cards: [...], jobs: [...]}."""
+def execute(plan: Plan, facts: dict, *, user_id: str, role: str, from_model: bool = False) -> dict:
+    """Carry out the plan's steps; returns {done: [...], problems: [...], cards: [...], jobs: [...]}.
+
+    ``from_model``: an AI model wrote the plan. It read the project's titles and transcripts, which
+    whoever made the video controls, so steps that could send, unhold or change what gets posted
+    are proposed for the owner's OK instead of done (see settings_catalog.MODEL_MAY_CHANGE)."""
     done: list[dict] = []
     problems: list[str] = []
     cards: list[dict] = []
@@ -372,6 +376,11 @@ def execute(plan: Plan, facts: dict, *, user_id: str, role: str) -> dict:
             if step.action == "control":
                 if not auth.role_at_least(role, "admin"):
                     raise PermissionError("Only an admin can pause or resume CLIPFORGE.")
+                if from_model and step.control in ("resume", "resume_publishing"):
+                    # Stopping is always safe; starting again is the owner's own decision.
+                    say = "resume publishing" if step.control == "resume_publishing" else "resume everything"
+                    problems.append(f"I didn't switch it back on myself: say “{say}” if you want that.")
+                    continue
                 with session_scope() as db:
                     if step.control in ("hold_publishing", "resume_publishing"):
                         switch = "disable_integration" if step.control == "hold_publishing" else "enable_integration"
@@ -389,16 +398,21 @@ def execute(plan: Plan, facts: dict, *, user_id: str, role: str) -> dict:
                 from .. import skills
 
                 with session_scope() as db:
+                    # A skill goes into every later prompt for its tasks (titles and descriptions included),
+                    # so one a model wrote stays off until the owner has read it and switched it on.
                     skill = skills.save(db, {"name": step.skill_name or "", "instructions": step.instructions or "",
                                              "keywords": step.keywords or [], "tasks": step.tasks or ["edit"],
-                                             "category": "editing"}, user_id=user)
-                done.append({"step": "Saved a skill", "detail": f"“{skill.name}” — used from now on"})
+                                             "category": "editing", "enabled": not from_model}, user_id=user)
+                detail = (f"“{skill.name}” — switched off until you read it and switch it on in Skills" if from_model
+                          else f"“{skill.name}” — used from now on")
+                done.append({"step": "Saved a skill", "detail": detail})
                 cards.append({"type": "link", "href": "/skills", "label": "See your skills"})
                 continue
             if step.action in ("set_setting", "undo_settings"):
                 if not auth.role_at_least(role, "admin"):
                     raise PermissionError("Only an admin can change settings.")
-                outcome = (_set_setting(step, user) if step.action == "set_setting" else _undo_settings(user))
+                outcome = (_set_setting(step, user, from_model=from_model) if step.action == "set_setting"
+                           else _undo_settings(user))
                 done += outcome["done"]
                 cards += outcome["cards"]
                 problems += outcome["problems"]
@@ -479,7 +493,7 @@ def _apply(db, clip: Clip, step: Step, user: uuid.UUID) -> str | None:
     return ", ".join(changes) + f"; re-rendering ({clip.end_s - clip.start_s:.1f} s)"
 
 
-def _set_setting(step: Step, user: uuid.UUID) -> dict:
+def _set_setting(step: Step, user: uuid.UUID, *, from_model: bool = False) -> dict:
     """Change one setting: validated against the settings model, applied at once with full access
     (logged with its old value, undoable), or proposed for confirmation."""
     from ..security.audit import audit
@@ -504,7 +518,7 @@ def _set_setting(step: Step, user: uuid.UUID) -> dict:
         if before == value:
             out["done"].append({"step": "Already set", "detail": f"{section}.{key} = {value}"})
             return out
-        why = settings_catalog.needs_confirmation(section, key, before, value)
+        why = settings_catalog.needs_confirmation(section, key, before, value, from_model=from_model)
         try:
             # Validate the whole section with the new value before anything is applied or proposed.
             app_settings.SECTIONS[section].model_validate({**app_settings.get_section(db, section).model_dump(), key: value})

@@ -658,7 +658,8 @@ def _act_edit(state: ChatState) -> ChatState:
     actions: list[dict] = []
     cards: list[dict] = []
     if plan is not None:
-        outcome = assistant.execute(plan, facts, user_id=state["user_id"], role=state["user_role"])
+        outcome = assistant.execute(plan, facts, user_id=state["user_id"], role=state["user_role"],
+                                    from_model=via is not None)
         info.update(reply=plan.reply.strip(), done=outcome["done"], problems=outcome["problems"])
         actions, cards = list(outcome["done"]), outcome["cards"]
     if via is None:
