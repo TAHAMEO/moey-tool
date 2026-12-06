@@ -54,9 +54,14 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   CLIPFORGE's settings for each card encoder it has), the fall-back to the processor when a card
   fails mid-render (with real FFmpeg) and the speech fall-back (simulated). Encoding on a real NVIDIA,
   Intel or AMD card, and its speed there, has not been measured.
-- **Account tests (0.5.7)** are contract-tested against local fakes of the platforms' documented
-  APIs, not against the real services. Deleting a never-finished Facebook Reel is best effort (the
-  Reel is never posted either way).
+- **Account tests and posting with a real account** are contract-tested against local fakes of the
+  platforms' documented APIs; a real upload needs the owner's own accounts. Since 0.5.8 the real
+  services are also checked without an account (`installer/windows/tests/platform_check.py` on real
+  Windows): every address CLIPFORGE calls exists on the real YouTube, Instagram, Facebook, TikTok and
+  Pinterest and answers a fake sign-in with "refused", and CLIPFORGE turns each real answer into
+  *Reconnect the account*. That proves the addresses and the sign-in handling, not that a real video
+  is accepted. Deleting a never-finished Facebook Reel is best effort (the Reel is never posted either
+  way).
 
 ## Platform rules (by design, not bugs)
 

@@ -328,6 +328,12 @@ The result lists each step with ✓ or ✗ and says what to do about a problem (
 *Reconnect the account*, *Pick the board*, or *switch the Instagram account to professional*). A
 lost sign-in marks the account *reauth required*; a working test clears that mark.
 
+The same happens without a test: when a platform refuses the saved sign-in while posting or reading a
+video's numbers (for example after you removed CLIPFORGE's access in the platform's settings), the
+account shows *reauth required* in Settings and *Reconnect* on the dashboard, instead of *Connected*.
+Click **Reconnect** next to the platform. A missing permission is reported in the post's error but
+doesn't change the mark. Disconnecting an account always works, even if the platform can't be reached.
+
 ### Faster Shorts (graphics card)
 
 With *Settings → Clips & editing → Use the graphics card* on (the default), CLIPFORGE encodes

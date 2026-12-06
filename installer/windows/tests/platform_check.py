@@ -80,6 +80,8 @@ def refused_for_sign_in(call: dict) -> bool:
     if call["status"] == 401:
         return True
     body = call["body"].lower()
+    if call["status"] == 200:  # TikTok's token endpoint answers a refused renewal with 200 and an error in the body
+        return '"error"' in body and "access_token" not in body and any(w.lower() in body for w in SIGN_IN_WORDS)
     return call["status"] in (400, 403) and any(word.lower() in body for word in SIGN_IN_WORDS)
 
 
@@ -240,6 +242,9 @@ def check_account_test(recorder: Recorder, only: set[str], created: list[uuid.UU
                   f"account now '{status}': {result['summary'][:110]}")
             print("       asked: " + ("; ".join(f"{a['method']} {a['url']} -> {a['status']}" for a in answers)
                                        or "nothing (no request was sent)"))
+            for a in answers:
+                if a["status"] not in (400, 401) or not ok:  # an unusual answer: show what the platform said
+                    print(f"       answer: {a['status']} {a['body'][:300]!r}")
             if not ok:
                 print(f"       steps: {result['steps']}")
                 problems.append(f"{platform}: Test with a {case}")

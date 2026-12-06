@@ -438,3 +438,27 @@ def test_statistics_with_a_refused_sign_in_mark_the_account(social, tmp_path):
         job = db.get(Job, job_id)
         assert job.status == "failed" and "reconnect" in str(job.error).lower(), job.error
         assert db.get(SocialAccount, account_id).status == "reauth_required"
+
+
+def test_tiktok_refusing_a_renewal_with_200_and_an_error_asks_to_reconnect(monkeypatch):
+    """The real TikTok answers a refused token renewal with HTTP 200 and an error in the body (seen by
+    platform_check.py on GitHub's Windows servers): that must not count as a new sign-in."""
+    from clipforge.platforms import apps
+    from clipforge.platforms.http import PlatformError
+    from clipforge.publishing import account_test
+
+    account_id = _account("tiktok", "tt-open-1", {"access_token": "old", "refresh_token": "revoked",
+                                                  "expires_at": _later(-1)})
+    with session_scope() as db:
+        apps.save_oauth_app(db, "tiktok", client_id="clipforgecheck00", client_secret="clipforge-check-secret",
+                            relay_url=None)
+    monkeypatch.setattr(tiktok, "request", _answer(200, {"error": "invalid_grant",
+                                                         "error_description": "Refresh token is invalid or expired.",
+                                                         "log_id": "20261206000000"}))
+    with session_scope() as db, pytest.raises(PlatformError) as refused:
+        tiktok.access_token(db, db.get(SocialAccount, account_id))
+    assert refused.value.reason == "token"
+    result = account_test.run(account_id, "check")
+    assert not result["ok"] and result["reconnect"] and result["steps"][-1]["label"] == "Sign in"
+    with session_scope() as db:
+        assert db.get(SocialAccount, account_id).status == "reauth_required"
