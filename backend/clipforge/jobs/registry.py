@@ -24,6 +24,11 @@ class Cancelled(Exception):
     pass
 
 
+class LeaseLost(Cancelled):
+    """This worker no longer holds the job (its lease lapsed and the job was handed on): stop work
+    on it and leave its status alone. A Cancelled, so handlers' clean-up on cancel runs too."""
+
+
 class PauseRequested(Exception):
     pass
 
@@ -94,7 +99,9 @@ class JobContext:
         return self.flags.get("cancel", False) or self.flags.get("lost", False)
 
     def check(self) -> None:
-        """Call at safe points: raises when the user cancelled or paused."""
+        """Call at safe points: raises when the user cancelled or paused, or the job was lost."""
+        if self.flags.get("lost"):
+            raise LeaseLost()
         if self.cancelled():
             raise Cancelled()
         if self.flags.get("pause"):

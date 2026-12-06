@@ -176,6 +176,71 @@ def test_stale_lease_is_recovered():
     assert any("re-queued" in m for m in messages)
 
 
+def test_a_job_that_keeps_stopping_its_worker_fails_instead_of_looping():
+    """A step that crashes its worker (e.g. out of memory) must not be handed out forever."""
+    with session_scope() as db:
+        job_id = queue.enqueue(db, "test.child", {"n": 1}, queue="media").id
+    for round_ in (1, 2, 3):
+        claimed = queue.claim(f"doomed-{round_}", ["media"], lease_seconds=60)
+        assert claimed is not None and claimed.id == job_id, round_
+        assert claimed.attempts == 1  # an interruption is not a failed attempt
+        with session_scope() as db:
+            db.get(Job, job_id).lease_expires_at = utcnow() - timedelta(seconds=5)  # the worker died
+        queue.recover_stale()
+    job = _job(job_id)
+    assert job.status == "failed" and job.error["code"] == "worker_stopped" and job.error["interruptions"] == 3
+    assert "Retry" in job.error["message"]
+    assert queue.claim("another", ["media"], lease_seconds=60) is None  # not handed out again
+    # Retry is a fresh start, and a worker that survives finishes it.
+    with session_scope() as db:
+        queue.retry(db, job_id)
+    _drain(2)
+    job = _job(job_id)
+    assert job.status == "completed" and "interruptions" not in (job.checkpoint or {})
+
+
+@handler("test.loses_its_lease", queue="media")
+def _loses_its_lease(ctx):
+    # Meanwhile its lease lapsed (the PC slept): the job was re-queued and another worker took it.
+    with session_scope() as db:
+        db.get(Job, ctx.job_id).locked_by = "other-worker"
+    ctx.flags.update(queue.heartbeat(ctx.job_id, ctx.worker_id, 60))
+    ctx.check()
+    return {"done": True}
+
+
+def test_a_lapsed_lease_neither_cancels_nor_finishes_the_job():
+    with session_scope() as db:
+        job_id = queue.enqueue(db, "test.loses_its_lease", {}, queue="media").id
+    Worker(["media"], worker_id="sleepy-worker").run(max_jobs=1)
+    job = _job(job_id)
+    assert job.status == "running" and job.locked_by == "other-worker" and not job.cancel_requested
+    with session_scope() as db:
+        messages = [e.message for e in db.execute(select(JobEvent).where(JobEvent.job_id == job_id)).scalars()]
+    assert not any("ancel" in m for m in messages), messages
+    # Late outcomes from the worker that lost it change nothing either.
+    queue.complete(job_id, {"late": True}, worker_id="sleepy-worker")
+    assert queue.fail(job_id, {"message": "late"}, retryable=True, worker_id="sleepy-worker") == "lost"
+    queue.mark_cancelled(job_id, "late", worker_id="sleepy-worker")
+    queue.mark_waiting(job_id, label="late", worker_id="sleepy-worker")
+    job = _job(job_id)
+    assert job.status == "running" and job.locked_by == "other-worker" and not job.result
+    # The worker that holds it finishes it.
+    queue.complete(job_id, {"done": True}, worker_id="other-worker")
+    assert _job(job_id).status == "completed"
+
+
+def test_cancelling_a_running_job_still_cancels_it():
+    with session_scope() as db:
+        job_id = queue.enqueue(db, "test.child", {"n": 1}, queue="media").id
+    assert queue.claim("busy-worker", ["media"], lease_seconds=60).id == job_id
+    with session_scope() as db:
+        queue.cancel(db, job_id)
+    assert queue.heartbeat(job_id, "busy-worker", 60) == {"lost": False, "cancel": True, "pause": False}
+    queue.mark_cancelled(job_id, "Cancelled by user", worker_id="busy-worker")
+    assert _job(job_id).status == "cancelled"
+
+
 def test_dedupe_and_concurrent_claims():
     with session_scope() as db:
         first = queue.enqueue(db, "test.child", {"n": 1}, dedupe_key="same")

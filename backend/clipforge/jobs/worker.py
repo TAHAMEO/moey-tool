@@ -31,6 +31,7 @@ from .registry import (
     HANDLERS,
     Cancelled,
     JobContext,
+    LeaseLost,
     PauseRequested,
     PermanentError,
     RetryableError,
@@ -213,11 +214,13 @@ class Worker:
     def _execute(self, job: Job) -> None:
         spec = HANDLERS.get(job.type)
         if spec is None:
-            queue.fail(job.id, {"message": f"No handler registered for job type {job.type}"}, retryable=False)
+            queue.fail(job.id, {"message": f"No handler registered for job type {job.type}"}, retryable=False,
+                       worker_id=self.worker_id)
             return
         if spec.needs_secrets and not self.has_secrets:
             # Mis-routed: give it back for a worker that holds the master key.
-            queue.fail(job.id, {"message": "Worker without secrets cannot run this job"}, retryable=True)
+            queue.fail(job.id, {"message": "Worker without secrets cannot run this job"}, retryable=True,
+                       worker_id=self.worker_id)
             return
         ctx = JobContext(
             job_id=job.id, type=job.type, payload=dict(job.payload or {}), attempt=job.attempts,
@@ -230,16 +233,19 @@ class Worker:
         try:
             result = spec.fn(ctx) or {}
             label = result.pop("_label", "Completed") if isinstance(result, dict) else "Completed"
-            queue.complete(job.id, result, label=label)
+            queue.complete(job.id, result, label=label, worker_id=self.worker_id)
         except Suspend as suspend:
-            queue.mark_waiting(job.id, label=suspend.label, info=suspend.info)
+            queue.mark_waiting(job.id, label=suspend.label, info=suspend.info, worker_id=self.worker_id)
         except PauseRequested:
-            queue.mark_paused(job.id)
+            queue.mark_paused(job.id, worker_id=self.worker_id)
+        except LeaseLost:
+            log.warning("Job %s (%s): this worker's lease lapsed and the job was handed on; stopped working on it",
+                        job.id, job.type)
         except Cancelled:
-            queue.mark_cancelled(job.id, "Cancelled by user")
+            queue.mark_cancelled(job.id, "Cancelled by user", worker_id=self.worker_id)
         except PermanentError as exc:
             queue.fail(job.id, {"message": exc.user_message, "code": exc.code, **exc.details}, retryable=False,
-                       label=exc.label)
+                       label=exc.label, worker_id=self.worker_id)
         except Exception as exc:
             transient = _is_transient(exc)
             log.exception("Job %s (%s) failed%s", job.id, job.type, " (transient)" if transient else "")
@@ -252,6 +258,7 @@ class Worker:
                  "code": "exception",
                  "trace": traceback.format_exc(limit=6)[-3000:]},
                 retryable=transient,
+                worker_id=self.worker_id,
             )
         finally:
             with self._current_lock:

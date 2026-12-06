@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     worker_queues: str = "default,media"
     worker_concurrency: int = 1
     job_lease_seconds: int = 180
+    #: A job whose worker stops this many times in a row while running it fails instead of being
+    #: re-queued again (a crash or out-of-memory in that step would otherwise repeat forever).
+    job_max_interruptions: int = Field(3, ge=1, le=50)
     #: Hosts allowed for direct media URLs even though they resolve to private
     #: addresses (development/test only; ignored in production).
     ssrf_private_allowlist: Annotated[list[str], NoDecode] = Field(default_factory=list)

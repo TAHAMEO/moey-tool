@@ -152,7 +152,9 @@ def heartbeat(job_id: uuid.UUID, worker_id: str, lease_seconds: int) -> dict[str
     with session_scope() as db:
         job = db.get(Job, job_id)
         if job is None or job.locked_by != worker_id or job.status != "running":
-            return {"lost": True, "cancel": True, "pause": False}
+            # The lease lapsed and the job was handed on (or deleted): stop working on it, but leave
+            # its status alone. It is not this worker's to finish, and nobody cancelled it.
+            return {"lost": True, "cancel": False, "pause": False}
         job.heartbeat_at = utcnow()
         job.lease_expires_at = job.heartbeat_at + timedelta(seconds=lease_seconds)
         return {"lost": False, "cancel": job.cancel_requested,
@@ -195,9 +197,27 @@ def save_checkpoint(job_id: uuid.UUID, checkpoint: dict[str, Any]) -> None:
 
 
 # ------------------------------------------------------------ transitions
-def complete(job_id: uuid.UUID, result: dict[str, Any] | None = None, *, label: str = "Completed") -> None:
+def _for_transition(db: Session, job_id: uuid.UUID, worker_id: str | None) -> Job | None:
+    """The job, locked, if ``worker_id`` (None: any caller) may still change its status.
+
+    A worker's lease can lapse while it is still running (the PC slept, the database was
+    unreachable): the job is then re-queued and may already run on another worker. The first
+    worker's late result must not complete, fail, re-queue or cancel the job it no longer holds.
+    """
+    job = db.execute(select(Job).where(Job.id == job_id).with_for_update()).scalar_one_or_none()
+    if job is None or worker_id is None:
+        return job
+    if job.locked_by != worker_id or job.status != "running":
+        log.warning("Job %s is no longer held by %s (now %s, held by %s); its outcome was dropped",
+                    job_id, worker_id, job.status, job.locked_by)
+        return None
+    return job
+
+
+def complete(job_id: uuid.UUID, result: dict[str, Any] | None = None, *, label: str = "Completed",
+             worker_id: str | None = None) -> None:
     with session_scope() as db:
-        job = db.get(Job, job_id)
+        job = _for_transition(db, job_id, worker_id)
         if job is None or job.status in TERMINAL:
             return
         job.status = "completed"
@@ -213,15 +233,17 @@ def complete(job_id: uuid.UUID, result: dict[str, Any] | None = None, *, label: 
         _after_terminal(db, job)
 
 
-def fail(job_id: uuid.UUID, error: dict[str, Any], *, retryable: bool, label: str = "Failed") -> str:
-    """Record a failure; re-queue with backoff when allowed. Returns new status."""
+def fail(job_id: uuid.UUID, error: dict[str, Any], *, retryable: bool, label: str = "Failed",
+         worker_id: str | None = None) -> str:
+    """Record a failure; re-queue with backoff when allowed. Returns new status ("lost": not ours)."""
     with session_scope() as db:
-        job = db.get(Job, job_id)
+        job = _for_transition(db, job_id, worker_id)
         if job is None:
-            return "missing"
+            return "lost" if worker_id is not None else "missing"
         job.error = error
         job.locked_by = None
         job.lease_expires_at = None
+        _clear_interruptions(job)  # the worker was alive to report it
         if retryable and job.attempts < job.max_attempts and not job.cancel_requested:
             delay = min(600, 10 * (3 ** (job.attempts - 1)))
             job.status = "queued"
@@ -231,22 +253,37 @@ def fail(job_id: uuid.UUID, error: dict[str, Any], *, retryable: bool, label: st
                             message=f"Attempt {job.attempts} failed ({error.get('message', '')[:200]}); retrying in {delay}s"))
             _signal(job.queue)
             return "queued"
-        job.status = "failed"
-        job.status_label = label
-        job.finished_at = utcnow()
-        db.add(JobEvent(job_id=job_id, level="error", stage="failed", message=error.get("message", "Failed")[:2000],
-                        data={k: v for k, v in error.items() if k != "message"}))
-        _progress_event(job)
-        _after_terminal(db, job)
+        _fail_row(db, job, error, label)
         return "failed"
 
 
-def mark_waiting(job_id: uuid.UUID, *, label: str, info: dict[str, Any] | None = None) -> None:
+def _fail_row(db: Session, job: Job, error: dict[str, Any], label: str) -> None:
+    job.error = error
+    job.status = "failed"
+    job.status_label = label
+    job.finished_at = utcnow()
+    job.locked_by = None
+    job.lease_expires_at = None
+    db.add(JobEvent(job_id=job.id, level="error", stage="failed", message=error.get("message", "Failed")[:2000],
+                    data={k: v for k, v in error.items() if k != "message"}))
+    _progress_event(job)
+    _after_terminal(db, job)
+
+
+def _clear_interruptions(job: Job) -> None:
+    """The job reached a point where its worker was alive: earlier interruptions are history."""
+    if (job.checkpoint or {}).get("interruptions"):
+        job.checkpoint = {k: v for k, v in job.checkpoint.items() if k != "interruptions"}
+
+
+def mark_waiting(job_id: uuid.UUID, *, label: str, info: dict[str, Any] | None = None,
+                 worker_id: str | None = None) -> None:
     """Workflow suspended (waiting for children or for human approval)."""
     with session_scope() as db:
-        job = db.get(Job, job_id)
+        job = _for_transition(db, job_id, worker_id)
         if job is None:
             return
+        _clear_interruptions(job)
         job.status = "waiting"
         job.status_label = label
         job.locked_by = None
@@ -264,11 +301,12 @@ def mark_waiting(job_id: uuid.UUID, *, label: str, info: dict[str, Any] | None =
             _maybe_resume_parent(db, job, group)
 
 
-def mark_paused(job_id: uuid.UUID, label: str = "Paused") -> None:
+def mark_paused(job_id: uuid.UUID, label: str = "Paused", *, worker_id: str | None = None) -> None:
     with session_scope() as db:
-        job = db.get(Job, job_id)
+        job = _for_transition(db, job_id, worker_id)
         if job is None:
             return
+        _clear_interruptions(job)
         job.status = "paused"
         job.status_label = label
         job.locked_by = None
@@ -281,9 +319,9 @@ def mark_paused(job_id: uuid.UUID, label: str = "Paused") -> None:
         _progress_event(job)
 
 
-def mark_cancelled(job_id: uuid.UUID, reason: str = "Cancelled") -> None:
+def mark_cancelled(job_id: uuid.UUID, reason: str = "Cancelled", *, worker_id: str | None = None) -> None:
     with session_scope() as db:
-        job = db.get(Job, job_id)
+        job = _for_transition(db, job_id, worker_id)
         if job is None or job.status in TERMINAL:
             return
         _cancel_row(db, job, reason)
@@ -405,6 +443,7 @@ def retry(db: Session, job_id: uuid.UUID) -> Job:
     job.status = "queued"
     job.status_label = "Retrying"
     job.cancel_requested = False
+    _clear_interruptions(job)
     job.max_attempts = job.attempts + 2  # this manual retry plus one automatic retry
     job.run_after = utcnow()
     job.finished_at = None
@@ -449,7 +488,16 @@ def cancel_all_active(db: Session, *, reason: str) -> int:
 
 
 def recover_stale(lease_grace_seconds: int = 0) -> int:
-    """Re-queue running jobs whose worker stopped heart-beating."""
+    """Re-queue running jobs whose worker stopped heart-beating.
+
+    A job whose worker stops every time it runs it (a crash or out-of-memory in that step) would
+    otherwise be re-queued forever, taking a worker down with it each time. After
+    ``job_max_interruptions`` interruptions in a row it fails instead, with a reason, and waits
+    for Retry. An interruption is not a failed attempt: the retry budget is kept for real errors.
+    """
+    from ..config import get_settings
+
+    limit = get_settings().job_max_interruptions
     recovered = 0
     with session_scope() as db:
         cutoff = utcnow() - timedelta(seconds=lease_grace_seconds)
@@ -460,6 +508,19 @@ def recover_stale(lease_grace_seconds: int = 0) -> int:
             if job.cancel_requested:
                 _cancel_row(db, job, "Cancelled (worker stopped)")
                 continue
+            interruptions = int((job.checkpoint or {}).get("interruptions") or 0) + 1
+            if interruptions >= limit:
+                _fail_row(db, job, {
+                    "message": f"The worker stopped while running this step {interruptions} times in a row (it may "
+                               "have crashed or run out of memory), so it was not started again. Press Retry to try "
+                               "once more.",
+                    "code": "worker_stopped", "interruptions": interruptions,
+                }, "Stopped: the worker kept stopping")
+                log.error("Job %s (%s) interrupted %d times in a row; failed instead of re-queued",
+                          job.id, job.type, interruptions)
+                continue
+            job.checkpoint = {**(job.checkpoint or {}), "interruptions": interruptions}
+            job.attempts = max(0, job.attempts - 1)  # the next claim counts it again
             job.status = "queued"
             job.status_label = "Resuming after interruption"
             job.locked_by = None
