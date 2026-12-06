@@ -75,6 +75,10 @@ Instagram accounts, then learns from the results.
 - **Learning without fake numbers.** Only metrics the platforms return are stored; patterns are
   labelled as correlations until a randomised experiment confirms them; strategies are versioned
   and can be rolled back.
+- **Get started and What happened today.** New installs get five steps from the first video to the
+  first post, each ticked by itself when it really happens. One page per day lists what was posted,
+  what didn't work, why, and what to do about it — with *Retry* and *Reconnect* buttons; Brain Chat
+  answers "what happened today?" ([USER_GUIDE.md](docs/USER_GUIDE.md#what-happened-today)).
 - **Safety controls.** Approval-first publishing, pause, emergency stop, per-integration switches,
   spending limits, roles, audit log, encrypted secrets, SSRF protection, untrusted-content fencing.
 

@@ -4,6 +4,74 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Get started and What happened today (2026-12-06, 0.5.9)
+
+Two new features; nothing that worked before was removed. The Dashboard's old *Get set up* card is
+replaced by **Get started** (it showed a Docker command to Windows users and only knew whether
+something was connected, not whether it worked); closing the old card on a device hides the new
+guide once.
+
+**Backend** (`backend/tests/test_guide_and_report.py`, 21 tests): a fresh install shows the five steps;
+each step ticks from what really happened (a video, a Short made, an account, a test, a post);
+*In progress* and *Needs you* states (a failed video, an account to reconnect, a failed test, and
+reconnecting clears it); Shorts waiting for an OK; hiding is per person and saved; someone who did
+everything before updating never sees it; two first requests at the same moment don't fail; the
+speech-model note and the admin step; a test result is kept on the account. The report: a quiet day;
+posted / failed / made with the exact headline; the same post failing twice is one line, the same
+video failing the same way three times is one line, and a post that went out later is marked fixed;
+days follow the viewer's time zone (including a daylight-saving day of 23 hours) and the API rejects a
+bad or future date; *Needs you* order; coming up and Full automation; long reasons cut on a whole word;
+Brain Chat answers "what happened today / yesterday" with short lines and a link to the full report.
+
+The whole backend suite passes (541 passed, 6 environment-only skips). The test for two first requests
+at once was added after that run; with the other guide and report tests it passes (21 passed), and it fails
+(duplicate key) with the old save code.
+
+**In a browser** (Chromium, the production build against a real database and worker, time zone
+Asia/Karachi), 27 checks passed with no page errors:
+
+- *As the database was* (3 videos that failed: no speech model can be downloaded here): Brain Chat
+  shows Get started (2 of 5) with *Next: Make Shorts* and the reason; the menu shows *Get started 2 of
+  5* and *What happened today*; the report lists the failures with why, what to do and **Retry**;
+  ◀ opens yesterday and ▶ is off on today; **Retry** restarts the video and the guide switches to *In
+  progress* at once; the Dashboard shows the guide and *Today so far* (the old card is gone);
+  *Settings → Accounts → Test → Quick check* on a TikTok account (TikTok can't be reached from this
+  machine) shows *Last test failed* on the account and *Needs you* with TikTok's answer in Press Test;
+  Brain Chat answers "what happened today?" with a link to the report; hiding the guide removes it from
+  Brain Chat and the menu at once, it stays hidden after a reload and comes back from *Get started*.
+- *A busy day* (two posts, a failed Instagram post, a scheduled post, an account to reconnect): the
+  guide says *You're all set*; the report shows Needs you (*Reconnect Instagram*), Didn't work (with
+  *Reconnect* and *Retry*), Posted (views, the TikTok inbox note), Videos and Shorts, and Coming up —
+  and it also picked up, by itself, a real failure the worker produced meanwhile (it refused to upload
+  the seeded Short, which has no video file). Phone size: no sideways scrolling.
+- *A brand-new install* (empty database), with the updated Edge test run in Chromium: Brain Chat shows
+  *Get started 0 of 5 · Next: Add a video*; "what happened today?" answers with the link; Dashboard
+  (*Today so far*), What happened today and Get started open. (Making Shorts there failed only because
+  this machine can't download the speech model; the Windows run below does it.)
+
+**On real Windows** (the *Windows installer* workflow, [run 47638996369](https://github.com/TAHAMEO/moey-tool/actions/runs/47638996369), Windows Server
+2022 and 2025, all 6 jobs passed): the installed app in Microsoft Edge showed *Get started 0 of 5 done ·
+Next: Add a video* on a fresh install; after a spoken video attached in Brain Chat made 2 Shorts (in about
+3 minutes), Get started had ticked *Add a video* and *Make Shorts* by itself and the menu said *Get started
+2 of 5*; *What happened today* listed "talk.mp4 · Added · 2 Shorts made"; Brain Chat answered "what
+happened today?" with a link to /today; /dashboard (with *Today so far*), /today and /start opened with
+no errors. Then *Test* on a TikTok account with a fake sign-in, against the real TikTok: the account showed
+*Last test failed just now*, *Press Test* said *Needs you — The last test of TikTok said: The sign-in no
+longer works. Reconnect the account (Settings → Accounts).*, and *What happened today* showed *Reconnect
+TikTok* under *Needs you*. Everything from 0.5.8 passed again: the real-platform check, a Dailymotion link
+made 2 Shorts in 226 s, a spoken video made 2 Shorts in 181 s without AI and 263 s with Ollama, and
+install, stop, start, update and uninstall on both Windows versions. YouTube links were refused to
+GitHub's servers again ("confirm you're not a bot"), so a YouTube link still needs trying on your own PC.
+Not covered: a real post to your own accounts and a real graphics card.
+
+**Found and fixed while testing:** a long error was cut in the middle of a word (now on a whole word,
+with "…"); the same video failing three times showed three identical cards (now one, *failed 3 times*);
+the headline said "4 videos added" when every added video had failed (now only videos still being made
+count); the report said *Try again* while the video page says *Retry* (now *Retry* everywhere); Brain
+Chat's answer repeated the whole technical error (now one short line each); "from 0 new videos" under
+Shorts made from an older video; and the first visit asked for the guide twice at the same moment,
+which could fail one of the two requests (the first save now keeps whatever the other request stored).
+
 ## Real platforms without an account, real Windows (2026-12-06, 0.5.8)
 
 Posting a real video needs the owner's own YouTube, Instagram, Facebook, TikTok and Pinterest

@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { Loader2, X } from "lucide-react";
+import Link from "next/link";
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, useEffect } from "react";
 import { createPortal } from "react-dom";
 
@@ -12,27 +13,43 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   icon?: ReactNode;
 };
 
+function buttonClasses(variant: NonNullable<ButtonProps["variant"]>, size: NonNullable<ButtonProps["size"]>, className?: string) {
+  return clsx(
+    "inline-flex select-none items-center justify-center gap-2 font-medium transition-[background-color,border-color,box-shadow,filter,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0",
+    size === "sm" && "h-8 rounded-lg px-3 text-[13px]",
+    size === "md" && "h-10 rounded-xl px-4 text-sm",
+    size === "lg" && "h-12 rounded-xl px-5 text-[15px]",
+    variant === "primary" && "bg-brand text-white shadow-glow hover:brightness-110",
+    variant === "secondary" && "border border-border bg-surface text-text shadow-xs hover:border-primary/40 hover:bg-surface-2/60",
+    variant === "ghost" && "text-muted hover:bg-surface-2 hover:text-text",
+    variant === "danger" && "bg-danger text-white shadow-[0_10px_24px_-12px_var(--danger)] hover:brightness-110",
+    className,
+  );
+}
+
 export function Button({ variant = "primary", size = "md", loading, icon, className, children, disabled, ...rest }: ButtonProps) {
   return (
     <button
       {...rest}
       disabled={disabled || loading}
-      className={clsx(
-        "inline-flex select-none items-center justify-center gap-2 font-medium transition-[background-color,border-color,box-shadow,filter,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0",
-        size === "sm" && "h-8 rounded-lg px-3 text-[13px]",
-        size === "md" && "h-10 rounded-xl px-4 text-sm",
-        size === "lg" && "h-12 rounded-xl px-5 text-[15px]",
-        variant === "primary" && "bg-brand text-white shadow-glow hover:brightness-110",
-        variant === "secondary" && "border border-border bg-surface text-text shadow-xs hover:border-primary/40 hover:bg-surface-2/60",
-        variant === "ghost" && "text-muted hover:bg-surface-2 hover:text-text",
-        variant === "danger" && "bg-danger text-white shadow-[0_10px_24px_-12px_var(--danger)] hover:brightness-110",
-        className,
-      )}
+      className={buttonClasses(variant, size, className)}
     >
       {loading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : icon}
       {children}
     </button>
   );
+}
+
+/** A link that looks like a button (a <button> inside a link is not valid HTML). */
+export function LinkButton({ href, variant = "primary", size = "md", icon, className, children, onClick, external }: {
+  href: string; variant?: ButtonProps["variant"]; size?: ButtonProps["size"]; icon?: ReactNode; className?: string;
+  children: ReactNode; onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void; external?: boolean;
+}) {
+  const classes = buttonClasses(variant ?? "primary", size ?? "md", className);
+  if (external) {
+    return <a href={href} target="_blank" rel="noreferrer" className={classes} onClick={onClick}>{icon}{children}</a>;
+  }
+  return <Link href={href} className={classes} onClick={onClick}>{icon}{children}</Link>;
 }
 
 export function Card({ className, children, ...rest }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {

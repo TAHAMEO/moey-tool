@@ -82,7 +82,10 @@ def save_account(db: Session, *, platform: str, external_id: str, display_name: 
     account.display_name = display_name[:200]
     account.scopes = scopes
     account.status = "connected"
-    account.meta = {**(account.meta or {}), **meta}
+    merged = {**(account.meta or {}), **meta}
+    if isinstance(merged.get("last_test"), dict) and not merged["last_test"].get("ok"):
+        merged.pop("last_test")  # reconnected: a failed test from before is out of date
+    account.meta = merged
     if tokens.get("expires_at"):
         account.token_expires_at = datetime.fromisoformat(tokens["expires_at"])
     return account

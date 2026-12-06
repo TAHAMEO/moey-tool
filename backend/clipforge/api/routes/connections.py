@@ -63,7 +63,7 @@ def _account(a: SocialAccount) -> dict:
             "test_upload": account_test.UPLOAD_EXPLAINED.get(a.platform),
             "meta": {k: v for k, v in (a.meta or {}).items()
                      if k in ("username", "account_type", "channel_title", "email", "page_name", "boards", "board_id",
-                              "default", "label", "avatar_url")}}
+                              "default", "label", "avatar_url", "last_test")}}
 
 
 @router.get("/relay-page")

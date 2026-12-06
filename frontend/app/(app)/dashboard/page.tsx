@@ -1,16 +1,18 @@
 "use client";
 
-import { Activity, CalendarClock, CheckCircle2, Circle, Clapperboard, DollarSign, Gauge, OctagonPause, Pause, Play, Send, ShieldAlert, X } from "lucide-react";
+import clsx from "clsx";
+import { Activity, AlertTriangle, CalendarClock, Clapperboard, DollarSign, Gauge, OctagonPause, Pause, Play, Send, ShieldAlert } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { formatWhen } from "@/components/schedule";
+import { useState } from "react";
+import { GuideCard, useGuide } from "@/components/GettingStarted";
+import { browserZone, formatWhen } from "@/components/schedule";
 import { Badge, StatusBadge, StepProgress } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, Modal, PageHeader, ProgressBar, SectionHeader, Skeleton, Stat, Toggle } from "@/components/ui";
 import { api, money, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { JobSummary, ProjectSummary, ScheduleItem, YouTubeQuota } from "@/lib/types";
+import type { DayReport, JobSummary, ProjectSummary, ScheduleItem, YouTubeQuota } from "@/lib/types";
 
 const JOB_NAMES: Record<string, string> = {
   "workflow.video": "Video production", "workflow.publish": "Publishing", "batch.ingest_file": "Taking in a video from a watched folder",
@@ -21,53 +23,35 @@ type Usage = { today_usd: number; month_usd: number; budgets: { daily: number; m
 type Connections = { accounts: { platform: string; status: string }[]; youtube_quota_remaining: number; youtube_quota?: YouTubeQuota };
 type Diagnostics = Record<string, { ok?: boolean; [k: string]: unknown }>;
 
-/** First-run guidance; disappears when everything is done (or when dismissed on this device). */
-function SetupChecklist({ connections, projects, diagnostics }: {
-  connections: Connections | null; projects: ProjectSummary[] | null; diagnostics: Diagnostics | null;
-}) {
-  const { can } = useAuth();
-  const { data: providers } = useResource<{ connections: unknown[] }>("/providers");
-  const [dismissed, setDismissed] = useState(true);
-  useEffect(() => {
-    try { setDismissed(localStorage.getItem("cf-setup-dismissed") === "1"); } catch { setDismissed(false); }
-  }, []);
-  if (!connections || !projects || !providers || dismissed) return null;
-  // Transcription runs in the media workers, which report their engines in their heartbeats.
-  const engines = (diagnostics?.workers as { media_transcription_engines?: string[] } | undefined)?.media_transcription_engines;
-  const has = (platform: string) => connections.accounts.some((a) => a.platform === platform);
-  const steps = [
-    ...(can("admin") && engines ? [{ done: engines.length > 0, label: "Install the speech-recognition model",
-      hint: "On the server: docker compose exec worker clipforge download-models --vosk", href: null }] : []),
-    { done: providers.connections.length > 0, label: "Connect an AI service (optional)",
-      hint: "Smarter titles and answers. Everything else already runs locally.", href: "/connections" },
-    { done: has("youtube"), label: "Connect your YouTube channel", hint: "To publish Shorts and read analytics.", href: "/settings#connections" },
-    { done: has("instagram"), label: "Connect Instagram", hint: "A Business or Creator account, to publish Reels.", href: "/settings#connections" },
-    { done: projects.length > 0, label: "Make your first clips", hint: "Paste a link in Brain Chat.", href: "/" },
-  ];
-  if (steps.every((step) => step.done)) return null;
-  const doneCount = steps.filter((step) => step.done).length;
+/** Today in one look. The full report (why things failed and what to do) is on What happened today. */
+function TodaySoFar() {
+  const { data: report } = useResource<DayReport>(`/report/day?tz=${encodeURIComponent(browserZone())}`, { poll: 30000 });
   return (
-    <Card className="mt-6 p-5">
-      <div className="flex items-start justify-between gap-3">
-        <SectionHeader title="Get set up" description={`${doneCount} of ${steps.length} done`} />
-        <button aria-label="Hide setup steps" className="rounded-lg p-1 text-faint hover:bg-surface-2 hover:text-text"
-          onClick={() => { try { localStorage.setItem("cf-setup-dismissed", "1"); } catch { /* private mode */ } setDismissed(true); }}>
-          <X className="size-4" />
-        </button>
-      </div>
-      <ul className="space-y-2.5">
-        {steps.map((step) => (
-          <li key={step.label} className="flex items-start gap-2.5">
-            {step.done ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <Circle className="mt-0.5 size-4 shrink-0 text-faint" />}
-            <div className="min-w-0 text-[13px]">
-              {step.href && !step.done
-                ? <Link href={step.href} className="font-medium hover:text-primary">{step.label} →</Link>
-                : <span className={step.done ? "text-muted line-through" : "font-medium"}>{step.label}</span>}
-              {!step.done && <p className="mt-0.5 break-words text-[12px] text-muted">{step.hint}</p>}
-            </div>
-          </li>
-        ))}
-      </ul>
+    <Card className="p-5" role="region" aria-label="Today so far">
+      <SectionHeader title="Today so far" action={<Link href="/today" className="text-[13px] font-medium text-primary">Full report →</Link>} />
+      {!report && <Skeleton className="h-20" />}
+      {report && (
+        <>
+          <p className="text-[13px] text-muted">{report.headline}</p>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            {([["Posted", report.summary.posted], ["Didn't work", report.summary.failed], ["Shorts made", report.summary.shorts_made]] as const).map(([label, n]) => (
+              <div key={label} className="rounded-xl bg-surface-2/60 px-1 py-2.5">
+                <p className={clsx("text-[20px] font-semibold leading-tight tabular-nums", label === "Didn't work" && n > 0 && "text-danger")}>{n}</p>
+                <p className="mt-0.5 text-[11px] text-muted">{label}</p>
+              </div>
+            ))}
+          </div>
+          {report.needs_you.length > 0 && (
+            <Link href="/today" className="mt-3 flex items-start gap-2 rounded-xl bg-warning-soft p-3 text-[13px] text-warning hover:brightness-105">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              <span>
+                <span className="font-medium">{report.needs_you[0].title}</span>
+                {report.needs_you.length > 1 ? ` and ${report.needs_you.length - 1} more thing${report.needs_you.length > 2 ? "s" : ""}` : ""}
+              </span>
+            </Link>
+          )}
+        </>
+      )}
     </Card>
   );
 }
@@ -113,6 +97,7 @@ export default function DashboardPage() {
   const { data: connections } = useResource<Connections>("/connections");
   const { data: settings, reload: reloadSettings } = useResource<{ control: { paused: boolean; emergency_stop: boolean }; publishing: { force_publish: boolean } }>("/settings");
   const { data: diagnostics } = useResource<Diagnostics>(can("admin") ? "/diagnostics" : null, { poll: 30000 });
+  const { guide, setHidden } = useGuide();
   const [confirmStop, setConfirmStop] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -156,7 +141,10 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      <SetupChecklist connections={connections} projects={projects} diagnostics={diagnostics} />
+      {guide && !guide.hidden && (
+        <GuideCard guide={guide} className="mt-6"
+          onHide={() => setHidden(true).catch((err) => toast("error", err instanceof Error ? err.message : "Could not hide it"))} />
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -209,6 +197,8 @@ export default function DashboardPage() {
         </div>
 
         <div className="space-y-6">
+          <TodaySoFar />
+
           <Card className="p-5">
             <SectionHeader title="Controls" description="Stop everything instantly if you need to." />
             {control_ && (

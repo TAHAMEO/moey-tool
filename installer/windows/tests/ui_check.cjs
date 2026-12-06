@@ -1,14 +1,16 @@
 // The installed app in real Microsoft Edge, clicked through the way the owner uses it: a video is attached in
 // Brain Chat, the Shorts are made, Force publish is tried on the video page and in My Videos, Brain Chat is told to
 // switch Force publish off, a clip is rated (Like + a reason) and shows up in "What you like", Settings says what
-// makes the Shorts (graphics card or processor), and every page is opened. Any page crash, server error (5xx) or
+// makes the Shorts (graphics card or processor), Get started ticks its steps by itself, What happened today lists
+// the Shorts made (and Brain Chat answers "what happened today?"), and every page is opened. Any page crash, server error (5xx) or
 // "please sign in" (401), and any check that fails, fails the test. Screenshots of every step are saved.
 //
 //   node ui_check.cjs VIDEO SCREENSHOT_DIR [--base http://127.0.0.1:3000] [--minutes 30]
 //   node ui_check.cjs --part accounts SCREENSHOT_DIR
 //
 // --part accounts: Settings -> Accounts -> Test on the TikTok account platform_check.py --keep-tiktok left (its
-// sign-in is fake): the real TikTok refuses it and the window has to say so, with a Reconnect button. Run after the
+// sign-in is fake): the real TikTok refuses it and the window has to say so, with a Reconnect button; the failed
+// test then shows on the account, in Get started and in What happened today ("Needs you"). Run after the
 // main part, so Force publish above still sees no connected account. The account is disconnected afterwards.
 //
 // Needs playwright-core (npm i playwright-core) and Microsoft Edge; it uses Edge as installed, nothing is downloaded.
@@ -89,6 +91,13 @@ async function check(name, fn) {
     await noCrashScreen();
     await snap("brain-chat");
   });
+  await check("Get started: a fresh install shows the guide on Brain Chat (0 of 5, first: Add a video)", async () => {
+    const card = page.getByRole("region", { name: "Get started" });
+    await card.waitFor();
+    const text = (await card.innerText()).replace(/\s+/g, " ");
+    log(`     ${text.slice(0, 200)}`);
+    if (!/0 of 5 done/.test(text) || !/Next: Add a video/.test(text)) throw new Error(`expected "0 of 5 done" and "Next: Add a video", got: ${text.slice(0, 200)}`);
+  });
   await check("a video is attached and Brain Chat is asked for Shorts", async () => {
     const before = new Set((await api("GET", "/jobs?limit=50")).filter((j) => j.type === "workflow.video").map((j) => j.id));
     await page.locator('input[type="file"]').first().setInputFiles(video);
@@ -119,6 +128,27 @@ async function check(name, fn) {
 
   // 2. The video page: clips are there and Force publish works (with no account connected it must say why).
   if (projectId) {
+    await check("Get started ticks Add a video and Make Shorts by itself (2 of 5)", async () => {
+      await page.goto(base + "/start", { waitUntil: "networkidle" });
+      await page.getByRole("list", { name: "Steps", exact: true }).waitFor();
+      for (const step of ["video", "shorts"]) {
+        const state = await page.locator(`li[data-step='${step}']`).getAttribute("data-state");
+        if (state !== "done") throw new Error(`the ${step} step should be done, but is ${state}`);
+      }
+      const pill = (await page.locator("aside a[href='/start']").first().innerText()).replace(/\s+/g, " ");
+      log(`     menu: ${pill}`);
+      await snap("get-started");
+      if (!/2 of 5/.test(pill)) throw new Error(`the menu should say 2 of 5, it says: ${pill}`);
+    });
+    await check("What happened today lists the Shorts just made", async () => {
+      await page.goto(base + "/today", { waitUntil: "networkidle" });
+      const videos = page.getByRole("region", { name: "Videos and Shorts" });
+      await videos.waitFor();
+      const text = (await videos.innerText()).replace(/\s+/g, " ");
+      log(`     ${text.slice(0, 200)}`);
+      await snap("what-happened-today");
+      if (!/\d+ Shorts? made/.test(text)) throw new Error(`no "Shorts made" line: ${text.slice(0, 200)}`);
+    });
     await check("the video page shows the clips and the Force publish bar", async () => {
       await page.goto(`${base}/videos/${projectId}`, { waitUntil: "networkidle" });
       await page.getByRole("button", { name: "Select all" }).waitFor();
@@ -215,9 +245,20 @@ async function check(name, fn) {
     const settings = await api("GET", "/settings");
     if (settings.publishing.force_publish) throw new Error("Force publish is still on");
   });
+  await check("Brain Chat: \"what happened today?\" answers with a link to the full report", async () => {
+    await page.goto(base + "/", { waitUntil: "networkidle" });
+    await page.getByLabel("Message the Brain").fill("what happened today?");
+    await page.getByRole("button", { name: "Send" }).click();
+    const link = page.getByRole("link", { name: "Open the full report" }).last();
+    await link.waitFor({ timeout: 5 * 60_000 });
+    await snap("brain-chat-today");
+    const href = await link.getAttribute("href");
+    if (href !== "/today") throw new Error(`the link goes to ${href}`);
+  });
 
   // 5. Every other page opens without an error.
-  for (const [route, expect] of [["/dashboard", null], ["/schedule", null], ["/autopilot", null], ["/connections", null],
+  for (const [route, expect] of [["/dashboard", /Today so far/], ["/today", null], ["/start", /Get started/],
+                                 ["/schedule", null], ["/autopilot", null], ["/connections", null],
                                  ["/skills", null], ["/learning", null], ["/settings", /Abdul Ahad[\s\S]*Taha Amin|Taha Amin[\s\S]*Abdul Ahad/]]) {
     await check(`${route} opens`, async () => {
       await page.goto(base + route, { waitUntil: "networkidle" });
@@ -259,6 +300,31 @@ async function check(name, fn) {
       const status = (await api("GET", "/connections")).accounts.find((a) => a.id === fake.id).status;
       if (status !== "reauth_required") throw new Error(`the account should be marked for reconnecting, but is ${status}`);
     });
+    if (fake) {
+      await check("the failed test shows on the account, in Get started and in What happened today", async () => {
+        const row = page.locator("div", { hasText: CHECK_ACCOUNT }).filter({ has: page.locator("[data-last-test]") }).last();
+        const label = row.locator("[data-last-test]").first();
+        await label.waitFor();
+        log(`     account: ${await label.innerText()}`);
+        if (await label.getAttribute("data-last-test") !== "failed") throw new Error(`the account says: ${await label.innerText()}`);
+        await page.goto(base + "/start", { waitUntil: "networkidle" });
+        const step = page.locator("li[data-step='test']");
+        await step.waitFor();
+        const said = (await step.innerText()).replace(/\s+/g, " ");
+        log(`     Get started: ${said.slice(0, 200)}`);
+        await snap("get-started-test-failed");
+        if (await step.getAttribute("data-state") !== "problem" || !/The last test of TikTok said/.test(said)) {
+          throw new Error(`Press Test should say what the test found, it says: ${said.slice(0, 200)}`);
+        }
+        await page.goto(base + "/today", { waitUntil: "networkidle" });
+        const needs = page.getByRole("region", { name: "Needs you" });
+        await needs.waitFor();
+        const text = (await needs.innerText()).replace(/\s+/g, " ");
+        log(`     Needs you: ${text.slice(0, 200)}`);
+        await snap("today-needs-you");
+        if (!/Reconnect TikTok/.test(text)) throw new Error(`"Needs you" should ask to reconnect TikTok: ${text.slice(0, 200)}`);
+      });
+    }
     if (fake) await api("DELETE", `/connections/${fake.id}`).catch((err) => notes.push(`could not disconnect the check's account: ${err.message}`));
   }
 

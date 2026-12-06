@@ -33,7 +33,8 @@ on your PC.
    | 6 | starts CLIPFORGE and checks that it answers | under a minute |
 
 4. On the last page, keep *Open CLIPFORGE now* ticked. CLIPFORGE opens at http://localhost:3000 —
-   no account to create. Follow the *Get set up* list on the Dashboard.
+   no account to create. Follow **Get started** on Brain Chat: five steps from your first video to your
+   first post, each ticked by itself when it happens (see [USER_GUIDE.md](USER_GUIDE.md#first-steps-get-started)).
 
 The log is `install.log` in the installation folder. If anything fails, run setup again: it
 continues where it stopped and keeps everything already done.

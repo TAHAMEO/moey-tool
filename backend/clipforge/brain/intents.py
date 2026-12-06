@@ -145,10 +145,28 @@ class ParsedRequest:
     force: bool = False
     #: "turn force publish on/off": switch the setting itself (True/False), no AI model needed.
     force_switch: bool | None = None
+    #: "what happened today / yesterday": which day's report (0 = today, 1 = yesterday).
+    days_ago: int = 0
     confidence: float = 0.9
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+#: "What happened today?", "what did you post yesterday?", "daily report": the day's report (services/daily_report.py).
+TODAY_RE = re.compile(
+    r"\b(what('?s| has| have)?\s+(happened|been happening|gone on|went on|been done)"
+    r"|what (did|have) (you|clipforge|it) (do|done|post|posted|publish|published|make|made)"
+    r"|what (was|got|went|has been|have been|were) (posted|published|made|out|done)"
+    r"|what (failed|went wrong|didn'?t work|broke)|anything (fail|failed|go wrong|went wrong))\b.*\b(today|yesterday|so far)\b"
+    r"|\b(daily|today'?s|yesterday'?s|day'?s|end of (the )?day) (report|summary|recap|update)\b"
+    r"|\b(report|summary|recap|rundown) (for|of|on) (today|yesterday|the day)\b",
+    re.IGNORECASE)
+
+
+def report_days_ago(lower: str) -> int:
+    """0 for today, 1 for yesterday."""
+    return 1 if re.search(r"\byesterday\b", lower) else 0
 
 
 PERFECT_RE = re.compile(r"\bperfect\b(?:\s+(\d{2})(?:[- ]?(?:s|sec|secs|second|seconds))?)?|\b(\d{2})[- ]?(?:s|sec|second)s?\s+"
@@ -318,6 +336,10 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     # --- memory ---------------------------------------------------------------
     if re.search(r"\b(forget|delete (the |that |this )?(memory|preference)|remove (that|the) (memory|preference))\b", lower):
         return ParsedRequest("forget", **base)
+
+    # --- the day's report ("what happened today?") ----------------------------------
+    if TODAY_RE.search(lower):
+        return ParsedRequest("today", days_ago=report_days_ago(lower), **base)
 
     # --- how CLIPFORGE works: any setting (the assistant changes it; "from now on" included) ----
     if wants_settings(text) and not clip_refs(text):

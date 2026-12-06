@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Input, Label, Modal, Select } from "@/components/ui";
-import { api, formatDate } from "@/lib/api";
+import { api, formatDate, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AccountTestResult, ConnectionsResponse, JobSummary, SocialAccount, SocialAppStatus } from "@/lib/types";
@@ -383,6 +383,13 @@ export function AccountsSection() {
                     {accounts.length > 1 && (a.meta?.default ? <Badge tone="primary">Default</Badge>
                       : can("admin") && <button className="text-[12px] text-primary underline-offset-2 hover:underline" onClick={() => updateAccount(a, { default: true })}>Make default</button>)}
                     <span className="text-[12px] text-faint">since {formatDate(a.connected_at)}</span>
+                    {a.meta?.last_test && (
+                      <span className={clsx("flex items-center gap-1 text-[12px]", a.meta.last_test.ok ? "text-success" : "text-warning")}
+                        title={a.meta.last_test.summary} data-last-test={a.meta.last_test.ok ? "ok" : "failed"}>
+                        {a.meta.last_test.ok ? <CheckCircle2 className="size-3.5" /> : <XCircle className="size-3.5" />}
+                        {a.meta.last_test.ok ? "Test passed" : "Last test failed"} {timeAgo(a.meta.last_test.at)}
+                      </span>
+                    )}
                     {a.platform === "pinterest" && (a.meta?.boards?.length ?? 0) > 0 && (
                       <span className="flex items-center gap-1.5 text-[12px] text-muted">board
                         <Select value={a.meta?.board_id ?? ""} onChange={(v) => updateAccount(a, { board_id: v })}
