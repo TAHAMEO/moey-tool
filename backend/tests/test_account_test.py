@@ -159,6 +159,30 @@ def test_a_lost_sign_in_asks_to_reconnect(social):  # noqa: F811
     result = account_test.run(account_id, "check")
     assert not result["ok"] and result["reconnect"]
     assert "Reconnect the account" in result["summary"]
+    with session_scope() as db:  # the account list and the dashboard say so too
+        assert db.get(SocialAccount, account_id).status == "reauth_required"
+
+
+def test_a_refused_youtube_sign_in_is_marked_and_a_working_test_clears_it(platforms):
+    account_id = connect("youtube", "UC_OWNER")
+    platforms.auth_error = True
+    result = account_test.run(account_id, "upload")
+    assert not result["ok"] and result["reconnect"] and "Reconnect the account" in result["summary"]
+    with session_scope() as db:
+        assert db.get(SocialAccount, account_id).status == "reauth_required"
+    platforms.auth_error = False  # reconnected
+    assert account_test.run(account_id, "check")["ok"]
+    with session_scope() as db:
+        assert db.get(SocialAccount, account_id).status == "connected"
+
+
+def test_a_missing_permission_does_not_mark_the_account(platforms):
+    account_id = connect("youtube", "UC_OWNER")
+    platforms.insert_error = "forbidden"  # 403: the sign-in works, it just may not upload
+    result = account_test.run(account_id, "upload")
+    assert not result["ok"] and "missing a permission" in result["summary"]
+    with session_scope() as db:
+        assert db.get(SocialAccount, account_id).status == "connected"
 
 
 def test_a_missing_token_marks_the_account_for_reconnecting(social):  # noqa: F811

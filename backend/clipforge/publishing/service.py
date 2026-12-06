@@ -43,7 +43,7 @@ from ..db.models import (
 )
 from ..ingestion.urls import display_name
 from ..platforms import google, instagram, youtube
-from ..platforms.http import PlatformError
+from ..platforms.http import PlatformError, sign_in_refused
 from ..services import app_settings, control
 from ..storage import get_storage, sha256_file
 
@@ -88,6 +88,17 @@ def account_name(platform: str) -> str:
     """What the owner connects to publish on a platform, in their words."""
     return {"youtube": "YouTube channel", "instagram": "Instagram professional account",
             "facebook": "Facebook Page"}.get(platform, f"{display_name(platform)} account")
+
+
+def mark_needs_reconnect(account_id: uuid.UUID) -> None:
+    """The platform refused this account's sign-in: show "reconnect" everywhere (Settings, the dashboard)
+    instead of "connected" while every post fails. Reconnecting the account clears it."""
+    with session_scope() as db:
+        account = db.get(SocialAccount, account_id)
+        if account is not None and account.status == "connected":
+            account.status = "reauth_required"
+            log.info("%s account %s: the platform refused its sign-in; marked for reconnecting", account.platform,
+                     account_id)
 
 
 def account_for(db, package: OutputPackage) -> SocialAccount | None:
@@ -588,6 +599,7 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
                                code="upload_limit", reschedule_at=utcnow() + UPLOAD_LIMIT_RETRY) from exc
         if exc.reason == "quota" and prep.platform in social_publish.PUBLISHERS:
             raise social_publish.quota_retry(prep.platform, exc) from exc
-        if exc.reason in ("reauth", "token") or exc.status in (401,):
+        if sign_in_refused(exc):
+            mark_needs_reconnect(prep.account_id)
             raise PublishError(f"{prep.platform.title()} access expired; reconnect the account.", code="reauth") from exc
         raise PublishError(str(exc), code="platform", retryable=exc.retryable) from exc

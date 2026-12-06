@@ -31,7 +31,7 @@ from pathlib import Path
 from ..db.base import session_scope
 from ..db.models import SocialAccount
 from ..platforms import facebook, google, instagram, pinterest, tiktok, youtube
-from ..platforms.http import PlatformError
+from ..platforms.http import PlatformError, sign_in_refused
 
 log = logging.getLogger(__name__)
 
@@ -84,8 +84,7 @@ def explain(exc: PlatformError) -> tuple[str, bool]:
     """A platform error in plain words, and whether reconnecting the account is the fix."""
     reason = str(exc.reason or "")
     text = str(exc)
-    if reason in ("token", "reauth", "access_token_invalid") or exc.status == 401 \
-            or "reconnect" in text.lower() or "invalid_grant" in text:
+    if sign_in_refused(exc) or "reconnect" in text.lower() or "invalid_grant" in text:
         return "The sign-in no longer works. Reconnect the account (Settings → Accounts).", True
     if reason == "uploadLimitExceeded":
         return ("YouTube's own daily upload limit for this channel is reached (it is not a problem with the "
@@ -284,7 +283,7 @@ def run(account_id: uuid.UUID, mode: str = "check", *, on_step: Callable[[str], 
             raise _Stop("Test", "Only accounts CLIPFORGE posts to can be tested.")
         token = _token(account_id, platform)
         steps.ok("Sign in", "the saved sign-in works")
-        current = "Read the account"
+        current = {"youtube": "Read the channel", "facebook": "Read the Page"}.get(platform, "Read the account")
         try:
             _check(platform, token, external_id, meta, steps)
             if mode == "upload":
@@ -294,6 +293,10 @@ def run(account_id: uuid.UUID, mode: str = "check", *, on_step: Callable[[str], 
                 left_behind = _upload(account_id, platform, token, external_id, path, steps, cancelled)["left_behind"]
         except PlatformError as exc:
             message, reconnect = explain(exc)
+            if sign_in_refused(exc):  # the account list and the dashboard say "reconnect" too
+                from .service import mark_needs_reconnect
+
+                mark_needs_reconnect(account_id)
             raise _Stop(current, message, reconnect=reconnect) from exc
         _mark_connected(account_id)
     except _Stop as stop:

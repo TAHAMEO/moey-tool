@@ -1,9 +1,15 @@
 // The installed app in real Microsoft Edge, clicked through the way the owner uses it: a video is attached in
 // Brain Chat, the Shorts are made, Force publish is tried on the video page and in My Videos, Brain Chat is told to
-// switch Force publish off, and every page is opened. Any page crash, server error (5xx) or "please sign in"
-// (401), and any check that fails, fails the test. Screenshots of every step are saved.
+// switch Force publish off, a clip is rated (Like + a reason) and shows up in "What you like", Settings says what
+// makes the Shorts (graphics card or processor), and every page is opened. Any page crash, server error (5xx) or
+// "please sign in" (401), and any check that fails, fails the test. Screenshots of every step are saved.
 //
 //   node ui_check.cjs VIDEO SCREENSHOT_DIR [--base http://127.0.0.1:3000] [--minutes 30]
+//   node ui_check.cjs --part accounts SCREENSHOT_DIR
+//
+// --part accounts: Settings -> Accounts -> Test on the TikTok account platform_check.py --keep-tiktok left (its
+// sign-in is fake): the real TikTok refuses it and the window has to say so, with a Reconnect button. Run after the
+// main part, so Force publish above still sees no connected account. The account is disconnected afterwards.
 //
 // Needs playwright-core (npm i playwright-core) and Microsoft Edge; it uses Edge as installed, nothing is downloaded.
 // Nothing is ever posted: with no account connected (a test computer) Force publish has to say what to connect;
@@ -17,8 +23,10 @@ const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : fallback; };
 const base = option("--base", "http://127.0.0.1:3000").replace(/\/$/, "");
 const minutes = Number(option("--minutes", "30"));
-const [video, shots] = args;
-if (!video || !shots) { console.error("usage: node ui_check.cjs VIDEO SCREENSHOT_DIR"); process.exit(2); }
+const part = option("--part", "main");
+const [video, shots] = part === "accounts" ? [null, args[0]] : args;
+if ((!video && part !== "accounts") || !shots) { console.error("usage: node ui_check.cjs VIDEO SCREENSHOT_DIR | --part accounts SCREENSHOT_DIR"); process.exit(2); }
+const CHECK_ACCOUNT = "CLIPFORGE real-platform check";  // platform_check.py's fake account
 fs.mkdirSync(shots, { recursive: true });
 
 const problems = [];   // things that fail the test
@@ -67,6 +75,11 @@ async function check(name, fn) {
     const text = await page.locator("body").innerText();
     if (/Application error|Unhandled Runtime Error|Internal Server Error/.test(text)) throw new Error("the page shows an error screen");
   };
+
+  if (part === "accounts") {
+    await accountTest();
+    return finish();
+  }
 
   // 1. Brain Chat: attach the video and ask for Shorts.
   let projectId = null;
@@ -137,7 +150,50 @@ async function check(name, fn) {
       const settings = await api("GET", "/settings");
       if (!settings.publishing.force_publish) throw new Error("Force publish was not switched on");
     });
+    await check("the video page: Like a clip and say why (Great start)", async () => {
+      const before = (await api("GET", "/learning/taste")).liked;
+      await page.goto(`${base}/videos/${projectId}`, { waitUntil: "networkidle" });
+      await page.getByText("Do you like this clip?").first().waitFor();
+      // A clip not rated yet (pressing Like on a liked clip takes the Like back).
+      const like = await page.getByRole("button", { name: "Like", exact: true, pressed: false }).first().elementHandle();
+      await like.click();
+      await page.waitForFunction((el) => el.getAttribute("aria-pressed") === "true" && !el.disabled, like);
+      const reason = await like.evaluateHandle((el) => [...el.closest("div.rounded-xl").querySelectorAll("button")]
+        .find((b) => b.textContent.trim() === "Great start"));
+      await reason.click();
+      await page.waitForFunction((el) => el.getAttribute("aria-pressed") === "true" && !el.disabled, reason);
+      await snap("clip-liked");
+      for (let i = 0; i < 20; i += 1) {
+        const taste = await api("GET", "/learning/taste");
+        if (taste.liked === before + 1) return;
+        await sleep(500);
+      }
+      throw new Error("the Like was not saved");
+    });
   }
+
+  await check("Learning Center: \"What you like\" counts the Like", async () => {
+    await page.goto(base + "/learning", { waitUntil: "networkidle" });
+    const section = page.locator("section", { hasText: "What you like" }).first();
+    const badge = section.locator("span", { hasText: /\d+ liked/ }).first();
+    await badge.waitFor();
+    const liked = Number(/(\d+) liked/.exec(await badge.innerText())[1]);
+    log(`     What you like: ${liked} liked`);
+    await snap("what-you-like");
+    if (projectId && liked < 1) throw new Error("the Like from the video page is not counted");
+  });
+
+  await check("Settings: the graphics-card switch says what makes the Shorts", async () => {
+    await page.goto(base + "/settings", { waitUntil: "networkidle" });
+    await page.getByText("Use the graphics card").first().waitFor();
+    const note = page.getByText(/^Now used — making Shorts:/).first();
+    await note.waitFor();
+    const said = (await note.innerText()).replace(/\s+/g, " ");
+    log(`     ${said}`);
+    await note.scrollIntoViewIfNeeded();
+    await snap("graphics-card");
+    if (!/making Shorts: \S/.test(said) || !/speech to text: \S/.test(said)) throw new Error(`incomplete: ${said}`);
+  });
 
   // 3. My Videos: the Force publish button puts the list in select mode.
   await check("My Videos: Force publish button and select mode", async () => {
@@ -177,12 +233,43 @@ async function check(name, fn) {
     if (missing.length) throw new Error(`not shown: ${missing.join(", ")}`);
   });
 
-  await browser.close();
-  if (notes.length) { console.log(`\nconsole errors (${notes.length}):`); for (const n of [...new Set(notes)].slice(0, 40)) console.log("  " + n); }
-  if (problems.length) {
-    console.log(`\nFAILED (${problems.length}):`);
-    for (const p of [...new Set(problems)]) console.log("  " + p);
-    process.exit(1);
+  return finish();
+
+  async function accountTest() {
+    let fake = null;
+    await check("Settings → Accounts → Test: TikTok refuses the sign-in and the window says Reconnect", async () => {
+      fake = (await api("GET", "/connections")).accounts.find((a) => a.display_name === CHECK_ACCOUNT);
+      if (!fake) throw new Error("the check's TikTok account is missing (run platform_check.py --keep-tiktok first)");
+      await page.goto(base + "/settings#connections", { waitUntil: "networkidle" });
+      const row = page.locator("div", { hasText: CHECK_ACCOUNT }).filter({ has: page.getByRole("button", { name: "Test", exact: true }) }).last();
+      await row.getByRole("button", { name: "Test", exact: true }).click();
+      await page.getByText(`Test ${CHECK_ACCOUNT}`).waitFor();
+      await page.getByRole("button", { name: "Quick check" }).click();
+      const summary = page.getByText(/^(Not working|Working):/).first();
+      await summary.waitFor({ timeout: 3 * 60_000 });
+      const said = await summary.innerText();
+      log(`     the window said: ${said}`);
+      await snap("account-test");
+      if (!/^Not working/.test(said) || !/Reconnect the account/.test(said)) throw new Error(`expected "Reconnect the account", got: ${said}`);
+      await page.getByRole("button", { name: `Reconnect ${CHECK_ACCOUNT}` }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByText(`Test ${CHECK_ACCOUNT}`).waitFor({ state: "detached" });
+      await row.getByText("reauth required").waitFor();
+      await snap("account-reconnect-badge");
+      const status = (await api("GET", "/connections")).accounts.find((a) => a.id === fake.id).status;
+      if (status !== "reauth_required") throw new Error(`the account should be marked for reconnecting, but is ${status}`);
+    });
+    if (fake) await api("DELETE", `/connections/${fake.id}`).catch((err) => notes.push(`could not disconnect the check's account: ${err.message}`));
   }
-  console.log("\nOK: every step worked in Microsoft Edge");
+
+  async function finish() {
+    await browser.close();
+    if (notes.length) { console.log(`\nconsole errors (${notes.length}):`); for (const n of [...new Set(notes)].slice(0, 40)) console.log("  " + n); }
+    if (problems.length) {
+      console.log(`\nFAILED (${problems.length}):`);
+      for (const p of [...new Set(problems)]) console.log("  " + p);
+      process.exit(1);
+    }
+    console.log("\nOK: every step worked in Microsoft Edge");
+  }
 })().catch((err) => { console.error("FAILED:", err); process.exit(1); });

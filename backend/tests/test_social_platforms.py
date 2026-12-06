@@ -363,3 +363,14 @@ def test_a_downloaded_videos_real_title_replaces_the_stand_in(owner_client):
     video_workflow._adopt_title(project_id, "Office Christmas Party Review")
     video_workflow._adopt_title(project_id, "A later title")  # only the stand-in is replaced, once
     assert owner_client.get(f"/api/projects/{project_id}").json()["title"] == "Office Christmas Party Review"
+
+
+def test_a_tiktok_account_can_be_disconnected_without_the_sign_in_app(owner_client, social):
+    """Disconnecting must always work locally: with no TikTok sign-in app set up (e.g. it was removed first),
+    the revoke at TikTok can't be sent, but the account is still removed (it used to fail with a server error)."""
+    account_id = _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh",
+                                                  "expires_at": _later()})
+    removed = owner_client.delete(f"/api/connections/{account_id}")
+    assert removed.status_code == 200, removed.text
+    with session_scope() as db:
+        assert db.get(SocialAccount, account_id) is None

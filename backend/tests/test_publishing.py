@@ -158,6 +158,21 @@ def test_quota_exhaustion_reschedules_instead_of_failing(platforms, tmp_path):
         assert db.get(OutputPackage, package_id).status == "scheduled"
 
 
+def test_a_refused_sign_in_marks_the_account_for_reconnecting(platforms, tmp_path):
+    """Found by sending CLIPFORGE's requests to the real YouTube with a sign-in it refuses: the post failed
+    with "reconnect" but Settings and the dashboard still said "Connected"."""
+    from clipforge.db.models import SocialAccount
+
+    account_id = connect("youtube", "UC_OWNER")
+    package_id = _make_package(tmp_path, "youtube")
+    platforms.auth_error = True
+    job = _publish(package_id)
+    assert job.status == "failed" and "reconnect" in str(job.error).lower(), job.error
+    with session_scope() as db:
+        assert db.get(SocialAccount, account_id).status == "reauth_required"
+        assert db.get(OutputPackage, package_id).status == "failed"
+
+
 def test_policies_block_publishing(platforms, tmp_path):
     package_id = _make_package(tmp_path, "youtube")
     not_connected = _publish(package_id)

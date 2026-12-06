@@ -25,6 +25,16 @@ class PlatformError(RuntimeError):
         self.payload = payload
 
 
+#: PlatformError reasons that mean the platform refused the stored sign-in itself.
+SIGN_IN_REASONS = ("token", "reauth", "access_token_invalid")
+
+
+def sign_in_refused(exc: PlatformError) -> bool:
+    """The platform refused the stored sign-in (revoked, expired or not valid): only reconnecting fixes it.
+    A missing permission (403) is not this: the sign-in works, it just can't do everything."""
+    return str(exc.reason or "") in SIGN_IN_REASONS or exc.status == 401
+
+
 def request(platform: str, method: str, url: str, *, max_attempts: int = 5, timeout: float = 60.0,
             retry_on: set[int] = RETRY_STATUS, **kwargs) -> httpx.Response:
     delay = 1.0
