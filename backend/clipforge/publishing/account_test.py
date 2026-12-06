@@ -272,7 +272,32 @@ def _upload_youtube(token: str, path: Path, steps: _Steps, cancelled) -> dict:
 def run(account_id: uuid.UUID, mode: str = "check", *, on_step: Callable[[str], None] | None = None,
         cancelled: Callable[[], bool] | None = None) -> dict:
     """Run a quick check (``mode="check"``) or a test upload (``"upload"``). Never raises for a
-    platform problem: the result says what happened, in plain words."""
+    platform problem: the result says what happened, in plain words. The outcome is kept on the
+    account (``meta["last_test"]``): Settings shows when it was last tested, and the first-run guide
+    ticks "Press Test" once a test passed."""
+    result = _run(account_id, mode, on_step=on_step, cancelled=cancelled)
+    remember(account_id, result)
+    return result
+
+
+def remember(account_id: uuid.UUID, result: dict) -> None:
+    """Keep the latest test's outcome on the account (never fails the test itself)."""
+    from ..db.base import utcnow
+
+    try:
+        with session_scope() as db:
+            account = db.get(SocialAccount, account_id)
+            if account is None:
+                return
+            account.meta = {**(account.meta or {}),  # a new dict: the JSON column doesn't see in-place changes
+                            "last_test": {"ok": bool(result.get("ok")), "mode": result.get("mode"),
+                                          "at": utcnow().isoformat(), "summary": str(result.get("summary") or "")[:300]}}
+    except Exception:  # bookkeeping only: never fail the test itself
+        log.warning("Could not save the account test result", exc_info=True)
+
+
+def _run(account_id: uuid.UUID, mode: str, *, on_step: Callable[[str], None] | None,
+         cancelled: Callable[[], bool] | None) -> dict:
     steps = _Steps(on_step)
     platform = "account"
     left_behind = None

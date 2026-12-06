@@ -81,7 +81,7 @@ class ChatState(TypedDict, total=False):
 
 class LLMIntent(BaseModel):
     intent: Literal["process_source", "publish", "approve", "status", "analytics", "learning", "remember",
-                    "forget", "costs", "connect", "help", "question", "chat", "need_source", "edit"]
+                    "forget", "costs", "connect", "help", "question", "chat", "need_source", "edit", "today"]
     count: int | None = Field(None, ge=1, le=30)
     platforms: list[Literal["youtube", "instagram", "tiktok", "facebook", "pinterest"]] = Field(default_factory=list)
     publish: bool = False
@@ -293,6 +293,35 @@ def _act_status(state: ChatState) -> ChatState:
         }
     cards = [{"type": "job", "job_id": str(j.id), "project_id": str(j.project_id) if j.project_id else None} for j in active[:3]]
     return {"facts": facts, "cards": cards, "actions": [{"step": "Checked active work", "detail": f"{len(facts['active'])} running"}]}
+
+
+def _act_today(state: ChatState) -> ChatState:
+    """“What happened today?” — the day's report (services/daily_report.py), in short, with a link to it."""
+    from ..services import daily_report
+
+    with session_scope() as db:
+        zone = daily_report.zone_for(db, state.get("timezone") or None)
+        today = utcnow().astimezone(zone).date()
+        day = today - timedelta(days=max(0, min(int(state["parsed"].get("days_ago") or 0), 30)))
+        report = daily_report.build(db, day=day, zone=zone)
+
+    def where(item: dict) -> str:
+        return f" on {item['platform_name']}" if item.get("platform_name") else ""
+
+    def times(item: dict) -> str:
+        return f" (failed {item['times']} times)" if item.get("times", 1) > 1 else ""
+
+    facts = {"label": report["label"], "headline": report["headline"], "is_today": report["is_today"],
+             "needs_you": [f"{n['title']}: {n['detail']}" for n in report["needs_you"]][:4],
+             "failed": [f"“{f['title']}”{where(f)}{times(f)}: {daily_report.sentence(daily_report.cut(f['why'], 160))} "
+                        f"{f['fix']['what']}"
+                        for f in report["failed"] if not f["resolved"]][:3],
+             "posted": [f"“{p['title']}”{where(p)}" + (f" ({p['tag']})" if p.get("tag") else "")
+                        for p in report["posted"]][:5],
+             "more_posted": max(0, len(report["posted"]) - 5)}
+    href = "/today" if report["is_today"] else f"/today?date={report['date']}"
+    return {"facts": facts, "cards": [{"type": "link", "href": href, "label": "Open the full report"}],
+            "actions": [{"step": "Read the day's report", "detail": f"{report['label']}: {report['headline']}"}]}
 
 
 def _act_remember(state: ChatState) -> ChatState:
@@ -701,6 +730,7 @@ _ACTIONS = {
     "analytics": _act_analytics,
     "learning": _act_learning,
     "edit": _act_edit,
+    "today": _act_today,
 }
 
 
@@ -779,6 +809,18 @@ def _reply_status(state: ChatState) -> str:
         return "Nothing is running right now. Recent projects:\n" + "\n".join(f"• {p['title']} — {p['status']}" for p in recent)
     return "Here's what I'm working on:\n" + "\n".join(
         f"• {a['title']} — {a['label']} ({round(a['progress'] * 100)}%)" for a in facts["active"])
+
+
+def _reply_today(state: ChatState) -> str:
+    f = state["facts"]
+    parts = [f"{f['label']}: {f['headline']}"]
+    for title, lines in (("Needs you:", f["needs_you"]), ("Didn't work:", f["failed"]), ("Posted:", f["posted"])):
+        if lines:
+            more = f"\n• …and {f['more_posted']} more" if title == "Posted:" and f.get("more_posted") else ""
+            parts.append(title + "\n\n" + "\n".join(f"• {line}" for line in lines) + more)
+    if f["is_today"] and not (f["needs_you"] or f["failed"]):
+        parts.append("Nothing needs you right now.")
+    return "\n\n".join(parts)
 
 
 def _reply_remember(state: ChatState) -> str:
@@ -931,7 +973,8 @@ def _reply_conversation(state: ChatState) -> str:
         return ("Send me a link and an instruction — “create 5 Shorts from this video”, “process this Reel”, or “clip this livestream”. "
                 "I check what access is available, transcribe, find the strongest moments, edit vertical clips with captions, "
                 "write titles and descriptions, and publish to YouTube and Instagram under your publishing policy. "
-                "You can also ask about status, costs, analytics and what I've learned.")
+                "You can also ask about status, costs, analytics and what I've learned, or “what happened today?”. "
+                "New here? Get started in the menu walks you from your first video to your first post.")
     if intent == "need_source":
         return ("Sure — which video? Paste a YouTube video or livestream link, an Instagram Reel or video post link, a Google Drive "
                 "file link, or a direct link to a media file you have rights to. You can also upload a file.")
@@ -963,6 +1006,7 @@ _REPLIES = {
     "analytics": _reply_analytics,
     "learning": _reply_learning,
     "edit": _reply_edit,
+    "today": _reply_today,
 }
 for _name in ("greeting", "help", "need_source", "connect", "question", "chat"):
     _REPLIES[_name] = _reply_conversation

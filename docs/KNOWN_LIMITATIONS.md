@@ -126,6 +126,13 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **Get started and What happened today (0.5.9) only know what CLIPFORGE did.** The steps tick from
+  what CLIPFORGE recorded (videos, Shorts made, accounts, tests, posts): a Short you upload yourself in
+  YouTube Studio doesn't count. On a server with several people the steps are the whole studio's —
+  only hiding the card is per person. The report lists what CLIPFORGE ran; a post a platform removed
+  later still shows as posted, and views are the latest numbers CLIPFORGE collected (on a schedule),
+  not live counts. Days follow the browser's time zone; if the server doesn't know that zone, the one
+  in *Settings → Publishing* (or UTC) is used.
 - **Shorts stages work from the transcript.** Re-hook points, power words, titles and first-frame
   text are chosen by rules over what the speech recogniser heard; a misheard word can end up in a
   title option (the options list is there so you can pick another). Frame-one text is burned into

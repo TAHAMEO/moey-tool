@@ -4,12 +4,13 @@ import clsx from "clsx";
 import { ArrowUp, Film, Link2, MessageSquarePlus, Paperclip, PlayCircle, Radio, Scissors, Sparkles, Wand2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark } from "@/components/brand";
+import { GuideCard, useGuide } from "@/components/GettingStarted";
 import { MessageView } from "@/components/chat/MessageView";
 import { browserZone } from "@/components/schedule";
 import { useToast } from "@/components/toast";
 import { Button, ProgressBar, Spinner } from "@/components/ui";
 import { api, formatBytes, platformName, timeAgo, uploadMedia } from "@/lib/api";
-import type { Conversation, Message } from "@/lib/types";
+import type { Conversation, Guide, Message } from "@/lib/types";
 
 // Extensions too: Windows doesn't map every video type (.mkv, for one) to video/*, so the picker would hide them.
 const MEDIA_ACCEPT = "video/*,audio/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.mp3,.m4a,.wav,.aac,.flac,.ogg";
@@ -49,6 +50,7 @@ export default function BrainChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const { guide, setHidden } = useGuide();
 
   const loadConversations = useCallback(async () => {
     const list = await api<Conversation[]>("/chat/conversations");
@@ -152,6 +154,10 @@ export default function BrainChatPage() {
   }
 
   const empty = !loadingMessages && messages.length === 0;
+  // On Brain Chat the first step happens right here: its button puts the cursor in the box instead of reloading the page.
+  const guideHere: Guide | null = guide && {
+    ...guide, steps: guide.steps.map((s) => (s.action?.href === "/" ? { ...s, action: { ...s.action, label: "Paste it below" } } : s)),
+  };
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] lg:h-dvh">
@@ -198,6 +204,15 @@ export default function BrainChatPage() {
                   Paste a link and tell me what you want. I check what access is available, find the strongest moments, edit
                   captioned clips and prepare them for YouTube and Instagram.
                 </p>
+                {guideHere && !guideHere.hidden && (
+                  <GuideCard guide={guideHere} className="mx-auto mt-8 max-w-2xl"
+                    onHide={() => setHidden(true).catch((err) => toast("error", err instanceof Error ? err.message : "Could not hide it"))}
+                    onAction={(href) => {
+                      if (href !== "/") return false;
+                      inputRef.current?.focus();
+                      return true;
+                    }} />
+                )}
                 <div className="mx-auto mt-8 grid max-w-2xl gap-2.5 sm:grid-cols-2">
                   {SUGGESTIONS.map(({ icon: Icon, text: s }) => (
                     <button key={s} onClick={() => { setText(s); inputRef.current?.focus(); }}

@@ -1,16 +1,31 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.5.8.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.9.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.5.8.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.9.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.9** was built with `installer/windows/build.sh 0.5.9` from this source (SHA-256
+2870b3ae55fafc1198f1d71823124c3a3dfb368eb6c56e67167e8f726a4fe32e). Two new features; nothing that
+worked before was removed. **Get started:** five steps from install to your first post (add a video,
+make Shorts, connect an account, press *Test*, publish) on Brain Chat, the Dashboard and its own
+page, with a counter in the menu. Each step ticks by itself when it really happens, says when
+something is under way or needs you (a video that failed, an account to reconnect, a test that
+failed) and has a button for what to do; you can hide it (it stays under *Get started*). It replaces
+the Dashboard's old *Get set up* card, which showed a Docker command to Windows users and had no
+*Test* step. **What happened today:** one page per day (in the menu; *Today so far* on the Dashboard)
+with what was posted, what didn't work, why and what to do — *Reconnect*, *Retry* and the like — plus
+the Shorts made, what's coming up and Full automation; ◀ ▶ open earlier days, and Brain Chat answers
+"what happened today?". The last account test now stays next to the account. The
+backend suite passes (541 passed, 6 environment-only skips; the guide and report tests again after the
+last fix: 21 passed). The *Windows installer* workflow results are added here once it has run.
 
 **0.5.8** was built with `installer/windows/build.sh 0.5.8` from this source (SHA-256
 300428124254ee92484953982f508821cbc634566f684739e3e456010b878b67). Everything in 0.5.7, checked against

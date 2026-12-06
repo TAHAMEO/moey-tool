@@ -379,7 +379,9 @@ export type SocialAccount = {
   test_upload?: string | null;
   meta: { username?: string | null; account_type?: string | null; channel_title?: string | null; email?: string | null;
     page_name?: string | null; board_id?: string | null; boards?: { id: string; name: string }[]; default?: boolean;
-    label?: string | null; avatar_url?: string | null };
+    label?: string | null; avatar_url?: string | null;
+    /** The last Settings → Accounts → Test (cleared when a failed one is followed by a reconnect). */
+    last_test?: { ok: boolean; mode: "check" | "upload"; at: string; summary: string } | null };
 };
 export type SocialAppStatus = {
   configured: boolean; source: AppSource; client_id: string | null; relay_url: string | null; redirect_uri: string | null;
@@ -553,3 +555,39 @@ export interface AccountTestResult {
   reconnect: boolean;
   left_behind: string | null;
 }
+
+/** GET /guide — Get started: each step from a fresh install to the first post (services/guide.py). */
+export type GuideAction = { label: string; href: string };
+export type GuideStep = {
+  key: string; title: string; detail: string; done: boolean;
+  /** done | todo | working (under way) | problem (needs you) */
+  state: "done" | "todo" | "working" | "problem";
+  action: GuideAction | null; progress: { value: number; goal: number } | null;
+};
+export type Guide = {
+  steps: GuideStep[]; extras: GuideStep[]; notes: string[]; done: number; total: number; finished: boolean;
+  hidden: boolean; finished_at: string | null; next: string | null;
+};
+
+/** GET /report/day — what happened on a day (services/daily_report.py). */
+export type ReportAction = { label: string; href: string } | null;
+export type ReportNeed = { kind: string; title: string; detail: string; action: ReportAction };
+export type ReportPost = {
+  title: string; platform: string; platform_name: string; account: string | null; url: string | null; at: string;
+  note: string | null; tag: string | null; views: number | null; project_id: string;
+};
+export type ReportFailure = {
+  kind: "post" | "video" | "other"; title: string; platform: string | null; platform_name: string | null; at: string;
+  why: string; code: string; fix: { what: string; action: ReportAction }; times: number; resolved: boolean;
+  retry_job_id: string | null; project_id: string | null; task?: string;
+};
+export type ReportVideo = { project_id: string; title: string; added: boolean; shorts: number; status: string; status_label: string; at: string };
+export type DayReport = {
+  date: string; label: string; timezone: string; is_today: boolean; start: string; end: string; headline: string;
+  summary: { posted: number; failed_posts: number; failed_videos: number; failed: number; shorts_made: number;
+    videos_added: number; videos_in_progress: number; needs_you: number; views: number | null };
+  needs_you: ReportNeed[]; posted: ReportPost[]; failed: ReportFailure[]; videos: ReportVideo[];
+  upcoming: { title: string; platform: string; platform_name: string; at: string; project_id: string }[];
+  automation: { enabled: boolean; runs: number; picked: { title: string; topic: string; rights: string; project_id: string | null }[];
+    notes: string[]; failed: { at: string; why: string }[] };
+};

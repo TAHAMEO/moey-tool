@@ -1,13 +1,14 @@
 "use client";
 
 import clsx from "clsx";
-import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, GraduationCap, Info, LogOut, Menu, Moon, OctagonPause, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
+import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand";
+import { useGuide } from "@/components/GettingStarted";
 import { browserZone } from "@/components/schedule";
-import { Spinner } from "@/components/ui";
+import { ProgressBar, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -15,6 +16,7 @@ import { useResource } from "@/lib/hooks";
 const NAV = [
   { href: "/", label: "Brain Chat", icon: Brain },
   { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
+  { href: "/today", label: "What happened today", icon: ListChecks },
   { href: "/videos", label: "My Videos", icon: Clapperboard },
   { href: "/schedule", label: "Schedule", icon: CalendarClock },
   { href: "/autopilot", label: "Full automation", icon: Rocket },
@@ -25,8 +27,8 @@ const NAV = [
 ];
 // The sidebar shows the same pages in the same order, in two groups.
 const NAV_GROUPS = [
-  { title: "Studio", items: NAV.slice(0, 5) },
-  { title: "AI & setup", items: NAV.slice(5) },
+  { title: "Studio", items: NAV.slice(0, 6) },
+  { title: "AI & setup", items: NAV.slice(6) },
 ];
 
 /** "Abdul Ahad" → "AA", "taha.amin@…" → "TA" (whole characters, so an emoji or accented letter stays intact). */
@@ -66,6 +68,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { data: settings } = useResource<{ control: { paused: boolean; emergency_stop: boolean }; publishing: { timezone: string } }>(
     me ? "/settings" : null, { poll: 15000 });
 
+  const { guide } = useGuide({ poll: 60000, enabled: Boolean(me) });
+
   useEffect(() => setOpen(false), [pathname]);
 
   // Schedules default to UTC; adopt the owner's own time zone once (it can be changed in Settings → Publishing).
@@ -96,6 +100,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const name = me.display_name || me.email;
   const nav = (
     <nav className="flex flex-col">
+      {guide && !guide.hidden && (
+        <Link href="/start" aria-current={pathname === "/start" ? "page" : undefined}
+          className={clsx("mb-4 block rounded-xl border px-3 py-2.5 transition-colors",
+            pathname === "/start" ? "border-primary/50 bg-white/[0.08]" : "border-white/10 bg-white/[0.04] hover:border-primary/40 hover:bg-white/[0.06]")}>
+          <span className="flex items-center justify-between gap-2 text-[13px] font-medium text-text">
+            <span className="flex items-center gap-2"><Flag className="size-4 text-primary" aria-hidden />Get started</span>
+            <span className="text-[12px] tabular-nums text-muted">{guide.finished ? "All done" : `${guide.done} of ${guide.total}`}</span>
+          </span>
+          <span className="mt-2 block"><ProgressBar value={guide.total ? guide.done / guide.total : 0} tone={guide.finished ? "success" : "primary"} /></span>
+        </Link>
+      )}
       {NAV_GROUPS.map((group) => (
         <div key={group.title} className="mb-3">
           <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{group.title}</p>
@@ -142,10 +157,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </div>
-      <Link href="/settings#about" className="mt-2 flex items-center gap-1.5 border-t border-border px-1 pt-2 text-[12px] text-faint transition-colors hover:text-primary">
-        <Info className="size-3.5" aria-hidden />
-        About CLIPFORGE
-      </Link>
+      <div className="mt-2 space-y-1.5 border-t border-border px-1 pt-2 text-[12px] text-faint">
+        {guide?.hidden && (
+          <Link href="/start" className="flex items-center gap-1.5 transition-colors hover:text-primary">
+            <Flag className="size-3.5" aria-hidden />
+            Get started guide
+          </Link>
+        )}
+        <Link href="/settings#about" className="flex items-center gap-1.5 transition-colors hover:text-primary">
+          <Info className="size-3.5" aria-hidden />
+          About CLIPFORGE
+        </Link>
+      </div>
     </div>
   );
   const brand = (

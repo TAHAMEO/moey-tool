@@ -1,15 +1,40 @@
 # User guide
 
-CLIPFORGE has six pages: **Brain Chat**, **Dashboard**, **My Videos**, **AI Connections**,
-**Learning Center** and **Settings**. Almost everything can be done from Brain Chat; the other
-pages show the details and let you fine-tune.
+CLIPFORGE's pages: **Brain Chat**, **Dashboard**, **What happened today**, **My Videos**, **Schedule**,
+**Full automation**, **AI Connections**, **Skills**, **Learning Center** and **Settings** — plus
+**Get started** while you set up. Almost everything can be done from Brain Chat; the other pages show
+the details and let you fine-tune.
 
-## First steps
+## First steps: Get started
 
-1. Open CLIPFORGE and create the owner account (first visit only).
-2. The Dashboard shows a short **Get set up** list: install the speech model (server command),
-   connect an AI service (optional), connect YouTube and/or Instagram, make your first clips.
-3. Paste a link in Brain Chat.
+The first time you open CLIPFORGE (on a server, after creating the owner account), Brain Chat and the
+Dashboard show **Get started**: five steps from install to your first post. Each step ticks itself
+when it really happens, wherever you do it — you never tick anything by hand:
+
+1. **Add a video** — paste a YouTube link, or attach a video file, in Brain Chat.
+2. **Make Shorts** — say what you want, for example *Make 3 Shorts from this*. While they're made the
+   step shows *In progress* with a **Follow it** button; if the video could not be made it shows
+   *Needs you* with the reason and **Open the video**.
+3. **Connect YouTube** — *Settings → Accounts*. Any platform counts (the step then says *Connect an
+   account*); an account that needs signing in again shows *Needs you* with **Reconnect**.
+4. **Press Test** — *Settings → Accounts → Test* (see *Testing an account*): **Quick check** uploads
+   nothing. If the last test failed, the step says what it found. A Short that already went out also
+   counts.
+5. **Publish your first Short** — press Publish in My Videos, or say *publish clip 1*. The step shows
+   Shorts waiting for your OK, a scheduled first post (*In progress*), or a failed one (*Needs you*,
+   linking to *What happened today*). On YouTube, new posts are private (only you can see them) until
+   you change it in *Settings → Publishing*.
+
+**Worth doing too** (optional): turn on AI (*AI Connections*) and rate 10 clips with 👍 or 👎.
+
+The menu shows *Get started 2 of 5* with a bar; it opens the **Get started** page with every step,
+its details and its button. The **×** on the card hides the guide from Brain Chat and the Dashboard —
+for you only (on a server each person decides for themselves) and it is remembered on every device;
+*Get started guide* at the bottom of the menu brings it back. When all five are done the card says
+*You're all set*. If everything was already done when you updated CLIPFORGE, it doesn't show at all.
+When the speech model isn't installed yet, a note says the first video takes longer (it is downloaded
+once, about 1.6 GB); on a server with automatic downloads switched off, admins get an extra first step
+with the command to install it.
 
 ## Brain Chat
 
@@ -24,6 +49,7 @@ Type what you want in plain language. Examples:
 | `How's it going?` | status of running work |
 | `How much have we spent?` | AI spend today and this month against your budgets |
 | `How did my last videos do?` | performance from real platform analytics |
+| `What happened today?` / `what did you post yesterday?` | the day in short: what went out, what didn't and why, what needs you — with a link to the full report (see *What happened today*) |
 | `What have you learned?` | findings and running experiments |
 | `Remember that my audience is mostly small business owners` | saved permanently; used in future work |
 | `Forget that I like boxed captions` | shows matching memories to delete |
@@ -64,6 +90,33 @@ If a link can't be fully accessed, the card says exactly why and offers the simp
 alternatives (connect your account, add the original file, upload it, …). CLIPFORGE never
 pretends: if it only had the transcript, the project says so and no video is rendered. See
 [SOURCE_ACCESS.md](SOURCE_ACCESS.md).
+
+## What happened today
+
+One page for the day (in the menu; *Today so far* on the Dashboard shows the numbers and the most
+urgent thing):
+
+- **Needs you** (today only) — what to do now, most urgent first: emergency stop or pause switched
+  on, publishing on hold, CLIPFORGE's background worker not running (so nothing is made or posted),
+  accounts to reconnect, missed posts, Shorts waiting for your OK, less than 2 GB of free disk space.
+  Each has a button that takes you there.
+- **Didn't work** — every post or video that failed, with **Why** (the platform's or CLIPFORGE's own
+  reason) and **What to do**, a button for it (*Reconnect*, *Open Accounts*, *Open the video*, …) and
+  **Retry** where trying again makes sense. A post that failed several times is one line (*failed 3
+  times*), and so is the same video tried more than once. **Retry** runs it again from where it
+  stopped: the line leaves the list while it runs and comes back only if it fails again. If it worked
+  another way (the post went out later, or another try of the same video was made), it stays in the
+  list marked *Fixed*, so you can still see what happened.
+- **Posted** — each Short that went out: where, when, *private* / *unlisted* / *draft in your TikTok
+  inbox* (open TikTok to finish posting), views so far and a link to it.
+- **Videos and Shorts** — videos added and Shorts made that day.
+- **Coming up** (today only) — posts scheduled for the next 24 hours.
+- **Full automation** — how often it ran, what it picked and why, and any run that failed.
+
+**◀** and **▶** open earlier days (*Today* comes back). Days and times follow your browser's time
+zone, and the page updates by itself. Routine background tasks (statistics, clean-up) are left out.
+Anyone can read it; *Retry* needs the editor role. In Brain Chat, ask *what happened today?* or *what
+did you post yesterday?*.
 
 ## My Videos
 
@@ -327,6 +380,9 @@ kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 The result lists each step with ✓ or ✗ and says what to do about a problem (for example
 *Reconnect the account*, *Pick the board*, or *switch the Instagram account to professional*). A
 lost sign-in marks the account *reauth required*; a working test clears that mark.
+
+The last result stays next to the account (*Test passed 2h ago* or *Last test failed just now*; point
+at it for the details) and in *Get started*. Reconnecting the account clears a failed result.
 
 The same happens without a test: when a platform refuses the saved sign-in while posting or reading a
 video's numbers (for example after you removed CLIPFORGE's access in the platform's settings), the
