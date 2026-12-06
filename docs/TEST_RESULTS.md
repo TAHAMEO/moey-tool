@@ -4,6 +4,92 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Real platforms without an account, real Windows (2026-12-06, 0.5.8)
+
+Posting a real video needs the owner's own YouTube, Instagram, Facebook, TikTok and Pinterest
+accounts, and a test computer has none. So the real services were checked as far as possible without
+one, and every problem found was fixed.
+
+**New check: `installer/windows/tests/platform_check.py`** (runs on real Windows in the *Windows
+installer* workflow, with the installed app's own Python and database)
+
+1. Every address CLIPFORGE calls to post — read the account, start an upload, post or publish, upload
+   status, captions, playlist, statistics, delete — is sent to the **real** platform with a fake
+   sign-in. It must answer "sign-in refused" (a wrong address would answer "not found"), and CLIPFORGE
+   must turn the real answer into *Reconnect the account*. Nothing can be posted with a fake sign-in.
+2. *Settings → Accounts → Test* (quick check) on an account whose sign-in the platform refuses, and on
+   one whose sign-in expired and has to be renewed at the platform: the result must say *Reconnect the
+   account* and the account must be marked *reauth required*.
+3. Then Microsoft Edge clicks *Test* on that TikTok account on the real TikTok (below).
+
+**Bugs found and fixed**
+
+1. **A refused sign-in still showed "Connected".** Found on the real YouTube: when a platform refused
+   the saved sign-in (access removed by the owner, or a token that stopped working before it expired),
+   every post failed with "reconnect the account", but Settings and the dashboard kept saying
+   *Connected*. Posting, the account test and statistics now mark the account *reauth required*
+   (shown in Settings, *Reconnect* on the dashboard); reconnecting or a working test clears it. A
+   missing permission (403) does not mark it. One rule for all: `platforms.http.sign_in_refused`.
+2. **Disconnecting a TikTok account could fail with a server error** when the TikTok sign-in app
+   wasn't set up (for example removed first): the app was looked up before the "best effort" part of
+   the revoke. Disconnecting now always works on the PC; telling TikTok is best effort.
+3. **Statistics hid a refused sign-in.** Found on the real Facebook and Pinterest (and the same code
+   for Instagram): Reel insights and Pin analytics quietly returned nothing, so every number was saved
+   as "not returned by Facebook/Pinterest" and nobody was told to reconnect. A sign-in refusal (Meta
+   code 190, Pinterest 401 code 2) is now reported and marks the account; other answers (no numbers
+   yet, a metric not available) still mean "nothing yet".
+
+Not a bug, now covered by a test: the real TikTok answers a refused token renewal with HTTP **200** and
+the error in the body (`{"error":"invalid_client","error_description":"Client key or secret is
+incorrect."}`). CLIPFORGE already treated that as a refused sign-in (no new token in the answer).
+
+**Results on the real platforms** (from GitHub's Windows servers; [run
+47615752086](https://github.com/TAHAMEO/moey-tool/actions/runs/47615752086), the source of installer
+0.5.8):
+
+| Platform | Addresses checked | Real answer to the fake sign-in | CLIPFORGE said | *Test* window |
+|---|---|---|---|---|
+| YouTube | 9 (Data API, upload, analytics) | 401 `authError` | Reconnect | refused and expired (Google's token server: 401) → *reauth required* |
+| Instagram | 7 | 400, code 190 "Invalid OAuth access token" | Reconnect | refused → *reauth required* |
+| Facebook | 7 | 400, code 190 | Reconnect (deleting the test upload: best effort, as designed) | refused → *reauth required* |
+| TikTok | 6 (draft and direct post) | 401 `access_token_invalid` | Reconnect | refused, and expired (token server: 200 with `invalid_client`) → *reauth required* |
+| Pinterest | 5 | 401, code 2 "Authentication failed." | Reconnect | refused and expired (token server: 401) → *reauth required* |
+
+No address answered "not found": every address CLIPFORGE uses exists on the real platforms.
+
+**Microsoft Edge on real Windows** (new steps in `installer/windows/tests/ui_check.cjs`, all passed):
+*Like* on a clip and *Great start* (saved); *Learning Center → What you like* counts it; *Settings*
+shows "Now used — making Shorts: Processor (x264) · speech to text: Processor"; and *Settings →
+Accounts → Test → Quick check* on the TikTok account with the fake sign-in: the real TikTok refused it,
+the window said "Not working: The sign-in no longer works. Reconnect the account", showed the
+*Reconnect* button, and the account then showed *reauth required*. The earlier steps (a video attached
+in Brain Chat made 2 Shorts, Force publish, every page) passed as before.
+
+**Checks**
+
+- New tests: `test_publishing.py::test_a_refused_sign_in_marks_the_account_for_reconnecting` (YouTube's
+  real 401 answer), `test_account_test.py` (a refused sign-in is marked and a working test clears it; a
+  missing permission is not marked), `test_social_platforms.py` (statistics with the real Facebook,
+  Instagram and Pinterest answers; the analytics job marks the account; TikTok's 200-with-error
+  renewal; disconnecting TikTok without its sign-in app).
+- Full backend suite on the final code: **521 passed, 0 failed, 6 skipped** (the same
+  environment-only skips).
+- Locally in Chromium before the Windows run: the new Edge steps (against a local copy of TikTok's
+  documented API) and the YouTube part of the platform check against the real YouTube.
+- *Windows installer* workflow: [run 47613345330](https://github.com/TAHAMEO/moey-tool/actions/runs/47613345330)
+  found the statistics problem (and a crash of the new check itself on the Windows console);
+  [run 47614602753](https://github.com/TAHAMEO/moey-tool/actions/runs/47614602753) showed TikTok's
+  200 answer; [run 47615752086](https://github.com/TAHAMEO/moey-tool/actions/runs/47615752086) on
+  the final code: every job passed (the real-platform check, Edge, the spoken video with and without AI, and
+  install, run, stop, start, update and uninstall on Windows Server 2022 and 2025).
+  - A real Dailymotion link made 2 Shorts in 186 s; the spoken video made 2 Shorts in 181 s without
+    AI and in 274 s with Ollama (3 AI calls, all answered, average 35 s). YouTube links were refused
+    by YouTube on GitHub's servers again (bot check), reported as a warning.
+
+Not covered: a real video posted to a real account (needs your accounts — please try *Test → Test
+upload* on each of yours), and a real graphics card.
+
+
 ## Clip ratings, faster Shorts, account tests (2026-12-05, 0.5.7)
 
 Three new features. Nothing that worked before was removed; each new part can be switched off or is
