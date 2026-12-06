@@ -7,6 +7,9 @@ per-session CSRF tokens, login throttling with lockout, Argon2id passwords.
 from __future__ import annotations
 
 import hashlib
+import hmac
+import logging
+import os
 import secrets
 import uuid
 from datetime import timedelta
@@ -36,6 +39,51 @@ def _hash(token: str) -> str:
 
 def role_at_least(role: str, minimum: str) -> bool:
     return ROLES.index(role) >= ROLES.index(minimum)
+
+
+SETUP_CODE_FILE = "setup-code.txt"
+log = logging.getLogger("clipforge.auth")
+
+
+def setup_code() -> str | None:
+    """The code needed to create the owner account (None: not needed on this installation).
+
+    Until the owner exists, anyone who reaches the server could create it — on a fresh server
+    install the web port is open while models download. The code proves the person installed this
+    copy: CLIPFORGE_SETUP_TOKEN (written to .env by scripts/install.sh), else on production servers a
+    code made once in <data_dir>/setup-code.txt. The Windows app (local mode) has no owner set-up.
+    """
+    settings = get_settings()
+    if settings.local_mode:
+        return None
+    if settings.setup_token is not None and settings.setup_token.get_secret_value().strip():
+        return settings.setup_token.get_secret_value().strip()
+    if not settings.is_production:
+        return None
+    path = settings.data_dir / SETUP_CODE_FILE
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # one code, even with several API processes
+    except FileExistsError:  # another process made it just now
+        return path.read_text(encoding="utf-8").strip()
+    code = secrets.token_urlsafe(18)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(code + "\n")
+    log.warning("No owner account yet: create it with the setup code in %s (or run `clipforge setup-code`)", path)
+    return code
+
+
+def setup_code_matches(supplied: str | None) -> bool:
+    """True when ``supplied`` is the setup code, or when none is needed. An empty code (a file
+    still being written, or emptied by hand) matches nothing."""
+    expected = setup_code()
+    if expected is None:
+        return True
+    return bool(expected) and hmac.compare_digest((supplied or "").strip().encode(), expected.encode())
 
 
 def users_exist(db: Session) -> bool:

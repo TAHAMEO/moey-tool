@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import pytest
+
 from tests.conftest import OWNER_EMAIL, OWNER_PASSWORD
 
 
 def test_first_run_setup_flow(client):
-    assert client.get("/api/auth/status").json() == {"setup_required": True, "local": False}
+    # No setup code outside production unless the installer set one (test_the_owner_account_needs_...).
+    assert client.get("/api/auth/status").json() == {"setup_required": True, "local": False,
+                                                      "setup_code_required": False}
     weak = client.post("/api/auth/setup", json={"email": OWNER_EMAIL, "password": "short"})
     assert weak.status_code == 400 and weak.json()["error"]["code"] == "weak_password"
     ok = client.post("/api/auth/setup", json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD})
@@ -12,7 +16,8 @@ def test_first_run_setup_flow(client):
     body = ok.json()
     assert body["role"] == "owner" and body["csrf_token"]
     assert "cf_session" in client.cookies
-    assert client.get("/api/auth/status").json() == {"setup_required": False, "local": False}
+    assert client.get("/api/auth/status").json() == {"setup_required": False, "local": False,
+                                                      "setup_code_required": False}
     again = client.post("/api/auth/setup", json={"email": "x@example.com", "password": OWNER_PASSWORD})
     assert again.status_code == 409
 
@@ -88,3 +93,55 @@ def test_client_ip_cannot_be_forged_through_forwarded_header(app, client):
         assert ip_for("6.6.6.6", 0) == "10.0.0.5"                     # header ignored entirely
     finally:
         app.state.trusted_proxy_hops = 1
+
+
+@pytest.fixture
+def server_install(monkeypatch):
+    """A fresh production server: the owner account must be created with the installer's setup code."""
+    from fastapi.testclient import TestClient
+
+    from clipforge.api.app import create_app
+    from clipforge.config import get_settings
+
+    def make(**env):
+        for key, value in {"CLIPFORGE_ENV": "production", "CLIPFORGE_COOKIE_SECURE": "false", **env}.items():
+            monkeypatch.setenv(key, value)
+        get_settings.cache_clear()
+        return TestClient(create_app())
+
+    yield make
+    get_settings.cache_clear()
+
+
+def test_the_owner_account_needs_the_installers_setup_code(server_install):
+    client = server_install(CLIPFORGE_SETUP_TOKEN="code-from-install-sh")
+    assert client.get("/api/auth/status").json() == {"setup_required": True, "local": False,
+                                                      "setup_code_required": True}
+    owner = {"email": OWNER_EMAIL, "password": OWNER_PASSWORD}
+    for code in (None, "", "guess"):
+        refused = client.post("/api/auth/setup", json={**owner, **({"setup_code": code} if code is not None else {})})
+        assert refused.status_code == 403 and refused.json()["error"]["code"] == "setup_code"
+    assert client.get("/api/auth/status").json()["setup_required"] is True  # nobody got in
+    ok = client.post("/api/auth/setup", json={**owner, "setup_code": " code-from-install-sh "})
+    assert ok.status_code == 200, ok.text
+    assert client.get("/api/auth/status").json()["setup_required"] is False
+    # Once the owner exists the code opens nothing: setup is simply done.
+    again = client.post("/api/auth/setup", json={"email": "x@example.com", "password": OWNER_PASSWORD,
+                                                  "setup_code": "code-from-install-sh"})
+    assert again.status_code == 409
+
+
+def test_a_server_without_an_installer_code_makes_one(server_install, capsys):
+    from clipforge import cli
+    from clipforge.config import get_settings
+
+    client = server_install()
+    assert client.get("/api/auth/status").json()["setup_code_required"] is True
+    path = get_settings().data_dir / "setup-code.txt"
+    code = path.read_text().strip()
+    assert len(code) >= 20 and (path.stat().st_mode & 0o777) == 0o600
+    assert cli.main(["setup-code"]) == 0 and capsys.readouterr().out.strip() == code
+    owner = {"email": OWNER_EMAIL, "password": OWNER_PASSWORD}
+    assert client.post("/api/auth/setup", json=owner).status_code == 403
+    assert client.post("/api/auth/setup", json={**owner, "setup_code": code}).status_code == 200
+    path.unlink()

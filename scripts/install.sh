@@ -58,6 +58,17 @@ else
   say "Keeping the existing .env"
 fi
 
+# Creating the owner account asks for this code: until that account exists, anyone who reaches the
+# server (the port is open while the models download) could otherwise create it first.
+if ! grep -qE '^CLIPFORGE_SETUP_TOKEN=.+' .env; then
+  if grep -qE '^CLIPFORGE_SETUP_TOKEN=' .env; then
+    sed -i "s|^CLIPFORGE_SETUP_TOKEN=.*|CLIPFORGE_SETUP_TOKEN=$(random_secret)|" .env
+  else
+    printf '\n# Creating the owner account in the browser asks for this code.\nCLIPFORGE_SETUP_TOKEN=%s\n' \
+      "$(random_secret)" >> .env
+  fi
+fi
+
 # The folder CLIPFORGE watches for new videos (My Videos → Process a folder). Created here so it
 # belongs to you rather than to Docker. CLIPFORGE only reads it; to let it move processed videos
 # into a "Processed" sub-folder, give the container user write access: sudo chown -R 10001 inbox
@@ -106,7 +117,15 @@ say "Checking the installation"
 docker compose exec -T api clipforge doctor || true
 
 URL=$(grep '^CLIPFORGE_PUBLIC_BASE_URL=' .env | cut -d= -f2-)
+URL="${URL:-http://localhost:3000}"
 echo
-say "Done. Open ${URL:-http://localhost:3000} and create the owner account."
+if docker compose exec -T api curl -fsS http://127.0.0.1:8000/api/auth/status 2>/dev/null | grep -qE '"setup_required": *true'; then
+  CODE=$(grep -E '^CLIPFORGE_SETUP_TOKEN=' .env | tail -n1 | cut -d= -f2-)
+  say "Done. Create the owner account here: ${URL}/setup?code=${CODE}"
+  echo "  The link includes your setup code (also in .env as CLIPFORGE_SETUP_TOKEN). Until the owner"
+  echo "  account exists, nobody can create it without that code."
+else
+  say "Done. Open ${URL} and sign in."
+fi
 echo "  Next steps: connect an AI service (AI Connections), and YouTube / Instagram (Settings → Accounts)."
 echo "  Guides: docs/USER_GUIDE.md, docs/API_SETUP.md, docs/DEPLOYMENT.md"

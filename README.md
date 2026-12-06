@@ -104,7 +104,9 @@ git clone <this repository> clipforge && cd clipforge
 ./scripts/install.sh
 ```
 
-Open http://localhost:3000, create the owner account, then:
+Open the link the installer prints at the end (http://localhost:3000/setup?code=…) and create the
+owner account: the code in it proves you installed this copy, so nobody who reaches the server
+first can claim it (lost it? `docker compose exec api clipforge setup-code`). Then:
 
 1. **AI Connections** — add at least one AI service (or run the optional local model server, below).
 2. **Settings → Accounts** — connect YouTube and/or Instagram with one click (the first time,

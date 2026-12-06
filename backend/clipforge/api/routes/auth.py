@@ -19,6 +19,8 @@ class SetupRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
     display_name: str = Field("", max_length=120)
+    #: Proves the person installed this copy (services/auth.setup_code); shown by the installer.
+    setup_code: str = Field("", max_length=200)
 
 
 class LoginRequest(BaseModel):
@@ -60,12 +62,18 @@ def _me(user: User, session: UserSession) -> dict:
 def setup_status(db: Session = Depends(get_db, scope="function")) -> dict:
     if get_settings().local_mode:
         return {"setup_required": False, "local": True}
-    return {"setup_required": not auth.users_exist(db), "local": False}
+    required = not auth.users_exist(db)
+    return {"setup_required": required, "local": False,
+            "setup_code_required": required and auth.setup_code() is not None}
 
 
 @router.post("/setup")
 def setup(body: SetupRequest, request: Request, response: Response, db: Session = Depends(get_db, scope="function")) -> dict:
     ip = client_ip(request)
+    if not auth.users_exist(db) and not auth.setup_code_matches(body.setup_code):
+        raise HTTPException(403, {"code": "setup_code", "message": (
+            "Enter the setup code from the installation: scripts/install.sh printed it (it is also in .env as "
+            "CLIPFORGE_SETUP_TOKEN), or run `clipforge setup-code` on the server.")})
     try:
         user = auth.create_owner(db, email=body.email, password=body.password, display_name=body.display_name, ip=ip)
     except WeakPasswordError as exc:

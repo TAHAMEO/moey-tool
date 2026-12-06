@@ -78,6 +78,10 @@ addresses. `CLIPFORGE_SSRF_PRIVATE_ALLOWLIST` exists for development only.
 
 ## Web application
 
+- First run: until the owner account exists, creating it needs the setup code the installer printed
+  (`CLIPFORGE_SETUP_TOKEN`, or one the server makes in `<data>/setup-code.txt`; `clipforge setup-code`
+  prints it). Anyone who reaches a fresh server first could otherwise claim it. The Windows app has
+  no accounts, and has no such step.
 - Passwords: Argon2id, minimum 10 characters with strength checks; changing a password signs out
   the other sessions.
 - Sessions: random tokens stored hashed; cookie `HttpOnly`, `SameSite=Lax`, `Secure` in

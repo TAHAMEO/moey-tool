@@ -94,6 +94,26 @@ def cmd_create_owner(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_setup_code(_: argparse.Namespace) -> int:
+    from .config import get_settings
+    from .db.base import session_scope
+    from .services import auth
+
+    with session_scope() as db:
+        if auth.users_exist(db):
+            print("The owner account already exists: sign in instead.", file=sys.stderr)
+            return 1
+    code = auth.setup_code()
+    if code is None:
+        print("No setup code is needed on this installation.")
+    elif not code:
+        print(f"{get_settings().data_dir / auth.SETUP_CODE_FILE} is empty: delete it and run this again.", file=sys.stderr)
+        return 1
+    else:
+        print(code)
+    return 0
+
+
 def cmd_gen_key(_: argparse.Namespace) -> int:
     from .config import generate_master_key
 
@@ -268,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--password-stdin", action="store_true", help="read the password from standard input")
     p.set_defaults(func=cmd_create_owner)
 
+    sub.add_parser("setup-code", help="print the code that creating the owner account in the browser needs").set_defaults(
+        func=cmd_setup_code)
     sub.add_parser("gen-key", help="print a new random master encryption key").set_defaults(func=cmd_gen_key)
     sub.add_parser("backup", help="back up the database and memory now").set_defaults(func=cmd_backup)
     sub.add_parser("rotate-secrets", help="re-encrypt all stored secrets with the current master key").set_defaults(
