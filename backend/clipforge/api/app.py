@@ -30,6 +30,21 @@ def create_app() -> FastAPI:
     )
     app.state.trusted_proxy_hops = settings.trusted_proxy_hops
 
+    if settings.local_mode:
+        # No sign-in here, so other websites must not reach the API (see security/local_guard.py).
+        from ..security.local_guard import request_problem
+
+        @app.middleware("http")
+        async def only_this_computer(request: Request, call_next):
+            problem = request_problem(request.headers, request.method)
+            if problem:
+                log.warning("Refused %s %s in local mode: %s", request.method, request.url.path, problem)
+                return JSONResponse({"error": {
+                    "code": "not_this_computer",
+                    "message": f"CLIPFORGE only answers pages opened on this PC ({settings.public_base_url}).",
+                }}, status_code=403)
+            return await call_next(request)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
