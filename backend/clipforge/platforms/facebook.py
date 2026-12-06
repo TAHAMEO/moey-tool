@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db.models import SocialAccount
 from . import social
-from .http import PlatformError, request
+from .http import PlatformError, request, sign_in_refused
 
 SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "read_insights"]
 TOKEN_CODES = ("190",)
@@ -148,6 +148,9 @@ def reel_insights(token: str, video_id: str) -> dict:
     """Plays and reactions for a posted Reel (what the API returns; nothing is invented)."""
     response = request("facebook", "GET", _graph(f"/{video_id}/video_insights"), params={"access_token": token})
     if response.status_code != 200:
+        error = _error(response)
+        if sign_in_refused(error):  # not "no numbers yet": the account has to be reconnected
+            raise error
         return {}
     out = {}
     for row in response.json().get("data", []):

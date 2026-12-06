@@ -32,6 +32,10 @@ from pathlib import Path
 FAKE = "clipforge-real-platform-check-not-a-real-token"
 NAME = "CLIPFORGE real-platform check"
 PLATFORMS = ("youtube", "instagram", "facebook", "tiktok", "pinterest")
+#: Calls that answer quietly by design: only the address is checked (it must refuse the sign-in, not 404).
+#: Deleting the never-finished Facebook test upload is best effort (True/False); the test upload before it
+#: already used the same sign-in.
+QUIET = {("facebook", "delete a video")}
 # Words in a platform's answer that mean "this sign-in is not valid" (on top of HTTP 401).
 SIGN_IN_WORDS = ("oauthexception", "access_token_invalid", "invalid_token", "invalid oauth", "authentication",
                  "authorization", "access token", "unauthorized", "credentials", "authError", "invalid_client",
@@ -105,6 +109,7 @@ def api_calls(token: str) -> dict[str, list[tuple[str, object]]]:
             ("upload status", lambda: instagram.container_status(token, video)),
             ("publish", lambda: instagram.publish_container(token, ig, video)),
             ("read a post", lambda: instagram.media_info(token, video)),
+            ("statistics", lambda: instagram.reel_insights(token, video)),
         ],
         "facebook": [
             ("list Pages", lambda: facebook.pages(token)),
@@ -154,7 +159,10 @@ def check_addresses(recorder: Recorder, only: set[str]) -> list[str]:
             answers = recorder.take()
             refused = bool(answers) and all(refused_for_sign_in(a) for a in answers)
             shown = "; ".join(f"{a['method']} {a['url']} -> {a['status']}" for a in answers) or "no request"
-            ok = refused and outcome == "CLIPFORGE says: reconnect"
+            quiet = (platform, label) in QUIET
+            ok = refused and (outcome == "CLIPFORGE says: reconnect" or (quiet and outcome == "no error"))
+            if quiet and ok:
+                outcome += " (best effort by design)"
             print(f"{'ok  ' if ok else 'FAIL'} {platform:9} {label:24} {shown} | {outcome}")
             if not ok:
                 for a in answers:
@@ -260,6 +268,9 @@ def clean_up(created: list[uuid.UUID], saved_apps: list[str], keep: uuid.UUID | 
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):  # a Windows console is cp1252; CLIPFORGE's messages use "→"
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser()
     parser.add_argument("--here", action="store_true", help="use this environment's settings, not the installed app")
     parser.add_argument("--only", action="append", choices=PLATFORMS)
