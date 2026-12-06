@@ -31,7 +31,7 @@ from ..db.base import utcnow
 from ..db.models import OAuthState, SocialAccount
 from ..security.crypto import read_secret_json, update_secret
 from . import apps
-from .http import PlatformError, meta_error, request
+from .http import PlatformError, meta_error, request, sign_in_refused
 
 AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize"
 TOKEN_URL = "https://api.instagram.com/oauth/access_token"
@@ -285,6 +285,9 @@ def reel_insights(token: str, media_id: str, metrics: list[str] | None = None) -
     if response.status_code == 200:
         rows = response.json().get("data", [])
     else:
+        error = meta_error(response)
+        if sign_in_refused(error):  # not an unsupported metric: the account has to be reconnected
+            raise error
         rows = []
         for name in wanted:  # isolate unsupported metrics
             single = fetch([name])

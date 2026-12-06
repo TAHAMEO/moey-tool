@@ -363,3 +363,102 @@ def test_a_downloaded_videos_real_title_replaces_the_stand_in(owner_client):
     video_workflow._adopt_title(project_id, "Office Christmas Party Review")
     video_workflow._adopt_title(project_id, "A later title")  # only the stand-in is replaced, once
     assert owner_client.get(f"/api/projects/{project_id}").json()["title"] == "Office Christmas Party Review"
+
+
+def test_a_tiktok_account_can_be_disconnected_without_the_sign_in_app(owner_client, social):
+    """Disconnecting must always work locally: with no TikTok sign-in app set up (e.g. it was removed first),
+    the revoke at TikTok can't be sent, but the account is still removed (it used to fail with a server error)."""
+    account_id = _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh",
+                                                  "expires_at": _later()})
+    removed = owner_client.delete(f"/api/connections/{account_id}")
+    assert removed.status_code == 200, removed.text
+    with session_scope() as db:
+        assert db.get(SocialAccount, account_id) is None
+
+
+# The answers the real platforms gave a refused sign-in (installer/windows/tests/platform_check.py on GitHub's
+# Windows servers, 2026-12-06).
+REAL_REFUSALS = {
+    "facebook": (400, {"error": {"message": "Invalid OAuth access token - Cannot parse access token",
+                                 "type": "OAuthException", "code": 190, "fbtrace_id": "AakFvoj3zPfy0V1ihc_B_9-"}}),
+    "instagram": (400, {"error": {"message": "Invalid OAuth access token - Cannot parse access token",
+                                  "type": "OAuthException", "code": 190, "fbtrace_id": "Aln7s5i45kGM3m70XSakoNU"}}),
+    "pinterest": (401, {"code": 2, "message": "Authentication failed.", "status": "failure"}),
+}
+
+
+def _answer(status: int, body: dict):
+    import httpx
+
+    return lambda *args, **kwargs: httpx.Response(status, json=body, request=httpx.Request("GET", "https://x"))
+
+
+def test_statistics_say_when_the_platform_refuses_the_sign_in(monkeypatch):
+    """Statistics used to turn a refused sign-in into "not returned by Facebook/Pinterest" for every number,
+    hiding that the account must be reconnected. Other errors (no numbers yet) still mean "nothing yet"."""
+    from clipforge.platforms import facebook, instagram, pinterest
+    from clipforge.platforms.http import PlatformError, sign_in_refused
+
+    calls = {"facebook": lambda: facebook.reel_insights("t", "1"),
+             "instagram": lambda: instagram.reel_insights("t", "1"),
+             "pinterest": lambda: pinterest.pin_metrics("t", "1", "2026-01-01", "2026-01-31")}
+    modules = {"facebook": facebook, "instagram": instagram, "pinterest": pinterest}
+    for platform, call in calls.items():
+        monkeypatch.setattr(modules[platform], "request", _answer(*REAL_REFUSALS[platform]))
+        with pytest.raises(PlatformError) as refused:
+            call()
+        assert sign_in_refused(refused.value), platform
+    not_yet = {"error": {"message": "(#100) The metric is not available yet", "type": "OAuthException", "code": 100}}
+    monkeypatch.setattr(facebook, "request", _answer(400, not_yet))
+    assert facebook.reel_insights("t", "1") == {}
+    monkeypatch.setattr(pinterest, "request", _answer(404, {"code": 50, "message": "Pin not found."}))
+    assert pinterest.pin_metrics("t", "1", "2026-01-01", "2026-01-31") == {}
+
+
+def test_statistics_with_a_refused_sign_in_mark_the_account(social, tmp_path):
+    from clipforge.jobs import queue
+    from clipforge.jobs.worker import Worker
+    from clipforge.security.crypto import update_secret
+
+    account_id = _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh",
+                                                  "expires_at": _later()}, {"username": "moey"})
+    with session_scope() as db:
+        app_settings.update_section(db, "publishing", {"tiktok_mode": "direct", "tiktok_privacy": "SELF_ONLY"})
+    assert _publish(_make_package(tmp_path, "tiktok")).status == "completed"
+    with session_scope() as db:  # the owner revoked CLIPFORGE's access in TikTok
+        from clipforge.db.models import Secret
+
+        account = db.get(SocialAccount, account_id)
+        update_secret(db, db.get(Secret, account.secret_id), {"access_token": "revoked", "refresh_token": "tt-refresh",
+                                                              "expires_at": _later()})
+        publication = db.execute(select(Publication)).scalar_one()
+        job_id = queue.enqueue(db, "analytics.collect", {"publication_id": str(publication.id)}, max_attempts=1).id
+    Worker(["default"], worker_id="analytics-refused").run(idle_exit_s=2)
+    with session_scope() as db:
+        job = db.get(Job, job_id)
+        assert job.status == "failed" and "reconnect" in str(job.error).lower(), job.error
+        assert db.get(SocialAccount, account_id).status == "reauth_required"
+
+
+def test_tiktok_refusing_a_renewal_with_200_and_an_error_asks_to_reconnect(monkeypatch):
+    """The real TikTok answers a refused token renewal with HTTP 200 and an error in the body (seen by
+    platform_check.py on GitHub's Windows servers): that must not count as a new sign-in."""
+    from clipforge.platforms import apps
+    from clipforge.platforms.http import PlatformError
+    from clipforge.publishing import account_test
+
+    account_id = _account("tiktok", "tt-open-1", {"access_token": "old", "refresh_token": "revoked",
+                                                  "expires_at": _later(-1)})
+    with session_scope() as db:
+        apps.save_oauth_app(db, "tiktok", client_id="clipforgecheck00", client_secret="clipforge-check-secret",
+                            relay_url=None)
+    monkeypatch.setattr(tiktok, "request", _answer(200, {"error": "invalid_grant",
+                                                         "error_description": "Refresh token is invalid or expired.",
+                                                         "log_id": "20261206000000"}))
+    with session_scope() as db, pytest.raises(PlatformError) as refused:
+        tiktok.access_token(db, db.get(SocialAccount, account_id))
+    assert refused.value.reason == "token"
+    result = account_test.run(account_id, "check")
+    assert not result["ok"] and result["reconnect"] and result["steps"][-1]["label"] == "Sign in"
+    with session_scope() as db:
+        assert db.get(SocialAccount, account_id).status == "reauth_required"

@@ -4,6 +4,198 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Real platforms without an account, real Windows (2026-12-06, 0.5.8)
+
+Posting a real video needs the owner's own YouTube, Instagram, Facebook, TikTok and Pinterest
+accounts, and a test computer has none. So the real services were checked as far as possible without
+one, and every problem found was fixed.
+
+**New check: `installer/windows/tests/platform_check.py`** (runs on real Windows in the *Windows
+installer* workflow, with the installed app's own Python and database)
+
+1. Every address CLIPFORGE calls to post — read the account, start an upload, post or publish, upload
+   status, captions, playlist, statistics, delete — is sent to the **real** platform with a fake
+   sign-in. It must answer "sign-in refused" (a wrong address would answer "not found"), and CLIPFORGE
+   must turn the real answer into *Reconnect the account*. Nothing can be posted with a fake sign-in.
+2. *Settings → Accounts → Test* (quick check) on an account whose sign-in the platform refuses, and on
+   one whose sign-in expired and has to be renewed at the platform: the result must say *Reconnect the
+   account* and the account must be marked *reauth required*.
+3. Then Microsoft Edge clicks *Test* on that TikTok account on the real TikTok (below).
+
+**Bugs found and fixed**
+
+1. **A refused sign-in still showed "Connected".** Found on the real YouTube: when a platform refused
+   the saved sign-in (access removed by the owner, or a token that stopped working before it expired),
+   every post failed with "reconnect the account", but Settings and the dashboard kept saying
+   *Connected*. Posting, the account test and statistics now mark the account *reauth required*
+   (shown in Settings, *Reconnect* on the dashboard); reconnecting or a working test clears it. A
+   missing permission (403) does not mark it. One rule for all: `platforms.http.sign_in_refused`.
+2. **Disconnecting a TikTok account could fail with a server error** when the TikTok sign-in app
+   wasn't set up (for example removed first): the app was looked up before the "best effort" part of
+   the revoke. Disconnecting now always works on the PC; telling TikTok is best effort.
+3. **Statistics hid a refused sign-in.** Found on the real Facebook and Pinterest (and the same code
+   for Instagram): Reel insights and Pin analytics quietly returned nothing, so every number was saved
+   as "not returned by Facebook/Pinterest" and nobody was told to reconnect. A sign-in refusal (Meta
+   code 190, Pinterest 401 code 2) is now reported and marks the account; other answers (no numbers
+   yet, a metric not available) still mean "nothing yet".
+
+Not a bug, now covered by a test: the real TikTok answers a refused token renewal with HTTP **200** and
+the error in the body (`{"error":"invalid_client","error_description":"Client key or secret is
+incorrect."}`). CLIPFORGE already treated that as a refused sign-in (no new token in the answer).
+
+**Results on the real platforms** (from GitHub's Windows servers; [run
+47615752086](https://github.com/TAHAMEO/moey-tool/actions/runs/47615752086), the source of installer
+0.5.8):
+
+| Platform | Addresses checked | Real answer to the fake sign-in | CLIPFORGE said | *Test* window |
+|---|---|---|---|---|
+| YouTube | 9 (Data API, upload, analytics) | 401 `authError` | Reconnect | refused and expired (Google's token server: 401) → *reauth required* |
+| Instagram | 7 | 400, code 190 "Invalid OAuth access token" | Reconnect | refused → *reauth required* |
+| Facebook | 7 | 400, code 190 | Reconnect (deleting the test upload: best effort, as designed) | refused → *reauth required* |
+| TikTok | 6 (draft and direct post) | 401 `access_token_invalid` | Reconnect | refused, and expired (token server: 200 with `invalid_client`) → *reauth required* |
+| Pinterest | 5 | 401, code 2 "Authentication failed." | Reconnect | refused and expired (token server: 401) → *reauth required* |
+
+No address answered "not found": every address CLIPFORGE uses exists on the real platforms.
+
+**Microsoft Edge on real Windows** (new steps in `installer/windows/tests/ui_check.cjs`, all passed):
+*Like* on a clip and *Great start* (saved); *Learning Center → What you like* counts it; *Settings*
+shows "Now used — making Shorts: Processor (x264) · speech to text: Processor"; and *Settings →
+Accounts → Test → Quick check* on the TikTok account with the fake sign-in: the real TikTok refused it,
+the window said "Not working: The sign-in no longer works. Reconnect the account", showed the
+*Reconnect* button, and the account then showed *reauth required*. The earlier steps (a video attached
+in Brain Chat made 2 Shorts, Force publish, every page) passed as before.
+
+**Checks**
+
+- New tests: `test_publishing.py::test_a_refused_sign_in_marks_the_account_for_reconnecting` (YouTube's
+  real 401 answer), `test_account_test.py` (a refused sign-in is marked and a working test clears it; a
+  missing permission is not marked), `test_social_platforms.py` (statistics with the real Facebook,
+  Instagram and Pinterest answers; the analytics job marks the account; TikTok's 200-with-error
+  renewal; disconnecting TikTok without its sign-in app).
+- Full backend suite on the final code: **521 passed, 0 failed, 6 skipped** (the same
+  environment-only skips).
+- Locally in Chromium before the Windows run: the new Edge steps (against a local copy of TikTok's
+  documented API) and the YouTube part of the platform check against the real YouTube.
+- *Windows installer* workflow: [run 47613345330](https://github.com/TAHAMEO/moey-tool/actions/runs/47613345330)
+  found the statistics problem (and a crash of the new check itself on the Windows console);
+  [run 47614602753](https://github.com/TAHAMEO/moey-tool/actions/runs/47614602753) showed TikTok's
+  200 answer; [run 47615752086](https://github.com/TAHAMEO/moey-tool/actions/runs/47615752086) on
+  the final code: every job passed (the real-platform check, Edge, the spoken video with and without AI, and
+  install, run, stop, start, update and uninstall on Windows Server 2022 and 2025).
+  - A real Dailymotion link made 2 Shorts in 186 s; the spoken video made 2 Shorts in 181 s without
+    AI and in 274 s with Ollama (3 AI calls, all answered, average 35 s). YouTube links were refused
+    by YouTube on GitHub's servers again (bot check), reported as a warning.
+
+Not covered: a real video posted to a real account (needs your accounts — please try *Test → Test
+upload* on each of yours), and a real graphics card.
+
+
+## Clip ratings, faster Shorts, account tests (2026-12-05, 0.5.7)
+
+Three new features. Nothing that worked before was removed; each new part can be switched off or is
+only used when asked for.
+
+**1. 👍 / 👎 on clips, and CLIPFORGE learns from them** (`learning/taste.py`, `PUT /clips/{id}/rating`,
+`GET /learning/taste`, migration `0011_clip_rating`)
+
+- Each clip on a video's page has *Like* / *Not for me* and optional reasons (*Great start*, *Weak
+  start*, *Too long*, *Not my topic*…). The server checks a reason matches the rating.
+- When new clips are picked: a score that liked clips clearly have more of than disliked ones (at least
+  3 of each, a mean difference of 0.08 or more) is weighted up to 1.5× (down to 0.67×); a reason given
+  twice nudges its score by 1.15×; the median length of liked clips becomes the preferred length
+  (10% shorter / longer per net "too long" / "too short"); recent liked clips' words count as interests;
+  "not my topic" clips' words lower the relevance of similar moments. A strategy test's own length is
+  kept; clip boundaries and quality checks are unchanged.
+- *Learning Center → Insights → What you like* explains it in plain sentences; *Settings → Clips &
+  editing → Learn from my 👍 / 👎* turns it off.
+- Tests: `test_clip_ratings.py` (10). The migration was also run on an existing database with data.
+
+**2. Faster Shorts** (`media/hardware.py`, `render.py`, `ffmpeg_tools.make_mezzanine`, `transcription.py`)
+
+- Shorts and the edit copy are encoded on an NVIDIA (NVENC), Intel (Quick Sync) or AMD (AMF) card
+  only after a real 1-second test encode with the render's own settings works. If a render fails on the
+  card, it is redone on the processor at once (the card is blamed — and not used again until restart —
+  only if the processor redo works; cancelling is never redone).
+- Speech-to-text runs on an NVIDIA card (CUDA, `int8_float16`) only after a one-time test **in a
+  separate process** (load the model on the card, recognise one second): a missing NVIDIA library such
+  as cuDNN can end a process instead of raising an error, and that must not take a worker down. Any
+  failure later moves speech to the processor and redoes the same piece.
+- Without a working card: the x264 `faster` preset for Shorts instead of `medium`. Measured here on a
+  20-second 1080×1920 30 fps clip with motion, detail and light grain (CRF 20, 2 runs each, 4 cores):
+  `medium` 16.7 s and 16.8 s, `faster` 14.1 s and 14.4 s — **about 15% less encoding time**; SSIM
+  0.9619 vs 0.9614; the file is 3% larger. (On a heavily grainy clip, which is not typical, `faster`
+  took about half the time; the earlier commit message's "about 23%" is replaced by these numbers.)
+  Only the encoding step gets faster; framing, captions and sound take as long as before.
+- *Settings → Clips & editing → Use the graphics card* (on) shows what is used now; `GET
+  /settings/hardware`; the diagnostics and error report include it; each Short records its encoder.
+- Tests: `test_hardware.py` (14), including a real render and a real edit copy where the card "passes"
+  its test but fails in the real encode (FFmpeg can't load the driver here): the Short and the edit copy
+  are still made, on the processor.
+
+**3. Test a connected account** (`publishing/account_test.py`, `POST /connections/{id}/test`, job
+`account.test`)
+
+- *Settings → Accounts → Test*: **Quick check** (the sign-in works and posting is allowed; nothing
+  uploaded; 1 YouTube quota unit) or **Test upload** (a 6-second test video sent like a Short, never
+  posted: YouTube private then deleted — refused below ~1,650 quota units, Studio link if it can't be
+  deleted; Instagram processed, never published; Facebook Reel never finished, then deleted; Pinterest
+  media without a Pin; TikTok inbox draft only the owner sees).
+- Every problem is explained with what to do (reconnect, limits, missing permission, professional
+  Instagram account, Pinterest board, a channel's own upload limit). A lost sign-in marks the account
+  *reauth required*; a working test clears it.
+- Tests: `test_account_test.py` (15 contract tests against the local fakes of the platforms'
+  documented APIs — they check that nothing is published on any platform).
+
+**Checks**
+
+- Full backend suite on the final code: **514 passed, 0 failed, 6 skipped** (the same
+  environment-only skips).
+- `npm run typecheck` and `npm run build`: pass.
+- In Chromium on the built app (local API, worker and the test suite's fake TikTok server): clicking
+  *Like* and *Great start* saved the rating through the API; *What you like* showed what was learned;
+  the graphics-card switch showed "Processor (x264)" and "Processor"; the account *Test* window ran a
+  quick check and a test upload to the end (5 steps ✓, "nothing was posted", the inbox-draft note). No
+  page errors or server errors.
+
+**Results on real Windows** (*Windows installer* workflow, Windows Server 2022 and 2025). Every job
+passed in both runs:
+
+- [Run 47579348752](https://github.com/TAHAMEO/moey-tool/actions/runs/47579348752): ratings and faster
+  Shorts.
+- [Run 47582616556](https://github.com/TAHAMEO/moey-tool/actions/runs/47582616556): the final code, the
+  same source as the 0.5.7 installer:
+  - Graphics card check: the bundled FFmpeg 6.0 has all three card encoders and accepts the render's
+    settings for them. GitHub's servers have no graphics card, so each test encode failed for the
+    expected reason (`h264_nvenc`: "Cannot load nvcuda.dll"; `h264_qsv`: "Error creating a MFX session";
+    `h264_amf`: "DLL amfrt64.dll failed to open"), CLIPFORGE logged "encoding on the processor", and
+    *Settings* reported "Shorts on Processor (x264); speech on Processor (no NVIDIA card found)".
+  - Every render check passed on the processor (two caption styles, motion, B-roll, split screen, 60
+    and 90 fps, a square source), each Short recording "Processor (x264)" as its encoder.
+  - The new database step (`0010 -> 0011`, clip ratings) ran during the install, and running setup
+    again over the installed app (the update check) kept the data. (Updating a database that
+    already holds videos and clips was checked here.)
+  - Edge: every step passed, with no console errors and no server errors (a video attached in Brain
+    Chat made 2 Shorts; Force publish; every page opens; the four connect buttons are there). This
+    click-through does not yet click the new *Like*, *Test* or graphics-card buttons; those were checked
+    in Chromium here (above).
+  - YouTube: all 3 links refused GitHub's server ("Sign in to confirm you're not a bot"), reported as a
+    warning, as before.
+  - Dailymotion link (x5kesuj): downloaded in 2 s, prepared in 11 s, transcribed in 68 s, clips found
+    in 8 s, rendered in 39 s and 46 s — **2 Shorts in 185 s**, both passed the quality checks.
+  - The spoken video without AI: 2 Shorts in 176 s. With Ollama and qwen2.5:3b: 3 AI calls, all
+    answered (average 32 s, no timeouts), 2 Shorts in 264 s.
+  - Setup checks (silent install, run, stop, start, update, uninstall) passed on Windows Server 2022
+    and 2025.
+  - Times on these shared servers change a lot from run to run (the Dailymotion speech step alone
+    took 49 s in the 0.5.6 run and 68 s in this one), so they cannot show the ~15% encoding
+    speed-up; that was measured here on the encoding step alone (above).
+
+Not covered: a real graphics card (GitHub's Windows servers have none; the card is used only after it
+passes a real test encode, and a failure falls back to the processor, which is tested), real test
+uploads to YouTube, Instagram, TikTok, Facebook and Pinterest (needs your accounts; the account tests
+were checked against local copies of each platform's documented API), and a YouTube link on a home PC.
+
+
 ## New look, real Windows in Microsoft Edge (2026-12-05, 0.5.6)
 
 A new design for the whole web app. Every page, button, label and feature works as before (the Edge

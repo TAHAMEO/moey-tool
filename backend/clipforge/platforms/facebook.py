@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db.models import SocialAccount
 from . import social
-from .http import PlatformError, request
+from .http import PlatformError, request, sign_in_refused
 
 SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "read_insights"]
 TOKEN_CODES = ("190",)
@@ -81,6 +81,17 @@ def access_token(db: Session, account: SocialAccount) -> str:
     return data["access_token"]
 
 
+def page_info(token: str, page_id: str) -> dict:
+    """The Page's name — proves the stored Page token still works."""
+    return _json(request("facebook", "GET", _graph(f"/{page_id}"), params={"fields": "id,name", "access_token": token}))
+
+
+def delete_video(token: str, video_id: str) -> bool:
+    """Remove a video (used for the never-finished test upload). True when Facebook confirms it."""
+    response = request("facebook", "DELETE", _graph(f"/{video_id}"), params={"access_token": token}, max_attempts=2)
+    return response.status_code == 200 and bool((response.json() or {}).get("success"))
+
+
 # ------------------------------------------------------------------ posting a Reel
 def start_reel(token: str, page_id: str) -> dict:
     data = _json(request("facebook", "POST", _graph(f"/{page_id}/video_reels"),
@@ -137,6 +148,9 @@ def reel_insights(token: str, video_id: str) -> dict:
     """Plays and reactions for a posted Reel (what the API returns; nothing is invented)."""
     response = request("facebook", "GET", _graph(f"/{video_id}/video_insights"), params={"access_token": token})
     if response.status_code != 200:
+        error = _error(response)
+        if sign_in_refused(error):  # not "no numbers yet": the account has to be reconnected
+            raise error
         return {}
     out = {}
     for row in response.json().get("data", []):

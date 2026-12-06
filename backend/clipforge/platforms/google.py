@@ -197,7 +197,8 @@ def revoke(db: Session, account: SocialAccount) -> None:
 
 
 # YouTube quota resets at midnight Pacific Time.
-QUOTA_COST = {"videos.list": 1, "channels.list": 1, "videos.insert": 1600, "videos.update": 50, "captions.insert": 400,
+QUOTA_COST = {"videos.list": 1, "channels.list": 1, "videos.insert": 1600, "videos.update": 50, "videos.delete": 50,
+              "captions.insert": 400,
               "captions.list": 50,
               "captions.download": 200, "captions.update": 450, "thumbnails.set": 50, "playlistItems.insert": 50,
               "search.list": 100, "playlistItems.list": 1}

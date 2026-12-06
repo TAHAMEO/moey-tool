@@ -36,7 +36,7 @@ from ..vendor.autoclip.reframe.croppath import (
     segment_crop_filter,
 )
 from ..vendor.autoclip.transcript import Word
-from . import cutpoints, ffmpeg_tools
+from . import cutpoints, ffmpeg_tools, hardware
 
 log = logging.getLogger(__name__)
 
@@ -769,17 +769,17 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            music_index=music_index, still_at=still_at if want_still else None,
                                            broll_indices=broll_indices, source_fps=source_fps)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    args = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
+    head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
     if audio_label:
-        args += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
-    args += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-profile:v", "high", "-pix_fmt", "yuv420p",
-             "-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
-             "-t", f"{plan.output_duration + 0.05:.3f}",
-             str(out_path)]
+        head += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
+    tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
+            "-t", f"{plan.output_duration + 0.05:.3f}", str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)
-        args += ["-map", "[still]", "-frames:v", "1", "-q:v", "2", "-update", "1", str(still_path)]
-    ffmpeg_tools.run(args, duration_s=plan.output_duration, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
+        tail += ["-map", "[still]", "-frames:v", "1", "-q:v", "2", "-update", "1", str(still_path)]
+    # On the graphics card when it works (redone on the processor if it fails there).
+    encoder = hardware.run_encode(lambda video: [*head, *video, *tail], run=ffmpeg_tools.run,
+                                  duration_s=plan.output_duration, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
     return {
@@ -806,6 +806,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "music": bool(music_index is not None),
         "watermark": bool(watermark_index is not None),
         "loudness_target": plan.loudness_lufs,
+        "encoder": encoder.label if encoder else "Processor (x264)",
         "notes": plan.notes,
         "words": [{"text": w.text, "start": w.start, "end": w.end} for w in out_words],
     }

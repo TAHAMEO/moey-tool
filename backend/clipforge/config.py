@@ -94,8 +94,9 @@ class Settings(BaseSettings):
     #: CTranslate2 compute type: int8 (CPU default; fastest, least memory), int8_float32, float32,
     #: or float16/int8_float16 on a CUDA GPU.
     faster_whisper_compute_type: str = "int8"
-    #: "cpu", "cuda" or "auto".
-    faster_whisper_device: str = "cpu"
+    #: "auto" (an NVIDIA card when Settings → Clips → "Use the graphics card" is on and CUDA works,
+    #: else the processor; anything failing on the card falls back to the processor), "cpu" or "cuda".
+    faster_whisper_device: str = "auto"
     #: CPU threads for speech recognition (0 = CTranslate2's default: every core).
     faster_whisper_cpu_threads: int = Field(0, ge=0, le=128)
     faster_whisper_beam_size: int = Field(5, ge=1, le=10)

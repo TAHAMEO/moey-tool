@@ -195,15 +195,37 @@ class FasterWhisperEngine(Engine):
         return False, ("model not downloaded (run `clipforge download-models --faster-whisper`; "
                        "needs access to huggingface.co)")
 
-    def _load(self, model_ref: str):
+    @staticmethod
+    def device() -> tuple[str, str]:
+        """(device, compute type) for the next model load.
+
+        ``CLIPFORGE_FASTER_WHISPER_DEVICE`` "auto" (the default): an NVIDIA card when Settings →
+        Clips → "Use the graphics card" is on and CUDA works, else the processor. "cpu" and "cuda"
+        force one. On the card the processor's ``int8`` becomes ``int8_float16`` (same model, faster)."""
+        from . import hardware
+
         settings = get_settings()
+        wanted = (settings.faster_whisper_device or "cpu").lower()
+        compute = settings.faster_whisper_compute_type
+        if wanted == "auto":
+            wanted = "cuda" if hardware.gpu_allowed() and hardware.cuda_available()[0] else "cpu"
+        elif wanted == "cuda" and hardware.cuda_failed():
+            wanted = "cpu"  # failed on the card earlier in this run: don't try again
+        if wanted == "cuda":
+            return "cuda", ("int8_float16" if compute == "int8" else compute)
+        return "cpu", ("int8" if compute in ("float16", "int8_float16", "bfloat16", "int8_bfloat16") else compute)
+
+    def _load(self, model_ref: str, device: tuple[str, str] | None = None):
+        settings = get_settings()
+        device_name, compute = device or self.device()
         with FasterWhisperEngine._lock:
-            model = FasterWhisperEngine._models.get(model_ref)
+            key = f"{model_ref}|{device_name}"
+            model = FasterWhisperEngine._models.get(key)
             if model is None:
                 from faster_whisper import WhisperModel
 
-                model = FasterWhisperEngine._models[model_ref] = WhisperModel(
-                    model_ref, device=settings.faster_whisper_device, compute_type=settings.faster_whisper_compute_type,
+                model = FasterWhisperEngine._models[key] = WhisperModel(
+                    model_ref, device=device_name, compute_type=compute,
                     cpu_threads=settings.faster_whisper_cpu_threads)
             return model
 
@@ -237,8 +259,25 @@ class FasterWhisperEngine(Engine):
         model_ref = self._local_model()
         if model_ref is None:
             raise TranscriptionUnavailable("faster-whisper model not available")
-        model = self._load(model_ref)
         audio = ffmpeg_tools.read_wav(wav, start_s, end_s).astype(np.float32) / 32768.0
+        device, compute = self.device()
+        if device == "cuda":
+            from . import hardware
+
+            hardware.speech_on_gpu_works(model_ref, compute)  # tested once in a separate process
+        if self.device()[0] != "cuda":
+            return self._transcribe(self._load(model_ref), audio, start_s, language)
+        try:
+            return self._transcribe(self._load(model_ref), audio, start_s, language)
+        except Exception as exc:  # noqa: BLE001 - missing CUDA libraries, out of memory…: use the processor
+            from . import hardware
+
+            hardware.speech_on_gpu_failed(f"{type(exc).__name__}: {exc}")
+            with FasterWhisperEngine._lock:
+                FasterWhisperEngine._models.pop(f"{model_ref}|cuda", None)  # free the card's memory
+            return self._transcribe(self._load(model_ref), audio, start_s, language)  # now on the processor
+
+    def _transcribe(self, model, audio, start_s: float, language: str | None) -> list[WordOut]:
         lang = language if language and language != "auto" else None
         if lang is None and audio.size >= ffmpeg_tools.ASR_RATE:
             # Detect first, so the disfluency hint matches the language (an English hint would

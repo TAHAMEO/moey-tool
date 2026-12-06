@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 import uuid
@@ -26,6 +27,8 @@ from ..config import get_settings
 from ..db.models import SocialAccount
 from . import social
 from .http import PlatformError, request
+
+log = logging.getLogger(__name__)
 
 SCOPES = ["user.info.basic", "video.publish", "video.upload", "video.list"]
 PRIVACY = ("PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY")
@@ -106,13 +109,13 @@ def me(token: str) -> dict:
 
 
 def revoke(db: Session, account: SocialAccount) -> None:
-    app = social.app_or_fail(db, "tiktok")
     try:
+        app = social.app_or_fail(db, "tiktok")  # inside: with no sign-in app, disconnecting still works locally
         request("tiktok", "POST", _api("/v2/oauth/revoke/"), max_attempts=2,
                 data={"client_key": app.client_id, "client_secret": app.client_secret,
                       "token": social.tokens(db, account).get("access_token", "")})
-    except PlatformError:
-        pass  # disconnecting locally must work even if TikTok can't be reached
+    except Exception as exc:  # noqa: BLE001 - disconnecting locally must work even if TikTok can't be reached
+        log.warning("Revoking the TikTok sign-in at TikTok failed (it is deleted here anyway): %s", exc)
 
 
 # ------------------------------------------------------------------ posting

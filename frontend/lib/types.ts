@@ -175,6 +175,9 @@ export type Clip = {
   transcript_url?: string | null;
   cost?: ClipCost | null;
   editorial?: EditorialTimeline | { superseded: EditorialTimeline; reason: string } | null;
+  /** The owner's verdict: 1 = 👍, -1 = 👎, null = not rated. */
+  rating?: number | null;
+  rating_reason?: string | null;
 };
 
 export type EditorialSegment = {
@@ -346,7 +349,7 @@ export type ClipSettings = {
   caption_style: "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
-  framing: "auto" | "fill" | "fit";
+  framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
@@ -372,6 +375,8 @@ export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook" | 
 export type SocialAccount = {
   id: string; platform: "youtube" | "instagram" | "google_drive" | "tiktok" | "facebook" | "pinterest"; display_name: string;
   external_id: string; status: string; scopes: string[]; connected_at: string; token_expires_at: string | null;
+  /** What "Test upload" does on this platform (null: it can't be tested, e.g. Google Drive). */
+  test_upload?: string | null;
   meta: { username?: string | null; account_type?: string | null; channel_title?: string | null; email?: string | null;
     page_name?: string | null; board_id?: string | null; boards?: { id: string; name: string }[]; default?: boolean;
     label?: string | null; avatar_url?: string | null };
@@ -523,3 +528,28 @@ export type YouTubeQuota = {
   limit: number; used: number; remaining: number; upload_cost: number; uploads_left: number; waiting_uploads: number;
   exhausted: boolean; resets_at: string; by_operation: Record<string, number>; warning: string | null;
 };
+
+/** What CLIPFORGE learned from the owner's 👍 / 👎 on clips (GET /api/learning/taste). */
+export type TasteSummary = {
+  liked: number; disliked: number; weights: Record<string, number>; target_s: number | null; interests: number; avoid: number;
+  notes: string[]; active: boolean; needs: string | null; enabled: boolean;
+  reasons: { key: string; label: string; rating: number }[];
+};
+
+/** GET /settings/hardware: what encodes Shorts and recognises speech on this PC. */
+export interface HardwareStatus {
+  allowed: boolean;
+  video: { device: "gpu" | "cpu"; label: string; tried: Record<string, string> };
+  speech: { device: "gpu" | "cpu"; label: string; detail: string };
+}
+
+/** POST /connections/{id}/test (quick check) or the result of an account.test job (test upload). */
+export interface AccountTestResult {
+  ok: boolean;
+  platform: string;
+  mode: "check" | "upload";
+  summary: string;
+  steps: { label: string; ok: boolean; detail: string }[];
+  reconnect: boolean;
+  left_behind: string | null;
+}

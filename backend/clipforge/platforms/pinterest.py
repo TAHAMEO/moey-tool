@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db.models import SocialAccount
 from . import social
-from .http import PlatformError, request
+from .http import PlatformError, request, sign_in_refused
 
 SCOPES = ["boards:read", "pins:read", "pins:write", "user_accounts:read"]
 
@@ -139,6 +139,9 @@ def pin_metrics(token: str, pin_id: str, start: str, end: str) -> dict:
         "start_date": start, "end_date": end,
         "metric_types": "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,VIDEO_MRC_VIEW,VIDEO_AVG_WATCH_TIME"})
     if response.status_code != 200:
+        error = _error(response)
+        if sign_in_refused(error):  # not "no numbers yet": the account has to be reconnected
+            raise error
         return {}
     summary = (response.json().get("all") or {}).get("lifetime_metrics") or {}
     return {k.lower(): float(v) for k, v in summary.items() if isinstance(v, int | float)}

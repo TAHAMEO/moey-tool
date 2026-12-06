@@ -14,7 +14,7 @@ from ...analytics import compare, costs, retention
 from ...db.base import get_db, utcnow
 from ...db.models import Experiment, LearningRecord, MetricSnapshot, OutputPackage, Publication, Strategy
 from ...jobs import queue
-from ...learning import engine
+from ...learning import engine, taste
 from ...security.audit import audit
 from ...services import app_settings
 from ..deps import Principal, admin, client_ip, editor, viewer
@@ -177,3 +177,10 @@ def experiments(db: Session = Depends(get_db, scope="function"), _: Principal = 
 def run_learning(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
     job = queue.enqueue(db, "learning.run", {}, dedupe_key="learning-run")
     return {"job_id": str(job.id)}
+
+
+@router.get("/learning/taste")
+def taste_summary(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """What CLIPFORGE learned from the owner's 👍 / 👎 on clips."""
+    return {**taste.compute(db).to_dict(), "enabled": app_settings.get_section(db, "clips").learn_from_ratings,
+            "reasons": taste.reason_options()}

@@ -20,6 +20,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -385,6 +386,7 @@ class Analysis(Base):
 
 class Clip(Base):
     __tablename__ = "clips"
+    __table_args__ = (Index("ix_clips_rated", "rated_at", postgresql_where=text("rating IS NOT NULL")),)
 
     id: Mapped[uuid.UUID] = _pk()
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -413,6 +415,11 @@ class Clip(Base):
     editorial: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=None)
     strategy_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("strategies.id", ondelete="SET NULL"))
     experiment_variant: Mapped[str | None] = mapped_column(String(10))
+    #: The owner's verdict: 1 = 👍, -1 = 👎, None = not rated. learning/taste.py learns from it.
+    rating: Mapped[int | None] = mapped_column(SmallInteger)
+    #: Optional reason picked with the rating (a key of learning.taste.REASONS).
+    rating_reason: Mapped[str | None] = mapped_column(String(40))
+    rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
 

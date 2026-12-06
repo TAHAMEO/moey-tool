@@ -80,6 +80,10 @@ Every source you've sent, newest first, filterable by *In progress*, *Ready*, *P
   captions to review: words the recogniser was unsure about or that are sensitive are listed with
   their time, so you can check before publishing.
 - **Downloads** — MP4, SRT and VTT.
+- **Do you like this clip?** — 👍 *Like* or 👎 *Not for me*, and optionally why (*Great start*,
+  *Useful*, *Funny or emotional*; *Weak start*, *Cut off / no ending*, *Boring*, *Too long*,
+  *Too short*, *Not my topic*, *Bad picture or framing*). New clips are then picked with what you
+  like — see *What you like* below. Click the same button again to take a rating back.
 - **Adjust** — change the start/end or the caption style and re-render.
 - **Packages** — the YouTube title, description, tags and visibility, and the Instagram caption
   and hashtags. Edit, save, then **Publish…** (now) or **Schedule…** (an exact date and time —
@@ -268,6 +272,14 @@ kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 
 ## Learning Center
 
+- **What you like** (top of *Insights*) — what CLIPFORGE learned from your 👍 / 👎, in plain
+  sentences: the kind of moment it now looks harder for (or counts less), your preferred clip length
+  and the topics it treats as more (or less) relevant. It needs a few ratings first: at least 3 👍
+  and 3 👎 before it changes *what to look for* (or the same reason picked twice), 3 👍 before it
+  uses their length. Changes are small and capped (at most 1.5× more or 0.67× less weight on one
+  criterion), use only the same ten local scores, never change clip boundaries or quality checks,
+  and stop at once when *Settings → Clips & editing → Learn from my 👍 / 👎* is off. A strategy test
+  that sets its own length keeps it.
 - **Insights** — performance per platform (median views, engagement, best videos), *findings*
   (patterns in your results, labelled *Pattern (correlation)* until tested), and a table of every
   published video's latest numbers. *Analyse now* runs the analysis immediately (it also runs
@@ -286,9 +298,9 @@ kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 | Section | |
 |---|---|
 | Publishing | Ask me first / Publish automatically / Drafts only; **Force publish** (see above); your YouTube API quota; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels, Pinterest); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); Pinterest link to the full video; made-for-kids |
-| Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages, Pinterest and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; the Pinterest board; a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
+| Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages, Pinterest and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; the Pinterest board; **Test** on each account (see *Testing an account* below); a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
 | Sources | Download public videos (on/off): YouTube, Instagram, TikTok, Facebook, Twitch past broadcasts and clips, Pinterest, X, Vimeo, Reddit, Dailymotion — up to Full HD |
-| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
+| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on); **Learn from my 👍 / 👎** (on); **Use the graphics card** (on — see *Faster Shorts* below): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
 | Brand | Channel name, accent colour (highlighted caption word), watermark and its position |
 | Live streams | Create live sessions and get the SRT address for OBS |
 | Media library | Music, sound effects, B-roll, logos and original masters — only files you confirm you have the rights to |
@@ -296,6 +308,43 @@ kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 | Account & security | Password, people and roles (owner), activity log (admins) |
 | Your data | Export everything, export memory, back up now, **download error report**, delete all content (owner) |
 | Advanced | Technical details, system diagnostics and the error report |
+
+### Testing an account
+
+*Settings → Accounts → Test* next to a YouTube, Instagram, TikTok, Facebook or Pinterest account:
+
+- **Quick check** — makes sure the saved sign-in still works and the platform still lets
+  CLIPFORGE post (it reads the channel, Page, board, Instagram account type and 24-hour limit, or
+  TikTok's privacy options). Nothing is uploaded; it costs 1 YouTube quota unit.
+- **Test upload** — sends one 6-second test video the same way a Short is sent, but nobody else
+  ever sees it: YouTube uploads it as *private*, checks it, then deletes it again (about 1,650 of the
+  day's quota units; refused when fewer are left, and if YouTube won't delete it you get the link to
+  delete it in YouTube Studio); Instagram processes it but it is never published; the Facebook Reel
+  is never finished (so never posted) and is then deleted; Pinterest processes it but no Pin is made;
+  TikTok puts it in your TikTok inbox as a draft that only you see (delete it there — TikTok has no
+  way to upload without that).
+
+The result lists each step with ✓ or ✗ and says what to do about a problem (for example
+*Reconnect the account*, *Pick the board*, or *switch the Instagram account to professional*). A
+lost sign-in marks the account *reauth required*; a working test clears that mark.
+
+The same happens without a test: when a platform refuses the saved sign-in while posting or reading a
+video's numbers (for example after you removed CLIPFORGE's access in the platform's settings), the
+account shows *reauth required* in Settings and *Reconnect* on the dashboard, instead of *Connected*.
+Click **Reconnect** next to the platform. A missing permission is reported in the post's error but
+doesn't change the mark. Disconnecting an account always works, even if the platform can't be reached.
+
+### Faster Shorts (graphics card)
+
+With *Settings → Clips & editing → Use the graphics card* on (the default), CLIPFORGE encodes
+Shorts and the edit copy on an NVIDIA (NVENC), Intel (Quick Sync) or AMD (AMF) graphics card and
+runs speech-to-text on an NVIDIA card (CUDA) — but only after a real test on your PC works. If
+anything fails on the card, that video is redone on the processor at once and the card is not used
+again until CLIPFORGE restarts, so a Short is never lost to a driver problem. The line under the
+switch shows what is used right now; the error report includes it too. Without a working card the
+processor encodes Shorts with the x264 *faster* preset: about 15% less time for the encoding step
+than before at practically the same picture quality (measured on a 20-second 1080×1920 clip; the
+other render steps — framing, captions, sound — take as long as before).
 
 ### Clean cuts, smooth motion, frame rate and framing
 

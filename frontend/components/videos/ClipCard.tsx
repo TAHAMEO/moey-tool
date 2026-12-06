@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import type { Clip } from "@/lib/types";
 import { EditorialPanel, VisualPanel } from "./EditorialPanel";
 import { PackageEditor } from "./PackageEditor";
+import { RateClip } from "./RateClip";
 import { ScoreBars } from "./ScoreBars";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -99,6 +100,8 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
           {clip.reasons.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">{clip.reasons.map((r) => <Badge key={r} tone="primary">{r}</Badge>)}</div>
           )}
+
+          {can("editor") && clip.status !== "candidate" && <RateClip clip={clip} />}
 
           <EditorialPanel clip={clip} />
           {render && <VisualPanel render={render} />}

@@ -145,6 +145,9 @@ jobs:
           $diag = Invoke-RestMethod -UseBasicParsing -WebSession $session "http://127.0.0.1:3000/api/diagnostics"
           "diagnostics: database=$($diag.database.ok) ffmpeg=$($diag.ffmpeg.ok) workers=$($diag.workers.ok) memory=$($diag.memory.ok) downloader=$($diag.downloader.ok)"
           foreach ($part in @("database", "ffmpeg", "workers", "memory", "downloader")) { if (-not $diag.$part.ok) { $problems += "diagnostics: $part is not OK" } }
+          $hw = Invoke-RestMethod -UseBasicParsing -WebSession $session "http://127.0.0.1:3000/api/settings/hardware"
+          "hardware: Shorts on $($hw.video.label); speech on $($hw.speech.label) ($($hw.speech.detail))"
+          if (-not $hw.video.label -or -not $hw.speech.label) { $problems += "Settings can't show whether the graphics card is used" }
           foreach ($page in @("/", "/schedule", "/videos", "/settings")) {
             $status = try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 "http://127.0.0.1:3000$page").StatusCode } catch { "$_" }
             "page $page -> $status"
@@ -200,7 +203,7 @@ jobs:
           $render = & $py (Join-Path $env:GITHUB_WORKSPACE "repo\installer\windows\tests\render_check.py") 2>&1 | Out-String
           $renderCode = $LASTEXITCODE
           $ErrorActionPreference = "Stop"
-          ($render -split "`n" | Where-Object { $_ -match "^(ffmpeg|render|live|mezzanine|console|edit copy|Traceback|  File|\S+Error)" }) | ForEach-Object { Write-Host $_ }
+          ($render -split "`n" | Where-Object { $_ -match "^(ffmpeg|hardware|render|live|mezzanine|console|edit copy|Traceback|  File|\S+Error)" }) | ForEach-Object { Write-Host $_ }
           if ($renderCode -ne 0) { $problems += "rendering a clip failed (see above)" }
 
           # The settings file locked so its owner lost access (what 0.4.0 left behind on some PCs):
@@ -333,8 +336,9 @@ jobs:
           exit $code
 
   # The owner's own clicks, on real Windows: the installed app in Microsoft Edge (attach a video in Brain Chat,
-  # Force publish on the video page and in My Videos, every page), then a real YouTube link pasted in Brain Chat.
-  # Nothing is posted anywhere: no account is connected on a test computer.
+  # Force publish on the video page and in My Videos, rate a clip, every page), the real platform APIs with a
+  # fake sign-in, then a real YouTube link pasted in Brain Chat. Nothing is posted anywhere: no real account is
+  # connected on a test computer.
   windows-real:
     needs: build
     runs-on: windows-2022
@@ -389,6 +393,28 @@ jobs:
           if ($code -ne 0) {
             foreach ($log in Get-ChildItem "$env:CLIPFORGE_DIR\logs" -Filter *.log) { "----- $($log.Name) -----"; Get-Content $log.FullName -Tail 60 }
           }
+          exit $code
+      # The real YouTube, Instagram, Facebook, TikTok and Pinterest APIs, without a real account: every address
+      # CLIPFORGE calls is sent a sign-in the platform must refuse, and Settings -> Accounts -> Test must say
+      # "Reconnect". Nothing can be posted (the sign-in is fake). Then the same Test window in Edge, on the real TikTok.
+      - name: Real platforms - every address CLIPFORGE calls, with a fake sign-in
+        if: always() && env.CLIPFORGE_DIR != ''
+        shell: powershell
+        run: |
+          $py = "$env:CLIPFORGE_DIR\runtime\venv\Scripts\python.exe"
+          $ErrorActionPreference = "Continue"
+          & $py repo\installer\windows\tests\platform_check.py --keep-tiktok
+          exit $LASTEXITCODE
+      - name: Real TikTok in Edge - Settings, Accounts, Test
+        if: always() && env.CLIPFORGE_DIR != ''
+        shell: powershell
+        run: |
+          $ui = Join-Path $env:RUNNER_TEMP "ui"
+          Push-Location $ui
+          $ErrorActionPreference = "Continue"
+          node ui_check.cjs --part accounts (Join-Path $env:RUNNER_TEMP "screenshots")
+          $code = $LASTEXITCODE
+          Pop-Location
           exit $code
       - name: Paste a real YouTube link in Brain Chat
         if: always() && env.CLIPFORGE_DIR != ''

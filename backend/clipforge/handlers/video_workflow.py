@@ -261,6 +261,13 @@ def select_node(state: VideoState, config) -> VideoState:
         weights={**highlights.DEFAULT_WEIGHTS, **params.get("weights", {})}, target_s=params.get("target_seconds"),
         llm_rerank=ai.llm_rerank_clips, job_id=ctx.job_id, project_id=uuid.UUID(state["project_id"]),
     )
+    with session_scope() as db:
+        from ..learning import taste
+
+        learned = taste.for_selection(db, req)  # the owner's 👍 / 👎 on earlier clips
+    if learned:
+        ctx.event("Picking clips with what you liked and disliked before ("
+                  + ", ".join(taste.CHANGE_LABELS[k] for k in learned) + ").", stage="select")
     from ..editorial import service as editorial
 
     with session_scope() as db:

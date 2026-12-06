@@ -25,6 +25,7 @@ def main() -> int:
         os.environ["PATH"] = os.pathsep.join([str(folder), os.environ.get("PATH", "")])
     version = subprocess.run(["ffmpeg", "-hide_banner", "-version"], capture_output=True, text=True, check=True).stdout.splitlines()[0]
     print("ffmpeg:", version)
+    hardware_failed = hardware_check()
 
     from clipforge.media import ffmpeg_tools, render
 
@@ -61,7 +62,8 @@ def main() -> int:
                                       loudness_target=plan.loudness_lufs)
             ok = qc["passed"]
             print(f"render {style}: {'OK' if ok else 'QC FAILED'} pieces={len(plan.keep)} "
-                  f"duration={qc.get('probe', {}).get('duration_s')} captions={decisions['captions_burned']}")
+                  f"duration={qc.get('probe', {}).get('duration_s')} captions={decisions['captions_burned']} "
+                  f"encoder={decisions.get('encoder')}")
             failed += 0 if ok else 1
         except Exception:  # noqa: BLE001 - report everything
             failed += 1
@@ -70,7 +72,27 @@ def main() -> int:
     failed += stage3_check(work, mez, words, silences)
     failed += quality_check_q1(work, src, mez, words, silences)
     print("live:", live_check(work, src))
-    return 1 if failed else 0
+    return 1 if failed or hardware_failed else 0
+
+
+def hardware_check() -> int:
+    """The graphics-card check with the shipped FFmpeg. A CI runner has no graphics card, so "cannot
+    load the driver" is the expected answer and the processor is used; but every card encoder this
+    FFmpeg has must at least accept CLIPFORGE's settings for it. Returns the number of failures."""
+    from clipforge.media import hardware
+
+    status = hardware.status()
+    print(f"hardware: Shorts on {status['video']['label']}; speech on {status['speech']['label']} "
+          f"({status['speech']['detail']})")
+    listed = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, check=True).stdout
+    failed = 0
+    for name, reason in status["video"]["tried"].items():
+        has_it = f" {name} " in listed
+        print(f"hardware {name}: {'in this FFmpeg' if has_it else 'not in this FFmpeg'}; test encode: {reason}")
+        if has_it and any(k in reason for k in ("Option not found", "Unrecognized option", "Error splitting")):
+            failed += 1
+            print(f"hardware {name}: FAILED - this FFmpeg does not accept CLIPFORGE's settings for it")
+    return failed
 
 
 def quality_check_q1(work: Path, src: Path, mez: Path, words: list[dict], silences: list) -> int:

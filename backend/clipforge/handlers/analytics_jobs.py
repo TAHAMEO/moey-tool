@@ -14,7 +14,7 @@ from ..db.models import MetricSnapshot, Publication
 from ..jobs import queue
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..learning import engine
-from ..platforms.http import PlatformError
+from ..platforms.http import PlatformError, sign_in_refused
 from ..services import app_settings
 
 
@@ -29,6 +29,12 @@ def collect_job(ctx: JobContext) -> dict:
         except PlatformError as exc:
             if exc.retryable:
                 raise RetryableError(str(exc)) from exc
+            if sign_in_refused(exc) and publication.account_id:
+                from ..publishing.service import mark_needs_reconnect
+
+                mark_needs_reconnect(publication.account_id)  # Settings and the dashboard say "reconnect"
+                raise PermanentError(f"Analytics unavailable: the platform refused the sign-in; reconnect the account "
+                                     f"({str(exc)[:200]})", code="reauth") from exc
             raise PermanentError(f"Analytics unavailable: {exc}", code="analytics") from exc
         result = {"metrics": snapshot.metrics, "unavailable": list(snapshot.unavailable), "age_hours": snapshot.age_hours}
         shorts = app_settings.get_section(db, "shorts")

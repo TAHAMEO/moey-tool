@@ -1,16 +1,55 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.5.6.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.5.8.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.5.6.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.5.8.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.5.8** was built with `installer/windows/build.sh 0.5.8` from this source (SHA-256
+300428124254ee92484953982f508821cbc634566f684739e3e456010b878b67). Everything in 0.5.7, checked against
+the **real** YouTube, Instagram, Facebook, TikTok and Pinterest without a real account: each of the 34
+addresses CLIPFORGE uses to post was sent a fake sign-in on real Windows. All of them exist (none
+answered "not found"), each platform refused the fake sign-in, and CLIPFORGE said *Reconnect the
+account* every time. **Fixed:** a refused sign-in left the account showing *Connected* while every post
+failed (it now shows *reauth required* and *Reconnect* on the dashboard); disconnecting a TikTok
+account could fail with a server error; Facebook, Instagram and Pinterest statistics hid a refused
+sign-in. The backend suite passes (521 passed, 6 environment-only skips). The *Windows installer*
+workflow passed every check on real Windows Server 2022 and 2025
+([run 47615752086](https://github.com/TAHAMEO/moey-tool/actions/runs/47615752086)): the real-platform
+check; Edge rated a clip, saw it in *What you like*, saw the graphics-card note and ran *Test* on the
+real TikTok (it said *Reconnect*); a Dailymotion link made 2 Shorts in 186 s; a spoken video made 2
+Shorts in 181 s without AI and 274 s with Ollama; install, update and uninstall passed. Not covered:
+a real video posted to your accounts (try *Settings → Accounts → Test → Test upload* on yours) and a
+real graphics card. Details: `docs/TEST_RESULTS.md`.
+
+**0.5.7** was built with `installer/windows/build.sh 0.5.7` from this source (SHA-256
+eda393d6092b669f88f25e6e287f9a28e45b75274ce18651d1a03fef9e931372). Three new features; nothing that
+worked before was removed. **Clip ratings:** *Like* / *Not for me* on each clip, with optional reasons;
+new clips are picked with what you like (*Learning Center → What you like* explains it; a switch in
+*Settings → Clips & editing* turns it off). **Faster Shorts:** an NVIDIA, Intel or AMD graphics card is
+used only after a real test encode works (speech on an NVIDIA card only after a test in a separate
+process), and a failure goes back to the processor at once; without a card, a faster x264 setting
+(about 15% less encoding time, measured, with almost the same picture quality); a switch shows what is
+used now. **Account test:** *Settings → Accounts → Test* runs a quick check (nothing uploaded) or one
+6-second test upload that is never posted (YouTube private then deleted, about 1,650 quota units;
+TikTok leaves a draft in your inbox that only you see), and explains any problem in plain words. The
+backend suite passes (514 passed, 6 environment-only skips). The *Windows installer* workflow built a setup.exe from the same
+source and passed every check on real Windows Server 2022 and 2025
+([run 47582616556](https://github.com/TAHAMEO/moey-tool/actions/runs/47582616556)): the bundled FFmpeg
+has all three card encoders and accepts their settings; with no card on those servers, CLIPFORGE
+said so and made every test Short on the processor; the new database step ran; the app clicked through
+in Microsoft Edge with no errors (a video attached in Brain Chat made 2 Shorts); a real Dailymotion
+link made 2 Shorts in 185 s; a spoken video made 2 Shorts in 176 s without AI and in 264 s with Ollama;
+install, stop, start, update and uninstall passed. Not covered: a real graphics card (those servers
+have none), real test uploads to your accounts (checked against local copies of each platform's
+documented API), and a YouTube link on your own PC. Details: `docs/TEST_RESULTS.md`.
 
 **0.5.6** was built with `installer/windows/build.sh 0.5.6` from this source (SHA-256
 fca4e38b609cd6d68015996a98c94b3c783fe17c2880579977b3c007e2f7919a). A new look for the whole app; every

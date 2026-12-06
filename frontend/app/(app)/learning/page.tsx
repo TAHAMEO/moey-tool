@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Brain, Check, Download, Upload, FlaskConical, Lightbulb, Pencil, Play, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Brain, Check, Download, Upload, FlaskConical, Lightbulb, Pencil, Play, Search, Sparkles, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
@@ -9,7 +9,7 @@ import { Button, Card, EmptyState, Input, PageHeader, SectionHeader, Skeleton, T
 import { api, formatDate, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { ABTestResult, AnalyticsSummary, CostReport, Experiment, KnowledgeItem, LearningRecord, MemoryItem, PublicationAnalytics, RetentionReport, Strategy } from "@/lib/types";
+import type { ABTestResult, AnalyticsSummary, CostReport, Experiment, KnowledgeItem, LearningRecord, MemoryItem, PublicationAnalytics, RetentionReport, Strategy, TasteSummary } from "@/lib/types";
 
 type Tab = "insights" | "strategy" | "memory" | "knowledge";
 
@@ -27,6 +27,31 @@ export default function LearningPage() {
       {tab === "memory" && <MemoryTab />}
       {tab === "knowledge" && <KnowledgeTab />}
     </div>
+  );
+}
+
+/** What CLIPFORGE learned from your 👍 / 👎 on clips (learning/taste.py). */
+function YourTaste() {
+  const { data } = useResource<TasteSummary>("/learning/taste");
+  return (
+    <section>
+      <SectionHeader title="What you like" description="Learned from your 👍 and 👎 on clips (rate them on each video's page). Used when new clips are picked." />
+      <Card className="p-5">
+        {!data ? <Skeleton className="h-12" /> : (
+          <div className="space-y-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="success"><ThumbsUp className="size-3" /> {data.liked} liked</Badge>
+              <Badge tone="danger"><ThumbsDown className="size-3" /> {data.disliked} not for me</Badge>
+              {!data.enabled && <Badge tone="warning">Switched off in Settings → Clips</Badge>}
+            </div>
+            {data.notes.length > 1 && (
+              <ul className="list-disc space-y-1 pl-5 text-muted">{data.notes.slice(1).map((n) => <li key={n}>{n}</li>)}</ul>
+            )}
+            {data.needs && <p className="text-muted">{data.needs}</p>}
+          </div>
+        )}
+      </Card>
+    </section>
   );
 }
 
@@ -55,6 +80,7 @@ function Insights() {
 
   return (
     <div className="space-y-10">
+      <YourTaste />
       <section>
         <SectionHeader title="Performance" description="Only numbers the platforms actually report. Nothing is estimated or filled in."
           action={can("editor") && <Button size="sm" variant="secondary" icon={<Play className="size-3.5" />} onClick={runNow}>Analyse now</Button>} />

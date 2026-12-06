@@ -214,6 +214,14 @@ def video_status(auth: Auth, video_id: str) -> dict | None:
     return items[0] if items else None
 
 
+def delete_video(auth: Auth, video_id: str) -> None:
+    """``videos.delete`` (50 quota units; needs the youtube.force-ssl scope CLIPFORGE asks for)."""
+    response = request("youtube", "DELETE", f"{_api()}/videos", params={"id": video_id, **auth.params()},
+                       headers=auth.headers())
+    if response.status_code not in (200, 204):
+        raise google_error(response)
+
+
 #: ``status`` properties a videos.update request may send. Anything left out of an
 #: update is reset by YouTube, so updates always start from the video's current values.
 WRITABLE_STATUS = ("privacyStatus", "publishAt", "embeddable", "license", "publicStatsViewable",

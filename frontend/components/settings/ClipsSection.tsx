@@ -1,8 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Input, Label, Select, Toggle } from "@/components/ui";
 import { useResource } from "@/lib/hooks";
-import type { BrandSettings, ClipSettings, LibraryItem, ShortsSettings } from "@/lib/types";
+import type { BrandSettings, ClipSettings, HardwareStatus, LibraryItem, ShortsSettings } from "@/lib/types";
 import { Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
 export const CAPTION_STYLES: { value: ClipSettings["caption_style"]; label: string }[] = [
@@ -84,6 +85,15 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
             onChange={(v) => set({ frame_interpolation: v ? "motion" : "off" })}
             label="Create in-between frames" description="Above the video's own frame rate, new frames are made from the motion. Much slower to render, and fast movement can smear. Off: frames are repeated, but zooms and camera moves are still drawn for every frame." />
         )}
+      </Row>
+      <Row>
+        <Toggle checked={c.learn_from_ratings ?? true} disabled={!editable} onChange={(v) => set({ learn_from_ratings: v })}
+          label="Learn from my 👍 / 👎" description="New clips are picked with what you liked and disliked before: the kind of moment, the length and the topics. See what was learned in the Learning Center." />
+      </Row>
+      <Row>
+        <Toggle checked={c.use_gpu ?? true} disabled={!editable} onChange={(v) => set({ use_gpu: v })}
+          label="Use the graphics card" description="Makes Shorts faster when your PC has a graphics card that works for video (NVIDIA, Intel or AMD) or for speech (NVIDIA). It is tested first, and if anything goes wrong CLIPFORGE uses the processor instead." />
+        <HardwareNote on={c.use_gpu ?? true} />
       </Row>
       <Row className="space-y-4">
         <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}
@@ -250,5 +260,25 @@ function ShortsRows({ settings, save, editable }: SectionProps) {
         <p className="text-[12px] text-muted">Platforms can't show two titles of the same Short, so a test alternates new clips between the two options and compares how long viewers stayed (needs early-retention numbers). Results are in the Learning Center.</p>
       </Row>
     </>
+  );
+}
+
+/** What is used right now (the graphics card or the processor), so the owner can see the switch work. */
+function HardwareNote({ on }: { on: boolean }) {
+  const { data, reload } = useResource<HardwareStatus>("/settings/hardware");
+  const key = on ? "on" : "off";
+  const [seen, setSeen] = useState(key);
+  useEffect(() => {
+    if (seen !== key) {
+      setSeen(key);
+      void reload();
+    }
+  }, [key, seen, reload]);
+  if (!data) return null;
+  return (
+    <p className="mt-2 text-[12px] text-muted">
+      Now used — making Shorts: <span className="font-medium text-text">{data.video.label}</span>
+      {" · "}speech to text: <span className="font-medium text-text">{data.speech.label}</span>
+    </p>
   );
 }

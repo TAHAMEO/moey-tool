@@ -26,7 +26,8 @@ from ...db.base import get_db
 from ...db.models import OAuthState, SocialAccount
 from ...platforms import apps, drive, facebook, google, instagram, pinterest, social, tiktok, youtube
 from ...platforms.http import PlatformError
-from ...publishing import schedule
+from ...jobs import queue
+from ...publishing import account_test, schedule
 from ...security.audit import audit
 from ...security.crypto import delete_secret, store_secret
 from ..deps import Principal, admin, client_ip, current_principal, viewer
@@ -59,6 +60,7 @@ class MetaAppIn(BaseModel):
 def _account(a: SocialAccount) -> dict:
     return {"id": str(a.id), "platform": a.platform, "display_name": a.display_name, "external_id": a.external_account_id,
             "status": a.status, "scopes": a.scopes, "connected_at": a.connected_at, "token_expires_at": a.token_expires_at,
+            "test_upload": account_test.UPLOAD_EXPLAINED.get(a.platform),
             "meta": {k: v for k, v in (a.meta or {}).items()
                      if k in ("username", "account_type", "channel_title", "email", "page_name", "boards", "board_id",
                               "default", "label", "avatar_url")}}
@@ -350,6 +352,30 @@ def refresh_boards(account_id: uuid.UUID, db: Session = Depends(get_db, scope="f
         meta["board_id"] = found[0]["id"]
     account.meta = meta
     return _account(account)
+
+
+class AccountTest(BaseModel):
+    #: "check": read the account (nothing is uploaded); "upload": one test video, never posted.
+    mode: Literal["check", "upload"] = "check"
+
+
+@router.post("/{account_id}/test")
+def test_account(account_id: uuid.UUID, body: AccountTest, request: Request, db: Session = Depends(get_db, scope="function"),
+                 principal: Principal = Depends(admin)) -> dict:
+    """Settings → Accounts → Test. A quick check answers at once; a test upload runs as a job."""
+    account = db.get(SocialAccount, account_id)
+    if account is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Connection not found."})
+    if account.platform not in account_test.PLATFORMS:
+        raise HTTPException(400, {"code": "invalid", "message": "Only accounts CLIPFORGE posts to can be tested."})
+    audit(db, "connection.test", user_id=principal.id, target_type="social_account", target_id=account_id,
+          details={"platform": account.platform, "mode": body.mode}, ip=client_ip(request))
+    if body.mode == "check":
+        db.commit()  # the check uses its own sessions (and may mark the account "reconnect")
+        return account_test.run(account_id, "check")
+    job = queue.enqueue(db, "account.test", {"account_id": str(account_id)}, user_id=principal.id, priority=40,
+                        max_attempts=1, dedupe_key=f"account-test:{account_id}", status_label="Testing the account")
+    return {"job_id": str(job.id)}
 
 
 @router.delete("/{account_id}")
