@@ -49,6 +49,21 @@ Asia/Karachi), 27 checks passed with no page errors:
   (*Today so far*), What happened today and Get started open. (Making Shorts there failed only because
   this machine can't download the speech model; the Windows run below does it.)
 
+**On real Windows** (the *Windows installer* workflow, [run 47638996369](https://github.com/TAHAMEO/moey-tool/actions/runs/47638996369), Windows Server
+2022 and 2025, all 6 jobs passed): the installed app in Microsoft Edge showed *Get started 0 of 5 done ·
+Next: Add a video* on a fresh install; after a spoken video attached in Brain Chat made 2 Shorts (in about
+3 minutes), Get started had ticked *Add a video* and *Make Shorts* by itself and the menu said *Get started
+2 of 5*; *What happened today* listed "talk.mp4 · Added · 2 Shorts made"; Brain Chat answered "what
+happened today?" with a link to /today; /dashboard (with *Today so far*), /today and /start opened with
+no errors. Then *Test* on a TikTok account with a fake sign-in, against the real TikTok: the account showed
+*Last test failed just now*, *Press Test* said *Needs you — The last test of TikTok said: The sign-in no
+longer works. Reconnect the account (Settings → Accounts).*, and *What happened today* showed *Reconnect
+TikTok* under *Needs you*. Everything from 0.5.8 passed again: the real-platform check, a Dailymotion link
+made 2 Shorts in 226 s, a spoken video made 2 Shorts in 181 s without AI and 263 s with Ollama, and
+install, stop, start, update and uninstall on both Windows versions. YouTube links were refused to
+GitHub's servers again ("confirm you're not a bot"), so a YouTube link still needs trying on your own PC.
+Not covered: a real post to your own accounts and a real graphics card.
+
 **Found and fixed while testing:** a long error was cut in the middle of a word (now on a whole word,
 with "…"); the same video failing three times showed three identical cards (now one, *failed 3 times*);
 the headline said "4 videos added" when every added video had failed (now only videos still being made

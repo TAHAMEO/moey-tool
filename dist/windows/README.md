@@ -25,7 +25,17 @@ with what was posted, what didn't work, why and what to do — *Reconnect*, *Ret
 the Shorts made, what's coming up and Full automation; ◀ ▶ open earlier days, and Brain Chat answers
 "what happened today?". The last account test now stays next to the account. The
 backend suite passes (541 passed, 6 environment-only skips; the guide and report tests again after the
-last fix: 21 passed). The *Windows installer* workflow results are added here once it has run.
+last fix: 21 passed). The *Windows installer* workflow passed every check on real Windows Server 2022
+and 2025 ([run 47638996369](https://github.com/TAHAMEO/moey-tool/actions/runs/47638996369)): in Microsoft Edge a fresh install showed *Get started 0 of 5* (next:
+*Add a video*); a video attached in Brain Chat made 2 Shorts and the guide ticked *Add a video* and *Make
+Shorts* by itself (*2 of 5* in the menu); *What happened today* listed the 2 Shorts; Brain Chat answered
+"what happened today?" with a link to the report; *Test* on the real TikTok (fake sign-in) showed *Last
+test failed* on the account, TikTok's answer in *Press Test* and *Reconnect TikTok* under *Needs you*.
+Everything in 0.5.8 passed again: the real-platform check, a Dailymotion link made 2 Shorts in 226 s, a
+spoken video made 2 Shorts in 181 s without AI and 263 s with Ollama, and install, update and uninstall.
+YouTube again refused GitHub's servers ("confirm you're not a bot"), so please try a YouTube link on your
+own PC. Not covered: a real video posted to your accounts and a real graphics card. Details:
+`docs/TEST_RESULTS.md`.
 
 **0.5.8** was built with `installer/windows/build.sh 0.5.8` from this source (SHA-256
 300428124254ee92484953982f508821cbc634566f684739e3e456010b878b67). Everything in 0.5.7, checked against
