@@ -32,7 +32,8 @@ What it does:
 3. waits until the API reports ready;
 4. downloads and verifies the models: four MediaPipe models (~15 MB, SHA-256 pinned) and the
    English speech model (~1.8 GB download, every file checked against a pinned manifest);
-5. runs `clipforge doctor` and prints the address.
+5. runs `clipforge doctor` and prints the address, with the setup code that creating the owner
+   account asks for (it is also in `.env` as `CLIPFORGE_SETUP_TOKEN`).
 
 Options:
 
@@ -43,7 +44,11 @@ Options:
 | `--no-build` | use images you built or pulled already |
 | `--build-ca FILE` | trust a TLS-inspecting proxy's CA while building (never copied into the images) |
 
-Then open the address, create the owner account and follow the setup checklist on the dashboard.
+Then open the link it printed (`…/setup?code=…`), create the owner account and follow the setup
+checklist on the dashboard. Until the owner account exists, creating it needs that code, so nobody
+else who reaches the server while the models download can claim it. Lost the link? Run
+`docker compose exec api clipforge setup-code`. Without `CLIPFORGE_SETUP_TOKEN` (a `.env` written
+by hand) the server makes a code itself in `<data>/setup-code.txt`; the same command prints it.
 
 ### Models without internet access on the server
 
@@ -93,6 +98,11 @@ Linux steps above.
 ```bash
 sudo apt-get install -y python3.12-venv ffmpeg postgresql-16 postgresql-16-pgvector redis-server libegl1 libgles2 libgl1 nodejs npm caddy
 ```
+
+`libegl1 libgles2 libgl1` are the graphics libraries MediaPipe needs (face detection, text
+meaning). Without them CLIPFORGE still runs, but finds no faces for framing and matches memory by
+words only: `clipforge doctor` shows it as *mediapipe runtime*, and *Settings → Advanced → System
+diagnostics* as *text understanding: words only*.
 
 1. Accounts and directories — the media worker runs as its own user without access to secrets:
 
@@ -155,6 +165,8 @@ sudo apt-get install -y python3.12-venv ffmpeg postgresql-16 postgresql-16-pgvec
    ```bash
    sudo -u clipforge env $(sudo cat /etc/clipforge/clipforge.env | xargs) /opt/clipforge/backend/.venv/bin/clipforge doctor
    ```
+
+   A `warn` on *mediapipe runtime* means the graphics libraries above are missing.
 
 ## Upgrading
 

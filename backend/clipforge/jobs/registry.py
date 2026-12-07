@@ -24,6 +24,11 @@ class Cancelled(Exception):
     pass
 
 
+class LeaseLost(Cancelled):
+    """This worker no longer holds the job (its lease lapsed and the job was handed on): stop work
+    on it and leave its status alone. A Cancelled, so handlers' clean-up on cancel runs too."""
+
+
 class PauseRequested(Exception):
     pass
 
@@ -49,14 +54,17 @@ class HandlerSpec:
     fn: Callable[[JobContext], dict[str, Any] | None]
     queue: str
     needs_secrets: bool
+    #: Mostly waits (a post waiting for its minute, a live stream being recorded, a download): the
+    #: worker runs it beside its other jobs instead of making them wait (jobs/worker.py).
+    parallel: bool = False
 
 
 HANDLERS: dict[str, HandlerSpec] = {}
 
 
-def handler(job_type: str, *, queue: str = "default", needs_secrets: bool = False):
+def handler(job_type: str, *, queue: str = "default", needs_secrets: bool = False, parallel: bool = False):
     def decorator(fn):
-        HANDLERS[job_type] = HandlerSpec(fn=fn, queue=queue, needs_secrets=needs_secrets)
+        HANDLERS[job_type] = HandlerSpec(fn=fn, queue=queue, needs_secrets=needs_secrets, parallel=parallel)
         return fn
 
     return decorator
@@ -94,7 +102,9 @@ class JobContext:
         return self.flags.get("cancel", False) or self.flags.get("lost", False)
 
     def check(self) -> None:
-        """Call at safe points: raises when the user cancelled or paused."""
+        """Call at safe points: raises when the user cancelled or paused, or the job was lost."""
+        if self.flags.get("lost"):
+            raise LeaseLost()
         if self.cancelled():
             raise Cancelled()
         if self.flags.get("pause"):

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { LocalAICard } from "@/components/LocalAICard";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Input, Label, Modal, PageHeader, ProgressBar, SectionHeader, Select, Skeleton, Stat, Toggle } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, ProgressBar, SectionHeader, Select, Skeleton, Stat, Toggle } from "@/components/ui";
 import { api, money, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -36,8 +36,8 @@ function priceSource(source: string): string {
 
 export default function ConnectionsPage() {
   const { can } = useAuth();
-  const { data, loading, reload } = useResource<ProvidersResponse>("/providers");
-  const { data: usage } = useResource<UsageSummary>("/usage/summary", { poll: 30000 });
+  const { data, error, loading, reload } = useResource<ProvidersResponse>("/providers");
+  const { data: usage, error: usageError, reload: reloadUsage } = useResource<UsageSummary>("/usage/summary", { poll: 30000 });
   const [adding, setAdding] = useState(false);
   const connections = data?.connections ?? [];
 
@@ -49,6 +49,9 @@ export default function ConnectionsPage() {
         action={can("admin") && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add connection</Button>}
       />
 
+      {!usage && usageError && (
+        <ErrorState compact className="mb-8" title="Couldn't load what you've spent" message={usageError} onRetry={reloadUsage} />
+      )}
       {usage && (
         <div className="mb-8 grid gap-4 sm:grid-cols-3">
           <Stat label="Spent today" icon={<Wallet className="size-4" />} value={money(usage.today_usd)}
@@ -63,8 +66,9 @@ export default function ConnectionsPage() {
       <LocalAICard onChanged={reload} />
 
       <SectionHeader title="Your connections" description="Keys are encrypted on the server and never shown again — only the last four characters." />
+      {!data && error && <ErrorState title="Couldn't load your connections" message={error} onRetry={reload} />}
       {loading && <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-24" /></div>}
-      {!loading && connections.length === 0 && (
+      {data && connections.length === 0 && (
         <EmptyState icon={<Bot className="size-5" />} title="No AI connected yet"
           description="CLIPFORGE still works without one — transcription, scene detection, scoring and editing all run locally. Connect a model to get smarter titles, chat answers and clip re-ranking."
           action={can("admin") && <Button onClick={() => setAdding(true)}>Add your first connection</Button>} />
@@ -120,6 +124,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ProviderConnection; onChang
   const [open, setOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [newKey, setNewKey] = useState("");
   const status = STATUS[conn.status] ?? { label: conn.status, tone: "neutral" as const };
   const enabledModels = conn.models.filter((m) => m.enabled).length;
@@ -143,16 +148,25 @@ function ConnectionCard({ conn, onChanged }: { conn: ProviderConnection; onChang
       await api(`/providers/${conn.id}`, { method: "PATCH", body });
       if (message) toast("success", message);
       onChanged();
+      return true;
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Update failed");
+      return false;
     }
   }
 
   async function remove() {
-    await api(`/providers/${conn.id}`, { method: "DELETE" });
-    toast("success", "Connection removed and its key deleted.");
-    setConfirmRemove(false);
-    onChanged();
+    setRemoving(true);
+    try {
+      await api(`/providers/${conn.id}`, { method: "DELETE" });
+      toast("success", "Connection removed and its key deleted.");
+      setConfirmRemove(false);
+      onChanged();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not remove the connection");
+    } finally {
+      setRemoving(false);
+    }
   }
 
   return (
@@ -184,7 +198,8 @@ function ConnectionCard({ conn, onChanged }: { conn: ProviderConnection; onChang
         {can("admin") && (
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" loading={testing} onClick={test}>Test</Button>
-            <Toggle checked={conn.enabled} onChange={(v) => patch({ enabled: v }, v ? "Enabled." : "Disabled — it won't be used for any task.")} label={conn.enabled ? "On" : "Off"} />
+            <Toggle checked={conn.enabled} onChange={(v) => patch({ enabled: v }, v ? "Enabled." : "Disabled — it won't be used for any task.")} label={conn.enabled ? "On" : "Off"}
+              aria-label={`Use ${conn.name}`} />
           </div>
         )}
       </div>
@@ -195,12 +210,11 @@ function ConnectionCard({ conn, onChanged }: { conn: ProviderConnection; onChang
         <div className="space-y-5 border-t border-border p-4">
           {can("admin") && conn.provider_type !== "ollama" && (
             <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-60 flex-1">
-                <Label hint="replaces the stored key">New API key</Label>
+              <Field label="New API key" hint="replaces the stored key" className="min-w-60 flex-1">
                 <Input type="password" autoComplete="off" value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="Paste a new key" />
-              </div>
+              </Field>
               <Button size="sm" variant="secondary" icon={<KeyRound className="size-3.5" />} disabled={!newKey.trim()}
-                onClick={async () => { await patch({ api_key: newKey }, "Key replaced — run a test to verify it."); setNewKey(""); }}>
+                onClick={async () => { if (await patch({ api_key: newKey }, "Key replaced — run a test to verify it.")) setNewKey(""); }}>
                 Replace key
               </Button>
             </div>
@@ -229,7 +243,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ProviderConnection; onChang
         </div>
       )}
       <Modal open={confirmRemove} onClose={() => setConfirmRemove(false)} title={`Remove ${conn.name}?`}
-        footer={<><Button variant="ghost" onClick={() => setConfirmRemove(false)}>Cancel</Button><Button variant="danger" onClick={remove}>Remove</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setConfirmRemove(false)}>Cancel</Button><Button variant="danger" loading={removing} onClick={remove}>Remove</Button></>}>
         <p className="text-sm text-muted">The stored key is deleted. Tasks will route to your other connections or to local processing.</p>
       </Modal>
     </Card>
@@ -264,7 +278,7 @@ function ModelRow({ connId, model, editable, onChanged }: { connId: string; mode
           onChange={(e) => patch({ enabled: e.target.checked })} />
       </td>
       <td className="py-2 pr-3">
-        {editable ? <Select className="h-8 text-[12px]" value={String(model.quality_tier)} onChange={(v) => patch({ quality_tier: Number(v) })} options={TIERS} />
+        {editable ? <Select className="h-8 text-[12px]" aria-label={`Role of ${model.model_id}`} value={String(model.quality_tier)} onChange={(v) => patch({ quality_tier: Number(v) })} options={TIERS} />
           : TIERS.find((t) => t.value === String(model.quality_tier))?.label}
       </td>
       <td className="py-2 pr-3">
@@ -338,18 +352,16 @@ function AddConnection({ open, onClose, types, onAdded }: { open: boolean; onClo
               </button>
             ))}
           </div>
-          <div><Label hint="optional">Name</Label><Input value={form.name} placeholder={meta?.label} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+          <Field label="Name" hint="optional"><Input value={form.name} placeholder={meta?.label} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           {meta?.needs_base_url && (
-            <div>
-              <Label>Endpoint URL</Label>
+            <Field label="Endpoint URL">
               <Input value={form.base_url} placeholder={type === "ollama" ? "http://localhost:11434/v1" : "https://your-server/v1"} onChange={(e) => setForm({ ...form, base_url: e.target.value })} />
-            </div>
+            </Field>
           )}
           {type !== "ollama" && (
-            <div>
-              <Label hint={meta?.needs_key ? undefined : "if your endpoint needs one"}>API key</Label>
+            <Field label="API key" hint={meta?.needs_key ? undefined : "if your endpoint needs one"}>
               <Input type="password" autoComplete="off" value={form.api_key} onChange={(e) => setForm({ ...form, api_key: e.target.value })} />
-            </div>
+            </Field>
           )}
           <p className="text-[12px] text-muted">CLIPFORGE lists the available models and sends a one-word test message to confirm the key works.</p>
         </div>
@@ -360,9 +372,17 @@ function AddConnection({ open, onClose, types, onAdded }: { open: boolean; onClo
 
 function RoutingCard() {
   const toast = useToast();
-  const { data, reload } = useResource<AllSettings>("/settings");
+  const { data, error, reload } = useResource<AllSettings>("/settings");
   const ai = data?.ai;
   const [draft, setDraft] = useState<Partial<AISettings>>({});
+  if (!ai && error) {
+    return (
+      <div className="mt-10">
+        <SectionHeader title="Routing & spending" description="How CLIPFORGE chooses between your connections." />
+        <ErrorState compact title="Couldn't load the routing settings" message={error} onRetry={reload} />
+      </div>
+    );
+  }
   if (!ai) return null;
   const value = { ...ai, ...draft };
   const dirty = Object.keys(draft).length > 0;
@@ -392,14 +412,13 @@ function RoutingCard() {
             description="An AI model reviews the top candidate clips for context and completeness before rendering." />
         </div>
         <div className="grid gap-4 p-4 sm:grid-cols-3">
-          <div><Label hint="USD">Daily limit</Label><Input inputMode="decimal" value={value.daily_budget_usd} onChange={(e) => setDraft({ ...draft, daily_budget_usd: Number(e.target.value) || 0 })} /></div>
-          <div><Label hint="USD">Monthly limit</Label><Input inputMode="decimal" value={value.monthly_budget_usd} onChange={(e) => setDraft({ ...draft, monthly_budget_usd: Number(e.target.value) || 0 })} /></div>
-          <div><Label hint="USD">Per video limit</Label><Input inputMode="decimal" value={value.per_job_budget_usd} onChange={(e) => setDraft({ ...draft, per_job_budget_usd: Number(e.target.value) || 0 })} /></div>
-          <div className="sm:col-span-3">
-            <Label hint="for important questions">Second opinions</Label>
+          <Field label="Daily limit" hint="USD"><Input inputMode="decimal" value={value.daily_budget_usd} onChange={(e) => setDraft({ ...draft, daily_budget_usd: Number(e.target.value) || 0 })} /></Field>
+          <Field label="Monthly limit" hint="USD"><Input inputMode="decimal" value={value.monthly_budget_usd} onChange={(e) => setDraft({ ...draft, monthly_budget_usd: Number(e.target.value) || 0 })} /></Field>
+          <Field label="Per video limit" hint="USD"><Input inputMode="decimal" value={value.per_job_budget_usd} onChange={(e) => setDraft({ ...draft, per_job_budget_usd: Number(e.target.value) || 0 })} /></Field>
+          <Field label="Second opinions" hint="for important questions" className="sm:col-span-3">
             <Select value={String(value.consensus_max_providers)} onChange={(v) => save({ consensus_max_providers: Number(v) })}
               options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n === 1 ? "One model only" : `Up to ${n} models` }))} />
-          </div>
+          </Field>
         </div>
         {dirty && (
           <div className="flex justify-end gap-2 p-3">

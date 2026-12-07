@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - "installer/windows/**"
+      - "VERSION"
       - "backend/**"
       - "frontend/**"
       - ".github/workflows/windows-installer.yml"

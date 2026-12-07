@@ -59,8 +59,17 @@ titles, re-render, pause/resume and save skills.
   shows a card with **Undo**, is written to the activity log with its old value, and "undo that"
   in chat puts back the last changes. *Ask me first* turns every change into a confirm card.
 - Always asks first, whatever the access: allowing paid AI or raising a budget, publishing without
-  approval, raising daily post limits, public posts by default, deleting files sooner, downloading
-  public videos, and the assistant's own access.
+  approval, raising daily post limits, public posts by default, public TikTok posts, TikTok direct
+  posting, posting to another platform, force publish, YouTube's made-for-kids setting, deleting
+  files sooner, downloading public videos, Full automation and whose videos it uses, and the
+  assistant's own access.
+- When an **AI model** planned the change, it applies at once only if it is about how clips are
+  chosen, cut, framed, captioned and branded, or how this PC's models run (`MODEL_MAY_CHANGE` in
+  `services/settings_catalog.py`). Anything else waits for your OK. The model reads the titles and
+  transcripts of the videos you work on, and whoever made a video controls those: text planted in
+  one must not be able to change where, when or how your clips are posted. For the same reason a
+  model never switches publishing or automation back on (say "resume publishing" yourself), and a
+  skill it saves stays **off** until you read it and switch it on in Skills.
 - Settings need an admin, clip changes an editor — the assistant acts with your account's role.
 - Without any AI model, common changes still work: "60 fps", "turn on thinking", "whole frame",
   "kinetic captions", "call my channel …".

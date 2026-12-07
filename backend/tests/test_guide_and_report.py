@@ -65,12 +65,13 @@ def _package(db, clip, platform="youtube", status="ready", title="My best tip", 
     return package
 
 
-def _published(db, package, at=None, verification=None, url="https://www.youtube.com/shorts/abc") -> Publication:
+def _published(db, package, at=None, verification=None, url="https://www.youtube.com/shorts/abc",
+               status="published") -> Publication:
     publication = Publication(package_id=package.id, platform=package.platform, idempotency_key=uuid.uuid4().hex,
-                              status="published", published_at=at or utcnow(), external_url=url,
+                              status=status, published_at=at or utcnow(), external_url=url,
                               verification=verification or {})
     db.add(publication)
-    package.status = "published"
+    package.status = status
     db.flush()
     return publication
 
@@ -340,7 +341,7 @@ def test_posted_failed_and_made_are_reported_with_what_to_do(db, monkeypatch):
     published = _published(db, _package(db, clip), at=NOW - timedelta(hours=2))
     db.add(MetricSnapshot(publication_id=published.id, platform="youtube", metrics={"views": 120}, source="youtube"))
     tiktok = _package(db, clip, platform="tiktok", title="Tip for TikTok")
-    _published(db, tiktok, at=NOW - timedelta(hours=1), verification={"draft": True}, url=None)
+    _published(db, tiktok, at=NOW - timedelta(hours=1), verification={"draft": True}, url=None, status="in_inbox")
     failed_pkg = _package(db, clip, platform="instagram", status="failed", title="Reel one")
     reauth = _failed_job(db, "workflow.publish", code="reauth", message="Instagram access expired; reconnect the account.",
                          payload={"package_id": str(failed_pkg.id)}, at=NOW - timedelta(hours=3))
@@ -350,9 +351,11 @@ def test_posted_failed_and_made_are_reported_with_what_to_do(db, monkeypatch):
     _failed_job(db, "analytics.collect", code="analytics", message="Analytics unavailable", at=NOW)  # housekeeping
 
     data = _report(db)
-    assert data["summary"] == {"posted": 2, "failed_posts": 1, "failed_videos": 1, "failed": 2, "shorts_made": 2,
-                               "videos_added": 2, "videos_in_progress": 0, "needs_you": 0, "views": 120}
-    assert data["headline"] == "2 Shorts posted, 1 post failed, 2 Shorts made and 1 video could not be made."
+    # The TikTok draft is listed with what went out, but it isn't posted until the creator posts it.
+    assert data["summary"] == {"posted": 1, "in_inbox": 1, "failed_posts": 1, "failed_videos": 1, "failed": 2,
+                               "shorts_made": 2, "videos_added": 2, "videos_in_progress": 0, "needs_you": 0, "views": 120}
+    assert data["headline"] == ("1 Short posted, 1 draft sent to your TikTok inbox, 1 post failed, 2 Shorts made and "
+                                "1 video could not be made.")
     youtube, draft = data["posted"]
     assert youtube["platform_name"] == "YouTube" and youtube["views"] == 120 and youtube["tag"] == "private"
     assert draft["tag"] == "draft in your TikTok inbox" and "open TikTok" in draft["note"]

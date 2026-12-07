@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Modal, PageHeader, SectionHeader, Skeleton } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, SectionHeader, Skeleton } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -38,7 +38,7 @@ type Target = { posts: { package_id: string; platform: string; privacy: string; 
 export default function SchedulePage() {
   const { can } = useAuth();
   const toast = useToast();
-  const { data, reload } = useResource<ScheduleOverview>("/schedule", { poll: 20000 });
+  const { data, error, reload } = useResource<ScheduleOverview>("/schedule", { poll: 20000 });
   const { data: connections } = useResource<ConnectionsResponse>("/connections");
   const { data: settings } = useResource<AllSettings>("/settings");
   const [target, setTarget] = useState<Target | null>(null);
@@ -115,6 +115,14 @@ export default function SchedulePage() {
     }
   }
 
+  if (!data && error) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <PageHeader title="Schedule" description="Pick the exact day and time each clip goes out on YouTube or Instagram." />
+        <ErrorState title="Couldn't load your schedule" message={error} onRetry={reload} />
+      </div>
+    );
+  }
   if (!data) {
     return <div className="mx-auto max-w-5xl space-y-4 px-4 py-8 sm:px-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-64" /></div>;
   }
@@ -239,14 +247,16 @@ export default function SchedulePage() {
 
       {data.recent.length > 0 && (
         <Card className="p-5">
-          <SectionHeader title="Recently posted" description="The last two weeks." />
+          <SectionHeader title="Recently posted" description="The last two weeks, with TikTok drafts waiting in your inbox." />
           <ul className="divide-y divide-border">
             {data.recent.map((post) => (
               <li key={post.package_id} className="flex items-center gap-3 py-2">
                 {post.platform === "youtube" ? <PlaySquare className="size-4 text-faint" /> : <Send className="size-4 text-faint" />}
                 <Link href={`/videos/${post.project_id}`} className="min-w-0 flex-1 truncate text-[13px] hover:text-primary">{post.title}</Link>
                 <span className="text-[12px] text-muted">{formatWhen(post.published_at)}</span>
-                <CheckCircle2 className="size-4 text-success" />
+                {post.status === "in_inbox"
+                  ? <Badge tone="warning">in your TikTok inbox</Badge>
+                  : <CheckCircle2 className="size-4 text-success" aria-label="Posted" />}
               </li>
             ))}
           </ul>

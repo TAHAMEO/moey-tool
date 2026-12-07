@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from clipforge.db.base import session_scope, utcnow
-from clipforge.db.models import Job, OutputPackage, Project, Publication
+from clipforge.db.models import Job, JobEvent, OutputPackage, Project, Publication
 from clipforge.jobs import queue
 from clipforge.jobs.worker import Worker
 from clipforge.publishing import schedule, service
@@ -260,6 +260,38 @@ def test_instagram_reel_is_prepared_early_and_published_at_the_exact_minute(plat
     assert platforms.containers, "the Reel container was prepared ahead of time"
     assert len(platforms.publish_calls) == 1 and platforms.publish_calls[0] >= when.timestamp()
     assert _publication(package_id).status == "published"
+
+
+@pytest.mark.contract
+def test_posts_due_together_go_out_side_by_side_one_per_platform(platforms, tmp_path, monkeypatch):
+    """One worker, as in production: an Instagram post doesn't wait for a YouTube post due at the same
+    minute (it used to wait until that one had been uploaded and made public), while two posts to the
+    same platform take turns."""
+    monkeypatch.setattr(service, "IG_POLL_INTERVAL_S", 0.1)
+    monkeypatch.setattr(service, "SLOT_POLL_S", 0.2)
+    connect("youtube", "UC_OWNER")
+    connect("instagram", platforms.ig_user_id, meta={"account_type": "BUSINESS"})
+    when = utcnow() + timedelta(seconds=6)
+    # Different videos: the same video twice on one account would be recognised as already posted.
+    packages = {name: _make_package(tmp_path, platform, seconds=seconds)
+                for name, platform, seconds in (("yt1", "youtube", 2.0), ("yt2", "youtube", 2.5), ("ig", "instagram", 2.0))}
+    for name, package_id in packages.items():
+        _set(package_id, status="scheduled", scheduled_at=when, **({"privacy": "unlisted"} if name != "ig" else {}))
+    with session_scope() as db:
+        for package_id in packages.values():
+            schedule.ensure_job(db, db.get(OutputPackage, package_id))
+    _run_default(max_jobs=3)
+    jobs = {name: _jobs(package_id)[0] for name, package_id in packages.items()}
+    assert all(j.status == "completed" for j in jobs.values()), {n: (j.status, j.error) for n, j in jobs.items()}
+    first_yt, second_yt = sorted((jobs["yt1"], jobs["yt2"]), key=lambda j: j.finished_at)
+    assert jobs["ig"].started_at < first_yt.finished_at  # beside YouTube, not after it
+    assert len(platforms.publish_calls) == 1 and platforms.publish_calls[0] >= when.timestamp()
+    with session_scope() as db:
+        events = {job_id: [e.message for e in db.execute(select(JobEvent).where(JobEvent.job_id == job_id)).scalars()]
+                  for job_id in (first_yt.id, second_yt.id)}
+    waited = "Waiting for the YouTube post before it"
+    assert waited in events[second_yt.id] and waited not in events[first_yt.id]
+    assert all(_publication(p).status == "published" for p in packages.values())
 
 
 @pytest.mark.contract

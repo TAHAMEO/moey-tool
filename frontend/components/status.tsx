@@ -23,7 +23,7 @@ export function Badge({ tone = "neutral", children, className }: { tone?: Tone; 
 export function toneForLabel(label: string, status?: string): Tone {
   const text = `${label} ${status ?? ""}`.toLowerCase();
   if (/(failed|unavailable|denied|error|cancel)/.test(text)) return "danger";
-  if (/(access required|waiting|approval|scheduled|paused|transcript only|reconnecting)/.test(text)) return "warning";
+  if (/(access required|waiting|approval|scheduled|paused|transcript only|reconnecting|inbox)/.test(text)) return "warning";
   if (/(completed|ready|published|done|ok|connected)/.test(text)) return "success";
   if (/(queued|checking|fetching|download|preparing|transcrib|analyz|finding|editing|render|publishing|running|processing|receiving)/.test(text)) return "primary";
   return "neutral";

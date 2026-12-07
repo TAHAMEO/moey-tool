@@ -206,6 +206,68 @@ def test_emergency_stop_via_chat(owner_client):
     assert owner_client.get("/api/settings").json()["control"]["emergency_stop"] is True
 
 
+CONTROL_ORDERS = {
+    "emergency stop": "emergency_stop",
+    "Emergency stop!": "emergency_stop",
+    "STOP EVERYTHING NOW": "emergency_stop",
+    "please stop everything": "emergency_stop",
+    "can you stop everything?": "emergency_stop",
+    "hit the emergency stop": "emergency_stop",
+    "Something's wrong with the captions, stop everything!": "emergency_stop",
+    "stop all jobs": "emergency_stop",
+    "stop all publishing": "hold_publishing",  # publishing only, not the emergency stop
+    "hmm lets maybe hold off posting anything for now": "hold_publishing",
+    "don't post anything until Monday": "hold_publishing",
+    "I want you to pause publishing": "hold_publishing",
+    "ok, resume publishing": "resume_publishing",
+    "pause everything": "pause",
+    "resume everything": "resume",
+}
+
+#: Asked about, refused or only mentioned: none of these may switch anything.
+CONTROL_NOT_ORDERS = {
+    "is there an emergency stop?": "question",
+    "what does the emergency stop do": "question",
+    "how do I stop everything?": "question",
+    "stop everything?": "question",
+    "why did you stop publishing?": "question",
+    "will you be publishing again soon?": "question",
+    "please don't stop everything": "negated",
+    "don't stop publishing": "negated",
+    "I didn't say stop everything": "negated",
+    "can you not pause everything": "negated",
+    "the emergency stop button doesn't work": "mention",
+    "turn off the emergency stop": "mention",
+}
+
+
+def test_only_an_order_switches_a_control():
+    from clipforge.brain import intents
+
+    for text, action in CONTROL_ORDERS.items():
+        parsed = intents.parse(text)
+        assert (parsed.intent, parsed.control_action) == ("control", action), text
+    for text, how in CONTROL_NOT_ORDERS.items():
+        parsed = intents.parse(text)
+        assert parsed.intent == "control_info" and parsed.control_mode == how, (text, parsed.intent, parsed.control_mode)
+    # A clip request that quotes the phrase is still a clip request.
+    assert intents.parse("make a clip where he says stop everything").intent == "need_source"
+
+
+def test_asking_about_the_emergency_stop_changes_nothing(owner_client):
+    conv = _conversation(owner_client)
+    _say(owner_client, conv, "make clips https://youtu.be/dQw4w9WgXcQ")
+    for text in ("is there an emergency stop?", "please don't stop everything", "why did you stop publishing?"):
+        reply = _say(owner_client, conv, text)
+        assert reply["meta"]["intent"] == "control_info" and "haven't changed anything" in reply["content"], reply
+    control = owner_client.get("/api/settings").json()["control"]
+    assert control["emergency_stop"] is False and control["paused"] is False and control["disabled_integrations"] == []
+    with session_scope() as db:
+        assert "cancelled" not in {j.status for j in db.execute(select(Job)).scalars()}
+    reply = _say(owner_client, conv, "is there an emergency stop?")
+    assert "Emergency stop is off" in reply["content"] and "say “stop everything”" in reply["content"]
+
+
 def test_status_and_costs_intents(owner_client):
     conv = _conversation(owner_client)
     _say(owner_client, conv, "make clips https://youtu.be/dQw4w9WgXcQ")

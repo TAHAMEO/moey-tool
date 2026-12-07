@@ -3,7 +3,7 @@
 import { Eye, EyeOff, Info, PartyPopper } from "lucide-react";
 import { StepAction, StepBadge, StepIcon, useGuide } from "@/components/GettingStarted";
 import { useToast } from "@/components/toast";
-import { Button, Card, LinkButton, PageHeader, ProgressBar, SectionHeader, Skeleton } from "@/components/ui";
+import { Button, Card, ErrorState, LinkButton, PageHeader, ProgressBar, SectionHeader, Skeleton } from "@/components/ui";
 import type { GuideStep } from "@/lib/types";
 
 function StepRow({ step, number }: { step: GuideStep; number: number }) {
@@ -27,7 +27,7 @@ function StepRow({ step, number }: { step: GuideStep; number: number }) {
 
 export default function GetStartedPage() {
   const toast = useToast();
-  const { guide, setHidden } = useGuide({ poll: 10000 });
+  const { guide, error, reload, setHidden } = useGuide({ poll: 10000 });
 
   async function toggle() {
     if (!guide) return;
@@ -49,7 +49,8 @@ export default function GetStartedPage() {
           </Button>
         )} />
 
-      {!guide && <div className="space-y-3"><Skeleton className="h-20" /><Skeleton className="h-72" /></div>}
+      {!guide && error && <ErrorState title="Couldn't load the guide" message={error} onRetry={reload} />}
+      {!guide && !error && <div className="space-y-3"><Skeleton className="h-20" /><Skeleton className="h-72" /></div>}
       {guide && (
         <div className="space-y-6">
           {guide.finished ? (

@@ -5,7 +5,7 @@ import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, Pi
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Input, Label, Modal, Select } from "@/components/ui";
+import { Button, ErrorState, Field, Input, Modal, Select } from "@/components/ui";
 import { api, formatDate, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -40,7 +40,15 @@ function CopyLine({ value }: { value: string | null | undefined }) {
     <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2">
       <code className="min-w-0 flex-1 break-all text-[12px]">{value}</code>
       <button aria-label="Copy" className="shrink-0 text-muted hover:text-text"
-        onClick={() => { navigator.clipboard?.writeText(value).then(() => toast("success", "Copied.")).catch(() => undefined); }}>
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            toast("success", "Copied.");
+          } catch {
+            // No clipboard access (an http:// address other than localhost, or the browser said no).
+            toast("error", "Couldn't copy it — select the address and copy it yourself.");
+          }
+        }}>
         <Copy className="size-3.5" />
       </button>
     </div>
@@ -63,10 +71,9 @@ function RedirectAddress({ label, https, direct, shared, relay, setRelay }: {
 }) {
   if (https) return <CopyLine value={direct} />;
   const own = (
-    <>
-      <Label>Your relay page address (https://…)</Label>
+    <Field label="Your relay page address (https://…)">
       <Input value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="https://you.github.io/clipforge/connect.html" />
-    </>
+    </Field>
   );
   if (shared) {
     return (
@@ -179,15 +186,13 @@ function AppSetup({ provider, data, onClose, onSaved }: {
           </ol>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label>{provider === "google" ? "Client ID" : "Instagram app ID"}</Label>
+          <Field label={provider === "google" ? "Client ID" : "Instagram app ID"}>
             <Input value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" spellCheck={false}
               placeholder={provider === "google" ? "1234…apps.googleusercontent.com" : "1234567890123456"} />
-          </div>
-          <div>
-            <Label>{provider === "google" ? "Client secret" : "Instagram app secret"}</Label>
+          </Field>
+          <Field label={provider === "google" ? "Client secret" : "Instagram app secret"}>
             <Input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="off" />
-          </div>
+          </Field>
         </div>
         <p className="flex items-center gap-1.5 text-[12px]"><KeyRound className="size-3.5" /> Stored encrypted with your master key. Only admins can change it.</p>
       </div>
@@ -256,14 +261,12 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
           {SOCIAL_STEPS[provider](redirect).map((step, i) => <Step key={i} n={i + 1}>{step}</Step>)}
         </ol>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label>{app.id_name[0].toUpperCase() + app.id_name.slice(1)}</Label>
+          <Field label={app.id_name[0].toUpperCase() + app.id_name.slice(1)}>
             <Input value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" spellCheck={false} />
-          </div>
-          <div>
-            <Label>App secret</Label>
+          </Field>
+          <Field label="App secret">
             <Input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="off" />
-          </div>
+          </Field>
         </div>
         <p className="flex items-center gap-1.5 text-[12px]"><KeyRound className="size-3.5" /> Stored encrypted with your master key. Only admins can change it.</p>
       </div>
@@ -283,11 +286,12 @@ export function AccountsSection() {
   const { can } = useAuth();
   const [origin, setOrigin] = useState<string | null>(null);
   useEffect(() => setOrigin(window.location.origin), []);
-  const { data, reload } = useResource<ConnectionsResponse>(origin ? `/connections?origin=${encodeURIComponent(origin)}` : null);
+  const { data, error, reload } = useResource<ConnectionsResponse>(origin ? `/connections?origin=${encodeURIComponent(origin)}` : null);
   const [busy, setBusy] = useState<string | null>(null);
   const [setup, setSetup] = useState<{ provider: "google" | "instagram" | SocialProvider; then: Platform } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SocialAccount | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [testing, setTesting] = useState<SocialAccount | null>(null);
   const pending = useRef<string | null>(null);
 
@@ -341,10 +345,17 @@ export function AccountsSection() {
 
   async function disconnect() {
     if (!removing) return;
-    await api(`/connections/${removing.id}`, { method: "DELETE" });
-    toast("success", `${removing.display_name} disconnected and its tokens deleted.`);
-    setRemoving(null);
-    reload();
+    setDisconnecting(true);
+    try {
+      await api(`/connections/${removing.id}`, { method: "DELETE" });
+      toast("success", `${removing.display_name} disconnected and its tokens deleted.`);
+      setRemoving(null);
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not disconnect the account");
+    } finally {
+      setDisconnecting(false);
+    }
   }
 
   async function updateAccount(account: SocialAccount, patch: { board_id?: string; default?: boolean }) {
@@ -357,15 +368,22 @@ export function AccountsSection() {
   }
 
   async function forgetApp(provider: "google" | "instagram" | SocialProvider) {
-    await api(`/connections/apps/${provider}`, { method: "DELETE" });
-    toast("success", "Removed. Connected accounts keep working until their access needs renewing.");
-    reload();
+    try {
+      await api(`/connections/apps/${provider}`, { method: "DELETE" });
+      toast("success", "Removed. Connected accounts keep working until their access needs renewing.");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not remove the sign-in set-up");
+    }
   }
 
   return (
     <SettingsSection id="connections" title="Connected accounts"
       description="One click: you sign in on the platform's own page — CLIPFORGE never sees your password and stores only encrypted access tokens. Connect several accounts per platform; the default one is used unless a post names another.">
-      {PLATFORMS.map((platform) => {
+      {/* Without the list every platform would look unconnected: say it didn't load instead. */}
+      {!data && error ? (
+        <Row><ErrorState compact title="Couldn't load your connected accounts" message={error} onRetry={reload} /></Row>
+      ) : PLATFORMS.map((platform) => {
         const accounts = (data?.accounts ?? []).filter((a) => a.platform === platform.key);
         const Icon = platform.icon;
         return (
@@ -391,10 +409,10 @@ export function AccountsSection() {
                       </span>
                     )}
                     {a.platform === "pinterest" && (a.meta?.boards?.length ?? 0) > 0 && (
-                      <span className="flex items-center gap-1.5 text-[12px] text-muted">board
+                      <label className="flex items-center gap-1.5 text-[12px] text-muted">board
                         <Select value={a.meta?.board_id ?? ""} onChange={(v) => updateAccount(a, { board_id: v })}
                           options={(a.meta?.boards ?? []).map((b) => ({ value: b.id, label: b.name }))} className="h-7 w-40" />
-                      </span>
+                      </label>
                     )}
                     {can("admin") && a.test_upload && <button className="text-[12px] text-primary underline-offset-2 hover:underline" onClick={() => setTesting(a)}>Test</button>}
                     {can("admin") && <button className="text-[12px] text-muted underline-offset-2 hover:text-danger hover:underline" onClick={() => setRemoving(a)}>Disconnect</button>}
@@ -466,7 +484,7 @@ export function AccountsSection() {
       {testing && <AccountTest account={testing} onClose={() => { setTesting(null); reload(); }}
         onReconnect={() => { const p = PLATFORMS.find((x) => x.key === testing.platform); setTesting(null); if (p) void connect(p); }} />}
       <Modal open={removing !== null} onClose={() => setRemoving(null)} title={`Disconnect ${removing?.display_name}?`}
-        footer={<><Button variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button><Button variant="danger" onClick={disconnect}>Disconnect</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button><Button variant="danger" loading={disconnecting} onClick={disconnect}>Disconnect</Button></>}>
         <p className="text-sm text-muted">Access is revoked and the stored tokens are deleted. Scheduled uploads to this account will stop. Videos already published stay online.</p>
       </Modal>
     </SettingsSection>

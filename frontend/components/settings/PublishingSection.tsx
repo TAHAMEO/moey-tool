@@ -1,7 +1,7 @@
 "use client";
 
 import { browserZone } from "@/components/schedule";
-import { Button, Input, Label, Select, Toggle } from "@/components/ui";
+import { Button, Field, Input, Select, Toggle } from "@/components/ui";
 import type { PublishingSettings } from "@/lib/types";
 import { Choice, Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
@@ -18,16 +18,16 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
         ]} />
       </Row>
       <Row className="space-y-3">
-        <Label>Platforms</Label>
-        <Chips value={p.platforms} disabled={!editable} onChange={(platforms) => set({ platforms })}
-          options={[{ value: "youtube", label: "YouTube Shorts" }, { value: "instagram", label: "Instagram Reels" },
-            { value: "tiktok", label: "TikTok" }, { value: "facebook", label: "Facebook Reels" }, { value: "pinterest", label: "Pinterest" }]} />
+        <Field label="Platforms" group>
+          <Chips value={p.platforms} disabled={!editable} onChange={(platforms) => set({ platforms })}
+            options={[{ value: "youtube", label: "YouTube Shorts" }, { value: "instagram", label: "Instagram Reels" },
+              { value: "tiktok", label: "TikTok" }, { value: "facebook", label: "Facebook Reels" }, { value: "pinterest", label: "Pinterest" }]} />
+        </Field>
         <p className="text-[12px] text-muted">Twitch has no way for apps to upload videos, so it can't be a publishing target — paste Twitch broadcast or clip links as sources instead.</p>
       </Row>
       <Row className="space-y-3">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label hint="for “tomorrow at 6pm” and daily limits">Time zone</Label>
+          <Field label="Time zone" hint="for “tomorrow at 6pm” and daily limits">
             <Input defaultValue={p.timezone} key={p.timezone} disabled={!editable} placeholder="Europe/London"
               onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== p.timezone) set({ timezone: v }); }} />
             {editable && browserZone() !== p.timezone && (
@@ -35,7 +35,7 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
                 Use this device's time zone ({browserZone()})
               </Button>
             )}
-          </div>
+          </Field>
           <NumberField label="Late posts: still publish up to (minutes)" value={p.late_grace_minutes} min={5} max={10080} disabled={!editable}
             onCommit={(v) => set({ late_grace_minutes: v })} />
         </div>
@@ -61,41 +61,39 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
           onCommit={(v) => set({ youtube_daily_quota: v })} />
       </Row>
       <Row className="space-y-4">
-        <Label>TikTok</Label>
-        <Choice<PublishingSettings["tiktok_mode"]> value={p.tiktok_mode ?? "draft"} onChange={(tiktok_mode) => set({ tiktok_mode })} disabled={!editable} options={[
-          { value: "draft", label: "Send to my TikTok inbox", description: "The video arrives in your TikTok app as a draft; you add a sound or edit and tap Post. Works with every TikTok app." },
-          { value: "direct", label: "Post directly", description: "Posted with the privacy below. TikTok only allows public posts from apps that passed its review; until then posts are private (only you)." },
-        ]} />
-        {(p.tiktok_mode ?? "draft") === "direct" && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <Label>Who can watch</Label>
-              <Select value={p.tiktok_privacy ?? "SELF_ONLY"} onChange={(v) => set({ tiktok_privacy: v as PublishingSettings["tiktok_privacy"] })} options={[
-                { value: "SELF_ONLY", label: "Only me" }, { value: "MUTUAL_FOLLOW_FRIENDS", label: "Friends" },
-                { value: "FOLLOWER_OF_CREATOR", label: "Followers" }, { value: "PUBLIC_TO_EVERYONE", label: "Everyone" }]} />
+        <Field label="TikTok" group className="space-y-4">
+          <Choice<PublishingSettings["tiktok_mode"]> value={p.tiktok_mode ?? "draft"} onChange={(tiktok_mode) => set({ tiktok_mode })} disabled={!editable} options={[
+            { value: "draft", label: "Send to my TikTok inbox", description: "The video arrives in your TikTok app as a draft; you add a sound or edit and tap Post. Works with every TikTok app." },
+            { value: "direct", label: "Post directly", description: "Posted with the privacy below. TikTok only allows public posts from apps that passed its review; until then posts are private (only you)." },
+          ]} />
+          {(p.tiktok_mode ?? "draft") === "direct" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Who can watch">
+                <Select value={p.tiktok_privacy ?? "SELF_ONLY"} onChange={(v) => set({ tiktok_privacy: v as PublishingSettings["tiktok_privacy"] })} options={[
+                  { value: "SELF_ONLY", label: "Only me" }, { value: "MUTUAL_FOLLOW_FRIENDS", label: "Friends" },
+                  { value: "FOLLOWER_OF_CREATOR", label: "Followers" }, { value: "PUBLIC_TO_EVERYONE", label: "Everyone" }]} />
+              </Field>
+              <div className="space-y-2">
+                <Toggle checked={p.tiktok_allow_comments ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_comments: v })} label="Allow comments" />
+                <Toggle checked={p.tiktok_allow_duet ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_duet: v })} label="Allow Duet" />
+                <Toggle checked={p.tiktok_allow_stitch ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_stitch: v })} label="Allow Stitch" />
+              </div>
             </div>
-            <div className="space-y-2">
-              <Toggle checked={p.tiktok_allow_comments ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_comments: v })} label="Allow comments" />
-              <Toggle checked={p.tiktok_allow_duet ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_duet: v })} label="Allow Duet" />
-              <Toggle checked={p.tiktok_allow_stitch ?? true} disabled={!editable} onChange={(v) => set({ tiktok_allow_stitch: v })} label="Allow Stitch" />
-            </div>
-          </div>
-        )}
+          )}
+        </Field>
         <Toggle checked={p.pinterest_link_source ?? true} disabled={!editable} onChange={(v) => set({ pinterest_link_source: v })}
           label="Link Pinterest Pins to the full video" description="Each Pin links to the original video (for example your YouTube video) when there is one." />
       </Row>
       <Row className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label>YouTube visibility</Label>
+          <Field label="YouTube visibility">
             <Select value={p.default_privacy} onChange={(v) => set({ default_privacy: v as PublishingSettings["default_privacy"] })}
               options={[{ value: "private", label: "Private" }, { value: "unlisted", label: "Unlisted" }, { value: "public", label: "Public" }]} />
-          </div>
-          <div>
-            <Label hint="optional">Add to YouTube playlist (ID)</Label>
+          </Field>
+          <Field label="Add to YouTube playlist (ID)" hint="optional">
             <Input defaultValue={p.youtube_playlist_id ?? ""} disabled={!editable} placeholder="PL…"
               onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== p.youtube_playlist_id) set({ youtube_playlist_id: v }); }} />
-          </div>
+          </Field>
         </div>
         <Toggle checked={p.upload_youtube_captions} disabled={!editable} onChange={(v) => set({ upload_youtube_captions: v })}
           label="Upload a caption track to YouTube" description="Adds the SRT file as closed captions alongside the burned-in captions." />

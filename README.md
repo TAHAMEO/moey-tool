@@ -63,7 +63,8 @@ Instagram accounts, then learns from the results.
 - **Real publishing.** YouTube Data API (resumable upload, caption track, thumbnail, playlist,
   processing verification, quota tracking) and the Instagram API with Instagram Login (Reels,
   container polling, publishing limits). A video is marked *published* only after the platform
-  confirms it; duplicate uploads are blocked. Also TikTok (inbox drafts or direct posts), Facebook
+  confirms it; duplicate uploads are blocked. Also TikTok (direct posts, or inbox drafts that count
+  as published only once you post them in TikTok), Facebook
   Page Reels and Pinterest video Pins, with several accounts per platform. Accounts connect with one
   click (sign-in pop-up); see [ONE_CLICK_CONNECT.md](docs/ONE_CLICK_CONNECT.md).
 - **Full automation.** Reads trends (YouTube, Pinterest), makes Shorts from your videos or from
@@ -104,7 +105,9 @@ git clone <this repository> clipforge && cd clipforge
 ./scripts/install.sh
 ```
 
-Open http://localhost:3000, create the owner account, then:
+Open the link the installer prints at the end (http://localhost:3000/setup?code=…) and create the
+owner account: the code in it proves you installed this copy, so nobody who reaches the server
+first can claim it (lost it? `docker compose exec api clipforge setup-code`). Then:
 
 1. **AI Connections** — add at least one AI service (or run the optional local model server, below).
 2. **Settings → Accounts** — connect YouTube and/or Instagram with one click (the first time,

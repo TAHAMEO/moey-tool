@@ -8,7 +8,7 @@ from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..providers import local_ai
 
 
-@handler("ai.pull_model", queue="default")
+@handler("ai.pull_model", queue="default", parallel=True)  # a download of several GB
 def pull_model(ctx: JobContext) -> dict:
     name = ctx.payload["model"]
     meter = TransferMeter()

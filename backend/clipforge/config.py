@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     #: Single-person app on this computer (the Windows app): no sign-in, every request is the
     #: owner. Only safe while CLIPFORGE listens on 127.0.0.1 alone, which the Windows app does.
     local_mode: bool = False
+    #: The code that proves whoever creates the owner account installed this copy: until that account
+    #: exists, anyone who can reach the server could otherwise claim it. scripts/install.sh writes one
+    #: to .env; without it, production servers make one in <data_dir>/setup-code.txt
+    #: (`clipforge setup-code` prints it). Not used by the Windows app (local_mode).
+    setup_token: SecretStr | None = None
     cookie_secure: bool | None = None  # defaults to True in production
     #: Public URL of the web app (used for OAuth redirect URIs and links).
     public_base_url: str = "http://localhost:3000"
@@ -68,6 +73,12 @@ class Settings(BaseSettings):
     worker_queues: str = "default,media"
     worker_concurrency: int = 1
     job_lease_seconds: int = 180
+    #: A job whose worker stops this many times in a row while running it fails instead of being
+    #: re-queued again (a crash or out-of-memory in that step would otherwise repeat forever).
+    job_max_interruptions: int = Field(3, ge=1, le=50)
+    #: How many jobs that mostly wait (posts waiting for their minute, live streams being recorded,
+    #: model downloads) a worker runs beside its other work. The 4 live-stream ports need 4 of them.
+    worker_parallel_jobs: int = Field(8, ge=1, le=64)
     #: Hosts allowed for direct media URLs even though they resolve to private
     #: addresses (development/test only; ignored in production).
     ssrf_private_allowlist: Annotated[list[str], NoDecode] = Field(default_factory=list)

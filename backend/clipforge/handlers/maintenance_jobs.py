@@ -64,7 +64,8 @@ def cleanup(ctx: JobContext) -> dict:
         # one of their publications is still in progress.
         render_cutoff = utcnow() - timedelta(days=retention.keep_renders_days)
         busy = set(db.execute(select(OutputPackage.clip_id).join(Publication, Publication.package_id == OutputPackage.id)
-                              .where(Publication.status.notin_(("published", "failed", "cancelled")))).scalars())
+                              .where(Publication.status.notin_(("published", "in_inbox", "failed", "cancelled"))))
+                    .scalars())
         # Clips waiting for their scheduled time keep their files too.
         busy |= set(db.execute(select(OutputPackage.clip_id).where(OutputPackage.status.in_(("scheduled", "approved"))))
                     .scalars())

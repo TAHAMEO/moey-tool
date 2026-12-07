@@ -159,7 +159,7 @@ def prepare(package_id: uuid.UUID) -> Prepared:
             asset.sha256 = sha256_file(path)
         key = idempotency_key(package.platform, account.id, asset.sha256)
         publication = db.execute(select(Publication).where(Publication.idempotency_key == key)).scalar_one_or_none()
-        if publication is not None and publication.status == "published":
+        if publication is not None and publication.status in schedule.SENT:
             return Prepared(package.id, package.platform, account.id, path, asset.sha256, publication.id, duplicate=True)
         uploaded = publication is not None and bool((publication.upload_state or {}).get("video_id"))
         # Posts with an owner-chosen time were checked against the daily limit when they were scheduled;
@@ -516,7 +516,7 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
                 if not schedule.publishing_allowed(db, "instagram"):
                     raise PublishError("Publishing was put on hold before the Reel went out; it keeps its time.",
                                        code="on_hold")
-        media_id = instagram.publish_container(token, ig_user, state["container_id"])
+        media_id = _publish_reel(prep, token, ig_user, state, caption)
         state["media_id"] = media_id
         _update(prep.publication_id, status="processing", external_id=media_id, upload_state=state)
     info = instagram.media_info(token, media_id)
@@ -528,22 +528,67 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
     return {"platform": "instagram", "media_id": media_id, "url": info["permalink"], "verification": verification}
 
 
-def _finish(publication_id: uuid.UUID, *, external_id: str, url: str, verification: dict,
-            published_at: datetime | None = None, collect: bool = True) -> None:
+#: How long before a lost "publish" request a post it made may carry as its time (clocks differ a little).
+SENT_SLACK = timedelta(minutes=5)
+
+
+def platform_time(value: str | None) -> datetime | None:
+    """A platform's timestamp (``2026-11-18T12:00:00+0000``; UTC when it has no offset)."""
+    try:
+        parsed = datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=UTC) if parsed is not None and parsed.tzinfo is None else parsed
+
+
+def _publish_reel(prep: Prepared, token: str, ig_user: str, state: dict, caption: str) -> str:
+    """Publish the container, once. When an earlier try's answer was lost the Reel may already be
+    live, and publishing again would post it twice: look first (``_sent_reel``)."""
+    if state.get("publish_sent_at"):
+        found = _sent_reel(token, ig_user, state, caption)
+        if found:
+            log.info("Instagram: the Reel of publication %s went out on an earlier try (%s)", prep.publication_id, found)
+            return found
+    state["publish_sent_at"] = utcnow().isoformat()
+    _update(prep.publication_id, upload_state=state)
+    return instagram.publish_container(token, ig_user, state["container_id"])
+
+
+def _sent_reel(token: str, ig_user: str, state: dict, caption: str) -> str | None:
+    """The Reel an earlier, unanswered publish made, or None when it made none (the container is
+    still unpublished, so publishing it now can't make a second one)."""
+    if instagram.container_status(token, state["container_id"]).get("status_code") != "PUBLISHED":
+        return None
+    since = datetime.fromisoformat(state["publish_sent_at"]) - SENT_SLACK
+    for item in instagram.recent_media(token, ig_user):
+        posted = platform_time(item.get("timestamp"))
+        if posted is not None and posted >= since and (item.get("caption") or "").strip() == caption.strip():
+            return str(item["id"])
+    raise PublishError("Instagram says this Reel went out, but it isn't among the account's latest posts yet; "
+                       "CLIPFORGE looks again shortly.", code="unconfirmed", retryable=True)
+
+
+def _finish(publication_id: uuid.UUID, *, external_id: str, url: str | None, verification: dict,
+            published_at: datetime | None = None, collect: bool = True, status: str = "published") -> None:
+    """Record what the platform confirmed: ``published``, or ``in_inbox`` for a TikTok draft the
+    creator still has to post from the app (``published_at`` is then when it reached the inbox)."""
     from . import schedule
 
     with session_scope() as db:
         publication = db.get(Publication, publication_id)
-        publication.status = "published"
+        if publication.status == schedule.IN_INBOX and status == "published":
+            publication.published_at = None  # the creator posted it now, not when it reached the inbox
+        publication.status = status
         publication.external_id = external_id
         publication.external_url = url
         publication.published_at = publication.published_at or published_at or utcnow()
         publication.verification = verification
         publication.last_error = None
         package = db.get(OutputPackage, publication.package_id)
-        package.status = "published"
+        package.status = status
         clip = db.get(Clip, package.clip_id)
         project = db.get(Project, clip.project_id)
+        collect = collect and status == "published"  # nothing to measure in an inbox
         offsets = app_settings.get_section(db, "analytics").collection_offsets_hours if collect else []
         from ..jobs import queue
 
@@ -552,7 +597,10 @@ def _finish(publication_id: uuid.UUID, *, external_id: str, url: str, verificati
                           run_after=publication.published_at + timedelta(hours=hours), project_id=project.id,
                           dedupe_key=f"analytics:{publication.id}:{hours}", priority=180, max_attempts=4)
         schedule.refresh_project_status(db, project.id)
-        log.info("Published %s %s -> %s", publication.platform, package.id, url)
+        if status == "published":
+            log.info("Published %s %s -> %s", publication.platform, package.id, url)
+        else:
+            log.info("Sent %s %s to the creator's inbox (%s)", publication.platform, package.id, external_id)
 
 
 def platform_video(path: Path, package_id: uuid.UUID) -> Path:
@@ -573,10 +621,9 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
         with session_scope() as db:
             publication = db.get(Publication, prep.publication_id)
             package = db.get(OutputPackage, prep.package_id)
-            if package.status != "published":
-                package.status = "published"
-            return {"platform": prep.platform, "duplicate": True, "url": publication.external_url,
-                    "external_id": publication.external_id}
+            package.status = publication.status  # published, or still in the creator's TikTok inbox
+            return {"platform": prep.platform, "duplicate": True, "status": publication.status,
+                    "url": publication.external_url, "external_id": publication.external_id}
     prep.video_path = platform_video(prep.video_path, prep.package_id)
     from . import social_publish
 

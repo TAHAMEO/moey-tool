@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import operator
 import threading
+import time
 from datetime import timedelta
 from typing import Annotated, TypedDict
 
@@ -176,6 +177,71 @@ def test_stale_lease_is_recovered():
     assert any("re-queued" in m for m in messages)
 
 
+def test_a_job_that_keeps_stopping_its_worker_fails_instead_of_looping():
+    """A step that crashes its worker (e.g. out of memory) must not be handed out forever."""
+    with session_scope() as db:
+        job_id = queue.enqueue(db, "test.child", {"n": 1}, queue="media").id
+    for round_ in (1, 2, 3):
+        claimed = queue.claim(f"doomed-{round_}", ["media"], lease_seconds=60)
+        assert claimed is not None and claimed.id == job_id, round_
+        assert claimed.attempts == 1  # an interruption is not a failed attempt
+        with session_scope() as db:
+            db.get(Job, job_id).lease_expires_at = utcnow() - timedelta(seconds=5)  # the worker died
+        queue.recover_stale()
+    job = _job(job_id)
+    assert job.status == "failed" and job.error["code"] == "worker_stopped" and job.error["interruptions"] == 3
+    assert "Retry" in job.error["message"]
+    assert queue.claim("another", ["media"], lease_seconds=60) is None  # not handed out again
+    # Retry is a fresh start, and a worker that survives finishes it.
+    with session_scope() as db:
+        queue.retry(db, job_id)
+    _drain(2)
+    job = _job(job_id)
+    assert job.status == "completed" and "interruptions" not in (job.checkpoint or {})
+
+
+@handler("test.loses_its_lease", queue="media")
+def _loses_its_lease(ctx):
+    # Meanwhile its lease lapsed (the PC slept): the job was re-queued and another worker took it.
+    with session_scope() as db:
+        db.get(Job, ctx.job_id).locked_by = "other-worker"
+    ctx.flags.update(queue.heartbeat(ctx.job_id, ctx.worker_id, 60))
+    ctx.check()
+    return {"done": True}
+
+
+def test_a_lapsed_lease_neither_cancels_nor_finishes_the_job():
+    with session_scope() as db:
+        job_id = queue.enqueue(db, "test.loses_its_lease", {}, queue="media").id
+    Worker(["media"], worker_id="sleepy-worker").run(max_jobs=1)
+    job = _job(job_id)
+    assert job.status == "running" and job.locked_by == "other-worker" and not job.cancel_requested
+    with session_scope() as db:
+        messages = [e.message for e in db.execute(select(JobEvent).where(JobEvent.job_id == job_id)).scalars()]
+    assert not any("ancel" in m for m in messages), messages
+    # Late outcomes from the worker that lost it change nothing either.
+    queue.complete(job_id, {"late": True}, worker_id="sleepy-worker")
+    assert queue.fail(job_id, {"message": "late"}, retryable=True, worker_id="sleepy-worker") == "lost"
+    queue.mark_cancelled(job_id, "late", worker_id="sleepy-worker")
+    queue.mark_waiting(job_id, label="late", worker_id="sleepy-worker")
+    job = _job(job_id)
+    assert job.status == "running" and job.locked_by == "other-worker" and not job.result
+    # The worker that holds it finishes it.
+    queue.complete(job_id, {"done": True}, worker_id="other-worker")
+    assert _job(job_id).status == "completed"
+
+
+def test_cancelling_a_running_job_still_cancels_it():
+    with session_scope() as db:
+        job_id = queue.enqueue(db, "test.child", {"n": 1}, queue="media").id
+    assert queue.claim("busy-worker", ["media"], lease_seconds=60).id == job_id
+    with session_scope() as db:
+        queue.cancel(db, job_id)
+    assert queue.heartbeat(job_id, "busy-worker", 60) == {"lost": False, "cancel": True, "pause": False}
+    queue.mark_cancelled(job_id, "Cancelled by user", worker_id="busy-worker")
+    assert _job(job_id).status == "cancelled"
+
+
 def test_dedupe_and_concurrent_claims():
     with session_scope() as db:
         first = queue.enqueue(db, "test.child", {"n": 1}, dedupe_key="same")
@@ -330,3 +396,106 @@ def test_a_retryable_error_is_shown_as_written_and_a_crash_keeps_its_kind():
     _drain()
     assert _job(owner_job).error["message"] == "No speech model is installed. Check the internet connection and press Retry."
     assert _job(crash_job).error["message"] == "KeyError: 'missing'"
+
+
+# ------------------------------------------------------------ lanes: jobs that mostly wait
+GATES: dict[str, threading.Event] = {}
+TIMELINE: list[tuple[str, str, float]] = []
+
+
+@handler("test.waits", parallel=True)
+def _waits(ctx):
+    """Mostly waits, like a live stream being recorded or a post waiting for its minute."""
+    TIMELINE.append(("start", ctx.payload["name"], time.monotonic()))
+    while not GATES[ctx.payload["name"]].wait(0.2):
+        ctx.check()
+    TIMELINE.append(("end", ctx.payload["name"], time.monotonic()))
+    return {"waited": True}
+
+
+@handler("test.ordinary")
+def _ordinary(ctx):
+    TIMELINE.append(("start", ctx.payload["name"], time.monotonic()))
+    time.sleep(0.3)
+    TIMELINE.append(("end", ctx.payload["name"], time.monotonic()))
+    return {"done": True}
+
+
+def _eventually(predicate, timeout: float = 20.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def _when(kind: str, name: str) -> float:
+    return next(t for k, n, t in TIMELINE if (k, n) == (kind, name))
+
+
+def _start_worker(**run) -> tuple[Worker, threading.Thread]:
+    worker = Worker(["default"], worker_id=f"lanes-{len(TIMELINE)}")
+    thread = threading.Thread(target=worker.run, kwargs=run, daemon=True)
+    thread.start()
+    return worker, thread
+
+
+def test_jobs_that_wait_run_beside_the_others():
+    """One worker, as in production: two live streams being recorded hold back neither each other
+    nor the ordinary jobs, which still run one at a time, in queue order."""
+    GATES.clear()
+    TIMELINE.clear()
+    GATES.update({"stream-1": threading.Event(), "stream-2": threading.Event()})
+    with session_scope() as db:
+        streams = [queue.enqueue(db, "test.waits", {"name": n}, priority=10).id for n in ("stream-1", "stream-2")]
+        ordinary = [queue.enqueue(db, "test.ordinary", {"name": n}).id for n in ("a", "b")]
+    _, thread = _start_worker(idle_exit_s=2)
+    try:
+        assert _eventually(lambda: all(_job(j).status == "completed" for j in ordinary))
+        assert [_job(j).status for j in streams] == ["running", "running"]
+    finally:
+        for gate in GATES.values():
+            gate.set()
+        thread.join(timeout=30)
+    assert not thread.is_alive()
+    assert all(_job(j).status == "completed" for j in streams + ordinary)
+    assert _when("start", "b") >= _when("end", "a")  # ordinary jobs never overlap
+
+
+def test_side_lanes_have_a_limit(monkeypatch):
+    from clipforge.config import get_settings
+
+    monkeypatch.setenv("CLIPFORGE_WORKER_PARALLEL_JOBS", "1")
+    get_settings.cache_clear()
+    GATES.clear()
+    TIMELINE.clear()
+    GATES.update({"first": threading.Event(), "second": threading.Event()})
+    with session_scope() as db:
+        first, second = (queue.enqueue(db, "test.waits", {"name": n}).id for n in ("first", "second"))
+        ordinary = queue.enqueue(db, "test.ordinary", {"name": "c"}).id
+    _, thread = _start_worker(idle_exit_s=2)
+    try:
+        assert _eventually(lambda: _job(ordinary).status == "completed")  # the main lane is not a side lane
+        assert (_job(first).status, _job(second).status) == ("running", "queued")
+        GATES["first"].set()
+        assert _eventually(lambda: _job(second).status == "running")
+    finally:
+        for gate in GATES.values():
+            gate.set()
+        thread.join(timeout=30)
+        get_settings.cache_clear()
+    assert _job(second).status == "completed" and _when("start", "second") >= _when("end", "first")
+
+
+def test_a_bounded_run_still_takes_jobs_in_queue_order():
+    """``max_jobs`` (tests) takes the next job in queue order, whichever lane it needs."""
+    GATES.clear()
+    TIMELINE.clear()
+    GATES["urgent"] = threading.Event()
+    GATES["urgent"].set()
+    with session_scope() as db:
+        later = queue.enqueue(db, "test.ordinary", {"name": "later"}, priority=100).id
+        urgent = queue.enqueue(db, "test.waits", {"name": "urgent"}, priority=5).id
+    assert Worker(["default"], worker_id="bounded").run(max_jobs=1) == 1
+    assert (_job(urgent).status, _job(later).status) == ("completed", "queued")

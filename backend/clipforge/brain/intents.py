@@ -133,6 +133,9 @@ class ParsedRequest:
     burn_captions: bool | None = None
     languages: list[str] = field(default_factory=list)
     control_action: str | None = None
+    #: For "control_info": how the message named the control without ordering it
+    #: ("question", "negated" or "mention").
+    control_mode: str | None = None
     folder: str | None = None
     clip_refs: list[int] = field(default_factory=list)
     #: CLIPFORGE 2.0 editorial mode ("perfect30", "funny"; None = the owner's default) and the
@@ -269,6 +272,72 @@ def _durations(text: str) -> tuple[float | None, float | None]:
     return low, high
 
 
+# --- global controls ------------------------------------------------------------------------
+#: (action, phrase, is_noun). A noun names the control ("emergency stop"); a verb phrase is the order.
+_CONTROL_PHRASES = (
+    ("emergency_stop", r"emergency stop|kill switch", True),
+    ("emergency_stop", r"stop everything|stop all (?:jobs|automation)", False),
+    # Publishing only (processing continues): "let's hold off posting for now", "pause publishing".
+    ("hold_publishing", (r"(?:hold off(?: on)?|stop|pause|halt|no more)\s+(?:all\s+)?(?:posting|publishing|uploading)"
+                         r"|(?:don'?t|do not)\s+(?:post|publish|upload)\s+anything\s+(?:for now|yet|until)"), False),
+    ("resume_publishing", (r"(?:resume|restart|start|continue)\s+(?:posting|publishing|uploading)"
+                           r"|(?:posting|publishing) again"), False),
+    ("pause", r"(?:pause|halt|freeze)\s+(?:all|everything|automation|jobs|work)", False),
+    ("resume", r"(?:resume|unpause|continue)\s+(?:all|everything|automation|jobs|work)", False),
+)
+_FILLER = (r"(?:(?:ok(?:ay)?|alright|all right|hey|hmm+|um+|uh+|so|well|yes|yeah|now|right now|quick(?:ly)?"
+           r"|urgent(?:ly)?|asap|please|pls|plz|kindly|just|then|maybe|perhaps|actually|i think|clipforge"
+           r"|go ahead and)\b[\s,!:.-]*)*")
+#: Ways of asking for the order itself: "can you …", "I want you to …", "let's …", "we should …".
+_ASKING = (r"(?:(?:can|could|would|will)\s+(?:you|we)\s+|(?:i|we)\s+(?:need|want|would like)\s+(?:you\s+)?to\s+"
+           r"|let'?s\s+|lets\s+|let\s+us\s+|(?:you|we)\s+(?:should|must|need to|have to)\s+|time to\s+)?")
+#: Switching the control on by name: "hit the emergency stop", "turn on the kill switch".
+_SWITCH_ON = r"(?:hit|press|push|use|activate|trigger|engage|pull|do|turn on|switch on)\s+(?:the\s+|an?\s+)?"
+_NOUN_TAIL = r"[\s,!.]*(?:(?:now|please|asap|immediately|right now|right away)\b[\s,!.]*)*"
+_NEGATED = re.compile(r"\b(?:don'?t|do not|never|no need to|not|didn'?t|won'?t|wouldn'?t|shouldn'?t|can'?t|cannot)"
+                      r"\b(?:\s+\w+){0,3}\s*$")
+_ASKS_ABOUT = re.compile(r"^(?:what|when|why|how|which|who|where|whose|should|is|are|was|were|does|do|did|has|have"
+                         r"|had|can i|could i|may i)\b")
+
+
+def _clauses(lower: str) -> list[tuple[str, str]]:
+    """The message's sentences and comma-separated parts, each with the mark that ended it."""
+    return [(m.group(1).strip(), m.group(2)) for m in re.finditer(r"([^.!?;:\n,]+)([.!?;:\n,]*)", lower)
+            if m.group(1).strip()]
+
+
+def control_request(lower: str) -> tuple[str, str] | None:
+    """The global control a message names, and how: ("emergency_stop", "command"), or "question",
+    "negated" or "mention" when it is asked about ("is there an emergency stop?"), refused ("please
+    don't stop everything") or only mentioned ("the emergency stop button doesn't work"), which must
+    change nothing. An order starts its sentence or part, after at most a few filler words."""
+    found: tuple[str, str] | None = None
+    for clause, end in _clauses(lower):
+        for action, phrase, noun in _CONTROL_PHRASES:
+            m = re.search(rf"\b(?:{phrase})\b", clause)
+            if not m:
+                continue
+            head, tail = clause[:m.start()], clause[m.end():]
+            if noun:
+                ordered = bool(re.fullmatch(_FILLER + _ASKING + _FILLER + _SWITCH_ON, head)
+                               or (re.fullmatch(_FILLER + _ASKING + _FILLER, head) and re.fullmatch(_NOUN_TAIL, tail)))
+            else:
+                ordered = bool(re.fullmatch(_FILLER + _ASKING + _FILLER, head))
+            polite = bool(re.search(r"\b(?:can|could|would|will)\s+(?:you|we)\b", head))
+            if ordered and ("?" not in end or polite):
+                return action, "command"
+            if found is None:
+                if _NEGATED.search(head):
+                    how = "negated"
+                elif "?" in end or _ASKS_ABOUT.match(clause):
+                    how = "question"
+                else:
+                    how = "mention"
+                found = (action, how)
+            break
+    return found
+
+
 def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     text = (text or "").strip()
     urls = extract_urls(text)
@@ -278,19 +347,11 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     base = {"text": text, "urls": urls}
 
     # --- global controls ---------------------------------------------------
-    if re.search(r"\b(emergency stop|stop everything|kill switch|stop all (jobs|automation|publishing))\b", lower):
-        return ParsedRequest("control", control_action="emergency_stop", **base)
-    # Publishing only (processing continues): "let's hold off posting for now", "pause publishing".
-    if re.search(r"\b(hold off( on)?|stop|pause|halt|no more)\s+(posting|publishing|uploading)\b"
-                 r"|\b(don'?t|do not)\s+(post|publish|upload)\s+anything\s+(for now|yet|until)\b", lower):
-        return ParsedRequest("control", control_action="hold_publishing", **base)
-    if re.search(r"\b(resume|restart|start|continue)\s+(posting|publishing|uploading)\b|\b(posting|publishing) again\b",
-                 lower):
-        return ParsedRequest("control", control_action="resume_publishing", **base)
-    if re.search(r"\b(pause|halt|freeze)\s+(all|everything|automation|jobs|work)\b", lower):
-        return ParsedRequest("control", control_action="pause", **base)
-    if re.search(r"\b(resume|unpause|continue)\s+(all|everything|automation|jobs|work)\b", lower):
-        return ParsedRequest("control", control_action="resume", **base)
+    # Only an order switches one ("stop everything", "can you pause publishing?"). A question about
+    # it, a "don't" or a passing mention changes nothing: see control_request().
+    control = control_request(lower)
+    if control and control[1] == "command":
+        return ParsedRequest("control", control_action=control[0], **base)
 
     clipish = bool(re.search(r"\b(clip|short|reel|highlight|cut|edit|analy[sz]e|process|watch|make|create|turn|find|best|moments?|repurpose)", lower))
     # "this upload" / "the uploaded video" name the file sent, they don't ask to publish it.
@@ -393,6 +454,8 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
                        lower)
     if action and not advice and re.search(r"\b(clips?|shorts?|reels?|videos?|highlights?)\b", lower):
         return ParsedRequest("need_source", count=_count(text), platforms=_platforms(lower), **base)
+    if control:
+        return ParsedRequest("control_info", control_action=control[0], control_mode=control[1], **base)
     if re.search(r"^(hi|hello|hey|yo|hiya|good (morning|afternoon|evening))\b", lower) and len(lower) < 40:
         return ParsedRequest("greeting", **base)
     if re.search(r"\b(help|what can you do|how do(es)? (this|it) work|getting started)\b", lower):

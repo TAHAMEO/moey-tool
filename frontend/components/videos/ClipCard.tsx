@@ -5,8 +5,8 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Download, Scissors, XCircle }
 import { useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, Input, Label, Select } from "@/components/ui";
-import { api, platformName } from "@/lib/api";
+import { Button, Card, Field, Input, Select } from "@/components/ui";
+import { api, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Clip } from "@/lib/types";
 import { EditorialPanel, VisualPanel } from "./EditorialPanel";
@@ -140,12 +140,12 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
 
           {editing && (
             <div className="mt-3 grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-4">
-              <div><Label>Start (s)</Label><Input inputMode="decimal" value={edit.start} onChange={(e) => setEdit({ ...edit, start: e.target.value })} /></div>
-              <div><Label>End (s)</Label><Input inputMode="decimal" value={edit.end} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></div>
-              <div><Label>Captions</Label><Select value={edit.style} onChange={(v) => setEdit({ ...edit, style: v })} options={[
+              <Field label="Start (s)"><Input inputMode="decimal" value={edit.start} onChange={(e) => setEdit({ ...edit, start: e.target.value })} /></Field>
+              <Field label="End (s)"><Input inputMode="decimal" value={edit.end} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></Field>
+              <Field label="Captions"><Select value={edit.style} onChange={(v) => setEdit({ ...edit, style: v })} options={[
                 { value: "", label: "Keep style" }, { value: "bold_pop", label: "Bold pop" }, { value: "karaoke_fill", label: "Karaoke" },
                 { value: "clean_lower", label: "Clean" }, { value: "boxed", label: "Boxed" }, { value: "kinetic", label: "Kinetic" },
-                { value: "word_pop", label: "Word pop" }, { value: "highlight", label: "Highlighter" }]} /></div>
+                { value: "word_pop", label: "Word pop" }, { value: "highlight", label: "Highlighter" }]} /></Field>
               <div className="flex items-end"><Button size="sm" className="w-full" onClick={rerender}>Re-render</Button></div>
             </div>
           )}
@@ -256,7 +256,7 @@ function Variants({ clip, onChanged }: { clip: Clip; onChanged: () => void }) {
   async function use(v: (typeof variants)[number]) {
     try {
       for (const pkg of clip.packages) {
-        if (pkg.status === "published") continue;
+        if (wentOut(pkg.status)) continue;
         const body = pkg.platform === "youtube"
           ? { title: `${v.title} #shorts`.slice(0, 100), description: v.youtube_description }
           : { caption: v.instagram_caption, hashtags: v.hashtags.instagram };

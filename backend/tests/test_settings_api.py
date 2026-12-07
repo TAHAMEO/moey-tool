@@ -63,3 +63,22 @@ def test_diagnostics_report_media_workers_transcription(owner_client, db):
     workers = owner_client.get("/api/diagnostics").json()["workers"]
     assert workers["ok"] and workers["count"] == 2
     assert workers["media_transcription_engines"] == ["vosk"]  # what the machines that transcribe have
+
+
+def test_diagnostics_say_when_text_is_matched_by_words_only(owner_client, monkeypatch, capsys):
+    """Without libEGL, MediaPipe can't run and CLIPFORGE quietly falls back (words-only memory search,
+    no faces): diagnostics and ``clipforge doctor`` name the cause and the fix instead of staying silent."""
+    from clipforge import cli
+    from clipforge.media import models
+    from clipforge.providers import embeddings
+
+    assert owner_client.get("/api/diagnostics").json()["text_understanding"]["ok"] is True  # this machine has it
+    problem = "libEGL.so.1: cannot open shared object file. " + models.EGL_FIX
+    monkeypatch.setattr(models, "mediapipe_runtime_problem", lambda: problem)
+    status = owner_client.get("/api/diagnostics").json()["text_understanding"]
+    assert status["ok"] is False and status["matching"] == "words only"
+    assert "apt-get install libegl1" in status["error"] and "Faces aren't found" in status["effect"]
+    assert embeddings.status() == status
+    cli.cmd_doctor(None)
+    line = next(row for row in capsys.readouterr().out.splitlines() if "mediapipe runtime" in row)
+    assert "libEGL" in line and "apt-get install libegl1" in line

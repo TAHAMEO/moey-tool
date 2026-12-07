@@ -1,16 +1,16 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, ExternalLink, RotateCcw, Trash2, Zap } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Clapperboard, ExternalLink, RotateCcw, Trash2, Zap } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { JobCard } from "@/components/chat/JobCard";
 import { ACCESS_LABELS, AccessBadge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, Modal, Skeleton, Toggle } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, LinkButton, Modal, Skeleton, Toggle } from "@/components/ui";
 import { ClipCard } from "@/components/videos/ClipCard";
 import { ChapterList } from "@/components/videos/EditorialPanel";
-import { api, formatDate, platformName } from "@/lib/api";
+import { api, formatDate, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AllSettings, ForcePublishResult, JobDetail, ProjectDetail } from "@/lib/types";
@@ -20,7 +20,7 @@ export default function ProjectPage() {
   const router = useRouter();
   const toast = useToast();
   const { can } = useAuth();
-  const { data: project, reload } = useResource<ProjectDetail>(`/projects/${id}`, { poll: 6000 });
+  const { data: project, error, errorStatus, reload } = useResource<ProjectDetail>(`/projects/${id}`, { poll: 6000 });
   const { data: settings, reload: reloadSettings } = useResource<AllSettings>("/settings");
   const technical = settings?.ui.show_diagnostics ?? false;
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -33,6 +33,8 @@ export default function ProjectPage() {
   const canForce = can("admin") || (can("editor") && forceSwitch);
   const forceOn = forceSwitch && canForce;
   const [switching, setSwitching] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   async function setForceSwitch(on: boolean) {
     setSwitching(true);
@@ -47,6 +49,24 @@ export default function ProjectPage() {
     }
   }
 
+  // Deleted (here, in another tab or by a teammate), or a link to a video that never existed.
+  if (errorStatus === 404 || (!project && errorStatus === 422)) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <EmptyState icon={<Clapperboard className="size-5" />} title="This video no longer exists"
+          description="It may have been deleted. Your other videos are still in My Videos."
+          action={<LinkButton href="/videos" variant="secondary" icon={<ArrowLeft className="size-4" />}>Back to My Videos</LinkButton>} />
+      </div>
+    );
+  }
+  if (!project && error) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <Link href="/videos" className="mb-4 inline-flex items-center gap-1 text-[13px] text-muted hover:text-text"><ArrowLeft className="size-3.5" /> My Videos</Link>
+        <ErrorState title="Couldn't load this video" message={error} onRetry={reload} />
+      </div>
+    );
+  }
   if (!project) {
     return <div className="mx-auto max-w-6xl space-y-4 px-4 py-8 sm:px-6"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-64" /></div>;
   }
@@ -54,12 +74,12 @@ export default function ProjectPage() {
   const running = workflow && ["queued", "running", "waiting", "paused"].includes(workflow.status);
   const access = project.access;
 
-  // Clips that can still go out (a package not yet published).
-  const publishable = project.clips.filter((c) => c.packages.some((p) => p.status !== "published"));
+  // Clips that can still go out (a package not yet published, nor waiting in the TikTok inbox).
+  const publishable = project.clips.filter((c) => c.packages.some((p) => !wentOut(p.status)));
   const platformsOf = [...new Set(project.clips.filter((c) => picked.has(c.id)).flatMap((c) => c.packages.map((p) => p.platform)))];
   const chosenPlatforms = forcePlatforms ?? platformsOf;
   const forceCount = project.clips.filter((c) => picked.has(c.id))
-    .flatMap((c) => c.packages).filter((p) => p.status !== "published" && chosenPlatforms.includes(p.platform)).length;
+    .flatMap((c) => c.packages).filter((p) => !wentOut(p.status) && chosenPlatforms.includes(p.platform)).length;
 
   function pick(clipId: string, value: boolean) {
     setPicked((prev) => { const next = new Set(prev); if (value) next.add(clipId); else next.delete(clipId); return next; });
@@ -86,9 +106,28 @@ export default function ProjectPage() {
   }
 
   async function remove() {
-    await api(`/projects/${id}`, { method: "DELETE" });
-    toast("success", "Project deleted.");
-    router.replace("/videos");
+    setDeleting(true);
+    try {
+      await api(`/projects/${id}`, { method: "DELETE" });
+      toast("success", "Project deleted.");
+      router.replace("/videos");
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not delete the project");
+      setDeleting(false);
+    }
+  }
+
+  async function retryWorkflow(jobId: string) {
+    setRetrying(true);
+    try {
+      await api(`/jobs/${jobId}/retry`, { method: "POST" });
+      toast("info", "Retrying from checkpoint.");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not retry");
+    } finally {
+      setRetrying(false);
+    }
   }
 
   return (
@@ -112,8 +151,8 @@ export default function ProjectPage() {
         {can("editor") && (
           <div className="flex gap-2">
             {workflow?.status === "failed" && (
-              <Button variant="secondary" size="sm" icon={<RotateCcw className="size-3.5" />}
-                onClick={async () => { await api(`/jobs/${workflow.id}/retry`, { method: "POST" }); toast("info", "Retrying from checkpoint."); reload(); }}>
+              <Button variant="secondary" size="sm" icon={<RotateCcw className="size-3.5" />} loading={retrying}
+                onClick={() => retryWorkflow(workflow.id)}>
                 Retry
               </Button>
             )}
@@ -162,12 +201,13 @@ export default function ProjectPage() {
 
       <ChapterList chapters={project.chapters ?? []} />
 
-      {canForce && publishable.length > 0 && (
+      {/* The switch's state comes from the settings: without them it would show "Off" even when it's on. */}
+      {canForce && settings && publishable.length > 0 && (
         <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[13px]">
           <Zap className="size-4 shrink-0 text-warning" />
           <span className="font-medium">Force publish</span>
           <Toggle checked={forceSwitch} disabled={switching || !can("admin")} onChange={setForceSwitch}
-            label={forceSwitch ? "On" : "Off"} />
+            label={forceSwitch ? "On" : "Off"} aria-label="Force publish" />
           <span className="text-muted">
             {picked.size ? `${picked.size} clip${picked.size === 1 ? "" : "s"} selected` : "tick clips below, then publish them now — no schedule, no daily limit"}
           </span>
@@ -184,7 +224,7 @@ export default function ProjectPage() {
         {project.clips.map((clip) => (
           <ClipCard key={clip.id} clip={clip} onChanged={reload} technical={technical} forceEnabled={forceOn}
             selected={picked.has(clip.id)}
-            onSelect={canForce && clip.packages.some((p) => p.status !== "published") ? (v) => pick(clip.id, v) : undefined} />
+            onSelect={canForce && clip.packages.some((p) => !wentOut(p.status)) ? (v) => pick(clip.id, v) : undefined} />
         ))}
         {!running && project.clips.length === 0 && project.errors.length === 0 && (
           <p className="text-sm text-muted">No clips were produced for this project.</p>
@@ -229,7 +269,7 @@ export default function ProjectPage() {
       </Modal>
 
       <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete this project?"
-        footer={<><Button variant="ghost" onClick={() => setConfirmDelete(false)}>Cancel</Button><Button variant="danger" onClick={remove}>Delete</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setConfirmDelete(false)}>Cancel</Button><Button variant="danger" loading={deleting} onClick={remove}>Delete</Button></>}>
         <p className="text-sm text-muted">Rendered clips, captions and thumbnails of this project are deleted. Published videos stay on the platforms.</p>
       </Modal>
     </div>
@@ -237,7 +277,8 @@ export default function ProjectPage() {
 }
 
 function JobTimeline({ jobId }: { jobId: string }) {
-  const { data } = useResource<JobDetail>(`/jobs/${jobId}`);
+  const { data, error, reload } = useResource<JobDetail>(`/jobs/${jobId}`);
+  if (!data && error) return <ErrorState compact className="mt-4" title="Couldn't load the job timeline" message={error} onRetry={reload} />;
   if (!data) return null;
   return (
     <>

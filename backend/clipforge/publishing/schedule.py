@@ -51,6 +51,8 @@ PUBLISH_PRIORITY = 40  # due posts go ahead of routine work on the default queue
 FORCE_PRIORITY = 5  # force-published posts go ahead of everything else
 FORCE_ATTEMPTS = 10  # and keep trying through network trouble (platform limits are waited out, not counted)
 REMOTE_STATES = ("scheduled", "held")  # publications whose video waits, private, on YouTube
+IN_INBOX = "in_inbox"  # a TikTok draft: in the creator's TikTok inbox until they post it from the app
+SENT = ("published", IN_INBOX)  # the platform has the video: it is never sent again
 
 
 class ScheduleError(ValueError):
@@ -107,11 +109,12 @@ def _day_window(when: datetime, tz: ZoneInfo) -> tuple[datetime, datetime]:
 
 def day_load(db: Session, platform: str, when: datetime, tz: ZoneInfo, *, exclude: uuid.UUID | None = None,
              account_id: uuid.UUID | None = None) -> int:
-    """Posts on that local day: already published plus scheduled — for one account when it is
-    named (each account has its own daily limit), else for the platform."""
+    """Posts on that local day: already sent (published, or a draft put in the TikTok inbox) plus
+    scheduled — for one account when it is named (each account has its own daily limit), else for
+    the platform."""
     start, end = _day_window(when, tz)
     published_q = select(func.count()).select_from(Publication).where(
-        Publication.platform == platform, Publication.status == "published",
+        Publication.platform == platform, Publication.status.in_(SENT),
         Publication.published_at >= start, Publication.published_at < end)
     query = select(func.count()).select_from(OutputPackage).where(
         OutputPackage.platform == platform, OutputPackage.status == "scheduled",
@@ -201,8 +204,8 @@ def kick(db: Session, *, at: datetime | None = None) -> None:
 # ------------------------------------------------------------ owner actions
 def apply(db: Session, package: OutputPackage, when: datetime) -> datetime:
     """Validate and record a package's time, without starting anything (approvals start their own jobs)."""
-    if package.status == "published":
-        raise ScheduleError("This clip is already published.", code="published")
+    if package.status in SENT:
+        raise ScheduleError(already_sent(package.status), code="published")
     when = normalise(when)
     tz = zone(db)
     limit = daily_limit(db, package.platform)
@@ -301,8 +304,9 @@ def force_publish(db: Session, packages: list[OutputPackage], *, user_id: uuid.U
     for package in packages:
         clip = db.get(Clip, package.clip_id)
         render = db.get(Render, package.render_id) if package.render_id else None
-        if package.status == "published":
-            skipped.append({"package_id": str(package.id), "platform": package.platform, "reason": "Already published."})
+        if package.status in SENT:
+            skipped.append({"package_id": str(package.id), "platform": package.platform,
+                            "reason": already_sent(package.status)})
             continue
         if render is None or render.status != "done" or not (render.quality_report or {}).get("passed"):
             skipped.append({"package_id": str(package.id), "platform": package.platform,
@@ -360,17 +364,39 @@ def refresh_project_status(db: Session, project_id: uuid.UUID | None) -> None:
     packages = db.execute(select(OutputPackage).join(Clip, Clip.id == OutputPackage.clip_id)
                           .where(Clip.project_id == project_id)).scalars().all()
     published = sum(p.status == "published" for p in packages)
+    inbox = sum(p.status == IN_INBOX for p in packages)
     scheduled = sum(p.status == "scheduled" for p in packages)
     failed = sum(p.status in ("failed", "missed") for p in packages)
     if scheduled:
         project.status = "scheduled"
-        project.status_label = "Publishing scheduled" if not published else f"Published {published}, {scheduled} scheduled"
-    elif published and not failed:
+        project.status_label = sent_label(published, inbox, f"{scheduled} scheduled") \
+            if published or inbox else "Publishing scheduled"
+    elif published and not failed and not inbox:
         project.status, project.status_label = "published", "Published"
     elif published:
-        project.status, project.status_label = "partially_published", f"Published {published}, {failed} not published"
+        project.status = "partially_published"
+        project.status_label = sent_label(published, inbox, f"{failed} not published" if failed else "")
+    elif inbox:  # nothing is posted yet: the creator finishes it in TikTok
+        project.status = "ready"
+        project.status_label = sent_label(0, inbox, f"{failed} not published" if failed else "")
     elif project.status in ("scheduled", "published", "partially_published"):
         project.status, project.status_label = "ready", "Clips ready"
+
+
+def sent_label(published: int, inbox: int, *rest: str) -> str:
+    """"Published 2, 1 in your TikTok inbox, 1 not published"; "In your TikTok inbox" alone."""
+    if not published and inbox == 1 and not any(rest):
+        return "In your TikTok inbox"
+    parts = [f"Published {published}"] if published else []
+    parts += [f"{inbox} in your TikTok inbox"] if inbox else []
+    return ", ".join(parts + [r for r in rest if r])
+
+
+def already_sent(status: str) -> str:
+    """Why a clip that went out is not sent again."""
+    if status == IN_INBOX:
+        return "Already in your TikTok inbox: open TikTok to finish posting it."
+    return "Already published."
 
 
 # --------------------------------------------- YouTube videos waiting on YouTube
@@ -551,8 +577,14 @@ def reconcile(*, now: datetime | None = None) -> dict:
         waiting = db.execute(select(Publication.id, Publication.status, Publication.scheduled_at,
                                     Publication.upload_state, Publication.package_id)
                              .where(Publication.status.in_(REMOTE_STATES), Publication.platform == "youtube")).all()
+        # A post's own job (running beside this check, jobs/worker.py) makes it public at its minute:
+        # leave those to it rather than update the same video twice.
+        posting = {row[0] for row in db.execute(
+            select(Job.payload["package_id"].astext).where(Job.type == "workflow.publish", Job.status == "running"))}
         due: list[uuid.UUID] = []
         for pub_id, status, pub_when, state, package_id in waiting:
+            if str(package_id) in posting:
+                continue
             package = db.get(OutputPackage, package_id)
             applied = (state or {}).get("applied_status") or {}
             desired = desired_youtube_status(package, allowed=publishing_allowed(db, "youtube") and not emergency,

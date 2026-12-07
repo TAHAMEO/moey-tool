@@ -18,7 +18,7 @@ const EVENT = "cf-guide";
 
 /** The guide, kept fresh, plus hide/show. A change made in one place shows everywhere at once. */
 export function useGuide({ poll = 15000, enabled = true }: { poll?: number; enabled?: boolean } = {}) {
-  const { data: guide, setData, reload } = useResource<Guide>(enabled ? "/guide" : null, { poll });
+  const { data: guide, error, setData, reload } = useResource<Guide>(enabled ? "/guide" : null, { poll });
 
   useEffect(() => {
     const onChange = (event: Event) => setData((event as CustomEvent<Guide>).detail);
@@ -43,7 +43,7 @@ export function useGuide({ poll = 15000, enabled = true }: { poll?: number; enab
     setHidden(true).catch(() => undefined);
   }, [guide, setHidden]);
 
-  return { guide, reload, setHidden };
+  return { guide, error, reload, setHidden };
 }
 
 const STATE_LABEL: Record<GuideStep["state"], string> = { done: "Done", todo: "To do", working: "In progress", problem: "Needs you" };

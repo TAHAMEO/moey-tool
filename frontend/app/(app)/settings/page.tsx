@@ -16,7 +16,7 @@ import { SecuritySection } from "@/components/settings/SecuritySection";
 import { SourcesSection } from "@/components/settings/SourcesSection";
 import { SettingsSection, useSettingsSaver } from "@/components/settings/shared";
 import { useToast } from "@/components/toast";
-import { PageHeader, Skeleton } from "@/components/ui";
+import { ErrorState, PageHeader, Skeleton } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AllSettings } from "@/lib/types";
@@ -43,7 +43,7 @@ const PLATFORM_NAMES: Record<string, string> = { youtube: "YouTube", instagram: 
 export default function SettingsPage() {
   const toast = useToast();
   const { can, me } = useAuth();
-  const { data: settings, reload } = useResource<AllSettings>("/settings");
+  const { data: settings, error, reload } = useResource<AllSettings>("/settings");
   const save = useSettingsSaver(reload);
   const [active, setActive] = useState("publishing");
   const editable = can("admin");
@@ -70,6 +70,14 @@ export default function SettingsPage() {
     return () => observer.disconnect();
   }, [settings]);
 
+  if (!settings && error) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <PageHeader title="Settings" />
+        <ErrorState title="Couldn't load your settings" message={error} onRetry={reload} />
+      </div>
+    );
+  }
   if (!settings) {
     return <div className="mx-auto max-w-5xl space-y-4 px-4 py-8 sm:px-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-64" /><Skeleton className="h-64" /></div>;
   }
@@ -116,7 +124,7 @@ type Diag = Record<string, { ok?: boolean; [key: string]: unknown }>;
 
 function Diagnostics() {
   const [open, setOpen] = useState(false);
-  const { data } = useResource<Diag>(open ? "/diagnostics" : null);
+  const { data, error, reload } = useResource<Diag>(open ? "/diagnostics" : null);
   return (
     <div className="p-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -133,7 +141,7 @@ function Diagnostics() {
               </summary>
               <pre className="mt-2 overflow-x-auto text-[11px] text-muted">{JSON.stringify(value, null, 2)}</pre>
             </details>
-          )) : <Skeleton className="h-24" />}
+          )) : error ? <ErrorState compact title="Couldn't load the diagnostics" message={error} onRetry={reload} /> : <Skeleton className="h-24" />}
         </div>
       )}
     </div>

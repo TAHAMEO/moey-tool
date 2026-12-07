@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Chips } from "@/components/settings/shared";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Input, Label, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle } from "@/components/ui";
 import { api, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -25,7 +25,7 @@ export default function SkillsPage() {
   const toast = useToast();
   const { can } = useAuth();
   const editor = can("editor");
-  const { data, loading, reload } = useResource<{ skills: EditingSkill[] }>("/skills");
+  const { data, error, loading, reload } = useResource<{ skills: EditingSkill[] }>("/skills");
   const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<Draft | null>(null);
   const skills = useMemo(() => data?.skills ?? [], [data]);
@@ -50,7 +50,9 @@ export default function SkillsPage() {
         ...(Object.keys(TASK_LABELS) as SkillTask[]).map((t) => ({ value: t, label: TASK_LABELS[t], count: skills.filter((s) => s.tasks.includes(t)).length })),
         { value: "mine", label: "Mine", count: skills.filter((s) => !s.bundled || s.customized).length },
       ]} />
-      {loading && !data ? (
+      {!data && error ? (
+        <ErrorState title="Couldn't load the skills" message={error} onRetry={reload} />
+      ) : loading && !data ? (
         <div className="mt-4 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
       ) : shown.length === 0 ? (
         <EmptyState icon={<Wand2 className="size-5" />} title="No skills here yet"
@@ -117,7 +119,7 @@ function SkillCard({ skill, editor, admin, onToggle, onEdit, onChanged }: {
           </p>
         </button>
         <div className="flex items-center gap-2">
-          <Toggle checked={skill.enabled} disabled={!editor} onChange={onToggle} label={skill.enabled ? "On" : "Off"} />
+          <Toggle checked={skill.enabled} disabled={!editor} onChange={onToggle} label={skill.enabled ? "On" : "Off"} aria-label={`Use ${skill.name}`} />
           <ChevronDown className={`size-4 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
         </div>
       </div>
@@ -189,31 +191,27 @@ function SkillEditor({ draft, onClose, onSaved }: { draft: Draft; onClose: () =>
         <Button loading={busy === "save"} disabled={!form.name.trim() || form.instructions.trim().length < 20 || !form.tasks.length} onClick={save}>Save skill</Button></>}>
       <div className="space-y-4">
         {!form.slug && (
-          <div className="rounded-xl border border-dashed border-border p-3">
-            <Label hint="the AI writes the rules; you check them">Describe it and let the AI draft it</Label>
+          <Field label="Describe it and let the AI draft it" hint="the AI writes the rules; you check them" className="rounded-xl border border-dashed border-border p-3">
             <Textarea rows={2} value={describe} onChange={(e) => setDescribe(e.target.value)}
               placeholder="e.g. For my cooking channel: show the finished dish in the first second and keep every step under 5 seconds" />
             <Button size="sm" variant="secondary" className="mt-2" icon={<Wand2 className="size-3.5" />} loading={busy === "draft"}
               disabled={describe.trim().length < 5} onClick={aiDraft}>Draft with AI</Button>
-          </div>
+          </Field>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <div><Label>Name</Label><Input value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} /></div>
-          <div><Label>Kind</Label><Select value={form.category} onChange={(v) => set({ category: v })} options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} /></div>
+          <Field label="Name"><Input value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} /></Field>
+          <Field label="Kind"><Select value={form.category} onChange={(v) => set({ category: v })} options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} /></Field>
         </div>
-        <div>
-          <Label>Used when the AI is…</Label>
+        <Field label="Used when the AI is…" group>
           <Chips value={form.tasks} onChange={(tasks) => set({ tasks })} options={(Object.keys(TASK_LABELS) as SkillTask[]).map((t) => ({ value: t, label: TASK_LABELS[t] }))} />
-        </div>
-        <div>
-          <Label hint="comma separated — the skill is used when the video or request mentions them">Keywords</Label>
+        </Field>
+        <Field label="Keywords" hint="comma separated — the skill is used when the video or request mentions them">
           <Input value={form.keywords} onChange={(e) => set({ keywords: e.target.value })} placeholder="cooking, recipe, kitchen" />
-        </div>
-        <div>
-          <Label hint={`${form.instructions.length}/1500`}>Rules</Label>
+        </Field>
+        <Field label="Rules" hint={`${form.instructions.length}/1500`}>
           <Textarea rows={7} value={form.instructions} maxLength={1500} onChange={(e) => set({ instructions: e.target.value })}
             placeholder="Concrete rules, e.g. “Open on the finished dish. Keep each step under 5 seconds. Put the ingredient amounts on screen.”" />
-        </div>
+        </Field>
       </div>
     </Modal>
   );

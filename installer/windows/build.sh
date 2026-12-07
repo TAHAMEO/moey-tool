@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Windows installer (ClipForge-Setup-<version>.exe) with NSIS 3 — on Linux:
 #   sudo apt-get install -y nsis nodejs npm     then     installer/windows/build.sh [version]
+# (the version defaults to the VERSION file at the repository root).
 # The payload is CLIPFORGE's backend, the Windows scripts and docs (files tracked by git: no local
 # .env, data or build output), the web app built as a standalone Node.js server, plus
 # config/oauth-apps.json if you created one to build one-click Connect in (docs/ONE_CLICK_CONNECT.md).
@@ -8,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd ../.. && pwd)"
-VERSION="${1:-0.5.9}"
+VERSION="${1:-$(cat "$ROOT/VERSION")}"  # VERSION at the repository root, unless given
 BUILD="$PWD/build"
 PAYLOAD="$BUILD/payload"
 rm -rf "$PAYLOAD"

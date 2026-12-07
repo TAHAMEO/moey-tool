@@ -265,8 +265,8 @@ def publish_package(package_id: uuid.UUID, request: Request, body: PublishReques
                     db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     """Publish now, or schedule the exact time the post goes live (``scheduled_at``)."""
     package = _package(db, package_id)
-    if package.status == "published":
-        raise HTTPException(409, {"code": "published", "message": "This clip is already published."})
+    if package.status in schedule.SENT:
+        raise HTTPException(409, {"code": "published", "message": schedule.already_sent(package.status)})
     if body is not None and body.scheduled_at is not None:
         try:
             result = schedule.schedule(db, package, body.scheduled_at, user_id=principal.id)
@@ -374,7 +374,7 @@ def upcoming_posts(db: Session = Depends(get_db, scope="function"), _: Principal
         .order_by(Project.created_at.desc(), Clip.rank).limit(200)).all()]
     since = utcnow() - timedelta(days=14)
     recent = [brief(*row) for row in db.execute(
-        base.where(OutputPackage.status == "published", OutputPackage.updated_at >= since)
+        base.where(OutputPackage.status.in_(schedule.SENT), OutputPackage.updated_at >= since)
         .order_by(OutputPackage.updated_at.desc()).limit(50)).all()]
     return {"timezone": schedule.zone(db).key, "items": items, "ready": ready, "recent": recent}
 

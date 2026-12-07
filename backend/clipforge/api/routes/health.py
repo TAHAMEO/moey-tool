@@ -105,6 +105,9 @@ def diagnostics(db: Session = Depends(get_db, scope="function"), _: Principal = 
     checks["models"] = model_registry.status()
     checks["transcription_engines"] = engines_status()
     checks["memory"] = memory_check()
+    from ...providers import embeddings
+
+    checks["text_understanding"] = embeddings.status()  # words only when MediaPipe can't run (no libEGL)
     from ...media import hardware
 
     try:

@@ -1,7 +1,7 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { Skeleton } from "@/components/ui";
+import { ErrorState, Skeleton } from "@/components/ui";
 import { useResource } from "@/lib/hooks";
 import { Row, SettingsSection } from "./shared";
 
@@ -9,11 +9,12 @@ type About = { name: string; version: string; creators: string[]; description: s
 
 /** Settings → About: what this is, which version, and who made it. */
 export function AboutSection() {
-  const { data } = useResource<About>("/about");
+  const { data, error, reload } = useResource<About>("/about");
   return (
     <SettingsSection id="about" title="About">
       <Row>
-        {!data ? <Skeleton className="h-20" /> : (
+        {!data && error ? <ErrorState compact title="Couldn't load the version details" message={error} onRetry={reload} />
+          : !data ? <Skeleton className="h-20" /> : (
           <div className="flex flex-wrap items-start gap-4">
             <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand text-white shadow-glow">
               <Sparkles className="size-6" />

@@ -4,15 +4,21 @@ job resumes instead of posting twice; a scheduled post waits for its minute befo
 result is verified with the platform before the package counts as published.
 
 * TikTok: creator info (privacy options, max duration) -> chunked upload -> status until posted
-  (direct) or delivered to the creator's TikTok inbox (draft: they finish posting in the app).
+  (direct) or delivered to the creator's TikTok inbox (draft: they finish posting in the app). A
+  draft counts as ``in_inbox``, not published, until TikTok says the creator posted it
+  (``check_tiktok_inbox``).
 * Facebook: Reel upload to the Page -> finish with ``PUBLISHED`` -> status until live -> permalink.
-* Pinterest: media upload -> wait until processed -> Pin on the chosen board -> Pin link.
+* Pinterest: media upload -> wait until processed -> Pin on the chosen board -> the Pin read back
+  from Pinterest (it exists, on that board) -> Pin link.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+import time
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
 
 from ..db.base import session_scope, utcnow
 from ..db.models import Clip, MediaAsset, OutputPackage, Project, Publication, Render, SocialAccount, Source
@@ -20,10 +26,23 @@ from ..platforms import facebook, pinterest, tiktok
 from ..platforms.http import PlatformError
 from ..services import app_settings
 from . import schedule
-from .service import Prepared, PublishError, _finish, _update, _wait_for_slot, _when
+from .service import (
+    SENT_SLACK,
+    Prepared,
+    PublishError,
+    _finish,
+    _update,
+    _wait_for_slot,
+    _when,
+    platform_time,
+)
 
 log = logging.getLogger(__name__)
 POLL_S = 10.0
+INBOX_NOTE = "In your TikTok inbox: open TikTok to finish posting."
+#: How long CLIPFORGE keeps asking TikTok whether a draft in the inbox was posted.
+INBOX_CHECK_DAYS = 7
+PIN_CHECKS = 4  # reads of a new Pin before its job tries again later
 
 
 def _context(prep: Prepared) -> dict:
@@ -118,21 +137,72 @@ def publish_tiktok(prep: Prepared, *, cancelled=None, poll_interval_s: float | N
         _update(prep.publication_id, status="processing", external_id=state["publish_id"])
     info = tiktok.wait(token, state["publish_id"], mode=mode, cancelled=cancelled,
                        interval_s=POLL_S if poll_interval_s is None else poll_interval_s)
-    posts = [str(p) for p in (info.get("publicaly_available_post_id") or info.get("publicly_available_post_id") or [])]
     username = state.get("username") or ctx["account_meta"].get("username")
-    if mode == "draft" or not posts:
-        verification = {"publish_id": state["publish_id"], "status": info.get("status"), "draft": mode == "draft",
-                        "note": ("In your TikTok inbox: open TikTok to finish posting." if mode == "draft"
-                                 else "Posted privately (only you can see it) — TikTok hides an unaudited app's posts.")}
-        url = tiktok.video_url(username, posts[0]) if posts else "https://www.tiktok.com/"
-        _finish(prep.publication_id, external_id=posts[0] if posts else state["publish_id"], url=url,
-                verification=verification, collect=bool(posts))
-        return {"platform": "tiktok", "url": url, "verification": verification}
-    url = tiktok.video_url(username, posts[0])
-    verification = {"publish_id": state["publish_id"], "post_id": posts[0], "status": info.get("status"),
-                    "privacy": publishing.tiktok_privacy}
-    _finish(prep.publication_id, external_id=posts[0], url=url, verification=verification)
-    return {"platform": "tiktok", "url": url, "verification": verification}
+    if info.get("status") != "PUBLISH_COMPLETE":  # a draft TikTok put in the inbox: not posted yet
+        verification = {"publish_id": state["publish_id"], "status": info.get("status"), "draft": True,
+                        "note": INBOX_NOTE}
+        _finish(prep.publication_id, external_id=state["publish_id"], url=None, verification=verification,
+                status=schedule.IN_INBOX)
+        return {"platform": "tiktok", "status": schedule.IN_INBOX, "url": None, "verification": verification}
+    url, verification, posts = _tiktok_posted(info, state["publish_id"], username, mode=mode,
+                                              privacy=publishing.tiktok_privacy)
+    _finish(prep.publication_id, external_id=posts[0] if posts else state["publish_id"], url=url,
+            verification=verification, collect=bool(posts))
+    return {"platform": "tiktok", "status": "published", "url": url, "verification": verification}
+
+
+def _tiktok_posted(info: dict, publish_id: str, username: str | None, *, mode: str,
+                   privacy: str | None) -> tuple[str, dict, list[str]]:
+    """Link and verification for a TikTok post that went out (directly, or from the inbox)."""
+    posts = [str(p) for p in (info.get("publicaly_available_post_id") or info.get("publicly_available_post_id") or [])]
+    verification: dict = {"publish_id": publish_id, "status": info.get("status")}
+    if mode == "draft":
+        verification["from_inbox"] = True  # the creator finished it in the TikTok app
+    elif privacy:
+        verification["privacy"] = privacy
+    if posts:
+        verification["post_id"] = posts[0]
+        return tiktok.video_url(username, posts[0]), verification, posts
+    # TikTok gives no post id for a post that isn't public (as an unaudited app's direct posts aren't).
+    verification["note"] = (
+        "Posted from your TikTok inbox. TikTok gives no link to it, so its numbers aren't collected."
+        if mode == "draft" else "Posted privately (only you can see it) — TikTok hides an unaudited app's posts.")
+    return (f"https://www.tiktok.com/@{username}" if username else "https://www.tiktok.com/"), verification, posts
+
+
+def check_tiktok_inbox(*, now: datetime | None = None) -> dict:
+    """Drafts in creators' TikTok inboxes: once TikTok says one was posted, it counts as published
+    (and its numbers are collected). Asked for up to ``INBOX_CHECK_DAYS`` after it reached the inbox."""
+    now = now or utcnow()
+    stats = {"checked": 0, "posted": 0, "errors": 0}
+    with session_scope() as db:
+        waiting = db.execute(select(Publication.id, Publication.account_id, Publication.upload_state)
+                             .where(Publication.platform == "tiktok", Publication.status == schedule.IN_INBOX,
+                                    Publication.published_at >= now - timedelta(days=INBOX_CHECK_DAYS))).all()
+    for publication_id, account_id, state in waiting:
+        publish_id = (state or {}).get("publish_id")
+        if account_id is None or not publish_id:
+            continue
+        try:
+            with session_scope() as db:
+                account = db.get(SocialAccount, account_id)
+                if account is None:
+                    continue
+                token = tiktok.access_token(db, account)
+                username = (state or {}).get("username") or (account.meta or {}).get("username")
+            info = tiktok.status(token, publish_id)
+        except PlatformError as exc:
+            stats["errors"] += 1
+            log.info("TikTok: could not check draft %s in the inbox: %s", publish_id, exc)
+            continue
+        stats["checked"] += 1
+        if info.get("status") != "PUBLISH_COMPLETE":
+            continue  # still in the inbox
+        url, verification, posts = _tiktok_posted(info, publish_id, username, mode="draft", privacy=None)
+        _finish(publication_id, external_id=posts[0] if posts else publish_id, url=url, verification=verification,
+                published_at=now, collect=bool(posts))
+        stats["posted"] += 1
+    return stats
 
 
 # ------------------------------------------------------------------ Facebook
@@ -183,17 +253,55 @@ def publish_pinterest(prep: Prepared, *, cancelled=None, poll_interval_s: float 
                          interval_s=POLL_S / 2 if poll_interval_s is None else poll_interval_s)
     if not state.get("pin_id"):
         _hold_until_due(prep, "pinterest", cancelled)
-        pin = pinterest.create_pin(token, board_id=board, media_id=state["media_id"],
-                                   title=(ctx["title"] or ctx["caption"])[:100],
-                                   description=ctx["description"] or ctx["caption"],
-                                   link=ctx["source_url"] if publishing.pinterest_link_source else None,
-                                   cover_time_s=ctx["cover_s"])
-        state["pin_id"] = str(pin["id"])
+        title = (ctx["title"] or ctx["caption"])[:100]
+        if state.get("pin_sent_at"):  # an earlier try's answer was lost: the Pin may exist already
+            state["pin_id"] = _sent_pin(token, board, title, state["pin_sent_at"])
+        if not state.get("pin_id"):
+            state["pin_sent_at"] = utcnow().isoformat()
+            _update(prep.publication_id, upload_state=state)
+            pin = pinterest.create_pin(token, board_id=board, media_id=state["media_id"], title=title,
+                                       description=ctx["description"] or ctx["caption"],
+                                       link=ctx["source_url"] if publishing.pinterest_link_source else None,
+                                       cover_time_s=ctx["cover_s"])
+            state["pin_id"] = str(pin["id"])
         _update(prep.publication_id, status="processing", external_id=state["pin_id"], upload_state=state)
+    pin = _read_pin(token, state["pin_id"], board, cancelled=cancelled,
+                    interval_s=POLL_S / 2 if poll_interval_s is None else poll_interval_s)
     url = pinterest.pin_url(state["pin_id"])
-    verification = {"pin_id": state["pin_id"], "board_id": board, "media_id": state["media_id"]}
-    _finish(prep.publication_id, external_id=state["pin_id"], url=url, verification=verification)
-    return {"platform": "pinterest", "url": url, "verification": verification}
+    verification = {"pin_id": state["pin_id"], "board_id": board, "media_id": state["media_id"],
+                    "created_at": pin.get("created_at"), "link": pin.get("link")}
+    _finish(prep.publication_id, external_id=state["pin_id"], url=url, verification=verification,
+            published_at=platform_time(pin.get("created_at")))
+    return {"platform": "pinterest", "status": "published", "url": url, "verification": verification}
+
+
+def _read_pin(token: str, pin_id: str, board: str, *, cancelled=None, interval_s: float) -> dict:
+    """The new Pin as Pinterest shows it: it exists, on the chosen board. A Pin not shown yet is
+    tried again later (its id is kept, so it is never made twice)."""
+    for attempt in range(PIN_CHECKS):
+        pin = pinterest.get_pin(token, pin_id)
+        if pin is not None:
+            if str(pin.get("board_id") or board) != str(board):
+                raise PublishError(f"Pinterest put the Pin on another board ({pin.get('board_id')}).",
+                                   code="wrong_board")
+            return pin
+        if cancelled and cancelled():
+            raise PlatformError("pinterest", "Publishing cancelled", reason="cancelled")
+        if attempt + 1 < PIN_CHECKS:
+            time.sleep(interval_s)
+    raise PublishError("Pinterest doesn't show the new Pin yet; checking again shortly.", code="unconfirmed",
+                       retryable=True)
+
+
+def _sent_pin(token: str, board: str, title: str, sent_at: str) -> str | None:
+    """The Pin an earlier, unanswered create made on the board, or None when it made none."""
+    since = datetime.fromisoformat(sent_at) - SENT_SLACK
+    for pin in pinterest.board_pins(token, board):
+        made = platform_time(pin.get("created_at"))
+        if made is not None and made >= since and (pin.get("title") or "").strip() == title.strip():
+            log.info("Pinterest: Pin %s was made by an earlier try", pin.get("id"))
+            return str(pin["id"])
+    return None
 
 
 PUBLISHERS = {"tiktok": publish_tiktok, "facebook": publish_facebook, "pinterest": publish_pinterest}

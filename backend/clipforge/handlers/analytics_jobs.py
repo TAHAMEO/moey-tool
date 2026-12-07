@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import timedelta
 
@@ -16,6 +17,8 @@ from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..learning import engine
 from ..platforms.http import PlatformError, sign_in_refused
 from ..services import app_settings
+
+log = logging.getLogger(__name__)
 
 
 @handler("analytics.collect", queue="default", needs_secrets=True)
@@ -53,7 +56,15 @@ def collect_job(ctx: JobContext) -> dict:
 
 @handler("analytics.collect_due", queue="default", needs_secrets=True)
 def collect_due(ctx: JobContext) -> dict:
-    """Safety net: published videos without a snapshot in 24 h get one (≤ 30 days old)."""
+    """Safety net: published videos without a snapshot in 24 h get one (≤ 30 days old). Also asks
+    TikTok whether drafts in creators' inboxes were posted (they then count as published)."""
+    from ..publishing import social_publish
+
+    try:
+        inbox = social_publish.check_tiktok_inbox()
+    except Exception as exc:  # noqa: BLE001 - the drafts' check must not stop the numbers of every other post
+        log.warning("Checking TikTok drafts in the inbox failed: %s", exc)
+        inbox = {"error": f"{exc.__class__.__name__}: {exc}"[:200]}
     created = 0
     with session_scope() as db:
         for publication in db.execute(select(Publication).where(Publication.status == "published",
@@ -64,7 +75,7 @@ def collect_due(ctx: JobContext) -> dict:
                 queue.enqueue(db, "analytics.collect", {"publication_id": str(publication.id)},
                               dedupe_key=f"analytics-due:{publication.id}", priority=190, max_attempts=3)
                 created += 1
-    return {"enqueued": created}
+    return {"enqueued": created, "tiktok_inbox": inbox}
 
 
 @handler("learning.run", queue="default")

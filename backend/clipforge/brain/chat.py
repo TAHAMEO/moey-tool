@@ -587,6 +587,15 @@ def _act_control(state: ChatState) -> ChatState:
             "actions": [{"step": "Applied control", "detail": action.replace("_", " ")}]}
 
 
+def _act_control_info(state: ChatState) -> ChatState:
+    """A control was asked about, refused or only mentioned: report its state and change nothing."""
+    with session_scope() as db:
+        control = app_settings.get_section(db, "control")
+    held = [p for p in intents.PUBLISH_PLATFORMS if f"publish:{p}" in control.disabled_integrations]
+    return {"facts": {"control": state["parsed"]["control_action"], "how": state["parsed"].get("control_mode"),
+                      "emergency_stop": control.emergency_stop, "paused": control.paused, "held": held}}
+
+
 def _act_costs(state: ChatState) -> ChatState:
     from ..providers.hub import ModelHub
 
@@ -649,7 +658,8 @@ def _act_edit(state: ChatState) -> ChatState:
     actions: list[dict] = []
     cards: list[dict] = []
     if plan is not None:
-        outcome = assistant.execute(plan, facts, user_id=state["user_id"], role=state["user_role"])
+        outcome = assistant.execute(plan, facts, user_id=state["user_id"], role=state["user_role"],
+                                    from_model=via is not None)
         info.update(reply=plan.reply.strip(), done=outcome["done"], problems=outcome["problems"])
         actions, cards = list(outcome["done"]), outcome["cards"]
     if via is None:
@@ -726,6 +736,7 @@ _ACTIONS = {
     "publish": _act_publish,
     "approve": _act_approve,
     "control": _act_control,
+    "control_info": _act_control_info,
     "costs": _act_costs,
     "analytics": _act_analytics,
     "learning": _act_learning,
@@ -891,6 +902,31 @@ def _reply_publish(state: ChatState) -> str:
             "I'll report each one as published only after the platform API confirms it.")
 
 
+def _reply_control_info(state: ChatState) -> str:
+    facts = state["facts"]
+    action = facts["control"]
+    if action == "emergency_stop":
+        now = ("Emergency stop is ON: nothing runs or posts until you clear it in Settings → Automation & safety."
+               if facts["emergency_stop"] else "Emergency stop is off.")
+        use = ("It cancels every running job and every scheduled post, and blocks publishing and outside AI services. "
+               "To use it, say “stop everything” or press Emergency stop in Settings → Automation & safety.")
+    elif action in ("hold_publishing", "resume_publishing"):
+        held = facts["held"]
+        if not held:
+            now = "Publishing is on."
+        elif len(held) == len(intents.PUBLISH_PLATFORMS):
+            now = "Publishing is on hold: nothing is posted until you say “resume publishing”."
+        else:
+            now = "Publishing is on hold for " + ", ".join(display_name(p) for p in held) + "."
+        use = "Say “pause publishing” to hold every post (processing carries on), or “resume publishing” to switch it back on."
+    else:
+        now = "Automation is paused." if facts["paused"] else "Automation is running."
+        use = "Say “pause everything” to pause all work at its next safe point, or “resume everything” to carry on."
+    if facts.get("how") == "negated":
+        return f"OK, I haven't changed anything. {now}"
+    return f"{now} {use} I haven't changed anything."
+
+
 def _reply_control(state: ChatState) -> str:
     facts = state["facts"]
     return {
@@ -1002,6 +1038,7 @@ _REPLIES = {
     "publish": _reply_publish,
     "approve": _reply_publish,
     "control": _reply_control,
+    "control_info": _reply_control_info,
     "costs": _reply_costs,
     "analytics": _reply_analytics,
     "learning": _reply_learning,

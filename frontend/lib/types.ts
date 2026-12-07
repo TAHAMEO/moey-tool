@@ -103,6 +103,7 @@ export type Render = {
 
 export type Publication = {
   id: string;
+  /** … | published | in_inbox (TikTok draft; ``published_at`` is then when it reached the inbox) */
   status: string;
   url: string | null;
   external_id: string | null;
@@ -116,6 +117,7 @@ export type Publication = {
 export type Package = {
   id: string;
   platform: PublishPlatform;
+  /** … | published | in_inbox (a TikTok draft: the creator finishes posting it in the TikTok app) */
   status: string;
   title: string;
   description: string;
@@ -584,7 +586,8 @@ export type ReportFailure = {
 export type ReportVideo = { project_id: string; title: string; added: boolean; shorts: number; status: string; status_label: string; at: string };
 export type DayReport = {
   date: string; label: string; timezone: string; is_today: boolean; start: string; end: string; headline: string;
-  summary: { posted: number; failed_posts: number; failed_videos: number; failed: number; shorts_made: number;
+  /** ``posted`` counts what is live; ``in_inbox`` TikTok drafts the creator still posts from the app. */
+  summary: { posted: number; in_inbox?: number; failed_posts: number; failed_videos: number; failed: number; shorts_made: number;
     videos_added: number; videos_in_progress: number; needs_you: number; views: number | null };
   needs_you: ReportNeed[]; posted: ReportPost[]; failed: ReportFailure[]; videos: ReportVideo[];
   upcoming: { title: string; platform: string; platform_name: string; at: string; project_id: string }[];

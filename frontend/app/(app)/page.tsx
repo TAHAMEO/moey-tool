@@ -8,7 +8,7 @@ import { GuideCard, useGuide } from "@/components/GettingStarted";
 import { MessageView } from "@/components/chat/MessageView";
 import { browserZone } from "@/components/schedule";
 import { useToast } from "@/components/toast";
-import { Button, ProgressBar, Spinner } from "@/components/ui";
+import { Button, ErrorState, ProgressBar, Spinner } from "@/components/ui";
 import { api, formatBytes, platformName, timeAgo, uploadMedia } from "@/lib/api";
 import type { Conversation, Guide, Message } from "@/lib/types";
 
@@ -38,9 +38,11 @@ function detectLinks(text: string): { platform: string; url: string }[] {
 export default function BrainChatPage() {
   const toast = useToast();
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversationsError, setConversationsError] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [upload, setUpload] = useState<{ name: string; size: number; progress: number; assetId?: string } | null>(null);
@@ -55,26 +57,45 @@ export default function BrainChatPage() {
   const loadConversations = useCallback(async () => {
     const list = await api<Conversation[]>("/chat/conversations");
     setConversations(list);
+    setConversationsError(null);
     return list;
   }, []);
 
-  useEffect(() => {
-    loadConversations().then((list) => {
-      if (list.length) setActive(list[0].id);
-    }).catch(() => undefined);
+  // Opens the latest conversation. A failure shows in the list with a retry; a new chat still works meanwhile.
+  const openLatest = useCallback(async () => {
+    try {
+      const list = await loadConversations();
+      if (list.length) setActive((current) => current ?? list[0].id);
+    } catch (err) {
+      setConversationsError(err instanceof Error ? err.message : "Could not load your conversations");
+    }
   }, [loadConversations]);
+
+  useEffect(() => {
+    openLatest();
+  }, [openLatest]);
+
+  const loadMessages = useCallback(async (conversationId: string) => {
+    setLoadingMessages(true);
+    setMessagesError(null);
+    try {
+      setMessages(await api<Message[]>(`/chat/conversations/${conversationId}/messages`));
+    } catch (err) {
+      setMessages([]);
+      setMessagesError(err instanceof Error ? err.message : "Could not load this conversation");
+    } finally {
+      setLoadingMessages(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!active) {
       setMessages([]);
+      setMessagesError(null);
       return;
     }
-    setLoadingMessages(true);
-    api<Message[]>(`/chat/conversations/${active}/messages`)
-      .then(setMessages)
-      .catch(() => setMessages([]))
-      .finally(() => setLoadingMessages(false));
-  }, [active]);
+    loadMessages(active);
+  }, [active, loadMessages]);
 
   useEffect(() => {
     // An empty chat opens at the top of the welcome (on a phone it is taller than the screen).
@@ -153,7 +174,7 @@ export default function BrainChatPage() {
     setUpload(null);
   }
 
-  const empty = !loadingMessages && messages.length === 0;
+  const empty = !loadingMessages && !messagesError && messages.length === 0;
   // On Brain Chat the first step happens right here: its button puts the cursor in the box instead of reloading the page.
   const guideHere: Guide | null = guide && {
     ...guide, steps: guide.steps.map((s) => (s.action?.href === "/" ? { ...s, action: { ...s.action, label: "Paste it below" } } : s)),
@@ -180,7 +201,9 @@ export default function BrainChatPage() {
               <span className="text-[11px] text-faint">{timeAgo(c.updated_at)}</span>
             </button>
           ))}
-          {!conversations.length && <p className="px-3 text-[13px] text-faint">No conversations yet.</p>}
+          {!conversations.length && (conversationsError
+            ? <ErrorState compact title="Couldn't load your conversations" message={conversationsError} onRetry={openLatest} />
+            : <p className="px-3 text-[13px] text-faint">No conversations yet.</p>)}
         </div>
       </aside>
 
@@ -191,6 +214,9 @@ export default function BrainChatPage() {
         <div ref={scrollRef} className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
             {loadingMessages && <div className="flex justify-center py-10"><Spinner className="size-5" /></div>}
+            {messagesError && !loadingMessages && active && (
+              <ErrorState title="Couldn't load this conversation" message={messagesError} onRetry={() => loadMessages(active)} />
+            )}
             {empty && (
               <div className="animate-fade-up py-8 text-center sm:py-14">
                 <div className="relative mx-auto mb-7 size-14">

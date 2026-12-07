@@ -35,19 +35,47 @@ def sign_in_refused(exc: PlatformError) -> bool:
     return str(exc.reason or "") in SIGN_IN_REASONS or exc.status == 401
 
 
+#: PlatformError reason: a request that creates something (a post, a Pin) may or may not have gone
+#: through. Check the platform before sending it again, or it may be posted twice.
+UNKNOWN_OUTCOME = "unknown_outcome"
+
+#: Failures that happen before a request leaves this computer: sending it again is always safe.
+_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
+
+
 def request(platform: str, method: str, url: str, *, max_attempts: int = 5, timeout: float = 60.0,
-            retry_on: set[int] = RETRY_STATUS, **kwargs) -> httpx.Response:
+            retry_on: set[int] = RETRY_STATUS, idempotent: bool = True, **kwargs) -> httpx.Response:
+    """Send a request to a platform's API, trying again (with backoff and jitter) when the
+    connection fails or the answer is a status in ``retry_on``.
+
+    ``idempotent=False`` is for a request that creates something each time it is sent (a post, a
+    Pin). It is sent again only when it certainly did nothing: no connection was made, or the
+    platform refused it with 429. When the answer is lost (a timeout, a dropped connection) or is a
+    server error, it may have gone through, so it raises PlatformError(reason=UNKNOWN_OUTCOME)
+    instead, and the caller looks on the platform before trying again.
+    """
     delay = 1.0
     last_exc: Exception | None = None
     for attempt in range(1, max_attempts + 1):
         try:
             with httpx.Client(timeout=httpx.Timeout(timeout, connect=15.0)) as client:
                 response = client.request(method, url, **kwargs)
-        except (httpx.TimeoutException, httpx.TransportError) as exc:
+        except _NEVER_SENT as exc:
             last_exc = exc
             if attempt == max_attempts:
                 raise PlatformError(platform, f"Could not reach {platform}: {exc.__class__.__name__}", retryable=True) from exc
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last_exc = exc
+            if not idempotent:
+                raise PlatformError(platform, f"{platform.title()} did not answer ({exc.__class__.__name__}), so it may "
+                                    "have gone through", reason=UNKNOWN_OUTCOME, retryable=True) from exc
+            if attempt == max_attempts:
+                raise PlatformError(platform, f"Could not reach {platform}: {exc.__class__.__name__}", retryable=True) from exc
         else:
+            if not idempotent and response.status_code >= 500:
+                raise PlatformError(platform, f"{platform.title()} answered with an error ({response.status_code}), so it "
+                                    "may have gone through", status=response.status_code, reason=UNKNOWN_OUTCOME,
+                                    retryable=True)
             if response.status_code not in retry_on or attempt == max_attempts:
                 return response
             retry_after = response.headers.get("retry-after")

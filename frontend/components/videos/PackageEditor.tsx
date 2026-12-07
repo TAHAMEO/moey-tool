@@ -5,7 +5,7 @@ import { useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { Badge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Input, Label, Modal, Select, Textarea } from "@/components/ui";
+import { Button, Field, Input, Modal, Select, Textarea } from "@/components/ui";
 import { api, formatDate, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { ForcePublishResult, Package } from "@/lib/types";
@@ -27,13 +27,15 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
   const [busy, setBusy] = useState(false);
   const youtube = pkg.platform === "youtube";
   const published = pkg.publications.find((p) => p.status === "published");
+  const inInbox = pkg.status === "in_inbox"; // a TikTok draft: the creator posts it from the TikTok app
   const scheduled = pkg.status === "scheduled";
   const missed = pkg.status === "missed";
   const waitingOnYouTube = pkg.publications.find((p) => p.status === "scheduled" || p.status === "held");
-  const forced = Boolean(pkg.force) && !published;
+  const forced = Boolean(pkg.force) && !published && !inInbox;
   const job = pkg.publish_job;
   const nextTry = job?.run_after && new Date(job.run_after).getTime() > Date.now() + 30_000 ? job.run_after : null;
 
+  /** Saves the edits; false (and the error shown) when that failed. */
   async function save() {
     setSaving(true);
     try {
@@ -45,8 +47,10 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
       });
       toast("success", "Saved.");
       onChanged();
+      return true;
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Save failed");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -61,7 +65,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
     const at = choiceIso(when);
     setBusy(true);
     try {
-      await save();
+      if (!(await save())) return; // don't publish the old text after a failed save
       await api(`/packages/${pkg.id}/publish`, { method: "POST", body: at ? { scheduled_at: at } : {} });
       toast("success", at
         ? `Scheduled for ${formatWhen(at)}. It's marked published only after the platform confirms.`
@@ -78,7 +82,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
   async function forcePublish() {
     setBusy(true);
     try {
-      await save();
+      if (!(await save())) return;
       const res = await api<ForcePublishResult>("/packages/force-publish", { method: "POST", body: { package_ids: [pkg.id], turn_on: true } });
       if (res.started.length) toast("success", "Force publishing — it goes out now, or as soon as the platform's limit resets.");
       else toast("error", res.skipped[0]?.reason ?? "Could not force publish");
@@ -111,7 +115,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
           {forced && <Badge tone="warning">force publish</Badge>}
           <Badge tone="neutral">{pkg.metadata_method.replace("_", " ")}</Badge>
         </div>
-        <StatusBadge label={missed ? "missed its time" : pkg.status.replace("_", " ")} />
+        <StatusBadge label={missed ? "missed its time" : inInbox ? "in your TikTok inbox" : pkg.status.replace("_", " ")} />
       </div>
       {forced && (
         <div className="mb-3 rounded-xl bg-warning-soft px-3 py-2.5 text-[13px] text-text">
@@ -130,6 +134,14 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
               {scheduled && <Button size="sm" variant="ghost" loading={busy} onClick={unschedule}>Stop</Button>}
             </div>
           )}
+        </div>
+      )}
+      {inInbox && (
+        <div role="status" className="mb-3 rounded-xl bg-warning-soft px-3 py-2.5 text-[13px] text-text">
+          <p className="font-medium">In your TikTok inbox — not posted yet</p>
+          <p className="mt-0.5 text-[12px] text-muted">
+            Open TikTok to finish posting it. CLIPFORGE marks it published once TikTok says it&apos;s posted (it checks for a week).
+          </p>
         </div>
       )}
       {!forced && (scheduled || missed) && (
@@ -163,31 +175,31 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
       )}
       {youtube ? (
         <div className="space-y-3">
-          <div><Label hint={`${draft.title.length}/100`}>Title</Label><Input value={draft.title} maxLength={100} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></div>
-          <div><Label>Description</Label><Textarea rows={4} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></div>
+          <Field label="Title" hint={`${draft.title.length}/100`}><Input value={draft.title} maxLength={100} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
+          <Field label="Description"><Textarea rows={4} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label hint="comma separated">Tags</Label><Input value={draft.tags} onChange={(e) => setDraft({ ...draft, tags: e.target.value })} /></div>
-            <div><Label>Privacy</Label><Select value={draft.privacy} onChange={(v) => setDraft({ ...draft, privacy: v })}
-              options={[{ value: "private", label: "Private" }, { value: "unlisted", label: "Unlisted" }, { value: "public", label: "Public" }]} /></div>
+            <Field label="Tags" hint="comma separated"><Input value={draft.tags} onChange={(e) => setDraft({ ...draft, tags: e.target.value })} /></Field>
+            <Field label="Privacy"><Select value={draft.privacy} onChange={(v) => setDraft({ ...draft, privacy: v })}
+              options={[{ value: "private", label: "Private" }, { value: "unlisted", label: "Unlisted" }, { value: "public", label: "Public" }]} /></Field>
           </div>
           <p className="text-[12px] text-muted">A separate caption track (SRT) is uploaded with the video.</p>
         </div>
       ) : (
         <div className="space-y-3">
-          <div><Label hint={`${draft.caption.length}/2200`}>Caption</Label><Textarea rows={5} maxLength={2200} value={draft.caption} onChange={(e) => setDraft({ ...draft, caption: e.target.value })} /></div>
-          <div><Label hint="space separated">Hashtags</Label><Input value={draft.hashtags} onChange={(e) => setDraft({ ...draft, hashtags: e.target.value })} /></div>
+          <Field label="Caption" hint={`${draft.caption.length}/2200`}><Textarea rows={5} maxLength={2200} value={draft.caption} onChange={(e) => setDraft({ ...draft, caption: e.target.value })} /></Field>
+          <Field label="Hashtags" hint="space separated"><Input value={draft.hashtags} onChange={(e) => setDraft({ ...draft, hashtags: e.target.value })} /></Field>
           <p className="text-[12px] text-muted">Reels use the burned-in captions; the post caption above is the text description.</p>
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button size="sm" variant="secondary" loading={saving} onClick={save} disabled={!can("editor")}>Save</Button>
-        {!published && !scheduled && !missed && (
+        {!published && !inInbox && !scheduled && !missed && (
           <>
             <Button size="sm" icon={<Send className="size-3.5" />} onClick={() => openPublish("now")} disabled={!can("editor")}>Publish…</Button>
             <Button size="sm" variant="secondary" icon={<CalendarClock className="size-3.5" />} onClick={() => openPublish("later")} disabled={!can("editor")}>Schedule…</Button>
           </>
         )}
-        {!published && !forced && (can("admin") || (can("editor") && forceEnabled)) && (
+        {!published && !inInbox && !forced && (can("admin") || (can("editor") && forceEnabled)) && (
           <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} loading={busy} onClick={forcePublish} disabled={!can("editor")}>Force publish</Button>
         )}
         {published?.url && (
@@ -199,7 +211,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
       {pkg.publications.map((pub) => (
         <div key={pub.id} className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-[12px]">
           <div className="flex items-center justify-between">
-            <StatusBadge label={pub.status === "held" ? "uploaded, private" : pub.status} />
+            <StatusBadge label={pub.status === "held" ? "uploaded, private" : pub.status === "in_inbox" ? "in your TikTok inbox" : pub.status} />
             <span className="text-faint">{pub.published_at ? formatDate(pub.published_at) : pub.scheduled_at ? `goes live ${formatWhen(pub.scheduled_at)}` : ""}</span>
           </div>
           {pub.last_error && <p className="mt-1 text-danger">{pub.last_error}</p>}

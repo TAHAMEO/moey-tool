@@ -3,7 +3,7 @@
 import { OctagonX, Pause, Play } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
-import { Button, Modal, Toggle } from "@/components/ui";
+import { Button, ErrorState, Modal, Toggle } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import type { RetentionSettings } from "@/lib/types";
@@ -14,7 +14,7 @@ type Integration = { name: string; label: string; enabled: boolean };
 export function AutomationSection({ settings, save, editable, reload }: SectionProps & { reload: () => void }) {
   const toast = useToast();
   const control = settings.control;
-  const { data: integrations, reload: reloadIntegrations } = useResource<Integration[]>("/control/integrations");
+  const { data: integrations, error: integrationsError, reload: reloadIntegrations } = useResource<Integration[]>("/control/integrations");
   const [confirmStop, setConfirmStop] = useState(false);
   const r = settings.retention;
   const setRetention = (patch: Partial<RetentionSettings>) => save("retention", patch);
@@ -61,6 +61,11 @@ export function AutomationSection({ settings, save, editable, reload }: SectionP
           </div>
         )}
       </Row>
+      {!integrations && integrationsError ? (
+        <Row>
+          <ErrorState compact title="Couldn't load the services you can switch off" message={integrationsError} onRetry={reloadIntegrations} />
+        </Row>
+      ) : (
       <Row className="grid gap-6 md:grid-cols-3">
         {groups.map((g) => (
           <div key={g.prefix} className="space-y-3">
@@ -72,6 +77,7 @@ export function AutomationSection({ settings, save, editable, reload }: SectionP
           </div>
         ))}
       </Row>
+      )}
       <Row className="space-y-3">
         <p className="text-[13px] font-semibold">Storage clean-up</p>
         <div className="grid gap-3 sm:grid-cols-2">

@@ -3,7 +3,7 @@
 import { Archive, Download, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
-import { Button, Input, Modal } from "@/components/ui";
+import { Button, ErrorState, Input, Modal } from "@/components/ui";
 import { api, formatDate } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -14,7 +14,7 @@ type Backup = { name: string; created_at: string; label: string; size: number; m
 export function DataSection() {
   const toast = useToast();
   const { can } = useAuth();
-  const { data: backups, reload } = useResource<Backup[]>(can("admin") ? "/admin/backups" : null);
+  const { data: backups, error: backupsError, reload } = useResource<Backup[]>(can("admin") ? "/admin/backups" : null);
   const [backingUp, setBackingUp] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [typed, setTyped] = useState("");
@@ -66,6 +66,9 @@ export function DataSection() {
         <Row>
           <p className="text-[13px] font-semibold">Backups</p>
           <p className="mt-0.5 text-[12px] text-muted">A database and memory backup runs every day; the last 14 are kept on the server. Copy them off the server regularly.</p>
+          {!backups && backupsError && (
+            <ErrorState compact className="mt-2" title="Couldn't load the list of backups" message={backupsError} onRetry={reload} />
+          )}
           <ul className="mt-2 space-y-1 text-[12px] text-muted">
             {(backups ?? []).slice(0, 6).map((b) => (
               <li key={b.name} className="flex justify-between gap-3">
@@ -73,7 +76,7 @@ export function DataSection() {
                 <span>{formatDate(b.created_at)} · {b.label} · {(b.size / 1024 / 1024).toFixed(1)} MB{b.memory_export_error ? " · memory export failed" : ""}</span>
               </li>
             ))}
-            {(backups ?? []).length === 0 && <li>No backups yet.</li>}
+            {backups?.length === 0 && <li>No backups yet.</li>}
           </ul>
         </Row>
       )}
@@ -90,7 +93,7 @@ export function DataSection() {
         footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button><Button variant="danger" disabled={typed !== "DELETE ALL DATA"} onClick={deleteAll}>Delete everything</Button></>}>
         <div className="space-y-3 text-sm text-muted">
           <p>This can&apos;t be undone. Type <span className="font-mono font-semibold text-text">DELETE ALL DATA</span> to confirm.</p>
-          <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+          <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" aria-label="Type DELETE ALL DATA to confirm" />
         </div>
       </Modal>
     </SettingsSection>

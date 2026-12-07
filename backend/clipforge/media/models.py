@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
+import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -117,6 +118,26 @@ def ensure(key: str) -> Path:
         tmp.replace(path)
         _verified.add(key)
         return path
+
+
+#: What a missing libEGL costs, and the fix (deploy/docker/backend.Dockerfile installs these).
+EGL_EFFECT = ("Faces aren't found (framing, split screen, thumbnails) and memory search matches words, "
+              "not meaning.")
+EGL_FIX = "Install the graphics libraries MediaPipe needs: sudo apt-get install libegl1 libgles2 libgl1"
+
+
+def mediapipe_runtime_problem() -> str | None:
+    """Why MediaPipe (face detection, text meaning) can't run here, or None. On Linux it needs
+    libEGL; without it CLIPFORGE carries on with simpler fallbacks, so this makes the gap visible."""
+    if not sys.platform.startswith("linux"):
+        return None
+    import ctypes
+
+    try:
+        ctypes.CDLL("libEGL.so.1")
+    except OSError as exc:
+        return f"{exc}. {EGL_FIX}"
+    return None
 
 
 def status() -> list[dict]:
