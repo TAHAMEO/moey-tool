@@ -551,8 +551,14 @@ def reconcile(*, now: datetime | None = None) -> dict:
         waiting = db.execute(select(Publication.id, Publication.status, Publication.scheduled_at,
                                     Publication.upload_state, Publication.package_id)
                              .where(Publication.status.in_(REMOTE_STATES), Publication.platform == "youtube")).all()
+        # A post's own job (running beside this check, jobs/worker.py) makes it public at its minute:
+        # leave those to it rather than update the same video twice.
+        posting = {row[0] for row in db.execute(
+            select(Job.payload["package_id"].astext).where(Job.type == "workflow.publish", Job.status == "running"))}
         due: list[uuid.UUID] = []
         for pub_id, status, pub_when, state, package_id in waiting:
+            if str(package_id) in posting:
+                continue
             package = db.get(OutputPackage, package_id)
             applied = (state or {}).get("applied_status") or {}
             desired = desired_youtube_status(package, allowed=publishing_allowed(db, "youtube") and not emergency,

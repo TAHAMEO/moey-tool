@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     #: A job whose worker stops this many times in a row while running it fails instead of being
     #: re-queued again (a crash or out-of-memory in that step would otherwise repeat forever).
     job_max_interruptions: int = Field(3, ge=1, le=50)
+    #: How many jobs that mostly wait (posts waiting for their minute, live streams being recorded,
+    #: model downloads) a worker runs beside its other work. The 4 live-stream ports need 4 of them.
+    worker_parallel_jobs: int = Field(8, ge=1, le=64)
     #: Hosts allowed for direct media URLs even though they resolve to private
     #: addresses (development/test only; ignored in production).
     ssrf_private_allowlist: Annotated[list[str], NoDecode] = Field(default_factory=list)

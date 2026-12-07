@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from collections.abc import Collection
 from datetime import timedelta
 from typing import Any
 
@@ -118,7 +119,10 @@ def ensure_child(db: Session, parent: Job | uuid.UUID, key: str, job_type: str, 
 
 
 # ------------------------------------------------------------------ claim
-def claim(worker_id: str, queues: list[str], lease_seconds: int, *, paused: bool = False) -> Job | None:
+def claim(worker_id: str, queues: list[str], lease_seconds: int, *, paused: bool = False,
+          types: Collection[str] | None = None, exclude_types: Collection[str] | None = None) -> Job | None:
+    """Take the next due job: lowest priority number first, then the oldest. ``types`` and
+    ``exclude_types`` limit which job types are taken (the worker's lanes, jobs/worker.py)."""
     with session_scope() as db:
         now = utcnow()
         query = (
@@ -128,6 +132,10 @@ def claim(worker_id: str, queues: list[str], lease_seconds: int, *, paused: bool
             .limit(1)
             .with_for_update(skip_locked=True)
         )
+        if types is not None:
+            query = query.where(Job.type.in_(list(types)))
+        if exclude_types:
+            query = query.where(Job.type.not_in(list(exclude_types)))
         if paused:
             query = query.where(or_(*[Job.type.startswith(p) for p in SYSTEM_TYPES_IGNORING_PAUSE]))
         job = db.execute(query).scalar_one_or_none()

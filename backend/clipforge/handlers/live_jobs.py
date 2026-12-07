@@ -37,7 +37,7 @@ def _resume_waiting_workflows(db, source_id: uuid.UUID | None) -> int:
     return resumed
 
 
-@handler("live.ingest", queue="default", needs_secrets=True)
+@handler("live.ingest", queue="default", needs_secrets=True, parallel=True)  # records for hours
 def live_ingest(ctx: JobContext) -> dict:
     session_id = uuid.UUID(ctx.payload["session_id"])
     settings = get_settings()

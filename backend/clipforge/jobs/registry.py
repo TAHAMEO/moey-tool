@@ -54,14 +54,17 @@ class HandlerSpec:
     fn: Callable[[JobContext], dict[str, Any] | None]
     queue: str
     needs_secrets: bool
+    #: Mostly waits (a post waiting for its minute, a live stream being recorded, a download): the
+    #: worker runs it beside its other jobs instead of making them wait (jobs/worker.py).
+    parallel: bool = False
 
 
 HANDLERS: dict[str, HandlerSpec] = {}
 
 
-def handler(job_type: str, *, queue: str = "default", needs_secrets: bool = False):
+def handler(job_type: str, *, queue: str = "default", needs_secrets: bool = False, parallel: bool = False):
     def decorator(fn):
-        HANDLERS[job_type] = HandlerSpec(fn=fn, queue=queue, needs_secrets=needs_secrets)
+        HANDLERS[job_type] = HandlerSpec(fn=fn, queue=queue, needs_secrets=needs_secrets, parallel=parallel)
         return fn
 
     return decorator

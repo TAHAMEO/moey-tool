@@ -116,7 +116,10 @@ checkpoint.
 ## Live ingest
 
 The main worker listens for SRT on UDP 9000-9003 (four concurrent sessions). Set
-`CLIPFORGE_LIVE_PUBLIC_HOST` to the hostname your encoder uses. Each session has its own
+`CLIPFORGE_LIVE_PUBLIC_HOST` to the hostname your encoder uses. A stream being recorded runs beside
+the worker's other jobs, as do posts waiting for their minute and model downloads (up to
+`CLIPFORGE_WORKER_PARALLEL_JOBS`, default 8, at once), so posting and processing go on while you
+stream. Other background work runs one job at a time. Each session has its own
 encryption passphrase; RTMP is deliberately not offered because FFmpeg's RTMP listener does not
 authenticate stream keys.
 

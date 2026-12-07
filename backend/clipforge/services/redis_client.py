@@ -95,6 +95,19 @@ def publish(channel: str, message: str) -> None:
             pass
 
 
+def wake(channel: str, *, ttl_s: int = 120) -> None:
+    """Wake whoever waits on ``channel`` with wait_signal. The signal expires, so a channel nobody
+    waits on any more (a stopped worker's) leaves nothing behind."""
+    client = get_redis()
+    if client is None:
+        return
+    key = f"{channel}:signal"
+    try:
+        client.pipeline().lpush(key, "1").ltrim(key, 0, 50).expire(key, ttl_s).execute()
+    except redis.RedisError:
+        pass
+
+
 def wait_signal(channels: str | list[str], timeout_s: float) -> bool:
     """Block until a wake-up signal arrives on any channel (or timeout). False if Redis is down."""
     client = get_redis()

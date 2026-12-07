@@ -170,7 +170,8 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Local language models on a CPU are slow** (1–3B models: seconds for short answers, ~1 minute
   for memory extraction) and noticeably weaker than cloud models: titles can be generic and
   second opinions often disagree. Long AI tasks run in the background, but a busy main worker
-  delays other background work; add a GPU, use a cloud model, or run more workers. Easy jobs go to a
+  delays other background work (posts due at their time, live streams and model downloads run
+  beside it); add a GPU, use a cloud model, or run more workers. Easy jobs go to a
   small model without thinking (on by default); the speed-up was checked against a fake model server,
   not timed with real models on a real PC.
 - **Error report**: it holds log *files* (the Windows app writes one per part) and the last lines the

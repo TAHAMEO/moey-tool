@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import operator
 import threading
+import time
 from datetime import timedelta
 from typing import Annotated, TypedDict
 
@@ -395,3 +396,106 @@ def test_a_retryable_error_is_shown_as_written_and_a_crash_keeps_its_kind():
     _drain()
     assert _job(owner_job).error["message"] == "No speech model is installed. Check the internet connection and press Retry."
     assert _job(crash_job).error["message"] == "KeyError: 'missing'"
+
+
+# ------------------------------------------------------------ lanes: jobs that mostly wait
+GATES: dict[str, threading.Event] = {}
+TIMELINE: list[tuple[str, str, float]] = []
+
+
+@handler("test.waits", parallel=True)
+def _waits(ctx):
+    """Mostly waits, like a live stream being recorded or a post waiting for its minute."""
+    TIMELINE.append(("start", ctx.payload["name"], time.monotonic()))
+    while not GATES[ctx.payload["name"]].wait(0.2):
+        ctx.check()
+    TIMELINE.append(("end", ctx.payload["name"], time.monotonic()))
+    return {"waited": True}
+
+
+@handler("test.ordinary")
+def _ordinary(ctx):
+    TIMELINE.append(("start", ctx.payload["name"], time.monotonic()))
+    time.sleep(0.3)
+    TIMELINE.append(("end", ctx.payload["name"], time.monotonic()))
+    return {"done": True}
+
+
+def _eventually(predicate, timeout: float = 20.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def _when(kind: str, name: str) -> float:
+    return next(t for k, n, t in TIMELINE if (k, n) == (kind, name))
+
+
+def _start_worker(**run) -> tuple[Worker, threading.Thread]:
+    worker = Worker(["default"], worker_id=f"lanes-{len(TIMELINE)}")
+    thread = threading.Thread(target=worker.run, kwargs=run, daemon=True)
+    thread.start()
+    return worker, thread
+
+
+def test_jobs_that_wait_run_beside_the_others():
+    """One worker, as in production: two live streams being recorded hold back neither each other
+    nor the ordinary jobs, which still run one at a time, in queue order."""
+    GATES.clear()
+    TIMELINE.clear()
+    GATES.update({"stream-1": threading.Event(), "stream-2": threading.Event()})
+    with session_scope() as db:
+        streams = [queue.enqueue(db, "test.waits", {"name": n}, priority=10).id for n in ("stream-1", "stream-2")]
+        ordinary = [queue.enqueue(db, "test.ordinary", {"name": n}).id for n in ("a", "b")]
+    _, thread = _start_worker(idle_exit_s=2)
+    try:
+        assert _eventually(lambda: all(_job(j).status == "completed" for j in ordinary))
+        assert [_job(j).status for j in streams] == ["running", "running"]
+    finally:
+        for gate in GATES.values():
+            gate.set()
+        thread.join(timeout=30)
+    assert not thread.is_alive()
+    assert all(_job(j).status == "completed" for j in streams + ordinary)
+    assert _when("start", "b") >= _when("end", "a")  # ordinary jobs never overlap
+
+
+def test_side_lanes_have_a_limit(monkeypatch):
+    from clipforge.config import get_settings
+
+    monkeypatch.setenv("CLIPFORGE_WORKER_PARALLEL_JOBS", "1")
+    get_settings.cache_clear()
+    GATES.clear()
+    TIMELINE.clear()
+    GATES.update({"first": threading.Event(), "second": threading.Event()})
+    with session_scope() as db:
+        first, second = (queue.enqueue(db, "test.waits", {"name": n}).id for n in ("first", "second"))
+        ordinary = queue.enqueue(db, "test.ordinary", {"name": "c"}).id
+    _, thread = _start_worker(idle_exit_s=2)
+    try:
+        assert _eventually(lambda: _job(ordinary).status == "completed")  # the main lane is not a side lane
+        assert (_job(first).status, _job(second).status) == ("running", "queued")
+        GATES["first"].set()
+        assert _eventually(lambda: _job(second).status == "running")
+    finally:
+        for gate in GATES.values():
+            gate.set()
+        thread.join(timeout=30)
+        get_settings.cache_clear()
+    assert _job(second).status == "completed" and _when("start", "second") >= _when("end", "first")
+
+
+def test_a_bounded_run_still_takes_jobs_in_queue_order():
+    """``max_jobs`` (tests) takes the next job in queue order, whichever lane it needs."""
+    GATES.clear()
+    TIMELINE.clear()
+    GATES["urgent"] = threading.Event()
+    GATES["urgent"].set()
+    with session_scope() as db:
+        later = queue.enqueue(db, "test.ordinary", {"name": "later"}, priority=100).id
+        urgent = queue.enqueue(db, "test.waits", {"name": "urgent"}, priority=5).id
+    assert Worker(["default"], worker_id="bounded").run(max_jobs=1) == 1
+    assert (_job(urgent).status, _job(later).status) == ("completed", "queued")
