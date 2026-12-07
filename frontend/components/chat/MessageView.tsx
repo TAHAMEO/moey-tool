@@ -109,9 +109,13 @@ function MemoryMatches({ card }: { card: Extract<Card, { type: "memory_matches" 
         <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-[13px] shadow-xs">
           <span>{item.memory}</span>
           <button aria-label="Delete memory" className="rounded-lg p-1.5 text-muted hover:bg-danger-soft hover:text-danger" onClick={async () => {
-            await api(`/memory/${item.id}`, { method: "DELETE" });
-            setItems(items.filter((i) => i.id !== item.id));
-            toast("success", "Memory deleted.");
+            try {
+              await api(`/memory/${item.id}`, { method: "DELETE" });
+              setItems((current) => current.filter((i) => i.id !== item.id));
+              toast("success", "Memory deleted.");
+            } catch (err) {
+              toast("error", err instanceof Error ? err.message : "Could not delete the memory");
+            }
           }}>
             <Trash2 className="size-3.5" />
           </button>

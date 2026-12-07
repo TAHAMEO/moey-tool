@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { browserZone } from "@/components/schedule";
 import { Badge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, LinkButton, PageHeader, SectionHeader, Skeleton, Stat } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, LinkButton, PageHeader, SectionHeader, Skeleton, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -133,10 +133,8 @@ export default function TodayPage() {
         )} />
 
       {error && !report && (
-        <Card className="flex flex-wrap items-center justify-between gap-3 p-5 text-[13px]">
-          <span className="text-danger">{error}</span>
-          {day !== null && <Button size="sm" variant="secondary" onClick={() => go(null)}>Back to today</Button>}
-        </Card>
+        <ErrorState title="Couldn't load this day's report" message={error} onRetry={reload}
+          action={day !== null && <Button size="sm" variant="secondary" onClick={() => go(null)}>Back to today</Button>} />
       )}
       {!report && !error && <div className="space-y-3"><Skeleton className="h-24" /><Skeleton className="h-64" /></div>}
 

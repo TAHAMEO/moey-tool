@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Chips } from "@/components/settings/shared";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Input, Label, Modal, PageHeader, SectionHeader, Select, Toggle } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, SectionHeader, Select, Skeleton, Toggle } from "@/components/ui";
 import { api, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -17,9 +17,11 @@ const RIGHTS: Record<string, string> = {
   third_party: "another creator's video (credited, waits for your OK)",
 };
 
-function TagInput({ value, onChange, placeholder, disabled }: { value: string[]; onChange: (v: string[]) => void; placeholder: string; disabled?: boolean }) {
+function TagInput({ value, onChange, placeholder, disabled, "aria-label": ariaLabel }: {
+  value: string[]; onChange: (v: string[]) => void; placeholder: string; disabled?: boolean; "aria-label"?: string;
+}) {
   return (
-    <Input defaultValue={value.join(", ")} key={value.join("|")} placeholder={placeholder} disabled={disabled}
+    <Input defaultValue={value.join(", ")} key={value.join("|")} placeholder={placeholder} disabled={disabled} aria-label={ariaLabel}
       onBlur={(e) => {
         const next = e.target.value.split(",").map((t) => t.trim()).filter(Boolean);
         if (next.join("|") !== value.join("|")) onChange(next);
@@ -33,7 +35,7 @@ export default function AutopilotPage() {
   const admin = can("admin");
   const editor = can("editor");
   const [deciding, setDeciding] = useState<string | null>(null);
-  const { data, reload } = useResource<AutomationStatus>("/automation", { poll: 20000 });
+  const { data, error, reload } = useResource<AutomationStatus>("/automation", { poll: 20000 });
   const [confirm, setConfirm] = useState<Partial<AutomationSettings> | null>(null);
   const [running, setRunning] = useState(false);
   const s = data?.settings;
@@ -93,6 +95,9 @@ export default function AutopilotPage() {
         description="Finds what's trending, makes Shorts from your videos or from the trending videos themselves, posts them across your accounts — different Shorts on each — and learns what gets you views."
         action={admin && s ? <Button icon={<Play className="size-4" />} loading={running} onClick={runNow}>Run now</Button> : undefined} />
 
+      {!data && error && <ErrorState title="Couldn't load Full automation" message={error} onRetry={reload} />}
+      {!data && !error && <div className="space-y-4"><Skeleton className="h-28" /><Skeleton className="h-64" /></div>}
+
       {s && (
         <Card className="mb-6 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -106,7 +111,7 @@ export default function AutopilotPage() {
                 </p>
               </div>
             </div>
-            <Toggle checked={s.enabled} disabled={!admin} onChange={(v) => guarded({ enabled: v })} label={s.enabled ? "On" : "Off"} />
+            <Toggle checked={s.enabled} disabled={!admin} onChange={(v) => guarded({ enabled: v })} label={s.enabled ? "On" : "Off"} aria-label="Full automation" />
           </div>
           <div className="mt-4 flex items-start gap-2 rounded-xl bg-surface-2 p-3 text-[12px] text-muted">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
@@ -122,21 +127,18 @@ export default function AutopilotPage() {
           <div className="space-y-4 p-4">
             <SectionHeader title="What to look for" />
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label hint="empty = whatever is trending">Your niche (topics)</Label>
+              <Field label="Your niche (topics)" hint="empty = whatever is trending">
                 <TagInput value={s.topics} disabled={!admin} placeholder="pricing, freelancing, productivity" onChange={(topics) => save({ topics })} />
-              </div>
-              <div>
-                <Label hint="ISO code: US, GB, PK, IN…">Country for trends</Label>
+              </Field>
+              <Field label="Country for trends" hint="ISO code: US, GB, PK, IN…">
                 <Input defaultValue={s.region} key={s.region} maxLength={2} disabled={!admin}
                   onBlur={(e) => { const v = e.target.value.trim().toUpperCase(); if (/^[A-Z]{2}$/.test(v) && v !== s.region) save({ region: v }); }} />
-              </div>
+              </Field>
             </div>
-            <div>
-              <Label>Read trends from</Label>
+            <Field label="Read trends from" group>
               <Chips value={s.scan_platforms} disabled={!admin} onChange={(scan_platforms) => scan_platforms.length && save({ scan_platforms })}
                 options={[{ value: "youtube", label: "YouTube (trending + searches)" }, { value: "pinterest", label: "Pinterest Trends" }]} />
-            </div>
+            </Field>
           </div>
           <div className="space-y-4 p-4">
             <SectionHeader title="Where videos come from" />
@@ -152,12 +154,11 @@ export default function AutopilotPage() {
                   creator and waits below for your OK. Needs “Download public videos” on (Settings → Sources).
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <Label hint="20 seconds lets trending Shorts in; longer = only full videos">Shortest trending video</Label>
+                  <Field label="Shortest trending video" hint="20 seconds lets trending Shorts in; longer = only full videos">
                     <Select value={String(s.trending_min_seconds)} onChange={(v) => save({ trending_min_seconds: Number(v) })}
                       options={[...new Set([20, 30, 60, 120, 300, s.trending_min_seconds])].sort((a, b) => a - b)
                         .map((n) => ({ value: String(n), label: n < 60 ? `${n} seconds` : `${+(n / 60).toFixed(1)} minute${n > 60 ? "s" : ""}` }))} />
-                  </div>
+                  </Field>
                   <Toggle checked={s.skip_music} disabled={!admin} onChange={(v) => save({ skip_music: v })}
                     label="Skip music videos" description="Record labels block or claim clips of them almost every time." />
                   <Toggle checked={s.prefer_trending} disabled={!admin} onChange={(v) => save({ prefer_trending: v })}
@@ -166,30 +167,26 @@ export default function AutopilotPage() {
               </div>
             )}
             {(s.sources.includes("permission_channels") || s.sources.includes("trending_videos")) && (
-              <div>
-                <Label hint="YouTube channel IDs (UC…) of creators who let you clip their videos — their Shorts can post by themselves">Creators who allow clipping</Label>
+              <Field label="Creators who allow clipping" hint="YouTube channel IDs (UC…) of creators who let you clip their videos — their Shorts can post by themselves">
                 <TagInput value={s.permission_channels} disabled={!admin} placeholder="UCxxxxxxxx, UCyyyyyyyy" onChange={(permission_channels) => guarded({ permission_channels })} />
-              </div>
+              </Field>
             )}
           </div>
           <div className="space-y-4 p-4">
             <SectionHeader title="How much, how often" />
             <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <Label>Run every</Label>
+              <Field label="Run every">
                 <Select value={String(s.run_every_hours)} onChange={(v) => save({ run_every_hours: Number(v) })}
                   options={[3, 6, 12, 24, 48].map((h) => ({ value: String(h), label: `${h} hours` }))} />
-              </div>
-              <div>
-                <Label>Videos per run</Label>
+              </Field>
+              <Field label="Videos per run">
                 <Select value={String(s.videos_per_run)} onChange={(v) => save({ videos_per_run: Number(v) })}
                   options={[1, 2, 3, 5].map((n) => ({ value: String(n), label: String(n) }))} />
-              </div>
-              <div>
-                <Label>Shorts per video</Label>
+              </Field>
+              <Field label="Shorts per video">
                 <Select value={String(s.clips_per_video)} onChange={(v) => save({ clips_per_video: Number(v) })}
                   options={[1, 2, 3, 5].map((n) => ({ value: String(n), label: String(n) }))} />
-              </div>
+              </Field>
             </div>
             <Toggle checked={s.auto_publish} disabled={!admin} onChange={(v) => guarded({ auto_publish: v })}
               label="Publish by itself" description="Off: Shorts wait for your approval (below and in My Videos). On: they go out at each account's best free hour, within its daily limit. Shorts from other creators' trending videos always wait for your OK." />
@@ -246,9 +243,11 @@ export default function AutopilotPage() {
                   <Badge>{platformName(a.platform)}</Badge>
                   <span className="min-w-0 flex-1 text-[13px] font-medium">{a.display_name}</span>
                   <div className="w-full sm:w-72">
-                    <TagInput value={a.automation.topics} disabled={!admin} placeholder="this account's topics" onChange={(topics) => account(a.id, { topics })} />
+                    <TagInput value={a.automation.topics} disabled={!admin} placeholder="this account's topics" onChange={(topics) => account(a.id, { topics })}
+                      aria-label={`Topics for ${a.display_name}`} />
                   </div>
-                  <Toggle checked={a.automation.enabled} disabled={!admin} onChange={(v) => account(a.id, { enabled: v })} label="Use" />
+                  <Toggle checked={a.automation.enabled} disabled={!admin} onChange={(v) => account(a.id, { enabled: v })} label="Use"
+                    aria-label={`Use ${a.display_name}`} />
                 </Card>
               ))}
             </div>

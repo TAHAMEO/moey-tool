@@ -1,6 +1,6 @@
 "use client";
 
-import { Toggle } from "@/components/ui";
+import { Field, Toggle } from "@/components/ui";
 import type { EditorialSettings } from "@/lib/types";
 import { Choice, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
@@ -11,13 +11,14 @@ export function EditorialSection({ settings, save, editable }: SectionProps) {
   return (
     <SettingsSection id="editorial" title="Editorial modes"
       description="How CLIPFORGE decides what goes into a clip. You can also ask in Brain Chat: “make 3 perfect 30 second shorts” or “find the funniest moments”.">
-      <Row className="space-y-3">
-        <p className="text-[13px] font-medium">Default mode</p>
-        <Choice value={e.default_mode} disabled={!editable} onChange={(v) => set({ default_mode: v })} options={[
-          { value: "standard", label: "Standard", description: "The classic clip finder: the strongest self-contained moments." },
-          { value: "perfect30", label: "Perfect 30s", description: "A structured short: hook, context, development, payoff and a clean ending, chosen line by line." },
-          { value: "funny", label: "Funny", description: "Setup, punchline and the laugh — only where real laughter follows a line." },
-        ]} />
+      <Row>
+        <Field label="Default mode" group>
+          <Choice value={e.default_mode} disabled={!editable} onChange={(v) => set({ default_mode: v })} options={[
+            { value: "standard", label: "Standard", description: "The classic clip finder: the strongest self-contained moments." },
+            { value: "perfect30", label: "Perfect 30s", description: "A structured short: hook, context, development, payoff and a clean ending, chosen line by line." },
+            { value: "funny", label: "Funny", description: "Setup, punchline and the laugh — only where real laughter follows a line." },
+          ]} />
+        </Field>
       </Row>
       <Row className="space-y-4">
         <Toggle checked={e.use_llm} disabled={!editable} onChange={(v) => set({ use_llm: v })}

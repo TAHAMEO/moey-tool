@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AccessBadge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Modal, PageHeader, Skeleton, Tabs } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, Skeleton, Tabs } from "@/components/ui";
 import { BatchesPanel, FolderBatchDialog } from "@/components/videos/FolderBatch";
 import { api, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -30,7 +30,7 @@ export default function VideosPage() {
   const [batch, setBatch] = useState<string | null>(null);
   const [folderDialog, setFolderDialog] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const { data, loading } = useResource<ProjectSummary[]>(`/projects?limit=200${batch ? `&batch_id=${batch}` : ""}`, { poll: 8000 });
+  const { data, error, loading, reload } = useResource<ProjectSummary[]>(`/projects?limit=200${batch ? `&batch_id=${batch}` : ""}`, { poll: 8000 });
   const [filter, setFilter] = useState<Filter>("all");
   const toast = useToast();
   // Force publish whole videos: pick them here, every clip of each goes out now.
@@ -104,12 +104,13 @@ export default function VideosPage() {
         { value: "ready", label: "Ready", count: count("ready") }, { value: "published", label: "Published", count: count("published") },
         { value: "attention", label: "Needs attention", count: count("attention") },
       ]} />
+      {!data && error && <ErrorState title="Couldn't load your videos" message={error} onRetry={reload} />}
       {loading && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="aspect-[3/4]" />)}
         </div>
       )}
-      {!loading && items.length === 0 && (
+      {!loading && data && items.length === 0 && (
         <EmptyState icon={<Clapperboard className="size-5" />} title="Nothing here yet"
           description="Paste a YouTube or Instagram link in Brain Chat and your clips will appear here." action={<Link href="/" className="text-sm font-medium text-primary">Open Brain Chat →</Link>} />
       )}

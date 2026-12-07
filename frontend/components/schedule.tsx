@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { CalendarClock, Clock, Info } from "lucide-react";
-import { Input, Label, Select } from "@/components/ui";
+import { Field, Input, Select } from "@/components/ui";
 
 /** The browser's IANA time zone ("Europe/London"); UTC if the browser won't say. */
 export function browserZone(): string {
@@ -126,12 +126,11 @@ export function SchedulePicker({ value, onChange, platforms, privacy, clips = 1,
       </div>
       {value.mode === "later" && (
         <>
-          <div>
-            <Label hint={`your time zone: ${browserZone()}`}>Date and time</Label>
+          <Field label="Date and time" hint={`your time zone: ${browserZone()}`}>
             <Input type="datetime-local" value={value.at} min={toLocalInput(new Date())}
               onChange={(e) => onChange({ ...value, at: e.target.value })} aria-invalid={Boolean(problem)} />
             {problem && <p className="mt-1 text-[12px] text-danger">{problem}</p>}
-          </div>
+          </Field>
           <div className="flex flex-wrap gap-1.5">
             {quickPicks().map((pick) => (
               <button key={pick.label} type="button" onClick={() => onChange({ ...value, at: toLocalInput(pick.date) })}
@@ -141,12 +140,11 @@ export function SchedulePicker({ value, onChange, platforms, privacy, clips = 1,
             ))}
           </div>
           {clips > 1 && (
-            <div>
-              <Label hint={`${clips} clips`}>Spread them out</Label>
+            <Field label="Spread them out" hint={`${clips} clips`}>
               <Select value={value.everyMinutes ? String(value.everyMinutes) : ""} options={SPACING}
                 onChange={(v) => onChange({ ...value, everyMinutes: v ? Number(v) : null })} />
               <p className="mt-1 text-[12px] text-faint">In clip order; a clip going to both platforms goes out on both at the same time.</p>
-            </div>
+            </Field>
           )}
           {notes.length > 0 && (
             <ul className="space-y-1.5 rounded-xl bg-surface-2 p-3 text-[12px] text-muted">

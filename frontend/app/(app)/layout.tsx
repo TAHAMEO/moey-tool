@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand";
 import { useGuide } from "@/components/GettingStarted";
 import { browserZone } from "@/components/schedule";
-import { ProgressBar, Spinner } from "@/components/ui";
+import { ErrorState, ProgressBar, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -62,7 +62,7 @@ function ThemeToggle() {
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { me, ready, signOut, can } = useAuth();
+  const { me, ready, error, retry, signOut, can } = useAuth();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const { data: settings } = useResource<{ control: { paused: boolean; emergency_stop: boolean }; publishing: { timezone: string } }>(
@@ -89,9 +89,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!ready || !me) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4">
         <BrandMark className="size-11" />
-        <Spinner className="size-5" />
+        {ready && error ? (
+          <ErrorState className="w-full max-w-md" title="Can't open CLIPFORGE" message={error} onRetry={retry} />
+        ) : (
+          <Spinner className="size-5" />
+        )}
       </div>
     );
   }

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Modal, PageHeader, SectionHeader, Skeleton } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, SectionHeader, Skeleton } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -38,7 +38,7 @@ type Target = { posts: { package_id: string; platform: string; privacy: string; 
 export default function SchedulePage() {
   const { can } = useAuth();
   const toast = useToast();
-  const { data, reload } = useResource<ScheduleOverview>("/schedule", { poll: 20000 });
+  const { data, error, reload } = useResource<ScheduleOverview>("/schedule", { poll: 20000 });
   const { data: connections } = useResource<ConnectionsResponse>("/connections");
   const { data: settings } = useResource<AllSettings>("/settings");
   const [target, setTarget] = useState<Target | null>(null);
@@ -115,6 +115,14 @@ export default function SchedulePage() {
     }
   }
 
+  if (!data && error) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <PageHeader title="Schedule" description="Pick the exact day and time each clip goes out on YouTube or Instagram." />
+        <ErrorState title="Couldn't load your schedule" message={error} onRetry={reload} />
+      </div>
+    );
+  }
   if (!data) {
     return <div className="mx-auto max-w-5xl space-y-4 px-4 py-8 sm:px-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-64" /></div>;
   }

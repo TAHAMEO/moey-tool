@@ -1,9 +1,12 @@
 "use client";
 
 import clsx from "clsx";
-import { Loader2, X } from "lucide-react";
+import { AlertTriangle, Loader2, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
-import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes, useEffect } from "react";
+import {
+  type ButtonHTMLAttributes, createContext, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
+  type TextareaHTMLAttributes, useContext, useEffect, useId, useState,
+} from "react";
 import { createPortal } from "react-dom";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -88,31 +91,82 @@ export function PageHeader({ title, description, action }: { title: string; desc
 const FIELD =
   "w-full rounded-xl border border-border bg-surface text-sm text-text shadow-xs transition-[border-color,box-shadow] placeholder:text-faint hover:border-faint/50 focus:border-primary/60 focus:outline-none focus:ring-4 focus:ring-primary/15";
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...rest} className={clsx("h-10 px-3.5", FIELD, className)} />;
+/** The id of the control inside a <Field>, so Input, Textarea and Select are named by its label. */
+const FieldContext = createContext<string | undefined>(undefined);
+
+export function Input({ className, id, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+  const fieldId = useContext(FieldContext);
+  return <input {...rest} id={id ?? fieldId} className={clsx("h-10 px-3.5", FIELD, className)} />;
 }
 
-export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...rest} className={clsx("px-3.5 py-2.5", FIELD, className)} />;
+export function Textarea({ className, id, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const fieldId = useContext(FieldContext);
+  return <textarea {...rest} id={id ?? fieldId} className={clsx("px-3.5 py-2.5", FIELD, className)} />;
 }
 
-export function Label({ children, hint }: { children: ReactNode; hint?: string }) {
+const LABEL = "mb-1.5 block text-[13px] font-medium text-text";
+
+function LabelText({ children, hint }: { children: ReactNode; hint?: string }) {
   return (
-    <label className="mb-1.5 block text-[13px] font-medium text-text">
+    <>
       {children}
       {hint && <span className="ml-1.5 font-normal text-faint">{hint}</span>}
+    </>
+  );
+}
+
+/** A form label. Prefer <Field>, which also ties the label to its control. */
+export function Label({ children, hint, htmlFor, id }: { children: ReactNode; hint?: string; htmlFor?: string; id?: string }) {
+  return (
+    <label htmlFor={htmlFor} id={id} className={LABEL}>
+      <LabelText hint={hint}>{children}</LabelText>
     </label>
   );
 }
 
-export function Select({ value, onChange, options, className }: {
+/**
+ * A label and the control it names, linked so screen readers announce the label and clicking it
+ * focuses the control. Input, Textarea and Select inside pick up the id by themselves; any other
+ * control takes it from the function form: <Field label="File">{(id) => <input id={id} />}</Field>.
+ * Keep one control per field. With `group`, the label names a set of controls (chips, choices).
+ */
+export function Field({ label, hint, group, className, children }: {
+  label: ReactNode;
+  hint?: string;
+  group?: boolean;
+  className?: string;
+  children: ReactNode | ((id: string) => ReactNode);
+}) {
+  const id = useId();
+  const content = typeof children === "function" ? children(id) : children;
+  if (group) {
+    return (
+      <div role="group" aria-labelledby={`${id}-label`} className={className}>
+        <div id={`${id}-label`} className={LABEL}><LabelText hint={hint}>{label}</LabelText></div>
+        <FieldContext.Provider value={undefined}>{content}</FieldContext.Provider>
+      </div>
+    );
+  }
+  return (
+    <div className={className}>
+      <Label htmlFor={id} hint={hint}>{label}</Label>
+      <FieldContext.Provider value={id}>{content}</FieldContext.Provider>
+    </div>
+  );
+}
+
+type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange"> & {
   value: string;
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
-  className?: string;
-}) {
+};
+
+export function Select({ value, onChange, options, className, id, ...rest }: SelectProps) {
+  const fieldId = useContext(FieldContext);
   return (
     <select
+      {...rest}
+      id={id ?? fieldId}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       className={clsx("select-chevron h-10 cursor-pointer appearance-none pl-3.5 pr-9", FIELD, className)}
@@ -126,12 +180,14 @@ export function Select({ value, onChange, options, className }: {
   );
 }
 
-export function Toggle({ checked, onChange, label, description, disabled }: {
+export function Toggle({ checked, onChange, label, description, disabled, "aria-label": ariaLabel }: {
   checked: boolean;
   onChange: (value: boolean) => void;
   label: string;
   description?: string;
   disabled?: boolean;
+  /** What the switch controls, when the visible label only says its state ("On" / "Off"). */
+  "aria-label"?: string;
 }) {
   return (
     <label className={clsx("flex cursor-pointer items-start justify-between gap-4 py-2", disabled && "opacity-50")}>
@@ -143,7 +199,7 @@ export function Toggle({ checked, onChange, label, description, disabled }: {
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={clsx("relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-[background-color,box-shadow] duration-200",
@@ -188,6 +244,63 @@ export function EmptyState({ icon, title, description, action }: { icon: ReactNo
       <p className="text-[15px] font-semibold text-text">{title}</p>
       {description && <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-muted">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
+
+/**
+ * Something could not be loaded: says so and offers to try again, instead of a skeleton that never
+ * ends or an empty state that isn't true. `compact` fits inside a card or a settings section.
+ */
+export function ErrorState({ title = "Couldn't load this", message, onRetry, action, compact, className }: {
+  title?: string;
+  message?: string | null;
+  onRetry?: () => unknown;
+  action?: ReactNode;
+  compact?: boolean;
+  className?: string;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const retry = onRetry && (async () => {
+    setRetrying(true);
+    try {
+      await onRetry();
+    } catch {
+      /* the caller shows the new error */
+    } finally {
+      setRetrying(false);
+    }
+  });
+  const buttons = (retry || action) && (
+    <div className={clsx("flex flex-wrap gap-2", !compact && "mt-5 justify-center")}>
+      {retry && (
+        <Button size="sm" variant="secondary" loading={retrying} icon={<RotateCcw className="size-3.5" />} onClick={retry}>
+          Try again
+        </Button>
+      )}
+      {action}
+    </div>
+  );
+  if (compact) {
+    return (
+      <div role="alert" className={clsx("flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/40 px-4 py-3 text-[13px]", className)}>
+        <div className="flex min-w-0 items-start gap-2.5">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+          <div className="min-w-0">
+            <p className="font-medium text-text">{title}</p>
+            {message && <p className="mt-0.5 text-muted">{message}</p>}
+          </div>
+        </div>
+        {buttons}
+      </div>
+    );
+  }
+  return (
+    <div role="alert" className={clsx("flex flex-col items-center justify-center rounded-2xl border border-danger/30 bg-danger-soft/40 px-6 py-14 text-center", className)}>
+      <div className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-danger-soft text-danger"><AlertTriangle className="size-5" aria-hidden /></div>
+      <p className="text-[15px] font-semibold text-text">{title}</p>
+      {message && <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-muted">{message}</p>}
+      {buttons}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Input, Label, Select, Toggle } from "@/components/ui";
+import { ErrorState, Field, Input, Select, Toggle } from "@/components/ui";
 import { useResource } from "@/lib/hooks";
 import type { BrandSettings, ClipSettings, HardwareStatus, LibraryItem, ShortsSettings } from "@/lib/types";
 import { Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
@@ -26,26 +26,25 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
         <NumberField label="Shortest" value={c.min_seconds} min={3} max={180} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_seconds: v })} />
         <NumberField label="Longest" value={c.max_seconds} min={5} max={900} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_seconds: v })} />
       </Row>
-      <Row className="space-y-3">
-        <Label>Formats</Label>
-        <Chips value={c.aspects} disabled={!editable} onChange={(aspects) => aspects.length && set({ aspects })} options={[
-          { value: "9:16", label: "Vertical 9:16" }, { value: "1:1", label: "Square 1:1" }, { value: "16:9", label: "Landscape 16:9" }]} />
+      <Row>
+        <Field label="Formats" group>
+          <Chips value={c.aspects} disabled={!editable} onChange={(aspects) => aspects.length && set({ aspects })} options={[
+            { value: "9:16", label: "Vertical 9:16" }, { value: "1:1", label: "Square 1:1" }, { value: "16:9", label: "Landscape 16:9" }]} />
+        </Field>
       </Row>
       <Row className="space-y-4">
-        <div>
-          <Label>Caption style</Label>
+        <Field label="Caption style">
           <Select value={c.caption_style} onChange={(v) => set({ caption_style: v as ClipSettings["caption_style"] })} options={CAPTION_STYLES} />
-        </div>
+        </Field>
         <Toggle checked={c.burn_captions} disabled={!editable} onChange={(v) => set({ burn_captions: v })}
           label="Burn captions into the video" description="Required for Instagram Reels, which has no separate caption upload." />
-        <div>
-          <Label hint="codes such as en, ur, hi — or auto to detect the spoken language">Spoken / caption language</Label>
+        <Field label="Spoken / caption language" hint="codes such as en, ur, hi — or auto to detect the spoken language">
           <Input defaultValue={c.languages.join(", ")} disabled={!editable}
             onBlur={(e) => {
               const langs = e.target.value.split(",").map((l) => l.trim().toLowerCase()).filter(Boolean);
               if (langs.length && langs.join(",") !== c.languages.join(",")) set({ languages: langs });
             }} />
-        </div>
+        </Field>
       </Row>
       <Row className="space-y-4">
         <Toggle checked={c.remove_silences} disabled={!editable} onChange={(v) => set({ remove_silences: v })}
@@ -65,20 +64,18 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
       </Row>
       <Row className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label hint="the platforms play at most 60 fps">Frame rate</Label>
+          <Field label="Frame rate" hint="the platforms play at most 60 fps">
             <Select value={c.output_fps ?? "source"} onChange={(v) => set({ output_fps: v as ClipSettings["output_fps"] })} options={[
               { value: "source", label: "Same as the video (up to 60 fps)" }, { value: "30", label: "30 fps" },
               { value: "60", label: "60 fps — smoothest on phones" },
               { value: "90", label: "90 fps — for your own screens; uploads get a 60 fps copy" }]} />
-          </div>
-          <div>
-            <Label hint="square videos and close-ups in 9:16">Framing</Label>
+          </Field>
+          <Field label="Framing" hint="square videos and close-ups in 9:16">
             <Select value={c.framing ?? "auto"} onChange={(v) => set({ framing: v as ClipSettings["framing"] })} options={[
               { value: "auto", label: "Auto — square videos and close-ups get a wider window" },
               { value: "fill", label: "Fill the screen (crop)" },
               { value: "fit", label: "Whole frame over a blurred background" }]} />
-          </div>
+          </Field>
         </div>
         {(c.output_fps === "60" || c.output_fps === "90") && (
           <Toggle checked={c.frame_interpolation === "motion"} disabled={!editable}
@@ -110,37 +107,38 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
 export function BrandSection({ settings, save, editable }: SectionProps) {
   const b = settings.brand;
   const set = (patch: Partial<BrandSettings>) => save("brand", patch);
-  const { data: library } = useResource<LibraryItem[]>("/library");
+  const { data: library, error: libraryError, reload: reloadLibrary } = useResource<LibraryItem[]>("/library");
   const logos = (library ?? []).filter((i) => i.kind === "logo");
   return (
     <SettingsSection id="brand" title="Brand" description="Applied to captions and overlays on every clip.">
       <Row className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <Label>Channel name</Label>
+        <Field label="Channel name">
           <Input defaultValue={b.channel_name} disabled={!editable} onBlur={(e) => e.target.value !== b.channel_name && set({ channel_name: e.target.value })} />
-        </div>
-        <div>
-          <Label hint="highlights the spoken caption word and cover text">Accent colour</Label>
-          <div className="flex items-center gap-2">
-            <input type="color" aria-label="Accent colour" value={b.accent_color} disabled={!editable}
-              onChange={(e) => set({ accent_color: e.target.value.toUpperCase() })}
-              className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface p-1" />
-            <span className="font-mono text-[13px] text-muted">{b.accent_color}</span>
-          </div>
-        </div>
+        </Field>
+        <Field label="Accent colour" hint="highlights the spoken caption word and cover text">
+          {(id) => (
+            <div className="flex items-center gap-2">
+              <input id={id} type="color" value={b.accent_color} disabled={!editable}
+                onChange={(e) => set({ accent_color: e.target.value.toUpperCase() })}
+                className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface p-1" />
+              <span className="font-mono text-[13px] text-muted">{b.accent_color}</span>
+            </div>
+          )}
+        </Field>
       </Row>
       <Row className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <Label hint="PNG from your media library">Watermark</Label>
+        <Field label="Watermark" hint="PNG from your media library">
           <Select value={b.watermark_library_item_id ?? ""} onChange={(v) => set({ watermark_library_item_id: v || null })}
-            options={[{ value: "", label: logos.length ? "No watermark" : "Upload a PNG logo below first" }, ...logos.map((l) => ({ value: l.id, label: l.title }))]} />
-        </div>
-        <div>
-          <Label>Watermark position</Label>
+            options={[{ value: "", label: library && !logos.length ? "Upload a PNG logo below first" : "No watermark" }, ...logos.map((l) => ({ value: l.id, label: l.title }))]} />
+          {!library && libraryError && (
+            <ErrorState compact className="mt-2" title="Couldn't load your logos" message={libraryError} onRetry={reloadLibrary} />
+          )}
+        </Field>
+        <Field label="Watermark position">
           <Select value={b.watermark_position} onChange={(v) => set({ watermark_position: v })} options={[
             { value: "top_left", label: "Top left" }, { value: "top_right", label: "Top right" },
             { value: "bottom_left", label: "Bottom left" }, { value: "bottom_right", label: "Bottom right" }]} />
-        </div>
+        </Field>
       </Row>
     </SettingsSection>
   );
@@ -153,111 +151,117 @@ function ShortsRows({ settings, save, editable }: SectionProps) {
   const set = (patch: Partial<ShortsSettings>) => save("shorts", patch);
   return (
     <>
-      <Row className="space-y-4">
-        <Label>Shorts: the first 3 seconds</Label>
-        <Toggle checked={s.hook_scorer} disabled={!editable} onChange={(v) => set({ hook_scorer: v })}
-          label="Score the first 3 seconds of every clip" description="Frame-one clarity, how soon the first line lands, the curiosity it opens, swipe-away risk and the on-screen text." />
-        <Toggle checked={s.hook_reconstruct} disabled={!editable || !s.hook_scorer} onChange={(v) => set({ hook_reconstruct: v })}
-          label="Fix weak openings" description="Cuts greetings, filler and slow starts, makes the first line land within 1.5 s and adds a bold text hook on frame one — made only from the clip's own words." />
-        <Toggle checked={s.hook_gate} disabled={!editable || !s.hook_scorer} onChange={(v) => set({ hook_gate: v })}
-          label="Hold clips with a weak opening for review" description="They're never published automatically; you can still publish them yourself." />
-        <Toggle checked={s.tension_first} disabled={!editable || !s.hook_reconstruct} onChange={(v) => set({ tension_first: v })}
-          label="Open on the question" description="When a clip gives the answer first, start it with the speaker's own question from later in the clip. Changes the order of what was said — off unless you want it." />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <NumberField label="Hold below hook score" value={Math.round(s.hook_threshold * 100)} min={0} max={100} suffix="/100" disabled={!editable} onCommit={(v) => set({ hook_threshold: v / 100 })} />
-          <NumberField label="First line within" value={s.max_first_line_s} min={0.3} max={5} step={0.1} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_first_line_s: v })} />
-        </div>
+      <Row>
+        <Field label="Shorts: the first 3 seconds" group className="space-y-4">
+          <Toggle checked={s.hook_scorer} disabled={!editable} onChange={(v) => set({ hook_scorer: v })}
+            label="Score the first 3 seconds of every clip" description="Frame-one clarity, how soon the first line lands, the curiosity it opens, swipe-away risk and the on-screen text." />
+          <Toggle checked={s.hook_reconstruct} disabled={!editable || !s.hook_scorer} onChange={(v) => set({ hook_reconstruct: v })}
+            label="Fix weak openings" description="Cuts greetings, filler and slow starts, makes the first line land within 1.5 s and adds a bold text hook on frame one — made only from the clip's own words." />
+          <Toggle checked={s.hook_gate} disabled={!editable || !s.hook_scorer} onChange={(v) => set({ hook_gate: v })}
+            label="Hold clips with a weak opening for review" description="They're never published automatically; you can still publish them yourself." />
+          <Toggle checked={s.tension_first} disabled={!editable || !s.hook_reconstruct} onChange={(v) => set({ tension_first: v })}
+            label="Open on the question" description="When a clip gives the answer first, start it with the speaker's own question from later in the clip. Changes the order of what was said — off unless you want it." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <NumberField label="Hold below hook score" value={Math.round(s.hook_threshold * 100)} min={0} max={100} suffix="/100" disabled={!editable} onCommit={(v) => set({ hook_threshold: v / 100 })} />
+            <NumberField label="First line within" value={s.max_first_line_s} min={0.3} max={5} step={0.1} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_first_line_s: v })} />
+          </div>
+        </Field>
       </Row>
-      <Row className="space-y-4">
-        <Label>Shorts: loop</Label>
-        <Toggle checked={s.loop_seam} disabled={!editable} onChange={(v) => set({ loop_seam: v })}
-          label="Make clips loop" description="Ends on a sentence that flows back into the opening (shorter when that stays complete); otherwise blends the last frames into the first so the replay doesn't jump." />
-        <div className="grid gap-4 sm:grid-cols-3">
-          <NumberField label="Prefer under" value={s.prefer_max_s} min={10} max={90} suffix="sec" disabled={!editable} onCommit={(v) => set({ prefer_max_s: v })} />
-          <NumberField label="Never shorter than" value={s.min_s} min={3} max={60} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_s: v })} />
-          <NumberField label="Never longer than" value={s.max_s} min={15} max={180} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_s: v })} />
-        </div>
-      </Row>
-      <Row className="space-y-4">
-        <Label>Shorts: keep them watching</Label>
-        <Toggle checked={s.rehook} disabled={!editable} onChange={(v) => set({ rehook: v })}
-          label="Re-hook at 20–25 seconds" description="Where a thought finishes (the moment people swipe), a quick zoom and a text line: a preview of the speaker's next line, or a neutral line like “Now the important part”. Clips under 20 s are left alone." />
-        {s.rehook && (
+      <Row>
+        <Field label="Shorts: loop" group className="space-y-4">
+          <Toggle checked={s.loop_seam} disabled={!editable} onChange={(v) => set({ loop_seam: v })}
+            label="Make clips loop" description="Ends on a sentence that flows back into the opening (shorter when that stays complete); otherwise blends the last frames into the first so the replay doesn't jump." />
           <div className="grid gap-4 sm:grid-cols-3">
-            <NumberField label="Look from" value={s.rehook_from_s} min={5} max={60} suffix="sec" disabled={!editable} onCommit={(v) => set({ rehook_from_s: v })} />
-            <NumberField label="Look until" value={s.rehook_to_s} min={10} max={90} suffix="sec" disabled={!editable} onCommit={(v) => set({ rehook_to_s: v })} />
-            <NumberField label="Only clips longer than" value={s.rehook_min_clip_s} min={10} max={120} suffix="sec" disabled={!editable} onCommit={(v) => set({ rehook_min_clip_s: v })} />
+            <NumberField label="Prefer under" value={s.prefer_max_s} min={10} max={90} suffix="sec" disabled={!editable} onCommit={(v) => set({ prefer_max_s: v })} />
+            <NumberField label="Never shorter than" value={s.min_s} min={3} max={60} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_s: v })} />
+            <NumberField label="Never longer than" value={s.max_s} min={15} max={180} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_s: v })} />
           </div>
-        )}
-        {s.rehook && (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Toggle checked={s.rehook_zoom} disabled={!editable} onChange={(v) => set({ rehook_zoom: v })} label="Zoom" />
-            <Toggle checked={s.rehook_text} disabled={!editable} onChange={(v) => set({ rehook_text: v })} label="Text line" />
-            <Toggle checked={s.rehook_framing} disabled={!editable || !s.rehook_text} onChange={(v) => set({ rehook_framing: v })} label="Neutral line when needed" />
-          </div>
-        )}
-        <Toggle checked={s.kinetic_captions} disabled={!editable} onChange={(v) => set({ kinetic_captions: v })}
-          label="Kinetic captions" description="Large, high-contrast captions a few words at a time; 1–3 power words per line (numbers, the topic, strong words) light up and pop as they're said. Replaces the caption style above for new clips." />
-        <Toggle checked={s.seo_transcript} disabled={!editable} onChange={(v) => set({ seo_transcript: v })}
-          label="Save each clip's transcript" description="A .txt of everything said in the clip, kept next to the SRT and VTT for search, titles and descriptions." />
+        </Field>
       </Row>
-      <Row className="space-y-4">
-        <Label>Shorts: titles and first frame</Label>
-        <Toggle checked={s.packaging_variants} disabled={!editable} onChange={(v) => set({ packaging_variants: v })}
-          label="Make 2–3 title and first-frame options" description="Titles keyword first, then the promise, built from what was said; 1–2 big words on frame one (the thumbnail on Shorts); a description with the most keyword-rich part of the transcript; hashtags per platform. The best one is used — switch with one click on each clip." />
-        {s.packaging_variants && (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <NumberField label="Title at least" value={s.title_min_chars} min={10} max={90} suffix="chars" disabled={!editable} onCommit={(v) => set({ title_min_chars: v })} />
-            <NumberField label="Title at most" value={s.title_max_chars} min={20} max={95} suffix="chars" disabled={!editable} onCommit={(v) => set({ title_max_chars: v })} />
-            <NumberField label="Words on frame one" value={s.first_frame_words} min={1} max={5} disabled={!editable} onCommit={(v) => set({ first_frame_words: v })} />
-          </div>
-        )}
+      <Row>
+        <Field label="Shorts: keep them watching" group className="space-y-4">
+          <Toggle checked={s.rehook} disabled={!editable} onChange={(v) => set({ rehook: v })}
+            label="Re-hook at 20–25 seconds" description="Where a thought finishes (the moment people swipe), a quick zoom and a text line: a preview of the speaker's next line, or a neutral line like “Now the important part”. Clips under 20 s are left alone." />
+          {s.rehook && (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <NumberField label="Look from" value={s.rehook_from_s} min={5} max={60} suffix="sec" disabled={!editable} onCommit={(v) => set({ rehook_from_s: v })} />
+              <NumberField label="Look until" value={s.rehook_to_s} min={10} max={90} suffix="sec" disabled={!editable} onCommit={(v) => set({ rehook_to_s: v })} />
+              <NumberField label="Only clips longer than" value={s.rehook_min_clip_s} min={10} max={120} suffix="sec" disabled={!editable} onCommit={(v) => set({ rehook_min_clip_s: v })} />
+            </div>
+          )}
+          {s.rehook && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Toggle checked={s.rehook_zoom} disabled={!editable} onChange={(v) => set({ rehook_zoom: v })} label="Zoom" />
+              <Toggle checked={s.rehook_text} disabled={!editable} onChange={(v) => set({ rehook_text: v })} label="Text line" />
+              <Toggle checked={s.rehook_framing} disabled={!editable || !s.rehook_text} onChange={(v) => set({ rehook_framing: v })} label="Neutral line when needed" />
+            </div>
+          )}
+          <Toggle checked={s.kinetic_captions} disabled={!editable} onChange={(v) => set({ kinetic_captions: v })}
+            label="Kinetic captions" description="Large, high-contrast captions a few words at a time; 1–3 power words per line (numbers, the topic, strong words) light up and pop as they're said. Replaces the caption style above for new clips." />
+          <Toggle checked={s.seo_transcript} disabled={!editable} onChange={(v) => set({ seo_transcript: v })}
+            label="Save each clip's transcript" description="A .txt of everything said in the clip, kept next to the SRT and VTT for search, titles and descriptions." />
+        </Field>
       </Row>
-      <Row className="space-y-4">
-        <Label>Shorts: don't repeat yourself</Label>
-        <Toggle checked={s.originality_gate} disabled={!editable} onChange={(v) => set({ originality_gate: v })}
-          label="Check against my last posts before publishing" description="Compares the opening type, structure, captions and title with your last posts. Too alike: another title option is used if that fixes it; otherwise the clip waits for your review instead of going out automatically." />
-        {s.originality_gate && (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <NumberField label="Compare with last" value={s.originality_compare_last} min={5} max={30} suffix="posts" disabled={!editable} onCommit={(v) => set({ originality_compare_last: v })} />
-            <NumberField label="Too alike from" value={Math.round(s.originality_threshold * 100)} min={50} max={100} suffix="%" disabled={!editable} onCommit={(v) => set({ originality_threshold: v / 100 })} />
-            <NumberField label="Same template in a row" value={s.originality_streak} min={0} max={20} suffix="max" disabled={!editable} onCommit={(v) => set({ originality_streak: v })} />
-          </div>
-        )}
+      <Row>
+        <Field label="Shorts: titles and first frame" group className="space-y-4">
+          <Toggle checked={s.packaging_variants} disabled={!editable} onChange={(v) => set({ packaging_variants: v })}
+            label="Make 2–3 title and first-frame options" description="Titles keyword first, then the promise, built from what was said; 1–2 big words on frame one (the thumbnail on Shorts); a description with the most keyword-rich part of the transcript; hashtags per platform. The best one is used — switch with one click on each clip." />
+          {s.packaging_variants && (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <NumberField label="Title at least" value={s.title_min_chars} min={10} max={90} suffix="chars" disabled={!editable} onCommit={(v) => set({ title_min_chars: v })} />
+              <NumberField label="Title at most" value={s.title_max_chars} min={20} max={95} suffix="chars" disabled={!editable} onCommit={(v) => set({ title_max_chars: v })} />
+              <NumberField label="Words on frame one" value={s.first_frame_words} min={1} max={5} disabled={!editable} onCommit={(v) => set({ first_frame_words: v })} />
+            </div>
+          )}
+        </Field>
       </Row>
-      <Row className="space-y-4">
-        <Label>Shorts: learn from the first hours</Label>
-        <Toggle checked={s.retention_loop} disabled={!editable} onChange={(v) => set({ retention_loop: v })}
-          label="Early-retention feedback" description="After each analytics check, every posted clip gets its early numbers (viewed vs. swiped away, still watching at 3 s, share watched, replays) and a flag when it flopped, with a suggestion. Nothing is deleted or re-edited for you. Import YouTube Studio CSVs in the Learning Center." />
-        {s.retention_loop && (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <NumberField label="Flag when viewed below" value={Math.round(s.flop_viewed_rate * 100)} min={0} max={100} suffix="%" disabled={!editable} onCommit={(v) => set({ flop_viewed_rate: v / 100 })} />
-            <NumberField label="…or at 3 s below" value={Math.round(s.flop_first_3s_retention * 100)} min={0} max={200} suffix="%" disabled={!editable} onCommit={(v) => set({ flop_first_3s_retention: v / 100 })} />
-            <NumberField label="…or watched below" value={s.flop_avg_viewed_pct} min={0} max={200} suffix="%" disabled={!editable} onCommit={(v) => set({ flop_avg_viewed_pct: v })} />
-          </div>
-        )}
-        <Toggle checked={s.learn_from_retention} disabled={!editable || !s.retention_loop || !s.packaging_variants} onChange={(v) => set({ learn_from_retention: v })}
-          label="Rank title options by what kept viewers" description="Title styles that held viewers better on your earlier posts move up a little (only after 3+ posts of a style)." />
+      <Row>
+        <Field label="Shorts: don't repeat yourself" group className="space-y-4">
+          <Toggle checked={s.originality_gate} disabled={!editable} onChange={(v) => set({ originality_gate: v })}
+            label="Check against my last posts before publishing" description="Compares the opening type, structure, captions and title with your last posts. Too alike: another title option is used if that fixes it; otherwise the clip waits for your review instead of going out automatically." />
+          {s.originality_gate && (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <NumberField label="Compare with last" value={s.originality_compare_last} min={5} max={30} suffix="posts" disabled={!editable} onCommit={(v) => set({ originality_compare_last: v })} />
+              <NumberField label="Too alike from" value={Math.round(s.originality_threshold * 100)} min={50} max={100} suffix="%" disabled={!editable} onCommit={(v) => set({ originality_threshold: v / 100 })} />
+              <NumberField label="Same template in a row" value={s.originality_streak} min={0} max={20} suffix="max" disabled={!editable} onCommit={(v) => set({ originality_streak: v })} />
+            </div>
+          )}
+        </Field>
       </Row>
-      <Row className="space-y-4">
-        <Label>Shorts: length, openings and tests</Label>
-        <Toggle checked={s.adaptive_length} disabled={!editable} onChange={(v) => set({ adaptive_length: v })}
-          label="Pick the length from the kind of clip" description="A quick tip aims for about 25 s, a list or story gets more room; Instagram's limit is respected. With early-retention feedback on, the length band that kept your viewers best counts too. A clip still only ends at a finished thought." />
-        <Toggle checked={s.alternate_hooks} disabled={!editable || !s.hook_scorer} onChange={(v) => set({ alternate_hooks: v })}
-          label="Find other openings for weak clips" description="When the opening stays weak, lists stronger starting points: a better line a little later in the clip, or a setup line just before it. Nothing is reordered." />
-        <Toggle checked={s.alternate_hooks_apply} disabled={!editable || !s.alternate_hooks} onChange={(v) => set({ alternate_hooks_apply: v })}
-          label="…and use the best one automatically" description="Only when it passes the opening check; otherwise the clip still waits for you." />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label hint="one at a time, across clips">A/B test</Label>
-            <Select value={s.ab_test} onChange={(v) => set({ ab_test: v as ShortsSettings["ab_test"] })} options={[
-              { value: "off", label: "Off" }, { value: "title", label: "Titles: best vs second option" },
-              { value: "first_frame", label: "First-frame text: best vs second option" },
-              { value: "hook", label: "Text on frame one vs none" }]} />
+      <Row>
+        <Field label="Shorts: learn from the first hours" group className="space-y-4">
+          <Toggle checked={s.retention_loop} disabled={!editable} onChange={(v) => set({ retention_loop: v })}
+            label="Early-retention feedback" description="After each analytics check, every posted clip gets its early numbers (viewed vs. swiped away, still watching at 3 s, share watched, replays) and a flag when it flopped, with a suggestion. Nothing is deleted or re-edited for you. Import YouTube Studio CSVs in the Learning Center." />
+          {s.retention_loop && (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <NumberField label="Flag when viewed below" value={Math.round(s.flop_viewed_rate * 100)} min={0} max={100} suffix="%" disabled={!editable} onCommit={(v) => set({ flop_viewed_rate: v / 100 })} />
+              <NumberField label="…or at 3 s below" value={Math.round(s.flop_first_3s_retention * 100)} min={0} max={200} suffix="%" disabled={!editable} onCommit={(v) => set({ flop_first_3s_retention: v / 100 })} />
+              <NumberField label="…or watched below" value={s.flop_avg_viewed_pct} min={0} max={200} suffix="%" disabled={!editable} onCommit={(v) => set({ flop_avg_viewed_pct: v })} />
+            </div>
+          )}
+          <Toggle checked={s.learn_from_retention} disabled={!editable || !s.retention_loop || !s.packaging_variants} onChange={(v) => set({ learn_from_retention: v })}
+            label="Rank title options by what kept viewers" description="Title styles that held viewers better on your earlier posts move up a little (only after 3+ posts of a style)." />
+        </Field>
+      </Row>
+      <Row>
+        <Field label="Shorts: length, openings and tests" group className="space-y-4">
+          <Toggle checked={s.adaptive_length} disabled={!editable} onChange={(v) => set({ adaptive_length: v })}
+            label="Pick the length from the kind of clip" description="A quick tip aims for about 25 s, a list or story gets more room; Instagram's limit is respected. With early-retention feedback on, the length band that kept your viewers best counts too. A clip still only ends at a finished thought." />
+          <Toggle checked={s.alternate_hooks} disabled={!editable || !s.hook_scorer} onChange={(v) => set({ alternate_hooks: v })}
+            label="Find other openings for weak clips" description="When the opening stays weak, lists stronger starting points: a better line a little later in the clip, or a setup line just before it. Nothing is reordered." />
+          <Toggle checked={s.alternate_hooks_apply} disabled={!editable || !s.alternate_hooks} onChange={(v) => set({ alternate_hooks_apply: v })}
+            label="…and use the best one automatically" description="Only when it passes the opening check; otherwise the clip still waits for you." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="A/B test" hint="one at a time, across clips">
+              <Select value={s.ab_test} onChange={(v) => set({ ab_test: v as ShortsSettings["ab_test"] })} options={[
+                { value: "off", label: "Off" }, { value: "title", label: "Titles: best vs second option" },
+                { value: "first_frame", label: "First-frame text: best vs second option" },
+                { value: "hook", label: "Text on frame one vs none" }]} />
+            </Field>
+            <NumberField label="Clips per side before deciding" value={s.ab_min_per_arm} min={5} max={50} disabled={!editable} onCommit={(v) => set({ ab_min_per_arm: v })} />
           </div>
-          <NumberField label="Clips per side before deciding" value={s.ab_min_per_arm} min={5} max={50} disabled={!editable} onCommit={(v) => set({ ab_min_per_arm: v })} />
-        </div>
-        <p className="text-[12px] text-muted">Platforms can't show two titles of the same Short, so a test alternates new clips between the two options and compares how long viewers stayed (needs early-retention numbers). Results are in the Learning Center.</p>
+          <p className="text-[12px] text-muted">Platforms can't show two titles of the same Short, so a test alternates new clips between the two options and compares how long viewers stayed (needs early-retention numbers). Results are in the Learning Center.</p>
+        </Field>
       </Row>
     </>
   );
@@ -265,7 +269,7 @@ function ShortsRows({ settings, save, editable }: SectionProps) {
 
 /** What is used right now (the graphics card or the processor), so the owner can see the switch work. */
 function HardwareNote({ on }: { on: boolean }) {
-  const { data, reload } = useResource<HardwareStatus>("/settings/hardware");
+  const { data, error, reload } = useResource<HardwareStatus>("/settings/hardware");
   const key = on ? "on" : "off";
   const [seen, setSeen] = useState(key);
   useEffect(() => {
@@ -274,6 +278,9 @@ function HardwareNote({ on }: { on: boolean }) {
       void reload();
     }
   }, [key, seen, reload]);
+  if (!data && error) {
+    return <ErrorState compact className="mt-2" title="Couldn't check what is used right now" message={error} onRetry={reload} />;
+  }
   if (!data) return null;
   return (
     <p className="mt-2 text-[12px] text-muted">

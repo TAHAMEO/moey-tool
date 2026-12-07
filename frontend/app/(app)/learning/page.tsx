@@ -5,7 +5,7 @@ import { Brain, Check, Download, Upload, FlaskConical, Lightbulb, Pencil, Play, 
 import { useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Input, PageHeader, SectionHeader, Skeleton, Tabs, Textarea, Toggle } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Input, Modal, PageHeader, SectionHeader, Skeleton, Tabs, Textarea, Toggle } from "@/components/ui";
 import { api, formatDate, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -32,12 +32,13 @@ export default function LearningPage() {
 
 /** What CLIPFORGE learned from your 👍 / 👎 on clips (learning/taste.py). */
 function YourTaste() {
-  const { data } = useResource<TasteSummary>("/learning/taste");
+  const { data, error, reload } = useResource<TasteSummary>("/learning/taste");
   return (
     <section>
       <SectionHeader title="What you like" description="Learned from your 👍 and 👎 on clips (rate them on each video's page). Used when new clips are picked." />
       <Card className="p-5">
-        {!data ? <Skeleton className="h-12" /> : (
+        {!data && error ? <ErrorState compact title="Couldn't load what you like" message={error} onRetry={reload} />
+          : !data ? <Skeleton className="h-12" /> : (
           <div className="space-y-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="success"><ThumbsUp className="size-3" /> {data.liked} liked</Badge>
@@ -62,20 +63,32 @@ function confidenceLabel(c: number) {
 function Insights() {
   const toast = useToast();
   const { can } = useAuth();
-  const { data: summary } = useResource<AnalyticsSummary>("/analytics/summary");
-  const { data: records, loading, reload } = useResource<LearningRecord[]>("/learning/records");
-  const { data: pubs } = useResource<PublicationAnalytics[]>("/analytics/publications");
+  const { data: summary, error: summaryError, reload: reloadSummary } = useResource<AnalyticsSummary>("/analytics/summary");
+  const { data: records, error: recordsError, reload } = useResource<LearningRecord[]>("/learning/records");
+  const { data: pubs, error: pubsError, reload: reloadPubs } = useResource<PublicationAnalytics[]>("/analytics/publications");
   const platforms = Object.entries(summary?.platforms ?? {});
+  const [running, setRunning] = useState(false);
 
   async function runNow() {
-    await api("/learning/run", { method: "POST" });
-    toast("info", "Analysis started — new findings appear here in a minute.");
-    setTimeout(reload, 8000);
+    setRunning(true);
+    try {
+      await api("/learning/run", { method: "POST" });
+      toast("info", "Analysis started — new findings appear here in a minute.");
+      setTimeout(reload, 8000);
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not start the analysis");
+    } finally {
+      setRunning(false);
+    }
   }
 
   async function review(id: string, status: "active" | "rejected") {
-    await api(`/learning/records/${id}`, { method: "PATCH", body: { status } });
-    reload();
+    try {
+      await api(`/learning/records/${id}`, { method: "PATCH", body: { status } });
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : status === "rejected" ? "Could not dismiss it" : "Could not restore it");
+    }
   }
 
   return (
@@ -83,8 +96,10 @@ function Insights() {
       <YourTaste />
       <section>
         <SectionHeader title="Performance" description="Only numbers the platforms actually report. Nothing is estimated or filled in."
-          action={can("editor") && <Button size="sm" variant="secondary" icon={<Play className="size-3.5" />} onClick={runNow}>Analyse now</Button>} />
-        {platforms.length === 0 ? (
+          action={can("editor") && <Button size="sm" variant="secondary" icon={<Play className="size-3.5" />} loading={running} onClick={runNow}>Analyse now</Button>} />
+        {!summary && summaryError ? (
+          <ErrorState compact title="Couldn't load your performance numbers" message={summaryError} onRetry={reloadSummary} />
+        ) : platforms.length === 0 ? (
           <Card className="p-5 text-sm text-muted">{summary?.text ?? "Loading…"}</Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
@@ -114,8 +129,9 @@ function Insights() {
 
       <section>
         <SectionHeader title="Findings" description="Patterns found in your results. A pattern is not proof — CLIPFORGE tests promising ones before changing its strategy." />
-        {loading && <Skeleton className="h-28" />}
-        {!loading && (records ?? []).length === 0 && (
+        {!records && recordsError && <ErrorState compact title="Couldn't load the findings" message={recordsError} onRetry={reload} />}
+        {!records && !recordsError && <Skeleton className="h-28" />}
+        {records?.length === 0 && (
           <EmptyState icon={<Lightbulb className="size-5" />} title="No findings yet"
             description="Findings appear once enough published videos have analytics. CLIPFORGE needs several videos per platform before it compares anything." />
         )}
@@ -144,6 +160,12 @@ function Insights() {
         </div>
       </section>
 
+      {!pubs && pubsError && (
+        <section>
+          <SectionHeader title="Published videos" />
+          <ErrorState compact title="Couldn't load your published videos" message={pubsError} onRetry={reloadPubs} />
+        </section>
+      )}
       {(pubs ?? []).length > 0 && (
         <section>
           <SectionHeader title="Published videos" description="Latest numbers per video. Metrics a platform doesn't provide are listed as unavailable, not zero." />
@@ -182,24 +204,29 @@ function Insights() {
 function StrategyTab() {
   const toast = useToast();
   const { can } = useAuth();
-  const { data: strategies, reload } = useResource<Strategy[]>("/learning/strategies");
-  const { data: experiments } = useResource<Experiment[]>("/learning/experiments");
+  const { data: strategies, error: strategiesError, reload } = useResource<Strategy[]>("/learning/strategies");
+  const { data: experiments, error: experimentsError, reload: reloadExperiments } = useResource<Experiment[]>("/learning/experiments");
   const nameOf = (id: string) => {
     const s = (strategies ?? []).find((x) => x.id === id);
     return s ? `v${s.version} ${s.name}` : "—";
   };
 
   async function activate(s: Strategy) {
-    await api(`/learning/strategies/${s.id}/activate`, { method: "POST" });
-    toast("success", `Strategy v${s.version} is now active.`);
-    reload();
+    try {
+      await api(`/learning/strategies/${s.id}/activate`, { method: "POST" });
+      toast("success", `Strategy v${s.version} is now active.`);
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not make it active");
+    }
   }
 
   return (
     <div className="space-y-10">
       <section>
         <SectionHeader title="Experiments" description="A share of new clips uses a candidate strategy, chosen at random, so results can be compared fairly." />
-        {(experiments ?? []).length === 0 && <Card className="p-5 text-sm text-muted">No experiments yet. One starts automatically when a finding is strong enough to test.</Card>}
+        {!experiments && experimentsError && <ErrorState compact title="Couldn't load the experiments" message={experimentsError} onRetry={reloadExperiments} />}
+        {experiments?.length === 0 && <Card className="p-5 text-sm text-muted">No experiments yet. One starts automatically when a finding is strong enough to test.</Card>}
         <div className="space-y-3">
           {(experiments ?? []).map((e) => (
             <Card key={e.id} className="p-4">
@@ -225,6 +252,7 @@ function StrategyTab() {
       </section>
       <section>
         <SectionHeader title="Strategy versions" description="Every change is a new version; older versions are kept so any change can be rolled back." />
+        {!strategies && strategiesError && <ErrorState compact title="Couldn't load the strategy versions" message={strategiesError} onRetry={reload} />}
         <div className="space-y-3">
           {(strategies ?? []).map((s) => {
             const weights = (s.params.weights ?? {}) as Record<string, number>;
@@ -259,21 +287,36 @@ function MemoryTab() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MemoryItem[] | null>(null);
   const [adding, setAdding] = useState("");
-  const { data, loading, reload } = useResource<MemoryItem[]>(`/memory?scope=${scope}`);
+  const { data, error, loading, reload } = useResource<MemoryItem[]>(`/memory?scope=${scope}`);
   const items = results ?? data ?? [];
+  const [busy, setBusy] = useState<"search" | "add" | null>(null);
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
     if (!query.trim()) return setResults(null);
-    setResults(await api<MemoryItem[]>(`/memory/search?scope=${scope}&q=${encodeURIComponent(query)}`));
+    setBusy("search");
+    try {
+      setResults(await api<MemoryItem[]>(`/memory/search?scope=${scope}&q=${encodeURIComponent(query)}`));
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not search the memories");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function add() {
     if (adding.trim().length < 2) return;
-    await api("/memory", { method: "POST", body: { text: adding } });
-    setAdding("");
-    toast("success", "Remembered.");
-    reload();
+    setBusy("add");
+    try {
+      await api("/memory", { method: "POST", body: { text: adding } });
+      setAdding("");
+      toast("success", "Remembered.");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not remember that");
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
@@ -294,16 +337,17 @@ function MemoryTab() {
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
           <Input className="pl-9" placeholder="Search memories…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
-        <Button type="submit" variant="secondary">Search</Button>
+        <Button type="submit" variant="secondary" loading={busy === "search"}>Search</Button>
       </form>
       {can("editor") && scope === "user" && (
         <div className="flex gap-2">
           <Input placeholder="Teach CLIPFORGE something, e.g. “Never use profanity in captions”" value={adding} onChange={(e) => setAdding(e.target.value)} />
-          <Button onClick={add} disabled={adding.trim().length < 2}>Remember</Button>
+          <Button onClick={add} loading={busy === "add"} disabled={adding.trim().length < 2}>Remember</Button>
         </div>
       )}
+      {!results && !data && error && <ErrorState title="Couldn't load the memories" message={error} onRetry={reload} />}
       {loading && <Skeleton className="h-32" />}
-      {!loading && items.length === 0 && (
+      {!loading && items.length === 0 && (results || data) && (
         <EmptyState icon={<Brain className="size-5" />} title={results ? "No matching memories" : "Nothing remembered yet"}
           description="Preferences you mention in Brain Chat — like tone, clip length or topics to avoid — are saved here permanently." />
       )}
@@ -318,18 +362,35 @@ function MemoryRow({ item, editable, onChanged }: { item: MemoryItem; editable: 
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.memory);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState<"save" | "delete" | null>(null);
 
   async function save() {
-    await api(`/memory/${item.id}`, { method: "PATCH", body: { text } });
-    toast("success", "Memory corrected.");
-    setEditing(false);
-    onChanged();
+    setBusy("save");
+    try {
+      await api(`/memory/${item.id}`, { method: "PATCH", body: { text } });
+      toast("success", "Memory corrected.");
+      setEditing(false);
+      onChanged();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not save the correction");
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function remove() {
-    await api(`/memory/${item.id}`, { method: "DELETE" });
-    toast("success", "Forgotten.");
-    onChanged();
+    setBusy("delete");
+    try {
+      await api(`/memory/${item.id}`, { method: "DELETE" });
+      toast("success", "Forgotten.");
+      setConfirmDelete(false);
+      onChanged();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not delete the memory");
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
@@ -338,7 +399,7 @@ function MemoryRow({ item, editable, onChanged }: { item: MemoryItem; editable: 
         {editing ? (
           <div className="space-y-2">
             <Textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} />
-            <div className="flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></div>
+            <div className="flex gap-2"><Button size="sm" loading={busy === "save"} onClick={save}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></div>
           </div>
         ) : (
           <>
@@ -354,9 +415,13 @@ function MemoryRow({ item, editable, onChanged }: { item: MemoryItem; editable: 
       {editable && !editing && (
         <div className="flex shrink-0 gap-1">
           <button aria-label="Correct this memory" onClick={() => setEditing(true)} className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-text"><Pencil className="size-3.5" /></button>
-          <button aria-label="Delete this memory" onClick={remove} className="rounded-lg p-1.5 text-muted hover:bg-danger-soft hover:text-danger"><Trash2 className="size-3.5" /></button>
+          <button aria-label="Delete this memory" onClick={() => setConfirmDelete(true)} className="rounded-lg p-1.5 text-muted hover:bg-danger-soft hover:text-danger"><Trash2 className="size-3.5" /></button>
         </div>
       )}
+      <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete this memory?"
+        footer={<><Button variant="ghost" onClick={() => setConfirmDelete(false)}>Cancel</Button><Button variant="danger" loading={busy === "delete"} onClick={remove}>Delete</Button></>}>
+        <p className="text-sm text-muted">CLIPFORGE forgets “{item.memory}” for good. You can teach it again later.</p>
+      </Modal>
     </Card>
   );
 }
@@ -372,7 +437,7 @@ const VERIFY: Record<string, { label: string; tone: "success" | "warning" | "dan
 function KnowledgeTab() {
   const toast = useToast();
   const { can } = useAuth();
-  const { data, loading, reload } = useResource<KnowledgeItem[]>("/knowledge");
+  const { data, error, loading, reload } = useResource<KnowledgeItem[]>("/knowledge");
   const [question, setQuestion] = useState("");
   const [important, setImportant] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -391,8 +456,12 @@ function KnowledgeTab() {
   }
 
   async function verify(id: string, status: "verified" | "rejected") {
-    await api(`/knowledge/${id}`, { method: "PATCH", body: { status } });
-    reload();
+    try {
+      await api(`/knowledge/${id}`, { method: "PATCH", body: { status } });
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not save that");
+    }
   }
 
   return (
@@ -409,8 +478,9 @@ function KnowledgeTab() {
           </div>
         </Card>
       )}
+      {!data && error && <ErrorState title="Couldn't load the saved knowledge" message={error} onRetry={reload} />}
       {loading && <Skeleton className="h-32" />}
-      {!loading && (data ?? []).length === 0 && <EmptyState icon={<Lightbulb className="size-5" />} title="No saved knowledge yet" description="Questions asked in Brain Chat or above are saved here with the models that answered them." />}
+      {data?.length === 0 && <EmptyState icon={<Lightbulb className="size-5" />} title="No saved knowledge yet" description="Questions asked in Brain Chat or above are saved here with the models that answered them." />}
       <div className="space-y-3">
         {(data ?? []).map((k) => {
           const v = VERIFY[k.verification_status] ?? { label: k.verification_status, tone: "neutral" as const };
@@ -465,7 +535,7 @@ const SIGNAL_LABEL: Record<string, string> = {
 function RetentionSection() {
   const toast = useToast();
   const { can } = useAuth();
-  const { data, reload } = useResource<RetentionReport>("/analytics/retention");
+  const { data, error, reload } = useResource<RetentionReport>("/analytics/retention");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ imported: number; unmatched: string[]; skipped: string[] } | null>(null);
 
@@ -503,7 +573,11 @@ function RetentionSection() {
           {result.skipped.length > 0 && <>Skipped: {result.skipped.slice(0, 4).join("; ")}.</>}
         </p>
       )}
-      {!data || data.with_retention === 0 ? (
+      {!data && error ? (
+        <ErrorState compact title="Couldn't load the retention numbers" message={error} onRetry={reload} />
+      ) : !data ? (
+        <Skeleton className="h-28" />
+      ) : data.with_retention === 0 ? (
         <EmptyState icon={<Lightbulb className="size-5" />} title="No retention numbers yet"
           description="They arrive 1–3 days after posting from YouTube, or right away when you import a Studio CSV. Switch on “Early-retention feedback” in Settings → Clips & editing to get flop flags." />
       ) : (
@@ -557,15 +631,17 @@ function RetentionSection() {
 
 /** P3: A/B tests across clips and what each published Short cost (metered AI spend, processing time). */
 function TestsAndCosts() {
-  const { data: tests } = useResource<ABTestResult[]>("/analytics/ab-tests");
-  const { data: cost } = useResource<CostReport>("/analytics/costs");
+  const { data: tests, error: testsError, reload: reloadTests } = useResource<ABTestResult[]>("/analytics/ab-tests");
+  const { data: cost, error: costError, reload: reloadCost } = useResource<CostReport>("/analytics/costs");
   return (
     <section>
       <SectionHeader title="A/B tests and costs" description="Tests alternate new clips between two options (platforms can't show two titles of one Short) and compare how long viewers stayed. Costs are what the AI connections actually metered; local models cost nothing." />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-4 text-[12px]">
           <p className="mb-2 text-[13px] font-medium">A/B tests</p>
-          {(tests ?? []).length === 0 ? <p className="text-muted">No test yet — choose one in Settings → Clips &amp; editing → “A/B test”.</p> : (
+          {!tests && testsError ? <ErrorState compact title="Couldn't load the A/B tests" message={testsError} onRetry={reloadTests} />
+            : !tests ? <Skeleton className="h-16" />
+            : tests.length === 0 ? <p className="text-muted">No test yet — choose one in Settings → Clips &amp; editing → “A/B test”.</p> : (
             <ul className="space-y-3">
               {(tests ?? []).map((t) => (
                 <li key={t.id}>
@@ -583,7 +659,8 @@ function TestsAndCosts() {
         </Card>
         <Card className="p-4 text-[12px]">
           <p className="mb-2 text-[13px] font-medium">Cost</p>
-          {!cost ? <Skeleton className="h-16" /> : (
+          {!cost && costError ? <ErrorState compact title="Couldn't load the costs" message={costError} onRetry={reloadCost} />
+            : !cost ? <Skeleton className="h-16" /> : (
             <>
               <p className="text-muted">AI spend so far <span className="text-text">${cost.ai_usd.toFixed(4)}</span> · processing {(cost.processing_s / 60).toFixed(0)} min · {cost.published} published Shorts
                 {cost.avg_ai_usd_per_short != null && <> · <span className="text-text">${cost.avg_ai_usd_per_short.toFixed(4)}</span> per Short</>}</p>

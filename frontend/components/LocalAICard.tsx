@@ -4,7 +4,7 @@ import { Check, Cpu, Download, ExternalLink, RefreshCw, Sparkles } from "lucide-
 import { useEffect, useRef, useState } from "react";
 import { Badge, StepProgress } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, Input, Select, Toggle } from "@/components/ui";
+import { Button, Card, ErrorState, Field, Input, Select, Toggle } from "@/components/ui";
 import { api, formatBytes } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -18,7 +18,7 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
   const toast = useToast();
   const { can } = useAuth();
   const [polling, setPolling] = useState(false);
-  const { data, loading, reload } = useResource<LocalAIStatus>("/providers/local", { poll: polling ? 2000 : 0 });
+  const { data, error, loading, reload } = useResource<LocalAIStatus>("/providers/local", { poll: polling ? 2000 : 0 });
   const [busy, setBusy] = useState<string | null>(null);
   const [custom, setCustom] = useState("");
   const wasPulling = useRef(false);
@@ -84,12 +84,16 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
         </div>
         <div className="flex items-center gap-2">
           {ready ? <Badge tone="success"><Check className="size-3" /> Brain Chat has an AI model</Badge>
-            : <Badge tone="warning">Not set up</Badge>}
+            : data ? <Badge tone="warning">Not set up</Badge> : null}
           <Button size="sm" variant="ghost" icon={<RefreshCw className="size-3.5" />} onClick={reload} loading={loading && !data}>
             Check again
           </Button>
         </div>
       </div>
+
+      {!data && error && (
+        <ErrorState compact className="mt-4" title="Couldn't check for local AI on this PC" message={error} onRetry={reload} />
+      )}
 
       {pulling && (
         <StepProgress className="mt-4" step={{ label: `Downloading ${pulling.model}`, progress: pulling.progress, done: 0, total: 1,
@@ -184,9 +188,12 @@ const TASK_LABELS: Record<string, string> = { assistant: "Brain Chat", intent: "
 /** How the local model works (thinking, time limit, the assistant's access) and what it did lately. */
 function LocalAIBehaviour({ admin, fastModel, fastSuggestion }: { admin: boolean; fastModel: string | null; fastSuggestion: string }) {
   const toast = useToast();
-  const { data: settings, reload } = useResource<AllSettings>("/settings");
-  const { data: activity } = useResource<LocalAIActivity>("/providers/local/activity", { poll: 15000 });
+  const { data: settings, error, reload } = useResource<AllSettings>("/settings");
+  const { data: activity, error: activityError, reload: reloadActivity } = useResource<LocalAIActivity>("/providers/local/activity", { poll: 15000 });
   const ai = settings?.ai;
+  if (!ai && error) {
+    return <ErrorState compact className="mt-4" title="Couldn't load the local AI settings" message={error} onRetry={reload} />;
+  }
   if (!ai) return null;
   async function set(patch: Partial<AISettings>) {
     try {
@@ -202,13 +209,12 @@ function LocalAIBehaviour({ admin, fastModel, fastSuggestion }: { admin: boolean
       <div className="grid gap-4 sm:grid-cols-2">
         <Toggle checked={ai.local_thinking ?? true} disabled={!admin} onChange={(v) => set({ local_thinking: v })}
           label="Think before answering" description="Models that can reason (Qwen 3.5, DeepSeek-R1…) work the problem through first. Better decisions; each answer takes longer on a CPU." />
-        <div>
-          <p className="mb-1 text-[13px] font-medium">What Brain Chat may do</p>
+        <Field label="What Brain Chat may do">
           <Select value={ai.agent_access ?? "full"} onChange={(v) => set({ agent_access: v as AISettings["agent_access"] })} options={[
             { value: "full", label: "Full access — change any setting and act (logged, with Undo)" },
             { value: "ask", label: "Ask me before changing settings" }]} />
           <p className="mt-1 text-[12px] text-muted">Spending money, publishing without asking and deleting files sooner always ask first.</p>
-        </div>
+        </Field>
       </div>
       <div>
         <Toggle checked={ai.fast_easy_jobs ?? true} disabled={!admin} onChange={(v) => set({ fast_easy_jobs: v })}
@@ -222,21 +228,21 @@ function LocalAIBehaviour({ admin, fastModel, fastSuggestion }: { admin: boolean
         )}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <p className="mb-1 text-[13px] font-medium">Time limit per answer</p>
+        <Field label="Time limit per answer">
           <Select value={String(ai.local_timeout_s ?? 900)} onChange={(v) => set({ local_timeout_s: Number(v) })} options={[
             { value: "300", label: "5 minutes" }, { value: "600", label: "10 minutes" }, { value: "900", label: "15 minutes (recommended on a laptop)" },
             { value: "1800", label: "30 minutes" }, { value: "3600", label: "1 hour" }]} />
-        </div>
-        <div>
-          <p className="mb-1 text-[13px] font-medium">Thinking length</p>
+        </Field>
+        <Field label="Thinking length">
           <Select value={String(ai.thinking_budget_tokens ?? 2048)} onChange={(v) => set({ thinking_budget_tokens: Number(v) })} options={[
             { value: "1024", label: "Short (faster)" }, { value: "2048", label: "Normal" }, { value: "4096", label: "Long (best, slowest)" }]} />
-        </div>
+        </Field>
       </div>
       <div>
         <p className="text-[13px] font-medium">What it did lately</p>
-        {!activity || activity.calls.length === 0 ? (
+        {!activity && activityError ? (
+          <ErrorState compact className="mt-2" title="Couldn't load what it did lately" message={activityError} onRetry={reloadActivity} />
+        ) : !activity || activity.calls.length === 0 ? (
           <p className="mt-1 text-[12px] text-muted">Nothing yet. Process a video or ask something in Brain Chat.</p>
         ) : (
           <>

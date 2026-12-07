@@ -4,7 +4,7 @@ import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Input, Label, Modal, Select } from "@/components/ui";
+import { Button, ErrorState, Field, Input, Modal, Select } from "@/components/ui";
 import { api, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -43,8 +43,8 @@ export function SecuritySection() {
       <Row className="space-y-3">
         <p className="text-[13px] font-semibold">Change password</p>
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <div><Label>Current password</Label><Input type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></div>
-          <div><Label hint="10+ characters">New password</Label><Input type="password" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></div>
+          <Field label="Current password"><Input type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></Field>
+          <Field label="New password" hint="10+ characters"><Input type="password" autoComplete="new-password" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} /></Field>
           <Button loading={saving} disabled={!pw.current_password || pw.new_password.length < 10} onClick={changePassword}>Change</Button>
         </div>
       </Row>
@@ -56,7 +56,7 @@ export function SecuritySection() {
 
 function Users() {
   const toast = useToast();
-  const { data, reload } = useResource<User[]>("/auth/users");
+  const { data, error, reload } = useResource<User[]>("/auth/users");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", role: "editor" });
 
@@ -78,6 +78,7 @@ function Users() {
         <p className="text-[13px] font-semibold">People with access</p>
         <Button size="sm" variant="secondary" icon={<UserPlus className="size-3.5" />} onClick={() => setOpen(true)}>Add person</Button>
       </div>
+      {!data && error && <ErrorState compact title="Couldn't load who has access" message={error} onRetry={reload} />}
       <ul className="divide-y divide-border rounded-xl border border-border">
         {(data ?? []).map((u) => (
           <li key={u.id} className="flex items-center gap-3 px-3 py-2.5 text-[13px]">
@@ -90,12 +91,11 @@ function Users() {
       <Modal open={open} onClose={() => setOpen(false)} title="Add a person"
         footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!form.email || form.password.length < 10} onClick={add}>Add</Button></>}>
         <div className="space-y-4">
-          <div><Label>Email</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-          <div><Label hint="share it with them privately; 10+ characters">Temporary password</Label><Input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
-          <div>
-            <Label>Role</Label>
+          <Field label="Email"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+          <Field label="Temporary password" hint="share it with them privately; 10+ characters"><Input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+          <Field label="Role">
             <Select value={form.role} onChange={(role) => setForm({ ...form, role })} options={Object.entries(ROLE_HELP).map(([value, help]) => ({ value, label: `${value[0].toUpperCase()}${value.slice(1)} — ${help}` }))} />
-          </div>
+          </Field>
         </div>
       </Modal>
     </Row>
@@ -104,10 +104,11 @@ function Users() {
 
 function AuditLog() {
   const [open, setOpen] = useState(false);
-  const { data } = useResource<AuditEntry[]>(open ? "/audit?limit=100" : null);
+  const { data, error, reload } = useResource<AuditEntry[]>(open ? "/audit?limit=100" : null);
   return (
     <Row>
       <button onClick={() => setOpen(!open)} className="text-[13px] font-semibold hover:text-primary">{open ? "Hide" : "Show"} activity log</button>
+      {open && !data && error && <ErrorState compact className="mt-3" title="Couldn't load the activity log" message={error} onRetry={reload} />}
       {open && (
         <ul className="mt-3 max-h-80 space-y-1 overflow-y-auto font-mono text-[11px] text-muted">
           {(data ?? []).map((a) => (

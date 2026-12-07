@@ -8,7 +8,7 @@ import { formatWhen } from "@/components/schedule";
 import { Choice, Chips } from "@/components/settings/shared";
 import { Badge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, Input, Label, Modal, ProgressBar, Select, Textarea, Toggle } from "@/components/ui";
+import { Button, Card, ErrorState, Field, Input, Modal, ProgressBar, Select, Textarea, Toggle } from "@/components/ui";
 import { api, formatBytes, timeAgo, uploadMedia } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -32,7 +32,7 @@ function defaultRecipe(settings?: AllSettings | null): BatchRecipe {
 export function FolderBatchDialog({ open, onClose, onStarted }: { open: boolean; onClose: () => void; onStarted: () => void }) {
   const toast = useToast();
   const { data: settings } = useResource<AllSettings>(open ? "/settings" : null);
-  const { data: listing, reload: reloadListing } = useResource<FolderListing>(open ? "/folders" : null);
+  const { data: listing, error: listingError, reload: reloadListing } = useResource<FolderListing>(open ? "/folders" : null);
   const [source, setSource] = useState<Source>("device");
   const [files, setFiles] = useState<File[]>([]);
   const [folderName, setFolderName] = useState("");
@@ -150,6 +150,9 @@ export function FolderBatchDialog({ open, onClose, onStarted }: { open: boolean;
             </div>
           ) : (
             <div className="space-y-3">
+              {!listing && listingError && (
+                <ErrorState compact title="Couldn't load CLIPFORGE's folders" message={listingError} onRetry={reloadListing} />
+              )}
               <p className="text-[12px] text-muted">
                 CLIPFORGE's inbox is <span className="break-all font-mono text-text">{listing?.root ?? "…"}</span>. Make a folder in it for each kind of video,
                 then choose it here.
@@ -177,45 +180,39 @@ export function FolderBatchDialog({ open, onClose, onStarted }: { open: boolean;
           )}
 
           <div className="space-y-4 border-t border-border pt-4">
-            <div>
-              <Label hint="optional — like a chat message">What should I make from each video?</Label>
+            <Field label="What should I make from each video?" hint="optional — like a chat message">
               <Textarea rows={2} value={r.instruction} onChange={(e) => set({ instruction: e.target.value })}
                 placeholder="e.g. 3 Shorts under 45 seconds with the most useful tips" />
-            </div>
+            </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <Label hint="leave empty to use the instruction or your default">Clips per video</Label>
+              <Field label="Clips per video" hint="leave empty to use the instruction or your default">
                 <Input type="number" min={1} max={30} value={r.count ?? ""} placeholder={`${settings?.clips.default_count ?? 5} (default)`}
                   onChange={(e) => set({ count: e.target.value ? Math.max(1, Math.min(30, Number(e.target.value))) : null })} />
-              </div>
-              <div>
-                <Label>Platforms</Label>
+              </Field>
+              <Field label="Platforms" group>
                 <Chips value={r.platforms} onChange={(platforms) => set({ platforms })}
                   options={[{ value: "youtube", label: "YouTube Shorts" }, { value: "instagram", label: "Instagram Reels" }]} />
-              </div>
+              </Field>
             </div>
-            <div>
-              <Label>When clips are ready</Label>
+            <Field label="When clips are ready" group>
               <Choice value={r.publish} onChange={(publish) => set({ publish })} options={[
                 { value: "drafts", label: "Keep as drafts", description: "Nothing is posted." },
                 { value: "approve", label: "Ask me first", description: "Each video's clips wait for your OK." },
                 { value: "auto", label: "Post automatically", description: "Clips that pass every check are posted." },
               ]} />
-            </div>
+            </Field>
             {r.publish !== "drafts" && (
               <div className="space-y-3">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <Label>Posting times</Label>
+                  <Field label="Posting times">
                     <Select value={r.schedule.mode} onChange={(mode) => set({ schedule: { ...r.schedule, mode: mode as "now" | "slots" } })}
                       options={[{ value: "slots", label: "One clip per time slot, day by day" }, { value: "now", label: "As soon as each clip is ready" }]} />
-                  </div>
+                  </Field>
                   {r.platforms.includes("youtube") && (
-                    <div>
-                      <Label>YouTube visibility</Label>
+                    <Field label="YouTube visibility">
                       <Select value={r.privacy ?? "private"} onChange={(v) => set({ privacy: v as BatchRecipe["privacy"] })}
                         options={[{ value: "public", label: "Public" }, { value: "unlisted", label: "Unlisted" }, { value: "private", label: "Private" }]} />
-                    </div>
+                    </Field>
                   )}
                 </div>
                 {r.schedule.mode === "slots" && (
@@ -255,10 +252,11 @@ export function FolderBatchDialog({ open, onClose, onStarted }: { open: boolean;
 export function BatchesPanel({ refreshKey, onFilter, activeFilter }: {
   refreshKey: number; onFilter: (batchId: string | null) => void; activeFilter: string | null;
 }) {
-  const { data, reload } = useResource<BatchSummary[]>(`/batches?k=${refreshKey}`, { poll: 5000 });
+  const { data, error, reload } = useResource<BatchSummary[]>(`/batches?k=${refreshKey}`, { poll: 5000 });
   const { can } = useAuth();
   const toast = useToast();
   const [stopping, setStopping] = useState<BatchSummary | null>(null);
+  if (!data && error) return <ErrorState compact className="mb-6" title="Couldn't load your folder batches" message={error} onRetry={reload} />;
   if (!data || data.length === 0) return null;
 
   async function act(batch: BatchSummary, action: string) {

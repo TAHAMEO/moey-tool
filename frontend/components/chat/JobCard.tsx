@@ -7,7 +7,7 @@ import { useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { AccessBadge, ACCESS_LABELS, PIPELINE_STEPS, StatusBadge, StepProgress, stepIndex } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, ProgressBar } from "@/components/ui";
+import { Button, ErrorState, ProgressBar } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import type { JobDetail, ProjectDetail } from "@/lib/types";
@@ -15,10 +15,11 @@ import type { JobDetail, ProjectDetail } from "@/lib/types";
 const ACTIVE = ["queued", "running", "waiting", "paused"];
 
 export function JobCard({ jobId, projectId }: { jobId: string; projectId: string | null }) {
-  const { data: job, reload } = useResource<JobDetail>(`/jobs/${jobId}`, { poll: 2000 });
+  const { data: job, error, errorStatus, reload } = useResource<JobDetail>(`/jobs/${jobId}`, { poll: 2000 });
   const finished = job && !ACTIVE.includes(job.status);
   const awaitingApproval = job?.status === "waiting" && job.waiting?.type === "approval";
-  const { data: project } = useResource<ProjectDetail>(projectId && (finished || awaitingApproval) ? `/projects/${projectId}` : null);
+  const { data: project, error: projectError, errorStatus: projectStatus, reload: reloadProject } =
+    useResource<ProjectDetail>(projectId && (finished || awaitingApproval) ? `/projects/${projectId}` : null);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -26,6 +27,16 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
   const [when, setWhen] = useState<ScheduleChoice | null>(null);
   const choice = when ?? defaultChoice(requested?.at, requested?.every_minutes);
 
+  if (!job && errorStatus === 404) {
+    return (
+      <p className="mt-3 w-full max-w-xl rounded-2xl border border-dashed border-border bg-surface/60 px-4 py-3 text-[13px] text-muted">
+        This job no longer exists. Your videos are in <Link href="/videos" className="font-medium text-primary hover:underline">My Videos</Link>.
+      </p>
+    );
+  }
+  if (!job && error) {
+    return <ErrorState compact className="mt-3 w-full max-w-xl" title="Couldn't load this job" message={error} onRetry={reload} />;
+  }
   if (!job) {
     return <div className="skeleton mt-3 h-24 w-full max-w-xl" />;
   }
@@ -181,6 +192,11 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
         </div>
       )}
 
+      {!project && projectError && (projectStatus === 404 ? (
+        <p className="mt-3 text-[13px] text-muted">The video of this job has been deleted.</p>
+      ) : (
+        <ErrorState compact className="mt-3" title="Couldn't load this video's clips" message={projectError} onRetry={reloadProject} />
+      ))}
       {finished && !failed && project && project.clips.length > 0 && (
         <div className="mt-3 flex items-center justify-between rounded-xl bg-success-soft px-3 py-2.5 text-[13px] text-success">
           <span className="flex items-center gap-2">

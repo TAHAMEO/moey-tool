@@ -16,6 +16,35 @@ export function setCsrf(token: string | null) {
   csrfToken = token;
 }
 
+/**
+ * Called when a request answers 401 while the app thinks it is signed in: the session expired or
+ * was signed out elsewhere. Resolves true when a new session was started (the Windows app does
+ * that by itself), so the request can be sent once more.
+ */
+type UnauthorizedHandler = () => Promise<boolean>;
+let onUnauthorized: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
+  onUnauthorized = handler;
+}
+
+/** Here a 401 is part of signing in (or out), not a sign that the session ended. */
+const SIGN_IN_PATHS = ["/auth/me", "/auth/status", "/auth/login", "/auth/setup", "/auth/logout"];
+
+function sessionEnded(path: string, error: ApiError): Promise<boolean> {
+  if (error.status !== 401 || error.code !== "not_authenticated" || !onUnauthorized) return Promise.resolve(false);
+  if (SIGN_IN_PATHS.includes(path.split("?")[0])) return Promise.resolve(false);
+  return onUnauthorized();
+}
+
+const UNREACHABLE = "Can't reach CLIPFORGE right now. Check that it's running and your connection works, then try again.";
+
+function errorFrom(status: number, data: any, fallback: string) {
+  // No JSON error from CLIPFORGE: a proxy in front of it answered because the server is down.
+  const message = data?.error?.message ?? (status === 502 || status === 503 || status === 504 ? UNREACHABLE : fallback);
+  return new ApiError(status, data?.error?.code ?? "error", message);
+}
+
 type Options = {
   method?: string;
   body?: unknown;
@@ -24,29 +53,42 @@ type Options = {
 };
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
+  try {
+    return await request<T>(path, opts);
+  } catch (err) {
+    // The 401 came before the request did anything, so sending it again on a new session is safe.
+    if (err instanceof ApiError && (await sessionEnded(path, err))) return request<T>(path, opts);
+    throw err;
+  }
+}
+
+async function request<T>(path: string, opts: Options): Promise<T> {
   const method = opts.method ?? (opts.body !== undefined || opts.form ? "POST" : "GET");
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["content-type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["x-csrf-token"] = csrfToken;
-  const response = await fetch(`/api${path}`, {
-    method,
-    headers,
-    credentials: "same-origin",
-    body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
-    signal: opts.signal,
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers,
+      credentials: "same-origin",
+      body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
+      signal: opts.signal,
+      cache: "no-store",
+    });
+  } catch (err) {
+    if (opts.signal?.aborted) throw err;
+    throw new ApiError(0, "network", UNREACHABLE); // fetch only rejects when no answer came back
+  }
   if (!response.ok) {
-    let code = "error";
-    let message = `Request failed (${response.status})`;
+    let data: any = null;
     try {
-      const data = await response.json();
-      code = data?.error?.code ?? code;
-      message = data?.error?.message ?? message;
+      data = await response.json();
     } catch {
       /* non-JSON error */
     }
-    throw new ApiError(response.status, code, message);
+    throw errorFrom(response.status, data, `Request failed (${response.status})`);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -68,7 +110,11 @@ export function uploadWithProgress<T>(path: string, form: FormData, onProgress: 
         /* ignore */
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
-      else reject(new ApiError(xhr.status, data?.error?.code ?? "error", data?.error?.message ?? "Upload failed"));
+      else {
+        const error = errorFrom(xhr.status, data, "Upload failed");
+        void sessionEnded(path, error);
+        reject(error);
+      }
     };
     xhr.onerror = () => reject(new ApiError(0, "network", "Network error during upload"));
     xhr.send(form);
@@ -93,8 +139,9 @@ function sendPiece(path: string, piece: Blob, onProgress: (loaded: number) => vo
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data as UploadSession);
       else {
-        const error = new ApiError(xhr.status, data?.error?.code ?? "error", data?.error?.message ?? `Upload failed (${xhr.status})`);
+        const error = errorFrom(xhr.status, data, `Upload failed (${xhr.status})`);
         (error as ApiError & { received?: number }).received = data?.error?.received;
+        void sessionEnded(path, error);
         reject(error);
       }
     };

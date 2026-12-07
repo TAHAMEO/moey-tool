@@ -4,7 +4,7 @@ import { Copy, Eye, Radio, Square } from "lucide-react";
 import { useState } from "react";
 import { StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Input, Label, Modal } from "@/components/ui";
+import { Button, ErrorState, Field, Input, Modal } from "@/components/ui";
 import { api, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -19,10 +19,11 @@ const LIVE_LABELS: Record<string, string> = {
 export function LiveSection() {
   const toast = useToast();
   const { can } = useAuth();
-  const { data, reload } = useResource<LiveSession[]>("/live/sessions", { poll: 5000 });
+  const { data, error, reload } = useResource<LiveSession[]>("/live/sessions", { poll: 5000 });
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ source_url: "" });
   const [secret, setSecret] = useState<{ url: string; note?: string } | null>(null);
+  const [stopping, setStopping] = useState<string | null>(null);
 
   async function create() {
     try {
@@ -47,9 +48,26 @@ export function LiveSection() {
   }
 
   async function stop(id: string) {
-    await api(`/live/sessions/${id}/stop`, { method: "POST" });
-    toast("info", "Stopping — the replay is assembled from what was received.");
-    reload();
+    setStopping(id);
+    try {
+      await api(`/live/sessions/${id}/stop`, { method: "POST" });
+      toast("info", "Stopping — the replay is assembled from what was received.");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not stop the session");
+    } finally {
+      setStopping(null);
+    }
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("success", "Copied.");
+    } catch {
+      // No clipboard access (an http:// address other than localhost, or the browser said no).
+      toast("error", "Couldn't copy it — select the address and copy it yourself.");
+    }
   }
 
   const sessions = data ?? [];
@@ -60,6 +78,7 @@ export function LiveSection() {
         <p className="text-[13px] text-muted">Each session gets a private SRT address with its own encryption passphrase.</p>
         {can("editor") && <Button size="sm" icon={<Radio className="size-3.5" />} onClick={() => setCreating(true)}>New live session</Button>}
       </Row>
+      {!data && error && <Row><ErrorState compact title="Couldn't load your live sessions" message={error} onRetry={reload} /></Row>}
       {sessions.map((s) => (
         <Row key={s.id} className="flex flex-wrap items-center gap-3">
           <StatusBadge label={LIVE_LABELS[s.status] ?? s.status} status={s.status === "live" ? "running" : s.status} />
@@ -72,7 +91,7 @@ export function LiveSection() {
             <Button size="sm" variant="ghost" icon={<Eye className="size-3.5" />} onClick={() => reveal(s.id)}>Stream address</Button>
           )}
           {can("editor") && ["waiting", "live", "reconnecting"].includes(s.status) && (
-            <Button size="sm" variant="secondary" icon={<Square className="size-3.5" />} onClick={() => stop(s.id)}>Stop</Button>
+            <Button size="sm" variant="secondary" icon={<Square className="size-3.5" />} loading={stopping === s.id} onClick={() => stop(s.id)}>Stop</Button>
           )}
         </Row>
       ))}
@@ -80,11 +99,10 @@ export function LiveSection() {
       <Modal open={creating} onClose={() => setCreating(false)} title="New live session"
         footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button onClick={create}>Create</Button></>}>
         <div className="space-y-4">
-          <div>
-            <Label hint="optional">Your YouTube live link</Label>
+          <Field label="Your YouTube live link" hint="optional">
             <Input placeholder="https://www.youtube.com/live/…" value={form.source_url} onChange={(e) => setForm({ ...form, source_url: e.target.value })} />
             <p className="mt-1 text-[12px] text-muted">Links the clips to the broadcast. The video itself always comes from your encoder.</p>
-          </div>
+          </Field>
           <p className="text-[12px] text-muted">The raw stream is kept for clipping as long as set under Automation & safety → Storage clean-up.</p>
         </div>
       </Modal>
@@ -95,7 +113,7 @@ export function LiveSection() {
           <div className="flex items-start gap-2">
             <code className="flex-1 break-all rounded-lg bg-surface-2 p-3 text-[12px]">{secret?.url}</code>
             <button aria-label="Copy stream address" className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text"
-              onClick={() => { void navigator.clipboard.writeText(secret?.url ?? ""); toast("success", "Copied."); }}>
+              onClick={() => copy(secret?.url ?? "")}>
               <Copy className="size-4" />
             </button>
           </div>

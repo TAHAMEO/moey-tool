@@ -8,7 +8,7 @@ import { GuideCard, useGuide } from "@/components/GettingStarted";
 import { browserZone, formatWhen } from "@/components/schedule";
 import { Badge, StatusBadge, StepProgress } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, Modal, PageHeader, ProgressBar, SectionHeader, Skeleton, Stat, Toggle } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, ProgressBar, SectionHeader, Skeleton, Stat, Toggle } from "@/components/ui";
 import { api, money, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -25,11 +25,13 @@ type Diagnostics = Record<string, { ok?: boolean; [k: string]: unknown }>;
 
 /** Today in one look. The full report (why things failed and what to do) is on What happened today. */
 function TodaySoFar() {
-  const { data: report } = useResource<DayReport>(`/report/day?tz=${encodeURIComponent(browserZone())}`, { poll: 30000 });
+  const { data: report, error, reload } = useResource<DayReport>(`/report/day?tz=${encodeURIComponent(browserZone())}`, { poll: 30000 });
   return (
     <Card className="p-5" role="region" aria-label="Today so far">
       <SectionHeader title="Today so far" action={<Link href="/today" className="text-[13px] font-medium text-primary">Full report →</Link>} />
-      {!report && <Skeleton className="h-20" />}
+      {!report && (error
+        ? <ErrorState compact title="Couldn't load today's numbers" message={error} onRetry={reload} />
+        : <Skeleton className="h-20" />)}
       {report && (
         <>
           <p className="text-[13px] text-muted">{report.headline}</p>
@@ -58,7 +60,15 @@ function TodaySoFar() {
 
 /** Scheduled (and missed) posts, soonest first, with how each one will go out. */
 function UpcomingPosts() {
-  const { data } = useResource<{ timezone: string; items: ScheduleItem[] }>("/schedule", { poll: 30000 });
+  const { data, error, reload } = useResource<{ timezone: string; items: ScheduleItem[] }>("/schedule", { poll: 30000 });
+  if (!data && error) {
+    return (
+      <Card className="p-5">
+        <SectionHeader title="Upcoming posts" />
+        <ErrorState compact title="Couldn't load your scheduled posts" message={error} onRetry={reload} />
+      </Card>
+    );
+  }
   if (!data || data.items.length === 0) return null;
   return (
     <Card className="p-5">
@@ -91,12 +101,12 @@ function UpcomingPosts() {
 export default function DashboardPage() {
   const { can } = useAuth();
   const toast = useToast();
-  const { data: jobs } = useResource<JobSummary[]>("/jobs?active=true", { poll: 3000 });
-  const { data: projects } = useResource<ProjectSummary[]>("/projects?limit=8", { poll: 10000 });
-  const { data: usage } = useResource<Usage>("/usage/summary", { poll: 30000 });
-  const { data: connections } = useResource<Connections>("/connections");
-  const { data: settings, reload: reloadSettings } = useResource<{ control: { paused: boolean; emergency_stop: boolean }; publishing: { force_publish: boolean } }>("/settings");
-  const { data: diagnostics } = useResource<Diagnostics>(can("admin") ? "/diagnostics" : null, { poll: 30000 });
+  const { data: jobs, error: jobsError, reload: reloadJobs } = useResource<JobSummary[]>("/jobs?active=true", { poll: 3000 });
+  const { data: projects, error: projectsError, reload: reloadProjects } = useResource<ProjectSummary[]>("/projects?limit=8", { poll: 10000 });
+  const { data: usage, error: usageError, reload: reloadUsage } = useResource<Usage>("/usage/summary", { poll: 30000 });
+  const { data: connections, error: connectionsError, reload: reloadConnections } = useResource<Connections>("/connections");
+  const { data: settings, error: settingsError, reload: reloadSettings } = useResource<{ control: { paused: boolean; emergency_stop: boolean }; publishing: { force_publish: boolean } }>("/settings");
+  const { data: diagnostics, error: diagnosticsError, reload: reloadDiagnostics } = useResource<Diagnostics>(can("admin") ? "/diagnostics" : null, { poll: 30000 });
   const { guide, setHidden } = useGuide();
   const [confirmStop, setConfirmStop] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -150,7 +160,9 @@ export default function DashboardPage() {
         <div className="space-y-6 lg:col-span-2">
           <Card className="p-5">
             <SectionHeader title="Working on now" description="Live progress of every running workflow." />
-            {!jobs && <Skeleton className="h-16" />}
+            {!jobs && (jobsError
+              ? <ErrorState compact title="Couldn't load what's running" message={jobsError} onRetry={reloadJobs} />
+              : <Skeleton className="h-16" />)}
             {jobs && jobs.length === 0 && <p className="text-sm text-muted">Nothing running. Paste a link in Brain Chat to start.</p>}
             <ul className="divide-y divide-border">
               {jobs?.map((job) => (
@@ -175,6 +187,9 @@ export default function DashboardPage() {
 
           <Card className="p-5">
             <SectionHeader title="Recent projects" action={<Link href="/videos" className="text-[13px] font-medium text-primary">All videos →</Link>} />
+            {!projects && projectsError && (
+              <ErrorState compact title="Couldn't load your recent projects" message={projectsError} onRetry={reloadProjects} />
+            )}
             {projects && projects.length === 0 && (
               <EmptyState icon={<Clapperboard className="size-5" />} title="No projects yet" description="Send a video link in Brain Chat." />
             )}
@@ -201,6 +216,9 @@ export default function DashboardPage() {
 
           <Card className="p-5">
             <SectionHeader title="Controls" description="Stop everything instantly if you need to." />
+            {!settings && settingsError && (
+              <ErrorState compact title="Couldn't load the controls" message={settingsError} onRetry={reloadSettings} />
+            )}
             {control_ && (
               <div className="space-y-2">
                 {control_.paused
@@ -229,6 +247,9 @@ export default function DashboardPage() {
                   }} />
               </div>
             )}
+            {!usage && usageError && (
+              <ErrorState compact className="mt-5" title="Couldn't load today's AI spend" message={usageError} onRetry={reloadUsage} />
+            )}
             {usage && (
               <div className="mt-5">
                 <div className="flex justify-between text-[13px]"><span className="text-muted">Today</span><span>{money(usage.today_usd)} / {money(usage.budgets.daily)}</span></div>
@@ -239,31 +260,39 @@ export default function DashboardPage() {
 
           <Card className="p-5">
             <SectionHeader title="Accounts" />
-            <ul className="space-y-2 text-[13px]">
-              {["youtube", "instagram", "google_drive"].map((platform) => {
-                const account = connections?.accounts.find((a) => a.platform === platform);
-                return (
-                  <li key={platform} className="flex items-center justify-between">
-                    <span>{platformName(platform)}</span>
-                    {account ? <StatusBadge label={account.status === "connected" ? "Connected" : "Reconnect"} /> : <Link href="/settings#connections" className="text-primary">Connect</Link>}
-                  </li>
-                );
-              })}
-            </ul>
+            {!connections && connectionsError ? (
+              <ErrorState compact title="Couldn't load your accounts" message={connectionsError} onRetry={reloadConnections} />
+            ) : (
+              <ul className="space-y-2 text-[13px]">
+                {["youtube", "instagram", "google_drive"].map((platform) => {
+                  const account = connections?.accounts.find((a) => a.platform === platform);
+                  return (
+                    <li key={platform} className="flex items-center justify-between">
+                      <span>{platformName(platform)}</span>
+                      {account ? <StatusBadge label={account.status === "connected" ? "Connected" : "Reconnect"} /> : <Link href="/settings#connections" className="text-primary">Connect</Link>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             <Link href="/settings#connections" className="mt-4 flex items-center gap-1.5 text-[13px] font-medium text-primary"><Send className="size-3.5" /> Manage publishing</Link>
           </Card>
 
-          {diagnostics && (
+          {(diagnostics || diagnosticsError) && (
             <Card className="p-5">
               <SectionHeader title="System health" />
-              <ul className="space-y-1.5 text-[13px]">
-                {["database", "workers", "ffmpeg", "redis", "disk"].map((key) => (
-                  <li key={key} className="flex items-center justify-between">
-                    <span className="capitalize text-muted">{key}</span>
-                    <StatusBadge label={diagnostics[key]?.ok ? "OK" : key === "redis" ? "Degraded (optional)" : "Check"} />
-                  </li>
-                ))}
-              </ul>
+              {diagnostics ? (
+                <ul className="space-y-1.5 text-[13px]">
+                  {["database", "workers", "ffmpeg", "redis", "disk"].map((key) => (
+                    <li key={key} className="flex items-center justify-between">
+                      <span className="capitalize text-muted">{key}</span>
+                      <StatusBadge label={diagnostics[key]?.ok ? "OK" : key === "redis" ? "Degraded (optional)" : "Check"} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ErrorState compact title="Couldn't check the system" message={diagnosticsError} onRetry={reloadDiagnostics} />
+              )}
             </Card>
           )}
         </div>
