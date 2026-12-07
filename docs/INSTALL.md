@@ -99,6 +99,11 @@ Linux steps above.
 sudo apt-get install -y python3.12-venv ffmpeg postgresql-16 postgresql-16-pgvector redis-server libegl1 libgles2 libgl1 nodejs npm caddy
 ```
 
+`libegl1 libgles2 libgl1` are the graphics libraries MediaPipe needs (face detection, text
+meaning). Without them CLIPFORGE still runs, but finds no faces for framing and matches memory by
+words only: `clipforge doctor` shows it as *mediapipe runtime*, and *Settings → Advanced → System
+diagnostics* as *text understanding: words only*.
+
 1. Accounts and directories — the media worker runs as its own user without access to secrets:
 
    ```bash
@@ -160,6 +165,8 @@ sudo apt-get install -y python3.12-venv ffmpeg postgresql-16 postgresql-16-pgvec
    ```bash
    sudo -u clipforge env $(sudo cat /etc/clipforge/clipforge.env | xargs) /opt/clipforge/backend/.venv/bin/clipforge doctor
    ```
+
+   A `warn` on *mediapipe runtime* means the graphics libraries above are missing.
 
 ## Upgrading
 

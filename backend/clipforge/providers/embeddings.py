@@ -58,6 +58,7 @@ class LocalHybridEmbedder:
         self._lock = threading.Lock()
         self._embedder = None
         self._semantic_ok: bool | None = None
+        self.error: str | None = None  # why only the lexical half works
 
     def _load(self):
         if self._semantic_ok is not None:
@@ -73,9 +74,16 @@ class LocalHybridEmbedder:
             self._embedder = TextEmbedder.create_from_options(options)
             self._semantic_ok = True
         except Exception as exc:  # noqa: BLE001 - model missing, no EGL, etc.
-            log.warning("Semantic embedder unavailable, using lexical-only vectors: %s", exc)
+            from ..media import models
+
+            self.error = models.mediapipe_runtime_problem() or f"{exc.__class__.__name__}: {exc}"[:300]
+            log.warning("Semantic embedder unavailable, so memory search matches words, not meaning: %s", self.error)
             self._semantic_ok = False
         return self._embedder
+
+    @property
+    def tried(self) -> bool:
+        return self._semantic_ok is not None
 
     @property
     def semantic_available(self) -> bool:
@@ -111,6 +119,19 @@ def get_embedder() -> LocalHybridEmbedder:
         if _instance is None:
             _instance = LocalHybridEmbedder()
         return _instance
+
+
+def status() -> dict:
+    """For diagnostics and ``clipforge doctor``: is text matched by meaning, or only by its words?"""
+    from ..media import models
+
+    problem = models.mediapipe_runtime_problem()
+    embedder = get_embedder()
+    if problem is None and not embedder.tried and not models.is_available("text_embedder"):
+        return {"ok": True, "matching": "meaning and words (the model downloads on first use)"}
+    if problem is None and embedder.semantic_available:
+        return {"ok": True, "matching": "meaning and words"}
+    return {"ok": False, "matching": "words only", "error": problem or embedder.error, "effect": models.EGL_EFFECT}
 
 
 def cosine(a: list[float], b: list[float]) -> float:

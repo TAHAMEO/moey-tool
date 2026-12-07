@@ -47,6 +47,29 @@ from clipforge.config import get_settings
 from clipforge.db.base import get_engine, session_scope
 
 
+def _mediapipe_problem() -> str | None:
+    from clipforge.media import models
+
+    return models.mediapipe_runtime_problem()
+
+
+def pytest_report_header(config):
+    problem = _mediapipe_problem()
+    if problem:
+        return [f"WARNING: MediaPipe can't run here: {problem}",
+                "         Tests that find faces or match text by meaning will fail."]
+    return None
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    # Failures caused by the machine, not the code, say so where they are read: at the end.
+    problem = _mediapipe_problem()
+    if problem and exitstatus != 0:
+        terminalreporter.write_sep("=", "MediaPipe can't run on this machine", red=True)
+        terminalreporter.write_line(problem)
+        terminalreporter.write_line("Face-detection and text-meaning tests fail without it (the Docker image has it).")
+
+
 def _migrate() -> None:
     from alembic import command
     from alembic.config import Config

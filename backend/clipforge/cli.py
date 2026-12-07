@@ -220,6 +220,9 @@ def cmd_doctor(_: argparse.Namespace) -> int:
                     settings.is_production))
     for spec in models.status():
         results.append((f"model {spec['key']}", spec["available"], spec["description"], False))
+    problem = models.mediapipe_runtime_problem()
+    results.append(("mediapipe runtime", problem is None,
+                    f"{problem} ({models.EGL_EFFECT})" if problem else "faces and text meaning available", False))
     engines = engines_status()
     results.append(("speech recognition", any(e["available"] for e in engines),
                     ", ".join(f"{e['engine']}: {'ok' if e['available'] else 'no'}" for e in engines), True))
