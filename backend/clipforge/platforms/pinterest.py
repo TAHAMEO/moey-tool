@@ -126,7 +126,15 @@ def create_pin(token: str, *, board_id: str, media_id: str, title: str, descript
     body = {"board_id": board_id, "title": title[:100], "description": description[:800], "media_source": source}
     if link:
         body["link"] = link
-    return _json(request("pinterest", "POST", _api("/v5/pins"), json=body, headers=_auth(token)))
+    # Each call is a new Pin: never sent twice by itself (see board_pins for what a retry looks for).
+    return _json(request("pinterest", "POST", _api("/v5/pins"), json=body, headers=_auth(token), idempotent=False))
+
+
+def board_pins(token: str, board_id: str, *, page_size: int = 25) -> list[dict]:
+    """The board's latest Pins."""
+    data = _json(request("pinterest", "GET", _api(f"/v5/boards/{board_id}/pins"), params={"page_size": page_size},
+                         headers=_auth(token)))
+    return list(data.get("items") or [])
 
 
 def pin_url(pin_id: str) -> str:

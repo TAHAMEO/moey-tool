@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Self
 from urllib.parse import parse_qs, urlsplit
@@ -32,6 +33,7 @@ class FakeSocial:
         self.pinterest_code = "pin-good-code"
         self.pinterest_media: dict[str, dict] = {}
         self.pins: list[dict] = []
+        self.pinterest_lose_pin_answer = False  # the next Pin is made, but its answer is a 504
         self.counter = 0
         server = self
 
@@ -278,9 +280,17 @@ class FakeSocial:
                     if source.get("source_type") != "video_id" or media is None or not data.get("board_id"):
                         self._send(400, {"code": 1, "message": "Invalid parameters."})
                         return True
-                    pin = {"id": f"98{self._next()}", **data}
+                    pin = {"id": f"98{self._next()}", **data,
+                           "created_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())}
                     server.pins.append(pin)
+                    if server.pinterest_lose_pin_answer:  # pinned, but the answer never arrives
+                        server.pinterest_lose_pin_answer = False
+                        self._send(504, {"code": 504, "message": "Gateway timeout"})
+                        return True
                     self._send(201, {"id": pin["id"], "board_id": data["board_id"], "title": data.get("title")})
+                elif m := re.match(r"^/v5/boards/([\w-]+)/pins$", path):
+                    items = [p for p in reversed(server.pins) if p["board_id"] == m.group(1)]
+                    self._send(200, {"items": items[:int(query.get("page_size", 25))], "bookmark": None})
                 else:
                     self._send(404, {"code": 404, "message": path})
                 return True

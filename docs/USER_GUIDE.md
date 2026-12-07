@@ -141,7 +141,9 @@ Every source you've sent, newest first, filterable by *In progress*, *Ready*, *P
 - **Packages** — the YouTube title, description, tags and visibility, and the Instagram caption
   and hashtags. Edit, save, then **Publish…** (now) or **Schedule…** (an exact date and time —
   see *Scheduling* below). A video is marked *published* only after the platform confirms it;
-  uploading the same file twice is blocked.
+  uploading the same file twice is blocked. When the answer to "post it" is lost on the way back
+  (a timeout, a server error), CLIPFORGE looks on Instagram or Pinterest for the post before it
+  tries again, so a bad connection can't post a clip twice.
 - **Results** — views, likes, comments and more as the platform reports them. Metrics a platform
   doesn't provide are listed as unavailable, never shown as zero.
 - **Advanced diagnostics** — every access check and the job's timeline, shown when *Settings →

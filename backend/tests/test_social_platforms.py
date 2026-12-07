@@ -18,6 +18,7 @@ from clipforge.db.base import session_scope, utcnow
 from clipforge.db.models import Job, Publication, SocialAccount, Source
 from clipforge.ingestion import public_download, resolver
 from clipforge.ingestion.urls import detect
+from clipforge.jobs.worker import Worker
 from clipforge.media import metadata
 from clipforge.platforms import tiktok
 from clipforge.publishing import social_publish
@@ -224,6 +225,25 @@ def test_pinterest_video_pin_on_the_chosen_board(social, tmp_path):
     assert pin["board_id"] == "b-2" and pin["title"] == "Never compete on price #shorts"[:100]
     assert pin["media_source"]["cover_image_key_frame_time"] == 0
     assert _publication().external_url == f"https://www.pinterest.com/pin/{pin['id']}/"
+
+
+def test_a_pin_whose_answer_was_lost_is_not_pinned_twice(social, tmp_path):
+    """The Pin was made but its answer never came back (a gateway timeout). The retry finds it on the
+    board instead of pinning the clip a second time."""
+    _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()},
+             {"board_id": "b-2", "boards": [{"id": "b-2", "name": "Tips"}]})
+    social.pinterest_lose_pin_answer = True
+    job = _publish(_make_package(tmp_path, "pinterest"))
+    assert job.status == "queued" and "may have gone through" in job.error["message"]  # tried again later
+    assert len(social.pins) == 1
+    with session_scope() as db:
+        db.get(Job, job.id).run_after = utcnow()
+    Worker(["default"], worker_id="pin-retry").run(max_jobs=1)
+    with session_scope() as db:
+        job = db.get(Job, job.id)
+        assert job.status == "completed", job.error
+    assert len(social.pins) == 1  # found, not pinned again
+    assert _publication().external_id == social.pins[0]["id"]
 
 
 def test_pinterest_needs_a_board(social, tmp_path):

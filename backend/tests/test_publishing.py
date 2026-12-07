@@ -204,6 +204,29 @@ def test_instagram_reel_resumable_publish(platforms, tmp_path, monkeypatch):
         assert publication.status == "published" and publication.external_url.startswith("https://www.instagram.com/reel/")
 
 
+def test_a_reel_whose_publish_answer_was_lost_is_not_posted_twice(platforms, tmp_path, monkeypatch):
+    """media_publish worked but its answer was a 502. The retry sees the container is PUBLISHED and
+    finds the Reel among the account's latest posts instead of publishing it again."""
+    from clipforge.db.base import utcnow
+    from clipforge.publishing import service
+
+    monkeypatch.setattr(service, "IG_POLL_INTERVAL_S", 0.1)
+    connect("instagram", platforms.ig_user_id, meta={"account_type": "BUSINESS", "username": "owner_reels"})
+    platforms.lose_publish_answer = True
+    job = _publish(_make_package(tmp_path, "instagram"))
+    assert job.status == "queued" and "may have gone through" in job.error["message"]
+    with session_scope() as db:
+        db.get(Job, job.id).run_after = utcnow()
+    Worker(["default"], worker_id="ig-retry").run(max_jobs=1)
+    with session_scope() as db:
+        job = db.get(Job, job.id)
+        assert job.status == "completed", job.error
+        publication = db.execute(select(Publication)).scalar_one()
+        assert publication.status == "published"
+        assert publication.external_url == next(iter(platforms.published.values()))["permalink"]
+    assert len(platforms.publish_calls) == 1  # never published a second time
+
+
 def test_instagram_requires_burned_in_captions(platforms, tmp_path):
     connect("instagram", platforms.ig_user_id, meta={"account_type": "BUSINESS"})
     package_id = _make_package(tmp_path, "instagram", captions_burned=False)

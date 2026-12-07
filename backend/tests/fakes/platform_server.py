@@ -58,6 +58,7 @@ class FakePlatforms:
         self.instagram_code = "AQ-good-code"
         self.token_requests: list[dict] = []
         self.publish_calls: list[float] = []  # time.time() of each Instagram media_publish
+        self.lose_publish_answer = False  # the next media_publish works, but its answer is a 502
         #: Full automation: trending chart per region, videos search can find, the owner's channel uploads.
         self.trending: dict[str, list[dict]] = {}
         self.searchable: list[dict] = []
@@ -150,7 +151,8 @@ class FakePlatforms:
                     return self._send(200, {"files": []})
                 # ------------------------------------------------- Instagram
                 if m := re.fullmatch(r"/v[\d.]+/(\d+)/media", path):
-                    return self._send(200, {"data": server.ig_media, "paging": {"cursors": {"after": None}}})
+                    posted = list(reversed(server.published.values()))  # newest first, like the real edge
+                    return self._send(200, {"data": [*posted, *server.ig_media], "paging": {"cursors": {"after": None}}})
                 if path == "/access_token" and q.get("grant_type") == "ig_exchange_token":
                     return self._send(200, {"access_token": "IGQlong", "token_type": "bearer", "expires_in": 5183944})
                 if path.endswith("/me"):
@@ -172,6 +174,7 @@ class FakePlatforms:
                         c = server.containers[obj_id]
                         c["polls"] = c.get("polls", 0) + 1
                         status = "FINISHED" if c["polls"] >= 2 and c.get("uploaded") else "IN_PROGRESS"
+                        status = "PUBLISHED" if c.get("published") else status
                         return self._send(200, {"id": obj_id, "status_code": status, "status": status})
                     if obj_id in server.published:
                         return self._send(200, server.published[obj_id])
@@ -254,9 +257,14 @@ class FakePlatforms:
                     server.publish_calls.append(_time.time())
                     cid = {**q, **form}["creation_id"]
                     mid = str(17900000000000000 + len(server.published) + 1)
+                    now = _time.strftime("%Y-%m-%dT%H:%M:%S+0000", _time.gmtime())
                     server.published[mid] = {"id": mid, "permalink": f"https://www.instagram.com/reel/FAKE{mid[-4:]}/",
-                                             "media_type": "VIDEO", "media_product_type": "REELS", "timestamp": "2026-11-18T12:00:00+0000",
+                                             "media_type": "VIDEO", "media_product_type": "REELS", "timestamp": now,
                                              "caption": server.containers[cid]["params"].get("caption")}
+                    server.containers[cid]["published"] = mid
+                    if server.lose_publish_answer:  # live on Instagram, but the answer never arrives
+                        server.lose_publish_answer = False
+                        return self._send(502, raw=b"<html>502 Bad Gateway</html>", ctype="text/html")
                     return self._send(200, {"id": mid})
                 return self._send(404, {"error": {"message": f"no route {path}"}})
 

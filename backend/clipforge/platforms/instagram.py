@@ -248,11 +248,22 @@ def wait_for_container(token: str, container_id: str, *, timeout_s: float = 900,
 
 
 def publish_container(token: str, ig_user_id: str, container_id: str) -> str:
-    response = request("instagram", "POST", f"{_base()}/{ig_user_id}/media_publish",
+    """Publish a finished container: the Reel goes live. Never sent twice by itself (each call is a
+    post): when the answer is lost, ``container_status`` says whether it went out."""
+    response = request("instagram", "POST", f"{_base()}/{ig_user_id}/media_publish", idempotent=False,
                        data={"creation_id": container_id, "access_token": token})
     if response.status_code != 200:
         raise meta_error(response)
     return response.json()["id"]
+
+
+def recent_media(token: str, ig_user_id: str, *, limit: int = 10) -> list[dict]:
+    """The account's latest posts, newest first."""
+    response = request("instagram", "GET", f"{_base()}/{ig_user_id}/media", params={
+        "fields": "id,caption,timestamp,permalink,media_product_type", "limit": limit, "access_token": token})
+    if response.status_code != 200:
+        raise meta_error(response)
+    return list(response.json().get("data") or [])
 
 
 def media_info(token: str, media_id: str) -> dict:

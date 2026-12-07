@@ -12,7 +12,7 @@ result is verified with the platform before the package counts as published.
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from ..db.base import session_scope, utcnow
 from ..db.models import Clip, MediaAsset, OutputPackage, Project, Publication, Render, SocialAccount, Source
@@ -20,7 +20,16 @@ from ..platforms import facebook, pinterest, tiktok
 from ..platforms.http import PlatformError
 from ..services import app_settings
 from . import schedule
-from .service import Prepared, PublishError, _finish, _update, _wait_for_slot, _when
+from .service import (
+    SENT_SLACK,
+    Prepared,
+    PublishError,
+    _finish,
+    _update,
+    _wait_for_slot,
+    _when,
+    platform_time,
+)
 
 log = logging.getLogger(__name__)
 POLL_S = 10.0
@@ -183,17 +192,33 @@ def publish_pinterest(prep: Prepared, *, cancelled=None, poll_interval_s: float 
                          interval_s=POLL_S / 2 if poll_interval_s is None else poll_interval_s)
     if not state.get("pin_id"):
         _hold_until_due(prep, "pinterest", cancelled)
-        pin = pinterest.create_pin(token, board_id=board, media_id=state["media_id"],
-                                   title=(ctx["title"] or ctx["caption"])[:100],
-                                   description=ctx["description"] or ctx["caption"],
-                                   link=ctx["source_url"] if publishing.pinterest_link_source else None,
-                                   cover_time_s=ctx["cover_s"])
-        state["pin_id"] = str(pin["id"])
+        title = (ctx["title"] or ctx["caption"])[:100]
+        if state.get("pin_sent_at"):  # an earlier try's answer was lost: the Pin may exist already
+            state["pin_id"] = _sent_pin(token, board, title, state["pin_sent_at"])
+        if not state.get("pin_id"):
+            state["pin_sent_at"] = utcnow().isoformat()
+            _update(prep.publication_id, upload_state=state)
+            pin = pinterest.create_pin(token, board_id=board, media_id=state["media_id"], title=title,
+                                       description=ctx["description"] or ctx["caption"],
+                                       link=ctx["source_url"] if publishing.pinterest_link_source else None,
+                                       cover_time_s=ctx["cover_s"])
+            state["pin_id"] = str(pin["id"])
         _update(prep.publication_id, status="processing", external_id=state["pin_id"], upload_state=state)
     url = pinterest.pin_url(state["pin_id"])
     verification = {"pin_id": state["pin_id"], "board_id": board, "media_id": state["media_id"]}
     _finish(prep.publication_id, external_id=state["pin_id"], url=url, verification=verification)
     return {"platform": "pinterest", "url": url, "verification": verification}
+
+
+def _sent_pin(token: str, board: str, title: str, sent_at: str) -> str | None:
+    """The Pin an earlier, unanswered create made on the board, or None when it made none."""
+    since = datetime.fromisoformat(sent_at) - SENT_SLACK
+    for pin in pinterest.board_pins(token, board):
+        made = platform_time(pin.get("created_at"))
+        if made is not None and made >= since and (pin.get("title") or "").strip() == title.strip():
+            log.info("Pinterest: Pin %s was made by an earlier try", pin.get("id"))
+            return str(pin["id"])
+    return None
 
 
 PUBLISHERS = {"tiktok": publish_tiktok, "facebook": publish_facebook, "pinterest": publish_pinterest}

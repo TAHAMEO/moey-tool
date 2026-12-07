@@ -516,7 +516,7 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
                 if not schedule.publishing_allowed(db, "instagram"):
                     raise PublishError("Publishing was put on hold before the Reel went out; it keeps its time.",
                                        code="on_hold")
-        media_id = instagram.publish_container(token, ig_user, state["container_id"])
+        media_id = _publish_reel(prep, token, ig_user, state, caption)
         state["media_id"] = media_id
         _update(prep.publication_id, status="processing", external_id=media_id, upload_state=state)
     info = instagram.media_info(token, media_id)
@@ -526,6 +526,46 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
                     "timestamp": info.get("timestamp")}
     _finish(prep.publication_id, external_id=media_id, url=info["permalink"], verification=verification)
     return {"platform": "instagram", "media_id": media_id, "url": info["permalink"], "verification": verification}
+
+
+#: How long before a lost "publish" request a post it made may carry as its time (clocks differ a little).
+SENT_SLACK = timedelta(minutes=5)
+
+
+def platform_time(value: str | None) -> datetime | None:
+    """A platform's timestamp (``2026-11-18T12:00:00+0000``; UTC when it has no offset)."""
+    try:
+        parsed = datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=UTC) if parsed is not None and parsed.tzinfo is None else parsed
+
+
+def _publish_reel(prep: Prepared, token: str, ig_user: str, state: dict, caption: str) -> str:
+    """Publish the container, once. When an earlier try's answer was lost the Reel may already be
+    live, and publishing again would post it twice: look first (``_sent_reel``)."""
+    if state.get("publish_sent_at"):
+        found = _sent_reel(token, ig_user, state, caption)
+        if found:
+            log.info("Instagram: the Reel of publication %s went out on an earlier try (%s)", prep.publication_id, found)
+            return found
+    state["publish_sent_at"] = utcnow().isoformat()
+    _update(prep.publication_id, upload_state=state)
+    return instagram.publish_container(token, ig_user, state["container_id"])
+
+
+def _sent_reel(token: str, ig_user: str, state: dict, caption: str) -> str | None:
+    """The Reel an earlier, unanswered publish made, or None when it made none (the container is
+    still unpublished, so publishing it now can't make a second one)."""
+    if instagram.container_status(token, state["container_id"]).get("status_code") != "PUBLISHED":
+        return None
+    since = datetime.fromisoformat(state["publish_sent_at"]) - SENT_SLACK
+    for item in instagram.recent_media(token, ig_user):
+        posted = platform_time(item.get("timestamp"))
+        if posted is not None and posted >= since and (item.get("caption") or "").strip() == caption.strip():
+            return str(item["id"])
+    raise PublishError("Instagram says this Reel went out, but it isn't among the account's latest posts yet; "
+                       "CLIPFORGE looks again shortly.", code="unconfirmed", retryable=True)
 
 
 def _finish(publication_id: uuid.UUID, *, external_id: str, url: str, verification: dict,
