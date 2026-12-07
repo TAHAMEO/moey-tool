@@ -163,8 +163,10 @@ def _tiktok_posted(info: dict, publish_id: str, username: str | None, *, mode: s
     if posts:
         verification["post_id"] = posts[0]
         return tiktok.video_url(username, posts[0]), verification, posts
-    # TikTok gives no post id for a post only its creator sees (as an unaudited app's posts are).
-    verification["note"] = "Posted privately (only you can see it) — TikTok hides an unaudited app's posts."
+    # TikTok gives no post id for a post that isn't public (as an unaudited app's direct posts aren't).
+    verification["note"] = (
+        "Posted from your TikTok inbox. TikTok gives no link to it, so its numbers aren't collected."
+        if mode == "draft" else "Posted privately (only you can see it) — TikTok hides an unaudited app's posts.")
     return (f"https://www.tiktok.com/@{username}" if username else "https://www.tiktok.com/"), verification, posts
 
 
