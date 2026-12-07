@@ -209,6 +209,12 @@ def _publish_step(db: Session, privacy: str) -> dict[str, Any]:
         title = package.title if package is not None else None
         return _step("publish", "Publish your first Short",
                      f"First post: {_quote(title)} on {display_name(first.platform)}.", done=True)
+    inbox = db.execute(select(OutputPackage).where(OutputPackage.status == "in_inbox")
+                       .order_by(OutputPackage.updated_at.desc()).limit(1)).scalars().first()
+    if inbox is not None:  # sent as a draft: the owner posts it from the TikTok app
+        return _step("publish", "Publish your first Short",
+                     f"{_quote(inbox.title)} is in your TikTok inbox: open TikTok to finish posting it.",
+                     state="working")
     waiting = _waiting_for_approval(db)
     if waiting:
         return _step("publish", "Publish your first Short",

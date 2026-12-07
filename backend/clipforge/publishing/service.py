@@ -159,7 +159,7 @@ def prepare(package_id: uuid.UUID) -> Prepared:
             asset.sha256 = sha256_file(path)
         key = idempotency_key(package.platform, account.id, asset.sha256)
         publication = db.execute(select(Publication).where(Publication.idempotency_key == key)).scalar_one_or_none()
-        if publication is not None and publication.status == "published":
+        if publication is not None and publication.status in schedule.SENT:
             return Prepared(package.id, package.platform, account.id, path, asset.sha256, publication.id, duplicate=True)
         uploaded = publication is not None and bool((publication.upload_state or {}).get("video_id"))
         # Posts with an owner-chosen time were checked against the daily limit when they were scheduled;
@@ -568,22 +568,27 @@ def _sent_reel(token: str, ig_user: str, state: dict, caption: str) -> str | Non
                        "CLIPFORGE looks again shortly.", code="unconfirmed", retryable=True)
 
 
-def _finish(publication_id: uuid.UUID, *, external_id: str, url: str, verification: dict,
-            published_at: datetime | None = None, collect: bool = True) -> None:
+def _finish(publication_id: uuid.UUID, *, external_id: str, url: str | None, verification: dict,
+            published_at: datetime | None = None, collect: bool = True, status: str = "published") -> None:
+    """Record what the platform confirmed: ``published``, or ``in_inbox`` for a TikTok draft the
+    creator still has to post from the app (``published_at`` is then when it reached the inbox)."""
     from . import schedule
 
     with session_scope() as db:
         publication = db.get(Publication, publication_id)
-        publication.status = "published"
+        if publication.status == schedule.IN_INBOX and status == "published":
+            publication.published_at = None  # the creator posted it now, not when it reached the inbox
+        publication.status = status
         publication.external_id = external_id
         publication.external_url = url
         publication.published_at = publication.published_at or published_at or utcnow()
         publication.verification = verification
         publication.last_error = None
         package = db.get(OutputPackage, publication.package_id)
-        package.status = "published"
+        package.status = status
         clip = db.get(Clip, package.clip_id)
         project = db.get(Project, clip.project_id)
+        collect = collect and status == "published"  # nothing to measure in an inbox
         offsets = app_settings.get_section(db, "analytics").collection_offsets_hours if collect else []
         from ..jobs import queue
 
@@ -592,7 +597,10 @@ def _finish(publication_id: uuid.UUID, *, external_id: str, url: str, verificati
                           run_after=publication.published_at + timedelta(hours=hours), project_id=project.id,
                           dedupe_key=f"analytics:{publication.id}:{hours}", priority=180, max_attempts=4)
         schedule.refresh_project_status(db, project.id)
-        log.info("Published %s %s -> %s", publication.platform, package.id, url)
+        if status == "published":
+            log.info("Published %s %s -> %s", publication.platform, package.id, url)
+        else:
+            log.info("Sent %s %s to the creator's inbox (%s)", publication.platform, package.id, external_id)
 
 
 def platform_video(path: Path, package_id: uuid.UUID) -> Path:
@@ -613,10 +621,9 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
         with session_scope() as db:
             publication = db.get(Publication, prep.publication_id)
             package = db.get(OutputPackage, prep.package_id)
-            if package.status != "published":
-                package.status = "published"
-            return {"platform": prep.platform, "duplicate": True, "url": publication.external_url,
-                    "external_id": publication.external_id}
+            package.status = publication.status  # published, or still in the creator's TikTok inbox
+            return {"platform": prep.platform, "duplicate": True, "status": publication.status,
+                    "url": publication.external_url, "external_id": publication.external_id}
     prep.video_path = platform_video(prep.video_path, prep.package_id)
     from . import social_publish
 

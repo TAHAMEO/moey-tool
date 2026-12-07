@@ -67,7 +67,8 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 - **TikTok**: apps that haven't passed TikTok's audit can only post privately (and TikTok may require
   the account itself to be private); *Send to my TikTok inbox* (default) works for every app — you
-  finish posting in the TikTok app. TikTok and Instagram offer apps no trending feed, so Full
+  finish posting in the TikTok app. Such a draft shows *in your TikTok inbox* until TikTok reports it
+  posted; CLIPFORGE asks for a week, so a draft posted later than that keeps that label. TikTok and Instagram offer apps no trending feed, so Full
   automation reads trends from YouTube and Pinterest only.
 - **Twitch** has no API for uploading videos: it can't be a publishing target (its past broadcasts and
   clips work as sources).

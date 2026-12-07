@@ -106,7 +106,8 @@ def _failed_jobs(db: Session, days: int) -> list[dict]:
 
 def _publishing(db: Session) -> list[dict]:
     rows = db.execute(select(Publication, OutputPackage).join(OutputPackage, OutputPackage.id == Publication.package_id)
-                      .where(Publication.status != "published").order_by(Publication.updated_at.desc()).limit(50)).all()
+                      .where(Publication.status.notin_(("published", "in_inbox")))
+                      .order_by(Publication.updated_at.desc()).limit(50)).all()
     return [{"publication": str(pub.id), "platform": pub.platform, "status": pub.status, "attempts": pub.attempts,
              "package_status": pkg.status, "force": pkg.force, "scheduled_at": pkg.scheduled_at,
              "last_error": redact(pub.last_error or ""), "updated_at": pub.updated_at} for pub, pkg in rows]

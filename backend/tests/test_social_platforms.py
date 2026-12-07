@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from clipforge.config import get_settings
 from clipforge.db.base import session_scope, utcnow
-from clipforge.db.models import Job, Publication, SocialAccount, Source
+from clipforge.db.models import Clip, Job, OutputPackage, Project, Publication, SocialAccount, Source
 from clipforge.ingestion import public_download, resolver
 from clipforge.ingestion.urls import detect
 from clipforge.jobs.worker import Worker
@@ -136,15 +136,50 @@ def test_sign_in_needs_https_or_the_relay(owner_client, social, monkeypatch):
 def test_tiktok_draft_goes_to_the_inbox_in_chunks(social, tmp_path):
     _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh", "expires_at": _later()},
              {"username": "moey"})
-    job = _publish(_make_package(tmp_path, "tiktok"))
-    assert job.status == "completed", job.error
+    package_id = _make_package(tmp_path, "tiktok")
+    with session_scope() as db:  # its clips are ready, as after a real run
+        db.get(Project, db.get(Clip, db.get(OutputPackage, package_id).clip_id).project_id).status = "ready"
+    job = _publish(package_id)
+    assert job.status == "completed" and job.status_label == "In your TikTok inbox", job.error
     upload = next(iter(social.tiktok_uploads.values()))
     assert upload["direct"] is False and upload["post_info"] is None  # inbox: the creator finishes in TikTok
     assert upload["received"] == upload["source"]["video_size"] and upload["ranges"][0].startswith("bytes 0-")
+    # Not published: the creator still has to post it from the TikTok app.
     pub = _publication()
-    assert pub.status == "published" and pub.verification["draft"] is True
+    assert pub.status == "in_inbox" and pub.verification["draft"] is True and pub.external_url is None
     with session_scope() as db:
+        package = db.get(OutputPackage, package_id)
+        assert package.status == "in_inbox"
+        assert db.get(Project, db.get(Clip, package.clip_id).project_id).status_label == "In your TikTok inbox"
         assert not db.execute(select(Job).where(Job.type == "analytics.collect")).scalars().all()  # nothing to measure yet
+    # Publishing it again sends nothing: it is in the inbox already.
+    again = _publish(package_id)
+    assert again.status == "completed" and again.status_label == "Already in your TikTok inbox"
+    assert len(social.tiktok_uploads) == 1
+
+    # Until the creator posts it, the check finds it still waiting.
+    assert social_publish.check_tiktok_inbox() == {"checked": 1, "posted": 0, "errors": 0}
+    assert _publication().status == "in_inbox"
+    upload["posted_from_inbox"] = True  # the creator posts it in the TikTok app
+    assert social_publish.check_tiktok_inbox() == {"checked": 1, "posted": 1, "errors": 0}
+    pub = _publication()
+    assert pub.status == "published" and pub.verification["from_inbox"] is True
+    assert pub.external_url == "https://www.tiktok.com/@moey/video/7400000000000000001"
+    with session_scope() as db:
+        package = db.get(OutputPackage, package_id)
+        assert package.status == "published"
+        assert db.get(Project, db.get(Clip, package.clip_id).project_id).status_label == "Published"
+        assert db.execute(select(Job).where(Job.type == "analytics.collect")).scalars().all()  # numbers from now on
+    assert social_publish.check_tiktok_inbox() == {"checked": 0, "posted": 0, "errors": 0}  # nothing left to ask
+
+
+def test_tiktok_inbox_drafts_are_asked_about_for_a_week(social, tmp_path):
+    _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh", "expires_at": _later()},
+             {"username": "moey"})
+    assert _publish(_make_package(tmp_path, "tiktok")).status == "completed"
+    later = utcnow() + timedelta(days=social_publish.INBOX_CHECK_DAYS, minutes=1)
+    assert social_publish.check_tiktok_inbox(now=later) == {"checked": 0, "posted": 0, "errors": 0}
+    assert _publication().status == "in_inbox"  # still honest: sent to the inbox, never seen posted
 
 
 def test_tiktok_direct_post_with_the_owners_privacy_choice(social, tmp_path):
@@ -219,12 +254,33 @@ def test_facebook_reel_on_a_page(social, tmp_path):
 def test_pinterest_video_pin_on_the_chosen_board(social, tmp_path):
     _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()},
              {"board_id": "b-2", "boards": [{"id": "b-2", "name": "Tips"}]})
+    social.pinterest_hide_pins = 1  # Pinterest is a moment slow to show the new Pin
     job = _publish(_make_package(tmp_path, "pinterest"))
     assert job.status == "completed", job.error
     pin = social.pins[0]
     assert pin["board_id"] == "b-2" and pin["title"] == "Never compete on price #shorts"[:100]
     assert pin["media_source"]["cover_image_key_frame_time"] == 0
-    assert _publication().external_url == f"https://www.pinterest.com/pin/{pin['id']}/"
+    publication = _publication()
+    assert publication.external_url == f"https://www.pinterest.com/pin/{pin['id']}/"
+    # Read back from Pinterest before it counts as published.
+    reads = [r for r in social.requests if r["path"] == f"/v5/pins/{pin['id']}"]
+    assert len(reads) == 2 and publication.verification["created_at"] == pin["created_at"]
+
+
+def test_a_pin_pinterest_does_not_show_is_not_counted_as_published(social, tmp_path):
+    _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()},
+             {"board_id": "b-2", "boards": [{"id": "b-2", "name": "Tips"}]})
+    social.pinterest_hide_pins = social_publish.PIN_CHECKS
+    job = _publish(_make_package(tmp_path, "pinterest"))
+    assert job.status == "queued" and "doesn't show the new Pin" in job.error["message"]  # checked again later
+    publication = _publication()
+    assert publication.status == "processing" and publication.external_id == social.pins[0]["id"]
+    with session_scope() as db:
+        db.get(Job, job.id).run_after = utcnow()
+    Worker(["default"], worker_id="pin-check").run(max_jobs=1)
+    with session_scope() as db:
+        assert db.get(Job, job.id).status == "completed"
+    assert len(social.pins) == 1 and _publication().status == "published"  # the same Pin, not a second one
 
 
 def test_a_pin_whose_answer_was_lost_is_not_pinned_twice(social, tmp_path):

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
-import { api, platformName } from "@/lib/api";
+import { api, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Clip } from "@/lib/types";
 import { EditorialPanel, VisualPanel } from "./EditorialPanel";
@@ -256,7 +256,7 @@ function Variants({ clip, onChanged }: { clip: Clip; onChanged: () => void }) {
   async function use(v: (typeof variants)[number]) {
     try {
       for (const pkg of clip.packages) {
-        if (pkg.status === "published") continue;
+        if (wentOut(pkg.status)) continue;
         const body = pkg.platform === "youtube"
           ? { title: `${v.title} #shorts`.slice(0, 100), description: v.youtube_description }
           : { caption: v.instagram_caption, hashtags: v.hashtags.instagram };

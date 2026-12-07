@@ -130,6 +130,14 @@ def create_pin(token: str, *, board_id: str, media_id: str, title: str, descript
     return _json(request("pinterest", "POST", _api("/v5/pins"), json=body, headers=_auth(token), idempotent=False))
 
 
+def get_pin(token: str, pin_id: str) -> dict | None:
+    """A Pin as Pinterest shows it (board, link, when it was made), or None when it has no such Pin."""
+    response = request("pinterest", "GET", _api(f"/v5/pins/{pin_id}"), headers=_auth(token))
+    if response.status_code == 404:
+        return None
+    return _json(response)
+
+
 def board_pins(token: str, board_id: str, *, page_size: int = 25) -> list[dict]:
     """The board's latest Pins."""
     data = _json(request("pinterest", "GET", _api(f"/v5/boards/{board_id}/pins"), params={"page_size": page_size},

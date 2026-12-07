@@ -142,7 +142,8 @@ export default function TodayPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Posted" value={report.summary.posted} icon={<Send className="size-4" />}
-              hint={report.summary.views !== null ? `${report.summary.views.toLocaleString()} views so far` : "Shorts that went out"} />
+              hint={report.summary.in_inbox ? `${plural(report.summary.in_inbox, "draft")} in your TikTok inbox`
+                : report.summary.views !== null ? `${report.summary.views.toLocaleString()} views so far` : "Shorts that went out"} />
             <Stat label="Didn't work" value={report.summary.failed} icon={<XCircle className="size-4" />}
               hint={report.summary.failed ? "see below for what to do" : report.failed.length ? "all fixed since" : "nothing failed"} />
             <Stat label="Shorts made" value={report.summary.shorts_made} icon={<Clapperboard className="size-4" />}

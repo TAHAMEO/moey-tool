@@ -647,7 +647,7 @@ def repoint_packages(db, clip_id: uuid.UUID) -> int:
         .order_by(MediaAsset.created_at.desc())).scalars() if asset_present(a)), None)
     changed = 0
     for package in db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip_id)).scalars():
-        if package.render_id == vertical.id or package.status == "published":
+        if package.render_id == vertical.id or package.status in ("published", "in_inbox"):
             continue
         if schedule.remote_publication(db, package.id) is not None:
             continue  # already uploaded to YouTube, waiting for its time

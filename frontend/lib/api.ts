@@ -248,3 +248,9 @@ export function platformName(key?: string | null): string {
   if (!key) return "";
   return PLATFORM_NAMES[key] ?? key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
+
+/** The platform has this post: published, or a TikTok draft waiting in the creator's inbox.
+ *  Either way it is never sent again. */
+export function wentOut(status: string): boolean {
+  return status === "published" || status === "in_inbox";
+}

@@ -10,7 +10,7 @@ import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, ErrorState, LinkButton, Modal, Skeleton, Toggle } from "@/components/ui";
 import { ClipCard } from "@/components/videos/ClipCard";
 import { ChapterList } from "@/components/videos/EditorialPanel";
-import { api, formatDate, platformName } from "@/lib/api";
+import { api, formatDate, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AllSettings, ForcePublishResult, JobDetail, ProjectDetail } from "@/lib/types";
@@ -74,12 +74,12 @@ export default function ProjectPage() {
   const running = workflow && ["queued", "running", "waiting", "paused"].includes(workflow.status);
   const access = project.access;
 
-  // Clips that can still go out (a package not yet published).
-  const publishable = project.clips.filter((c) => c.packages.some((p) => p.status !== "published"));
+  // Clips that can still go out (a package not yet published, nor waiting in the TikTok inbox).
+  const publishable = project.clips.filter((c) => c.packages.some((p) => !wentOut(p.status)));
   const platformsOf = [...new Set(project.clips.filter((c) => picked.has(c.id)).flatMap((c) => c.packages.map((p) => p.platform)))];
   const chosenPlatforms = forcePlatforms ?? platformsOf;
   const forceCount = project.clips.filter((c) => picked.has(c.id))
-    .flatMap((c) => c.packages).filter((p) => p.status !== "published" && chosenPlatforms.includes(p.platform)).length;
+    .flatMap((c) => c.packages).filter((p) => !wentOut(p.status) && chosenPlatforms.includes(p.platform)).length;
 
   function pick(clipId: string, value: boolean) {
     setPicked((prev) => { const next = new Set(prev); if (value) next.add(clipId); else next.delete(clipId); return next; });
@@ -224,7 +224,7 @@ export default function ProjectPage() {
         {project.clips.map((clip) => (
           <ClipCard key={clip.id} clip={clip} onChanged={reload} technical={technical} forceEnabled={forceOn}
             selected={picked.has(clip.id)}
-            onSelect={canForce && clip.packages.some((p) => p.status !== "published") ? (v) => pick(clip.id, v) : undefined} />
+            onSelect={canForce && clip.packages.some((p) => !wentOut(p.status)) ? (v) => pick(clip.id, v) : undefined} />
         ))}
         {!running && project.clips.length === 0 && project.errors.length === 0 && (
           <p className="text-sm text-muted">No clips were produced for this project.</p>

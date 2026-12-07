@@ -178,21 +178,21 @@ def _posted(db: Session, start: datetime, end: datetime) -> list[dict[str, Any]]
     rows = db.execute(select(Publication, OutputPackage, Clip)
                       .join(OutputPackage, OutputPackage.id == Publication.package_id)
                       .join(Clip, Clip.id == OutputPackage.clip_id)
-                      .where(Publication.status == "published", Publication.published_at >= start,
+                      .where(Publication.status.in_(("published", "in_inbox")), Publication.published_at >= start,
                              Publication.published_at < end)
                       .order_by(Publication.published_at)).all()
     items = []
     for publication, package, clip in rows:
         account = db.get(SocialAccount, publication.account_id) if publication.account_id else None
-        verification = publication.verification or {}
         note = tag = None
-        if verification.get("draft"):
+        if publication.status == "in_inbox":  # sent, but the creator still posts it from the TikTok app
             note, tag = "In your TikTok inbox: open TikTok to finish posting.", "draft in your TikTok inbox"
         elif publication.platform == "youtube" and package.privacy == "private":
             note, tag = "Private: only you can see it. Change new posts in Settings → Publishing.", "private"
         elif publication.platform == "youtube" and package.privacy == "unlisted":
             note, tag = "Unlisted: only people with the link can see it.", "unlisted"
-        items.append({"title": package.title or clip.title or "Untitled", "platform": publication.platform,
+        items.append({"title": package.title or clip.title or "Untitled", "status": publication.status,
+                      "platform": publication.platform,
                       "platform_name": display_name(publication.platform),
                       "account": (account.display_name or None) if account else None,
                       "url": publication.external_url, "at": publication.published_at, "note": note, "tag": tag,
@@ -223,7 +223,7 @@ def _failed(db: Session, start: datetime, end: datetime) -> list[dict[str, Any]]
             project_id = clip.project_id if clip is not None else job.project_id
             fix = POST_FIXES.get(code, TRY_AGAIN)
             # Fixed since: it went out (or is on its way) after all.
-            resolved = package is None or package.status in ("published", "scheduled", "approved") \
+            resolved = package is None or package.status in ("published", "in_inbox", "scheduled", "approved") \
                 or bool(_active_publish(db, package_id))
             item = {"kind": "post", "title": (package.title if package else None) or (clip.title if clip else None)
                     or "A post", "platform": package.platform if package else None,
@@ -384,6 +384,8 @@ def headline(summary: dict[str, int], is_today: bool) -> str:
     parts = []
     if summary["posted"]:
         parts.append(_plural(summary["posted"], "Short") + " posted")
+    if summary.get("in_inbox"):
+        parts.append(_plural(summary["in_inbox"], "draft") + " sent to your TikTok inbox")
     if summary["failed_posts"]:
         parts.append(_plural(summary["failed_posts"], "post") + " failed")
     if summary["shorts_made"]:
@@ -412,7 +414,8 @@ def build(db: Session, *, day: date | None = None, zone: ZoneInfo, now: datetime
     needs_you = _needs_you(db, now) if is_today else []
     views = [p["views"] for p in posted if p["views"] is not None]
     summary = {
-        "posted": len(posted),
+        "posted": sum(1 for p in posted if p["status"] == "published"),
+        "in_inbox": sum(1 for p in posted if p["status"] == "in_inbox"),  # the creator still posts these
         "failed_posts": sum(1 for f in failed if f["kind"] == "post" and not f["resolved"]),
         "failed_videos": sum(1 for f in failed if f["kind"] == "video" and not f["resolved"]),
         "failed": sum(1 for f in failed if not f["resolved"]),

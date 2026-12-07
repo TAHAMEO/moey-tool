@@ -27,10 +27,11 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
   const [busy, setBusy] = useState(false);
   const youtube = pkg.platform === "youtube";
   const published = pkg.publications.find((p) => p.status === "published");
+  const inInbox = pkg.status === "in_inbox"; // a TikTok draft: the creator posts it from the TikTok app
   const scheduled = pkg.status === "scheduled";
   const missed = pkg.status === "missed";
   const waitingOnYouTube = pkg.publications.find((p) => p.status === "scheduled" || p.status === "held");
-  const forced = Boolean(pkg.force) && !published;
+  const forced = Boolean(pkg.force) && !published && !inInbox;
   const job = pkg.publish_job;
   const nextTry = job?.run_after && new Date(job.run_after).getTime() > Date.now() + 30_000 ? job.run_after : null;
 
@@ -114,7 +115,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
           {forced && <Badge tone="warning">force publish</Badge>}
           <Badge tone="neutral">{pkg.metadata_method.replace("_", " ")}</Badge>
         </div>
-        <StatusBadge label={missed ? "missed its time" : pkg.status.replace("_", " ")} />
+        <StatusBadge label={missed ? "missed its time" : inInbox ? "in your TikTok inbox" : pkg.status.replace("_", " ")} />
       </div>
       {forced && (
         <div className="mb-3 rounded-xl bg-warning-soft px-3 py-2.5 text-[13px] text-text">
@@ -133,6 +134,14 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
               {scheduled && <Button size="sm" variant="ghost" loading={busy} onClick={unschedule}>Stop</Button>}
             </div>
           )}
+        </div>
+      )}
+      {inInbox && (
+        <div role="status" className="mb-3 rounded-xl bg-warning-soft px-3 py-2.5 text-[13px] text-text">
+          <p className="font-medium">In your TikTok inbox — not posted yet</p>
+          <p className="mt-0.5 text-[12px] text-muted">
+            Open TikTok to finish posting it. CLIPFORGE marks it published once TikTok says it&apos;s posted (it checks for a week).
+          </p>
         </div>
       )}
       {!forced && (scheduled || missed) && (
@@ -184,13 +193,13 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button size="sm" variant="secondary" loading={saving} onClick={save} disabled={!can("editor")}>Save</Button>
-        {!published && !scheduled && !missed && (
+        {!published && !inInbox && !scheduled && !missed && (
           <>
             <Button size="sm" icon={<Send className="size-3.5" />} onClick={() => openPublish("now")} disabled={!can("editor")}>Publish…</Button>
             <Button size="sm" variant="secondary" icon={<CalendarClock className="size-3.5" />} onClick={() => openPublish("later")} disabled={!can("editor")}>Schedule…</Button>
           </>
         )}
-        {!published && !forced && (can("admin") || (can("editor") && forceEnabled)) && (
+        {!published && !inInbox && !forced && (can("admin") || (can("editor") && forceEnabled)) && (
           <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} loading={busy} onClick={forcePublish} disabled={!can("editor")}>Force publish</Button>
         )}
         {published?.url && (
@@ -202,7 +211,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
       {pkg.publications.map((pub) => (
         <div key={pub.id} className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-[12px]">
           <div className="flex items-center justify-between">
-            <StatusBadge label={pub.status === "held" ? "uploaded, private" : pub.status} />
+            <StatusBadge label={pub.status === "held" ? "uploaded, private" : pub.status === "in_inbox" ? "in your TikTok inbox" : pub.status} />
             <span className="text-faint">{pub.published_at ? formatDate(pub.published_at) : pub.scheduled_at ? `goes live ${formatWhen(pub.scheduled_at)}` : ""}</span>
           </div>
           {pub.last_error && <p className="mt-1 text-danger">{pub.last_error}</p>}

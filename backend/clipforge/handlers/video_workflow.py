@@ -638,7 +638,8 @@ def recent_fingerprints(db, platform: str, *, exclude_clip, limit: int) -> list:
                       .join(OutputPackage, OutputPackage.id == Publication.package_id)
                       .join(Clip, Clip.id == OutputPackage.clip_id)
                       .join(Render, Render.id == OutputPackage.render_id, isouter=True)
-                      .where(Publication.status == "published", Publication.platform == platform, Clip.id != exclude_clip)
+                      .where(Publication.status.in_(("published", "in_inbox")), Publication.platform == platform,
+                             Clip.id != exclude_clip)
                       .order_by(Publication.published_at.desc()).limit(limit * 2)).all()
     out, seen = [], set()
     for pub, package, clip, render in rows:
@@ -781,8 +782,12 @@ def live_node(state: VideoState, config) -> VideoState:
 
 
 def finalize_node(state: VideoState, config) -> VideoState:
+    from ..publishing import schedule
+
     attempts = state.get("published") or []
     succeeded = [p for p in attempts if p["status"] == "completed"]
+    # TikTok drafts went to the creator's inbox: they post them from the app, so they aren't published yet.
+    inbox = sum((p.get("result") or {}).get("status") == "in_inbox" for p in succeeded)
     with session_scope() as db:
         project = db.get(Project, uuid.UUID(state["project_id"]))
         clip_count = len(db.execute(select(Clip.id).where(Clip.project_id == project.id)).all())
@@ -794,11 +799,17 @@ def finalize_node(state: VideoState, config) -> VideoState:
             project.status, project.status_label = "ready", "Clips ready"
         elif all(p["status"] == "scheduled" for p in attempts):
             project.status, project.status_label = "scheduled", "Publishing scheduled"
-        elif len(succeeded) == len(attempts):
+        elif len(succeeded) == len(attempts) and not inbox:
             project.status, project.status_label = "published", "Published"
+        elif inbox and len(succeeded) == inbox:  # nothing posted yet; what went out waits in the TikTok inbox
+            failed = len(attempts) - len(succeeded)
+            project.status = "ready"
+            project.status_label = schedule.sent_label(0, inbox, f"{failed} failed" if failed else "")
         else:
+            failed = len(attempts) - len(succeeded)
             project.status = "partially_published"
-            project.status_label = f"Published {len(succeeded)}, {len(attempts) - len(succeeded)} failed"
+            project.status_label = schedule.sent_label(len(succeeded) - inbox, inbox, f"{failed} failed" if failed else "") \
+                if inbox else f"Published {len(succeeded)}, {failed} failed"
         if (project.request or {}).get("batch_id"):
             from ..batches import service as batches
             from ..db.models import Batch

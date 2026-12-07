@@ -108,7 +108,8 @@ urgent thing):
   another way (the post went out later, or another try of the same video was made), it stays in the
   list marked *Fixed*, so you can still see what happened.
 - **Posted** — each Short that went out: where, when, *private* / *unlisted* / *draft in your TikTok
-  inbox* (open TikTok to finish posting), views so far and a link to it.
+  inbox* (open TikTok to finish posting), views so far and a link to it. Drafts in your TikTok
+  inbox are counted apart from posted Shorts until you post them.
 - **Videos and Shorts** — videos added and Shorts made that day.
 - **Coming up** (today only) — posts scheduled for the next 24 hours.
 - **Full automation** — how often it ran, what it picked and why, and any run that failed.
@@ -140,8 +141,11 @@ Every source you've sent, newest first, filterable by *In progress*, *Ready*, *P
 - **Adjust** — change the start/end or the caption style and re-render.
 - **Packages** — the YouTube title, description, tags and visibility, and the Instagram caption
   and hashtags. Edit, save, then **Publish…** (now) or **Schedule…** (an exact date and time —
-  see *Scheduling* below). A video is marked *published* only after the platform confirms it;
-  uploading the same file twice is blocked. When the answer to "post it" is lost on the way back
+  see *Scheduling* below). A video is marked *published* only after the platform confirms it
+  (a new Pinterest Pin is read back from Pinterest first); uploading the same file twice is
+  blocked. A TikTok draft sent to your TikTok inbox shows *in your TikTok inbox*, not published:
+  open TikTok to finish posting it. CLIPFORGE asks TikTok about it for a week and marks it
+  published (and starts collecting its views) once TikTok says it's posted. When the answer to "post it" is lost on the way back
   (a timeout, a server error), CLIPFORGE looks on Instagram or Pinterest for the post before it
   tries again, so a bad connection can't post a clip twice.
 - **Results** — views, likes, comments and more as the platform reports them. Metrics a platform

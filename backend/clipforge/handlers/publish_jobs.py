@@ -85,7 +85,10 @@ def _publish(ctx: JobContext, package_id: uuid.UUID) -> dict:
         raise PermanentError(str(exc), code=exc.code, label=label) from exc
     if result.get("scheduled_at"):
         return {"_label": "Scheduled", **result}
-    label = "Already published" if result.get("duplicate") else "Published"
+    if result.get("status") == schedule.IN_INBOX:  # a TikTok draft: the creator posts it from the app
+        label = "Already in your TikTok inbox" if result.get("duplicate") else "In your TikTok inbox"
+    else:
+        label = "Already published" if result.get("duplicate") else "Published"
     return {"_label": label, **result}
 
 

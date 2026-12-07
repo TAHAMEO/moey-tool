@@ -75,7 +75,7 @@ def set_title(db: Session, clip: Clip, title: str, *, platform: str | None = Non
     for package in db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip.id)).scalars():
         if platform and platform != "all" and package.platform != platform:
             continue
-        if package.status in ("published", "publishing"):
+        if package.status in ("published", "in_inbox", "publishing"):
             continue
         if package.platform == "youtube":
             suffix = " #shorts" if package.title.endswith("#shorts") and len(title) <= 92 else ""

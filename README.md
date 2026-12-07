@@ -63,7 +63,8 @@ Instagram accounts, then learns from the results.
 - **Real publishing.** YouTube Data API (resumable upload, caption track, thumbnail, playlist,
   processing verification, quota tracking) and the Instagram API with Instagram Login (Reels,
   container polling, publishing limits). A video is marked *published* only after the platform
-  confirms it; duplicate uploads are blocked. Also TikTok (inbox drafts or direct posts), Facebook
+  confirms it; duplicate uploads are blocked. Also TikTok (direct posts, or inbox drafts that count
+  as published only once you post them in TikTok), Facebook
   Page Reels and Pinterest video Pins, with several accounts per platform. Accounts connect with one
   click (sign-in pop-up); see [ONE_CLICK_CONNECT.md](docs/ONE_CLICK_CONNECT.md).
 - **Full automation.** Reads trends (YouTube, Pinterest), makes Shorts from your videos or from
