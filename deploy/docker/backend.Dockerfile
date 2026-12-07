@@ -57,6 +57,8 @@ RUN groupadd --system --gid 10001 clipforge \
 
 COPY --from=build /opt/venv /opt/venv
 COPY --from=build /app/backend /app/backend
+# The version Settings → About and the error report show (otherwise "development").
+COPY VERSION /app/VERSION
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \

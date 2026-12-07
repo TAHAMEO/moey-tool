@@ -23,7 +23,7 @@ def test_quota_status_counts_what_used_it_and_how_many_shorts_fit(db):
     status = google.quota_status(db)
     assert status["used"] == 1600 + 400 + 50 + 200 and status["remaining"] == 10_000 - status["used"]
     assert status["by_operation"] == {"videos.insert": 1600, "captions.insert": 400, "search.list": 200, "thumbnails.set": 50}
-    assert list(status["by_operation"])[0] == "videos.insert"  # biggest first
+    assert next(iter(status["by_operation"])) == "videos.insert"  # biggest first
     assert google.UPLOAD_COST == 1600 + 400 + 50 + 50 + 4
     assert status["uploads_left"] == status["remaining"] // google.UPLOAD_COST == 3
     assert status["warning"] is None
@@ -44,7 +44,7 @@ def test_daily_quota_can_be_raised(db):
     app_settings.update_section(db, "publishing", {"youtube_daily_quota": 50_000})
     assert google.quota_remaining(db) == 50_000
     assert google.quota_status(db)["uploads_left"] == 50_000 // google.UPLOAD_COST
-    with pytest.raises(Exception):
+    with pytest.raises(app_settings.SettingsError):
         app_settings.update_section(db, "publishing", {"youtube_daily_quota": 10})
 
 

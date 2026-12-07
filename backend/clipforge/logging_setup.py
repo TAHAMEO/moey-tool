@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import collections
+import contextlib
 import logging
 import re
 import sys
@@ -41,10 +42,8 @@ class RecentLines(logging.Handler):
         self.lines: collections.deque[str] = collections.deque(maxlen=size)
 
     def emit(self, record: logging.LogRecord) -> None:
-        try:
+        with contextlib.suppress(Exception):  # logging must never fail the caller
             self.lines.append(self.format(record))
-        except Exception:  # noqa: BLE001 - logging must never fail the caller
-            pass
 
 
 RECENT = RecentLines()

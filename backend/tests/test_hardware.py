@@ -169,7 +169,7 @@ def _fake_engine(monkeypatch, loads: list[str]):
         word, start, end, probability = " hello", 0.1, 0.4, 0.9
 
     class Segment:
-        words = [Word()]
+        words = (Word(),)
 
     class Model:
         def __init__(self, device):
@@ -233,7 +233,7 @@ def test_speech_moves_to_the_processor_when_the_card_fails(monkeypatch, tmp_path
         word, start, end, probability = " hello", 0.1, 0.4, 0.9
 
     class Segment:
-        words = [Word()]
+        words = (Word(),)
 
     class Model:
         def __init__(self, device):

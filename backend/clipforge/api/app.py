@@ -19,11 +19,13 @@ API_PREFIX = "/api"
 
 
 def create_app() -> FastAPI:
+    from ..services.error_report import app_version
+
     settings = get_settings()
     configure_logging(settings.log_level)
     app = FastAPI(
         title="CLIPFORGE AI",
-        version="0.1.0",
+        version=app_version(),
         docs_url=None if settings.is_production else f"{API_PREFIX}/docs",
         redoc_url=None,
         openapi_url=None if settings.is_production else f"{API_PREFIX}/openapi.json",

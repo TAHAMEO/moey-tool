@@ -328,7 +328,7 @@ def _run(account_id: uuid.UUID, mode: str, *, on_step: Callable[[str], None] | N
         steps.failed(stop.step, str(stop))
         return {"ok": False, "platform": platform, "mode": mode, "steps": steps.items, "reconnect": stop.reconnect,
                 "summary": f"Not working: {stop}", "left_behind": left_behind}
-    except Exception as exc:  # noqa: BLE001 - e.g. FFmpeg failed making the test video: report it plainly
+    except Exception as exc:
         log.exception("Account test failed")
         steps.failed("Test", f"Something went wrong on this PC: {str(exc)[:200]}")
         return {"ok": False, "platform": platform, "mode": mode, "steps": steps.items, "reconnect": False,

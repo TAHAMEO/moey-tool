@@ -24,9 +24,9 @@ from sqlalchemy.orm import Session
 from ...config import get_settings
 from ...db.base import get_db
 from ...db.models import OAuthState, SocialAccount
+from ...jobs import queue
 from ...platforms import apps, drive, facebook, google, instagram, pinterest, social, tiktok, youtube
 from ...platforms.http import PlatformError
-from ...jobs import queue
 from ...publishing import account_test, schedule
 from ...security.audit import audit
 from ...security.crypto import delete_secret, store_secret

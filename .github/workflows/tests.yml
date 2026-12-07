@@ -1,0 +1,83 @@
+# Runs the backend tests against real PostgreSQL (pgvector), Redis and FFmpeg, the linter, and the web
+# app's type check and production build. The slow suite (long media runs that need the 1.8 GB speech
+# model) is left out; run it locally with `uv run pytest -m slow`.
+name: Tests
+
+on:
+  push:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "VERSION"
+      - "installer/windows/clipforge.nsi"
+      - ".github/workflows/tests.yml"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: clipforge
+          POSTGRES_PASSWORD: clipforge_dev_pw  # the test database's own password (tests/conftest.py), not a secret
+          POSTGRES_DB: clipforge_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U clipforge -d clipforge_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: valkey/valkey:8-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: FFmpeg and the graphics libraries MediaPipe needs (as in deploy/docker/backend.Dockerfile)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg libegl1 libgles2 libgl1
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"  # the version the Docker image uses
+      - name: Install
+        working-directory: backend
+        run: uv sync --frozen --extra dev
+      - name: Lint
+        working-directory: backend
+        run: uv run ruff check clipforge tests
+      - name: Model files the tests use (MediaPipe), kept between runs
+        uses: actions/cache@v4
+        with:
+          path: var/models
+          key: models-${{ hashFiles('backend/clipforge/media/models.py') }}
+      - name: Tests
+        working-directory: backend
+        run: |
+          mkdir -p ../var/models
+          uv run pytest -q -m "not slow" -p no:cacheprovider
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build

@@ -44,7 +44,8 @@ REMOVED = "[removed]"
 
 
 def app_version() -> str:
-    """The installed version (the Windows installer writes app/VERSION), else "development"."""
+    """The version: the VERSION file next to ``backend/`` (the repository root; app/VERSION in the
+    Windows app; /app/VERSION in the Docker image), else "development"."""
     found = Path(__file__).resolve().parents[3] / "VERSION"  # app/VERSION next to app/backend
     try:
         return found.read_text(encoding="utf-8").strip() or "development"
@@ -145,7 +146,7 @@ def build(db: Session, checks: dict, *, days: int = 7) -> tuple[str, bytes]:
     jobs = _failed_jobs(db, days)
     pubs = _publishing(db)
     buffer = io.BytesIO()
-    dump = lambda data: json.dumps(data, indent=2, default=str, ensure_ascii=False)  # noqa: E731
+    dump = lambda data: json.dumps(data, indent=2, default=str, ensure_ascii=False)
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("report.txt", _summary(version, checks, jobs, pubs))
         archive.writestr("diagnostics.json", dump(scrub(checks)))

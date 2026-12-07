@@ -17,7 +17,6 @@ from typing import Self
 from urllib.parse import parse_qs, urlsplit
 
 
-
 def _iso_seconds(value: str) -> float:
     """ISO 8601 duration (PT1H2M3S) in seconds, as YouTube's videoDuration filter reads it."""
     m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", value or "")
