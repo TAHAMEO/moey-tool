@@ -247,14 +247,16 @@ export default function SchedulePage() {
 
       {data.recent.length > 0 && (
         <Card className="p-5">
-          <SectionHeader title="Recently posted" description="The last two weeks." />
+          <SectionHeader title="Recently posted" description="The last two weeks, with TikTok drafts waiting in your inbox." />
           <ul className="divide-y divide-border">
             {data.recent.map((post) => (
               <li key={post.package_id} className="flex items-center gap-3 py-2">
                 {post.platform === "youtube" ? <PlaySquare className="size-4 text-faint" /> : <Send className="size-4 text-faint" />}
                 <Link href={`/videos/${post.project_id}`} className="min-w-0 flex-1 truncate text-[13px] hover:text-primary">{post.title}</Link>
                 <span className="text-[12px] text-muted">{formatWhen(post.published_at)}</span>
-                <CheckCircle2 className="size-4 text-success" />
+                {post.status === "in_inbox"
+                  ? <Badge tone="warning">in your TikTok inbox</Badge>
+                  : <CheckCircle2 className="size-4 text-success" aria-label="Posted" />}
               </li>
             ))}
           </ul>
