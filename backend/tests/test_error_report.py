@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import zipfile
+from pathlib import Path
 
 from clipforge.db.base import session_scope
 from clipforge.db.models import Job, JobEvent
@@ -47,7 +48,8 @@ def test_report_zip_has_logs_failures_and_no_secrets(tmp_path, monkeypatch, owne
     assert {"report.txt", "diagnostics.json", "settings.json", "failed_jobs.json", "publishing.json",
             "logs/api.log", "logs/worker-media.log", "logs/api-recent.log"} <= names
     report = archive.read("report.txt").decode()
-    assert "Version: development" in report and "Failed jobs (last 7 days): 1" in report
+    version = (Path(__file__).resolve().parents[2] / "VERSION").read_text().strip()  # the repository's VERSION
+    assert f"Version: {version}" in report and "Failed jobs (last 7 days): 1" in report
     assert "YouTube refused the upload" in report and "database" in report
     settings = json.loads(archive.read("settings.json"))
     assert settings["publishing"]["force_publish"] is True
