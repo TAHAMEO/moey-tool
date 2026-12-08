@@ -1,22 +1,22 @@
-# Portfolio site
+# Relay Creative — portfolio site
 
-A single-page portfolio (plain HTML/CSS/JS, no build step). Open `index.html` in a browser, or deploy the `portfolio/` folder to Vercel/Netlify as a static site.
+A single-page portfolio (plain HTML/CSS/JS, no build step). Open `index.html` in a browser, or deploy the `portfolio/` folder as a static site (on Vercel set **Root Directory** to `portfolio`).
 
-## Make it yours
+## Before going live: contact details
 
-Search `index.html` for these placeholders and replace them:
+The contact details in `index.html` are placeholders. Search and replace:
 
-| Placeholder | Where |
+| Placeholder | What it is |
 |---|---|
-| `Your Name`, `YOU` | Title, hero, about, resume, footer (`YOU` is the logo; the big footer name is set in the script near the end: `[...'YOU']`) |
-| `you@example.com` | Email links |
-| `+00 000 0000000`, `wa.me/000000000000`, `tel:+000000000000` | Phone / WhatsApp |
-| `Your City`, `Your Country`, `Your University`, `Your Degree`, `20XX` | Location and education |
-| `Project One` … `Project Five` and their one-line descriptions | Work section |
-| `https://your-site.example/` | Canonical / Open Graph URL |
+| `hello@relaycreative.com` / `hello<br>@relaycreative.com` | Studio email (shown in the blue card, the Studio tab and the footer) |
+| `https://wa.me/000000000000` | WhatsApp link (country code + number, digits only) |
+| `+1 000 000 0000` | Phone number shown in the footer |
+| `https://instagram.com/` | Studio Instagram profile |
 
-Images to replace in `assets/images/`:
+## What's where
 
-- `portrait.svg` → your photo with a transparent background (update the `src` if you use `.webp`/`.png`)
-- `work/project-1.svg` … `project-5.svg` → screenshots of your projects
-- `favicon.svg` (in `assets/`) → your initial
+- `assets/brand/` — logo (`logo.svg`) and mark (`logo-mark.svg`); `assets/favicon.svg` is the mark.
+- `assets/work/` — photos, carousel slides, posters and the content calendar (WebP; `-sm` files are thumbnails, full size opens in the viewer).
+- `assets/reels/` — reels compressed to 540×960 MP4 with a poster frame each.
+
+Gallery items, carousels, reels and posters each carry a title and description in their `data-title` / `data-desc` attributes; the same text is used in the full-screen viewer.
