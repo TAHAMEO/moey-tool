@@ -1,0 +1,514 @@
+/*
+ * CLIPFORGE — "Customize theme" (the page at /appearance). An add-on on top of globals.css and theme-apple.css:
+ * nothing here applies until the person picks something, and it all hangs off attributes on <html>
+ * (set from localStorage by the script in app/layout.tsx and by lib/appearance.ts):
+ *
+ *   data-visual   the look: spatial (visionOS), aurora, three moods (rise, ignite, sunshine) or custom
+ *   data-icons    sidebar icons: tiles (the default, like iPhone Settings), duotone, line (outline → solid), classic
+ *   data-font     inter (the default), geist, jakarta
+ *   data-motion   smooth (the default), lively (a small spring), snappy
+ *
+ * Each look sets the same tokens in light and in dark mode: when you change one, change the other with it.
+ */
+
+/* ------------------------------------------------------------------ looks */
+
+/* "Your own colours" before the person picks any (the page writes their picks onto <html>). */
+:root {
+  --cv-main: #0a84ff;
+  --cv-glow: #ff6b9d;
+  --cv-s: 60;
+}
+
+/* Spatial (visionOS) */
+:root[data-visual="spatial"] {
+  --brand-1: #0a6cdf;
+  --brand-2: #5e5ce6;
+  --brand-3: #a43fd6;
+  --ink-top: #1c2131;
+  --ink-bottom: #0e1118;
+  --ink-primary: #7cc0ff;
+  --ambient: cf-drift 40s ease-in-out infinite alternate;
+}
+:root[data-visual="spatial"] {
+  --bg: #eceff5;
+  --primary: #0a6cdf;
+  --primary-hover: #0959b8;
+  --primary-soft: #e2edfc;
+  --aurora-1: rgba(10, 132, 255, 0.33);
+  --aurora-2: rgba(191, 90, 242, 0.27);
+  --aurora-3: rgba(255, 176, 110, 0.33);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual="spatial"]:not([data-theme="light"]) {
+    --bg: #0a0d13;
+    --primary: #4da3ff;
+    --primary-hover: #6cb4ff;
+    --primary-soft: #0f2540;
+    --aurora-1: rgba(10, 132, 255, 0.36);
+    --aurora-2: rgba(191, 90, 242, 0.24);
+    --aurora-3: rgba(48, 209, 88, 0.15);
+  }
+}
+:root[data-visual="spatial"][data-theme="dark"] {
+  --bg: #0a0d13;
+  --primary: #4da3ff;
+  --primary-hover: #6cb4ff;
+  --primary-soft: #0f2540;
+  --aurora-1: rgba(10, 132, 255, 0.36);
+  --aurora-2: rgba(191, 90, 242, 0.24);
+  --aurora-3: rgba(48, 209, 88, 0.15);
+}
+
+/* Aurora gradient */
+:root[data-visual="aurora"] {
+  --brand-1: #4f46e5;
+  --brand-2: #7c3aed;
+  --brand-3: #c026d3;
+  --ink-top: #16133b;
+  --ink-bottom: #0a0a1c;
+  --ink-primary: #a5a0ff;
+  --ambient: cf-aurora 22s ease-in-out infinite alternate;
+  --ambient-extra: rgba(255, 170, 90, 0.22);
+}
+:root[data-visual="aurora"] {
+  --bg: #f6f5fb;
+  --primary: #5046e5;
+  --primary-hover: #4338ca;
+  --primary-soft: #ecebff;
+  --aurora-1: rgba(99, 91, 255, 0.48);
+  --aurora-2: rgba(255, 105, 180, 0.42);
+  --aurora-3: rgba(0, 212, 255, 0.42);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual="aurora"]:not([data-theme="light"]) {
+    --bg: #070712;
+    --primary: #8f88ff;
+    --primary-hover: #a5a0ff;
+    --primary-soft: #1e1b4b;
+    --aurora-1: rgba(99, 91, 255, 0.51);
+    --aurora-2: rgba(255, 105, 180, 0.33);
+    --aurora-3: rgba(0, 212, 255, 0.30);
+  }
+}
+:root[data-visual="aurora"][data-theme="dark"] {
+  --bg: #070712;
+  --primary: #8f88ff;
+  --primary-hover: #a5a0ff;
+  --primary-soft: #1e1b4b;
+  --aurora-1: rgba(99, 91, 255, 0.51);
+  --aurora-2: rgba(255, 105, 180, 0.33);
+  --aurora-3: rgba(0, 212, 255, 0.30);
+}
+
+/* Hopeful (feeling low) */
+:root[data-visual="rise"] {
+  --brand-1: #364fc7;
+  --brand-2: #4c6ef5;
+  --brand-3: #d9480f;
+  --ink-top: #141b38;
+  --ink-bottom: #0a0e1f;
+  --ink-primary: #9db0ff;
+  --ambient: cf-sunrise 14s ease-in-out infinite alternate;
+}
+:root[data-visual="rise"] {
+  --bg: #eef1f8;
+  --primary: #3b5bdb;
+  --primary-hover: #364fc7;
+  --primary-soft: #e5ebff;
+  --aurora-1: rgba(59, 91, 219, 0.36);
+  --aurora-2: rgba(120, 100, 220, 0.21);
+  --aurora-3: rgba(255, 146, 72, 0.51);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual="rise"]:not([data-theme="light"]) {
+    --bg: #080b16;
+    --primary: #7d95ff;
+    --primary-hover: #94a8ff;
+    --primary-soft: #18214a;
+    --aurora-1: rgba(59, 91, 219, 0.42);
+    --aurora-2: rgba(120, 100, 220, 0.21);
+    --aurora-3: rgba(255, 140, 60, 0.39);
+  }
+}
+:root[data-visual="rise"][data-theme="dark"] {
+  --bg: #080b16;
+  --primary: #7d95ff;
+  --primary-hover: #94a8ff;
+  --primary-soft: #18214a;
+  --aurora-1: rgba(59, 91, 219, 0.42);
+  --aurora-2: rgba(120, 100, 220, 0.21);
+  --aurora-3: rgba(255, 140, 60, 0.39);
+}
+
+/* Fired up (motivated) */
+:root[data-visual="ignite"] {
+  --brand-1: #c2255c;
+  --brand-2: #e03131;
+  --brand-3: #d9480f;
+  --ink-top: #2a1208;
+  --ink-bottom: #140906;
+  --ink-primary: #ffa36b;
+  --ambient: cf-pulse 7s ease-in-out infinite;
+}
+:root[data-visual="ignite"] {
+  --bg: #fbf6f2;
+  --primary: #d9480f;
+  --primary-hover: #c2410c;
+  --primary-soft: #fff0e6;
+  --aurora-1: rgba(255, 94, 0, 0.33);
+  --aurora-2: rgba(224, 49, 49, 0.27);
+  --aurora-3: rgba(255, 190, 60, 0.36);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual="ignite"]:not([data-theme="light"]) {
+    --bg: #0d0806;
+    --primary: #ff8a4c;
+    --primary-hover: #ffa06b;
+    --primary-soft: #3a1a0a;
+    --aurora-1: rgba(255, 94, 0, 0.42);
+    --aurora-2: rgba(224, 49, 49, 0.30);
+    --aurora-3: rgba(255, 190, 60, 0.21);
+  }
+}
+:root[data-visual="ignite"][data-theme="dark"] {
+  --bg: #0d0806;
+  --primary: #ff8a4c;
+  --primary-hover: #ffa06b;
+  --primary-soft: #3a1a0a;
+  --aurora-1: rgba(255, 94, 0, 0.42);
+  --aurora-2: rgba(224, 49, 49, 0.30);
+  --aurora-3: rgba(255, 190, 60, 0.21);
+}
+
+/* Sunshine (happy) */
+:root[data-visual="sunshine"] {
+  --brand-1: #db2777;
+  --brand-2: #ea580c;
+  --brand-3: #c2410c;
+  --ink-top: #2a1022;
+  --ink-bottom: #150a12;
+  --ink-primary: #ff9cc8;
+  --ambient: cf-float 16s ease-in-out infinite alternate;
+}
+:root[data-visual="sunshine"] {
+  --bg: #fffaf3;
+  --primary: #db2777;
+  --primary-hover: #be185d;
+  --primary-soft: #fde7f1;
+  --aurora-1: rgba(255, 196, 40, 0.51);
+  --aurora-2: rgba(255, 105, 180, 0.36);
+  --aurora-3: rgba(52, 211, 153, 0.36);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual="sunshine"]:not([data-theme="light"]) {
+    --bg: #0f0a0b;
+    --primary: #ff7eb6;
+    --primary-hover: #ff97c5;
+    --primary-soft: #3b1027;
+    --aurora-1: rgba(255, 196, 40, 0.30);
+    --aurora-2: rgba(255, 105, 180, 0.30);
+    --aurora-3: rgba(52, 211, 153, 0.21);
+  }
+}
+:root[data-visual="sunshine"][data-theme="dark"] {
+  --bg: #0f0a0b;
+  --primary: #ff7eb6;
+  --primary-hover: #ff97c5;
+  --primary-soft: #3b1027;
+  --aurora-1: rgba(255, 196, 40, 0.30);
+  --aurora-2: rgba(255, 105, 180, 0.30);
+  --aurora-3: rgba(52, 211, 153, 0.21);
+}
+
+/* Your own colours */
+:root[data-visual="custom"] {
+  --brand-1: color-mix(in oklab, var(--cv-main) 78%, black);
+  --brand-2: var(--cv-main);
+  --brand-3: color-mix(in oklab, var(--cv-glow) 82%, black);
+  --ink-top: color-mix(in oklab, var(--cv-main) 24%, #0b0b18);
+  --ink-bottom: #0b0b18;
+  --ink-primary: color-mix(in oklab, var(--cv-main) 55%, white);
+  --ambient: cf-drift 30s ease-in-out infinite alternate;
+}
+:root[data-visual="custom"] {
+  --bg: color-mix(in oklab, var(--cv-main) 4%, #f6f6f9);
+  --primary: color-mix(in oklab, var(--cv-main) 80%, black);
+  --primary-hover: color-mix(in oklab, var(--cv-main) 68%, black);
+  --primary-soft: color-mix(in oklab, var(--cv-main) 12%, white);
+  --aurora-1: color-mix(in oklab, var(--cv-main) calc(var(--cv-s) * 0.6%), transparent);
+  --aurora-2: color-mix(in oklab, var(--cv-glow) calc(var(--cv-s) * 0.5%), transparent);
+  --aurora-3: color-mix(in oklab, var(--cv-glow) calc(var(--cv-s) * 0.4%), transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual="custom"]:not([data-theme="light"]) {
+    --bg: color-mix(in oklab, var(--cv-main) 5%, #07070e);
+    --primary: color-mix(in oklab, var(--cv-main) 70%, white);
+    --primary-hover: color-mix(in oklab, var(--cv-main) 58%, white);
+    --primary-soft: color-mix(in oklab, var(--cv-main) 22%, #07070e);
+    --aurora-1: color-mix(in oklab, var(--cv-main) calc(var(--cv-s) * 0.6%), transparent);
+    --aurora-2: color-mix(in oklab, var(--cv-glow) calc(var(--cv-s) * 0.45%), transparent);
+    --aurora-3: color-mix(in oklab, var(--cv-glow) calc(var(--cv-s) * 0.3%), transparent);
+  }
+}
+:root[data-visual="custom"][data-theme="dark"] {
+  --bg: color-mix(in oklab, var(--cv-main) 5%, #07070e);
+  --primary: color-mix(in oklab, var(--cv-main) 70%, white);
+  --primary-hover: color-mix(in oklab, var(--cv-main) 58%, white);
+  --primary-soft: color-mix(in oklab, var(--cv-main) 22%, #07070e);
+  --aurora-1: color-mix(in oklab, var(--cv-main) calc(var(--cv-s) * 0.6%), transparent);
+  --aurora-2: color-mix(in oklab, var(--cv-glow) calc(var(--cv-s) * 0.45%), transparent);
+  --aurora-3: color-mix(in oklab, var(--cv-glow) calc(var(--cv-s) * 0.3%), transparent);
+}
+
+/* What every look shares: the brand glow, gradient text in dark mode, and the sidebar's colours. */
+:root[data-visual] {
+  --glow: 0 10px 26px -10px color-mix(in oklab, var(--brand-2) 62%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual]:not([data-theme="light"]) {
+    --brand-text: linear-gradient(120deg, color-mix(in oklab, var(--brand-1) 50%, white), color-mix(in oklab, var(--brand-2) 50%, white) 50%, color-mix(in oklab, var(--brand-3) 50%, white));
+  }
+}
+:root[data-visual][data-theme="dark"] {
+  --brand-text: linear-gradient(120deg, color-mix(in oklab, var(--brand-1) 50%, white), color-mix(in oklab, var(--brand-2) 50%, white) 50%, color-mix(in oklab, var(--brand-3) 50%, white));
+}
+:root[data-visual] .ink {
+  --primary: var(--ink-primary);
+  --primary-soft: color-mix(in oklab, var(--ink-primary) 18%, transparent);
+  background-color: var(--ink-bottom);
+}
+:root[data-visual] .ink-glow {
+  background:
+    radial-gradient(420px 280px at 0% 0%, color-mix(in oklab, var(--brand-2) 34%, transparent), transparent 70%),
+    radial-gradient(380px 320px at 100% 100%, color-mix(in oklab, var(--brand-3) 20%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--ink-top) 0%, var(--ink-bottom) 100%);
+}
+
+/* The colour wash behind the pages moves slowly in every look (globals.css paints it still). It is a single
+   layer moved with transform, so the graphics card does the work and scrolling stays smooth. */
+:root[data-visual] body::before {
+  inset: -18%;
+  background:
+    radial-gradient(48% 46% at 22% 22%, var(--aurora-1), transparent 70%),
+    radial-gradient(44% 42% at 82% 18%, var(--aurora-2), transparent 70%),
+    radial-gradient(60% 44% at 50% 92%, var(--aurora-3), transparent 72%);
+  animation: var(--ambient);
+  will-change: transform;
+}
+:root[data-visual="aurora"] body::after {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(700px 460px at 80% 30%, var(--ambient-extra), transparent 65%),
+    radial-gradient(760px 520px at 10% 75%, var(--aurora-3), transparent 65%);
+  animation: cf-aurora-2 28s ease-in-out infinite alternate;
+  will-change: transform;
+}
+/* The sunrise of "Hopeful": warm light that rises from the bottom of the window. */
+:root[data-visual="rise"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(120% 55% at 50% 118%, var(--aurora-3), transparent 70%);
+  animation: cf-sunrise-glow 9s ease-in-out infinite alternate;
+}
+
+/* visionOS: cards turn to real frosted glass floating over the colours. */
+:root[data-visual="spatial"] {
+  --glass-card: color-mix(in oklab, var(--surface) 62%, transparent);
+  --glass-blur: 36px;
+}
+:root[data-visual="spatial"] .glass-card {
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+}
+
+@keyframes cf-drift {
+  from { transform: translate3d(-3%, -2%, 0) scale(1); }
+  to { transform: translate3d(3%, 2%, 0) scale(1.06); }
+}
+@keyframes cf-aurora {
+  0% { transform: translate3d(-6%, -3%, 0) rotate(-4deg) scale(1); }
+  50% { transform: translate3d(4%, 3%, 0) rotate(3deg) scale(1.08); }
+  100% { transform: translate3d(7%, -4%, 0) rotate(6deg) scale(1.02); }
+}
+@keyframes cf-aurora-2 {
+  from { transform: translate3d(5%, 4%, 0) rotate(5deg); }
+  to { transform: translate3d(-6%, -3%, 0) rotate(-5deg); }
+}
+@keyframes cf-sunrise {
+  from { transform: translate3d(0, 2%, 0); }
+  to { transform: translate3d(0, -2%, 0) scale(1.04); }
+}
+@keyframes cf-sunrise-glow {
+  from { opacity: 0.55; transform: translate3d(0, 8%, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes cf-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.07); opacity: 1; }
+}
+@keyframes cf-float {
+  0% { transform: translate3d(-3%, 2%, 0) rotate(-2deg); }
+  100% { transform: translate3d(3%, -3%, 0) rotate(2deg); }
+}
+
+/* ------------------------------------------------------------------ fonts */
+
+:root[data-font="geist"] {
+  --font-apple: "Geist Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-apple-display: "Geist Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+:root[data-font="jakarta"] {
+  --font-apple: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-apple-display: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+/* Inter's own letter variants (cv11, ss01) mean something else in these fonts. */
+:root[data-font="geist"] body,
+:root[data-font="jakarta"] body {
+  font-feature-settings: normal;
+}
+:root[data-font="geist"] h1 {
+  letter-spacing: -0.04em;
+}
+
+/* ------------------------------------------------------------------ motion */
+
+/* Lively: Apple's easing becomes a real spring with a small overshoot (like iPhone sheets). */
+:root[data-motion="lively"] {
+  --ease-apple: linear(0, 0.017, 0.061, 0.124, 0.199, 0.281, 0.366, 0.45, 0.531, 0.607, 0.677, 0.739, 0.795, 0.843, 0.885, 0.92, 0.949, 0.972, 0.99, 1.005, 1.015, 1.023, 1.027, 1.03, 1.031, 1.031, 1.03, 1.028, 1.026, 1.024, 1.021, 1.018, 1.016, 1.013, 1.011, 1.009, 1.007, 1.005, 1.004, 1.003, 1);
+  --ease-spring: linear(0, 0.037, 0.131, 0.26, 0.406, 0.554, 0.693, 0.816, 0.919, 1, 1.058, 1.097, 1.119, 1.126, 1.123, 1.112, 1.096, 1.078, 1.059, 1.041, 1.025, 1.012, 1.001, 0.994, 0.988, 0.985, 0.984, 0.984, 0.986, 0.988, 0.99, 0.992, 0.994, 0.997, 0.998, 1, 1.001, 1.001, 1.002, 1.002, 1);
+}
+/* Snappy: the same moves, about twice as fast. */
+:root[data-motion="snappy"] {
+  --ease-apple: cubic-bezier(0.2, 0.9, 0.1, 1);
+}
+:root[data-motion="snappy"] .animate-page-in,
+:root[data-motion="snappy"] .animate-sheet,
+:root[data-motion="snappy"] .stagger > * {
+  animation-duration: 240ms;
+}
+:root[data-motion="snappy"] .animate-backdrop {
+  animation-duration: 160ms;
+}
+:root[data-motion="snappy"] .press {
+  transition-duration: 120ms;
+}
+
+/* ------------------------------------------------------------------ sidebar icons
+   Every row carries all four drawings; the attribute picks which one shows. Tiles are the default. */
+
+.cf-ni {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  transition: transform 450ms var(--ease-apple), color 200ms;
+}
+.cf-ni > svg {
+  grid-area: 1 / 1;
+  transition: opacity 220ms, transform 450ms var(--ease-apple), filter 220ms;
+}
+.cf-ni-line,
+.cf-ni-duo,
+.cf-ni-classic {
+  display: none;
+}
+
+/* Tiles: a colour squircle per page with a white solid glyph, like iPhone and Mac Settings. */
+.cf-ni {
+  border-radius: 7px;
+  background: var(--tile);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -1px 0 rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.cf-ni-fill {
+  width: 14px;
+  height: 14px;
+}
+a:active > .cf-ni {
+  transform: scale(0.88);
+}
+
+/* Duotone, outline, classic: no tile, the glyph takes the text colour. */
+:root[data-icons="duotone"] .cf-ni,
+:root[data-icons="line"] .cf-ni,
+:root[data-icons="classic"] .cf-ni {
+  background: none;
+  box-shadow: none;
+  color: var(--faint);
+}
+:root[data-icons="duotone"] a:hover > .cf-ni,
+:root[data-icons="line"] a:hover > .cf-ni,
+:root[data-icons="classic"] a:hover > .cf-ni {
+  color: var(--muted);
+}
+:root[data-icons="duotone"] a[aria-current="page"] > .cf-ni,
+:root[data-icons="line"] a[aria-current="page"] > .cf-ni,
+:root[data-icons="classic"] a[aria-current="page"] > .cf-ni {
+  color: var(--primary);
+}
+:root[data-icons="duotone"] .cf-ni-fill,
+:root[data-icons="classic"] .cf-ni-fill {
+  display: none;
+}
+:root[data-icons="duotone"] .cf-ni-duo,
+:root[data-icons="line"] .cf-ni-line,
+:root[data-icons="classic"] .cf-ni-classic {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+:root[data-icons="classic"] .cf-ni-classic {
+  width: 18px;
+  height: 18px;
+}
+:root[data-icons="duotone"] a[aria-current="page"] > .cf-ni {
+  transform: scale(1.08);
+}
+
+/* Outline → solid: the outline at rest; on the open page it turns into the solid glyph (like iOS tab bars). */
+:root[data-icons="line"] .cf-ni-fill {
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+  transform: scale(0.5);
+  filter: blur(2px);
+}
+:root[data-icons="line"] a[aria-current="page"] > .cf-ni .cf-ni-fill {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+:root[data-icons="line"] a[aria-current="page"] > .cf-ni .cf-ni-line {
+  opacity: 0;
+  transform: scale(1.3);
+  filter: blur(2px);
+}
+
+/* ------------------------------------------------------------------ accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-visual] body::before,
+  :root[data-visual] body::after {
+    animation: none;
+  }
+  .cf-ni,
+  .cf-ni > svg {
+    transition: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-visual="spatial"] .glass-card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

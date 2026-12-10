@@ -5,6 +5,11 @@ import "./globals.css";
 // The Apple-style finish (glass, motion, type) and Inter's display cut: add-ons on top of globals.css.
 import "@fontsource-variable/inter/opsz.css";
 import "./theme-apple.css";
+// "Customize theme" (the page at /appearance): the looks, and the two extra fonts it offers.
+import "@fontsource-variable/geist";
+import "@fontsource-variable/plus-jakarta-sans";
+import "./theme-visuals.css";
+import { appearanceScript } from "@/lib/appearance-script";
 
 export const metadata: Metadata = {
   title: "CLIPFORGE AI",
@@ -20,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: appearanceScript }} />
       </head>
       <body className="min-h-dvh antialiased">
         <ToastProvider>

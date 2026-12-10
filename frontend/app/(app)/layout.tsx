@@ -1,12 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
+import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Palette, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand";
 import { ProfileButton } from "@/components/ProfileButton";
+import { NavIcon } from "@/components/theme/NavIcon";
 import { useGuide } from "@/components/GettingStarted";
 import { browserZone } from "@/components/schedule";
 import { ErrorState, ProgressBar, Spinner } from "@/components/ui";
@@ -24,6 +25,7 @@ const NAV = [
   { href: "/connections", label: "AI Connections", icon: Bot },
   { href: "/skills", label: "Skills", icon: Wand2 },
   { href: "/learning", label: "Learning Center", icon: GraduationCap },
+  { href: "/appearance", label: "Customize theme", icon: Palette },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/about", label: "About", icon: Info },
 ];
@@ -126,7 +128,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   )}
                 >
                   {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
-                  <Icon className={clsx("size-[18px] transition-colors", active ? "text-primary" : "text-faint group-hover:text-muted")} aria-hidden />
+                  <NavIcon href={href} icon={Icon} />
                   {label}
                 </Link>
               );

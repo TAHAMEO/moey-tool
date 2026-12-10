@@ -1,0 +1,349 @@
+"use client";
+
+import clsx from "clsx";
+import { CalendarClock, Brain, Check, Clapperboard, GraduationCap, Palette, RotateCcw, type LucideIcon } from "lucide-react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
+import { GLYPHS, type GlyphName } from "@/components/theme/glyphs";
+import { Button, Card, PageHeader } from "@/components/ui";
+import {
+  DEFAULT_APPEARANCE, useAppearance, type FontChoice, type IconStyle, type Motion, type Visual,
+} from "@/lib/appearance";
+
+/* ------------------------------------------------------------------ the choices */
+
+type Look = {
+  id: Visual; name: string; line: string;
+  bg: string; glows: [string, string, string]; ink: [string, string]; brand: [string, string, string];
+};
+
+const STYLES: Look[] = [
+  { id: "clipforge", name: "ClipForge", line: "The original: indigo to magenta on soft white.",
+    bg: "#f5f5fa", glows: ["rgba(91,71,224,.38)", "rgba(192,38,211,.28)", "rgba(14,165,233,.2)"],
+    ink: ["#12132b", "#0b0b18"], brand: ["#5b47e0", "#7c3aed", "#c026d3"] },
+  { id: "spatial", name: "Spatial", line: "Apple Vision Pro: frosted glass floating over soft light.",
+    bg: "#eceff5", glows: ["rgba(10,132,255,.5)", "rgba(191,90,242,.38)", "rgba(255,176,110,.5)"],
+    ink: ["#1c2131", "#0e1118"], brand: ["#0a6cdf", "#5e5ce6", "#a43fd6"] },
+  { id: "aurora", name: "Aurora", line: "Northern lights: colours that slowly flow behind every page.",
+    bg: "#f6f5fb", glows: ["rgba(99,91,255,.6)", "rgba(255,105,180,.55)", "rgba(0,212,255,.55)"],
+    ink: ["#16133b", "#0a0a1c"], brand: ["#4f46e5", "#7c3aed", "#c026d3"] },
+];
+
+const MOODS: (Look & { mood: string })[] = [
+  { id: "rise", name: "Hopeful", mood: "Feeling low", line: "A calm blue night with a warm sunrise rising from below. Quiet now, brighter ahead.",
+    bg: "#eef1f8", glows: ["rgba(59,91,219,.5)", "rgba(120,100,220,.3)", "rgba(255,146,72,.7)"],
+    ink: ["#141b38", "#0a0e1f"], brand: ["#364fc7", "#4c6ef5", "#d9480f"] },
+  { id: "ignite", name: "Fired up", mood: "Motivated", line: "Fire colours and a stronger pulse, for days you want to get it all done.",
+    bg: "#fbf6f2", glows: ["rgba(255,94,0,.5)", "rgba(224,49,49,.4)", "rgba(255,190,60,.55)"],
+    ink: ["#2a1208", "#140906"], brand: ["#c2255c", "#e03131", "#d9480f"] },
+  { id: "sunshine", name: "Sunshine", mood: "Happy", line: "Sunny yellow, pink and mint that float about. Light and playful.",
+    bg: "#fffaf3", glows: ["rgba(255,196,40,.65)", "rgba(255,105,180,.5)", "rgba(52,211,153,.5)"],
+    ink: ["#2a1022", "#150a12"], brand: ["#db2777", "#ea580c", "#c2410c"] },
+];
+
+const PRESETS = [
+  { name: "Ocean", main: "#0a84ff", glow: "#30d5c8" },
+  { name: "Rose", main: "#e11d48", glow: "#f59e0b" },
+  { name: "Forest", main: "#15803d", glow: "#a3e635" },
+  { name: "Midnight", main: "#6366f1", glow: "#ec4899" },
+  { name: "Graphite", main: "#52525b", glow: "#a1a1aa" },
+];
+
+const ICONS: { id: IconStyle; name: string; line: string }[] = [
+  { id: "tiles", name: "Colour tiles", line: "Like iPhone and Mac Settings: every page has its own colour." },
+  { id: "line", name: "Outline → solid", line: "Like iOS tab bars: the open page's icon turns solid." },
+  { id: "duotone", name: "Soft duotone", line: "Two tones with a light fill. Calm and premium." },
+  { id: "classic", name: "Classic", line: "The thin grey outlines from before." },
+];
+
+const FONT_OPTIONS: { id: FontChoice; name: string; family: string; line: string }[] = [
+  { id: "inter", name: "Inter Display", family: '"Inter Variable", system-ui, sans-serif', line: "The closest to Apple's San Francisco. Clean and neutral." },
+  { id: "geist", name: "Geist", family: '"Geist Variable", system-ui, sans-serif', line: "Sharp and technical, like Vercel and modern dev tools." },
+  { id: "jakarta", name: "Plus Jakarta Sans", family: '"Plus Jakarta Sans Variable", system-ui, sans-serif', line: "Rounder and warmer. Friendly, like creator apps." },
+];
+
+/** A spring as a CSS easing curve (the same maths as SwiftUI's spring(duration:bounce:)). */
+function springEasing(damping: number, response: number) {
+  const w = (2 * Math.PI) / response;
+  const wd = w * Math.sqrt(1 - damping * damping);
+  const f = (t: number) => 1 - Math.exp(-damping * w * t) * (Math.cos(wd * t) + ((damping * w) / wd) * Math.sin(wd * t));
+  const points = Array.from({ length: 41 }, (_, i) => (i === 40 ? 1 : +f((1.1 * i) / 40).toFixed(3)));
+  return `linear(${points.join(", ")})`;
+}
+
+const MOTION_OPTIONS: { id: Motion; name: string; line: string; easing: string; ms: number }[] = [
+  { id: "smooth", name: "Smooth", line: "Glides and settles, no bounce. Apple's default.", easing: "cubic-bezier(0.32, 0.72, 0, 1)", ms: 620 },
+  { id: "lively", name: "Lively", line: "A small, physical spring. Like iPhone sheets.", easing: springEasing(0.74, 0.5), ms: 900 },
+  { id: "snappy", name: "Snappy", line: "Fast and tight, for people who click a lot.", easing: "cubic-bezier(0.2, 0.9, 0.1, 1)", ms: 300 },
+];
+
+/* ------------------------------------------------------------------ the page */
+
+export default function AppearancePage() {
+  const [a, update] = useAppearance();
+  const isDefault = JSON.stringify(a) === JSON.stringify(DEFAULT_APPEARANCE);
+  const custom = a.custom;
+  const customLook: Look = {
+    id: "custom", name: "Your own", line: "Pick any two colours. The whole app follows them.",
+    bg: "#f6f6f9", glows: [hexA(custom.main, 0.55), hexA(custom.glow, 0.5), hexA(custom.glow, 0.35)],
+    ink: [mix(custom.main), "#0b0b18"], brand: [custom.main, custom.main, custom.glow],
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <PageHeader
+        title="Customize theme"
+        description="Make CLIPFORGE feel like yours: a look for the mood you're in, the icons, the font and how things move. It changes as you click, and stays on this computer."
+        action={<Button variant="secondary" icon={<RotateCcw className="size-4" />} disabled={isDefault} onClick={() => update(null)}>Back to default</Button>}
+      />
+
+      <Section title="Look" description="The colours and the light behind every page. Each one works in light and dark mode.">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {STYLES.map((look) => (
+            <LookCard key={look.id} look={look} active={a.visual === look.id} onPick={() => update({ visual: look.id })}
+              badge={look.id === "spatial" ? "visionOS" : look.id === "clipforge" ? "Default" : undefined} />
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Mood" description="Looks made for how you feel today.">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {MOODS.map((look) => (
+            <LookCard key={look.id} look={look} active={a.visual === look.id} onPick={() => update({ visual: look.id })} badge={look.mood} />
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Your own look" description="Choose a main colour and a glow colour.">
+        <div className="grid gap-4 lg:grid-cols-3">
+          <LookCard look={customLook} active={a.visual === "custom"} onPick={() => update({ visual: "custom" })} badge="Custom" />
+          <Card className={clsx("p-5 lg:col-span-2", a.visual !== "custom" && "opacity-70")}>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <ColourField label="Main colour" hint="Buttons, links, the open page" value={custom.main}
+                onChange={(main) => update({ visual: "custom", custom: { ...custom, main } })} />
+              <ColourField label="Glow colour" hint="The light behind the pages" value={custom.glow}
+                onChange={(glow) => update({ visual: "custom", custom: { ...custom, glow } })} />
+            </div>
+            <label className="mt-5 block">
+              <span className="flex items-center justify-between text-[13px] font-medium text-text">
+                Glow strength <span className="tabular-nums text-muted">{custom.strength}%</span>
+              </span>
+              <input type="range" min={0} max={100} value={custom.strength} className="mt-2 w-full accent-[var(--primary)]"
+                onChange={(e) => update({ visual: "custom", custom: { ...custom, strength: Number(e.target.value) } })} />
+            </label>
+            <p className="mt-4 text-[12px] font-medium uppercase tracking-[0.06em] text-faint">Quick picks</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {PRESETS.map((p) => (
+                <button key={p.name} type="button" onClick={() => update({ visual: "custom", custom: { ...custom, main: p.main, glow: p.glow } })}
+                  className="press flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-[13px] font-medium text-text transition-colors hover:border-primary/40">
+                  <span className="size-4 rounded-full" style={{ background: `linear-gradient(135deg, ${p.main}, ${p.glow})` }} aria-hidden />
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </Section>
+
+      <Section title="Icons" description="How the pages in the sidebar are drawn. Colour tiles are the Apple default.">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {ICONS.map((o) => (
+            <Option key={o.id} active={a.icons === o.id} onPick={() => update({ icons: o.id })} title={o.name} line={o.line}>
+              <IconPreview style={o.id} />
+            </Option>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Font" description="The typeface for the whole app. All three are free and look the same on Windows, Mac and phones.">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {FONT_OPTIONS.map((o) => (
+            <Option key={o.id} active={a.font === o.id} onPick={() => update({ font: o.id })} title={o.name} line={o.line}>
+              <div className="rounded-xl bg-surface-2/70 px-4 py-3.5" style={{ fontFamily: o.family }}>
+                <p className="text-[26px] font-bold leading-tight tracking-[-0.03em] text-text">Good evening.</p>
+                <p className="mt-1 text-[22px] font-semibold tabular-nums tracking-[-0.02em] text-text">12,480 <span className="text-[13px] text-success">+18%</span></p>
+                <p className="mt-1 text-[13px] text-muted">Aa Bb Gg Rr 0123456789</p>
+              </div>
+            </Option>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Motion" description="How things move: pages, sheets, buttons and switches. Hover a card to try it.">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {MOTION_OPTIONS.map((o) => (
+            <Option key={o.id} active={a.motion === o.id} onPick={() => update({ motion: o.id })} title={o.name} line={o.line}>
+              <MotionDemo easing={o.easing} ms={o.ms} />
+            </Option>
+          ))}
+        </div>
+      </Section>
+
+      <p className="mt-10 flex items-center justify-center gap-2 text-center text-[12px] text-faint">
+        <Palette className="size-3.5" aria-hidden />
+        Your theme is saved in this browser. With "Reduce motion" on in Windows or macOS, the backgrounds stay still.
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ pieces */
+
+function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <section className="mt-10 first-of-type:mt-0">
+      <h2 className="text-lg font-semibold tracking-tight text-text">{title}</h2>
+      <p className="mb-4 mt-0.5 text-[13.5px] text-muted">{description}</p>
+      {children}
+    </section>
+  );
+}
+
+function Tick({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden className={clsx("grid size-[22px] shrink-0 place-items-center rounded-full border transition-all duration-300 ease-[var(--ease-spring)]",
+      on ? "scale-105 border-primary bg-primary text-white" : "border-border text-transparent")}>
+      <Check className="size-3.5" strokeWidth={3} />
+    </span>
+  );
+}
+
+function Option({ active, onPick, title, line, children }: { active: boolean; onPick: () => void; title: string; line: string; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={active} onClick={onPick}
+      className={clsx("group glass-card flex flex-col rounded-2xl border p-4 text-left transition-[transform,box-shadow,border-color] duration-500 ease-[var(--ease-apple)] hover:-translate-y-0.5",
+        active ? "border-transparent shadow-[0_0_0_2px_var(--primary),var(--shadow)]" : "hover:border-primary/30")}>
+      <div className="mb-3 w-full">{children}</div>
+      <span className="flex w-full items-center gap-2">
+        <span className="text-[15px] font-semibold text-text">{title}</span>
+        <span className="ml-auto"><Tick on={active} /></span>
+      </span>
+      <span className="mt-1 text-[13px] leading-snug text-muted">{line}</span>
+    </button>
+  );
+}
+
+function LookCard({ look, active, onPick, badge }: { look: Look; active: boolean; onPick: () => void; badge?: string }) {
+  return (
+    <Option active={active} onPick={onPick} title={look.name} line={look.line}>
+      <Swatch look={look} badge={badge} />
+    </Option>
+  );
+}
+
+/** A small picture of the app in a look: the sidebar, the light behind the page, a card and a button. */
+function Swatch({ look, badge }: { look: Look; badge?: string }) {
+  const [g1, g2, g3] = look.glows;
+  const glass = look.id === "spatial";
+  return (
+    <div className="relative h-36 overflow-hidden rounded-xl border border-border" style={{ background: look.bg }}>
+      <div aria-hidden className="absolute -inset-[20%] transition-transform duration-[1600ms] ease-[var(--ease-apple)] group-hover:translate-x-[4%] group-hover:rotate-3 group-hover:scale-110"
+        style={{ background: `radial-gradient(60% 60% at 20% 15%, ${g1}, transparent 70%), radial-gradient(55% 55% at 90% 25%, ${g2}, transparent 70%), radial-gradient(70% 55% at 55% 105%, ${g3}, transparent 70%)` }} />
+      <div aria-hidden className="absolute inset-y-0 left-0 flex w-[24%] flex-col gap-1.5 p-2" style={{ background: `linear-gradient(180deg, ${look.ink[0]}, ${look.ink[1]})` }}>
+        <span className="mb-1 size-3 rounded-[4px]" style={{ background: `linear-gradient(135deg, ${look.brand[0]}, ${look.brand[2]})` }} />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span key={i} className="h-1.5 rounded-full" style={{ background: i === 1 ? look.brand[1] : "rgba(255,255,255,.18)", width: i === 1 ? "90%" : `${70 - i * 6}%` }} />
+        ))}
+      </div>
+      <div aria-hidden className="absolute bottom-3 left-[30%] right-3 top-3 flex flex-col gap-2">
+        <span className="h-2.5 w-1/2 rounded-full bg-black/60" />
+        <span className={clsx("flex-1 rounded-lg border p-2", glass ? "border-white/70 bg-white/45 backdrop-blur-md" : "border-black/5 bg-white/85")}>
+          <span className="block h-1.5 w-3/4 rounded-full bg-black/15" />
+          <span className="mt-1.5 block h-1.5 w-1/2 rounded-full bg-black/10" />
+        </span>
+        <span className="h-5 w-16 self-end rounded-md shadow-sm" style={{ background: `linear-gradient(135deg, ${look.brand[0]}, ${look.brand[1]} 52%, ${look.brand[2]})` }} />
+      </div>
+      {badge && (
+        <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur">{badge}</span>
+      )}
+    </div>
+  );
+}
+
+const PREVIEW_ICONS: [GlyphName, string, LucideIcon][] = [
+  ["brain", "linear-gradient(160deg, #b46cff, #7c3aed)", Brain],
+  ["videos", "linear-gradient(160deg, #ff7ab8, #db2777)", Clapperboard],
+  ["schedule", "linear-gradient(160deg, #ffa25c, #ea580c)", CalendarClock],
+  ["learn", "linear-gradient(160deg, #5ee08f, #16a34a)", GraduationCap],
+];
+
+/** Four sidebar icons in one style, on the sidebar's dark colour; the first is the open page. */
+function IconPreview({ style }: { style: IconStyle }) {
+  return (
+    <div className="ink-glow flex items-center justify-around rounded-xl px-3 py-4">
+      {PREVIEW_ICONS.map(([name, tile, Lucide], i) => {
+        const g = GLYPHS[name] as { line: string; fill: string; tint: string; duo?: string };
+        const on = i === 0;
+        if (style === "tiles") {
+          return (
+            <span key={name} className="grid size-8 place-items-center rounded-[9px] text-white transition-transform duration-500 ease-[var(--ease-spring)] group-hover:scale-105"
+              style={{ background: tile, boxShadow: "inset 0 1px 0 rgba(255,255,255,.32), 0 1px 3px rgba(0,0,0,.3)" }}>
+              <svg viewBox="0 0 256 256" className="size-[19px]" fill="currentColor" aria-hidden><path d={g.fill} /></svg>
+            </span>
+          );
+        }
+        const colour: CSSProperties = { color: on ? "#b4a9ff" : "#8b8eae" };
+        if (style === "classic") {
+          return <span key={name} className="grid size-8 place-items-center" style={colour}><Lucide className="size-5" aria-hidden /></span>;
+        }
+        return (
+          <span key={name} className="grid size-8 place-items-center" style={colour}>
+            <svg viewBox="0 0 256 256" className="size-6" fill="currentColor" aria-hidden>
+              {style === "duotone" && <path d={g.tint} opacity={0.2} />}
+              <path d={style === "line" ? (on ? g.fill : g.line) : (g.duo ?? g.line)} />
+            </svg>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A ball that travels with one motion style: it plays on hover, and again on each click. */
+function MotionDemo({ easing, ms }: { easing: string; ms: number }) {
+  const track = useRef<HTMLDivElement>(null);
+  const ball = useRef<HTMLSpanElement>(null);
+  const play = () => {
+    const el = ball.current;
+    const box = track.current;
+    if (!el || !box || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const far = `translateX(${box.clientWidth - el.offsetWidth - 24}px)`;
+    el.getAnimations().forEach((x) => x.cancel());
+    el.animate([{ transform: "translateX(0)" }, { transform: far }], { duration: ms, easing, fill: "forwards" })
+      .finished.then(() => el.animate([{ transform: far }, { transform: "translateX(0)" }], { duration: ms, easing, delay: 300, fill: "forwards" }))
+      .catch(() => undefined);
+  };
+  return (
+    <div ref={track} onPointerEnter={play} className="relative h-16 overflow-hidden rounded-xl bg-surface-2/70">
+      <span className="absolute inset-x-3 top-1/2 h-px bg-border" aria-hidden />
+      <span ref={ball} className="absolute left-3 top-1/2 -mt-4 block size-8 rounded-full bg-brand shadow-glow" aria-hidden />
+    </div>
+  );
+}
+
+function ColourField({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="flex items-center gap-3">
+      <span className="relative size-12 shrink-0 overflow-hidden rounded-2xl border border-border shadow-sm" style={{ background: value }}>
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" aria-label={label} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[14px] font-semibold text-text">{label}</span>
+        <span className="block text-[12.5px] text-muted">{hint}</span>
+        <span className="block font-mono text-[12px] uppercase text-faint">{value}</span>
+      </span>
+    </label>
+  );
+}
+
+function hexA(hex: string, alpha: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/** The sidebar's top colour in "Your own": the main colour, mostly dark. */
+function mix(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.round(v * 0.24 + 0x12 * 0.76);
+  return `rgb(${c((n >> 16) & 255)}, ${c((n >> 8) & 255)}, ${c(n & 255)})`;
+}
+
