@@ -1,16 +1,34 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.5.9.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.6.0.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.5.9.exe.sha256`. Earlier installers are not kept here (they remain in the git
+- SHA-256: see `ClipForge-Setup-0.6.0.exe.sha256`. Earlier installers are not kept here (they remain in the git
   history).
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.6.0** was built with `installer/windows/build.sh 0.6.0` from this source (SHA-256
+a970251fe5b2db5bd4d4b8271f772eb642e6f24d979b20c80f913a9303eafe8c). A new look; nothing that worked
+before was changed or removed (only the version number and the screens below). **Apple-style
+finish:** glass cards, soft light behind each page, smoother motion and colour icon tiles in the menu,
+in light and dark mode. **New "C" logo** (menu, browser tab, Windows shortcut and setup). **Your name
+and picture** in the menu (*Edit profile*). **About** (below *Settings*): the logo, the version, what
+CLIPFORGE does and its founders Abdul Ahad and Taha Amin with their pictures. **Customize theme**
+(above *Settings*): looks (*ClipForge*, *Spatial*, *Aurora*), moods (*Hopeful*, *Fired up*,
+*Sunshine*), your own two colours, **your own pictures as the background** (up to 6, with *Blur* and
+*Fade*), 10 icon styles (including iOS 26's *Liquid glass*, *Tinted* and *Graphite*), 3 fonts and 3
+kinds of motion, with *Back to default*; kept in the browser (see `docs/USER_GUIDE.md`). Checked on
+the web app packed in this installer: every page in the menu opens without an error; every look,
+mood, icon style, font and motion applies, a picture becomes the background, choices survive a
+reload and *Back to default* resets them; About shows 0.6.0 and both founders' pictures; no file is
+missing. The frontend type check and production build pass; the backend suite: see
+`docs/TEST_RESULTS.md`. Not yet run on real Windows: the *Windows installer* workflow runs on this
+push.
 
 **0.5.9** was built with `installer/windows/build.sh 0.5.9` from this source (SHA-256
 2870b3ae55fafc1198f1d71823124c3a3dfb368eb6c56e67167e8f726a4fe32e). Two new features; nothing that

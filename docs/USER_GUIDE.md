@@ -1,8 +1,8 @@
 # User guide
 
 CLIPFORGE's pages: **Brain Chat**, **Dashboard**, **What happened today**, **My Videos**, **Schedule**,
-**Full automation**, **AI Connections**, **Skills**, **Learning Center** and **Settings** — plus
-**Get started** while you set up. Almost everything can be done from Brain Chat; the other pages show
+**Full automation**, **AI Connections**, **Skills**, **Learning Center**, **Customize theme**,
+**Settings** and **About** — plus **Get started** while you set up. Almost everything can be done from Brain Chat; the other pages show
 the details and let you fine-tune.
 
 ## First steps: Get started
@@ -352,6 +352,35 @@ kill cam”. Details: [LOCAL_AI_AND_SKILLS.md](LOCAL_AI_AND_SKILLS.md).
 - **Knowledge** — answers from AI models kept for reuse. Important questions get a second
   opinion from a *different* model; disagreements are shown and both answers can be compared.
   Mark answers correct or wrong.
+
+## Customize theme
+
+How CLIPFORGE looks, in the menu just above *Settings*. Every choice shows at once on every page,
+in light and dark mode, and is kept in this browser (another PC or browser keeps its own).
+**Back to default** at the top puts everything back as it was.
+
+- **Look** — *ClipForge* (the usual look), *Spatial* (glass, like Apple Vision Pro) and *Aurora*
+  (slowly moving colour light).
+- **Mood** — *Hopeful* (for a low day: dark blue with a warm sunrise), *Fired up* (red and orange)
+  and *Sunshine* (warm yellow and pink).
+- **Your own look** — choose a main colour and a glow colour, how strong the glow is, or one of five
+  ready-made pairs.
+- **Your picture** — *Add a picture* (JPG, PNG or WebP; up to 6) puts your own photo behind every
+  page; click one to use it, ✕ to remove it. The app's highlight colour is taken from the picture.
+  *Blur* and *Fade* keep text easy to read. Pictures stay in this browser and are never uploaded.
+- **Icons** — how the menu's page icons are drawn: *Colour tiles* (Apple's default), the three iOS 26
+  looks *Liquid glass*, *Tinted* and *Graphite*, then *Line*, *Bold*, *Light*, *Duotone*, *Gradient*
+  and *Classic* (the icons before 0.6.0).
+- **Font** — Inter, Geist or Plus Jakarta Sans.
+- **Motion** — *Smooth*, *Lively* (a little spring) or *Snappy* (faster). If Windows is set to show
+  fewer animations, CLIPFORGE moves less whatever is chosen here.
+
+Your name and picture in the menu (bottom left): click **Edit profile**.
+
+## About
+
+The CLIPFORGE logo, the version, what CLIPFORGE does, its founders **Abdul Ahad** and **Taha Amin**,
+and this PC's details.
 
 ## Settings
 

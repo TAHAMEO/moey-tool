@@ -1,6 +1,6 @@
 [project]
 name = "clipforge"
-version = "0.5.9"  # the same as VERSION at the repository root
+version = "0.6.0"  # the same as VERSION at the repository root
 description = "CLIPFORGE AI - autonomous AI video production, link ingestion, memory, learning and publishing platform (backend)"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
