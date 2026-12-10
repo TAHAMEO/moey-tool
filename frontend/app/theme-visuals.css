@@ -3,8 +3,10 @@
  * nothing here applies until the person picks something, and it all hangs off attributes on <html>
  * (set from localStorage by the script in app/layout.tsx and by lib/appearance.ts):
  *
- *   data-visual   the look: spatial (visionOS), aurora, three moods (rise, ignite, sunshine) or custom
- *   data-icons    sidebar icons: tiles (the default, like iPhone Settings), duotone, line (outline → solid), classic
+ *   data-visual   the look: spatial (visionOS), aurora, three moods (rise, ignite, sunshine), custom, or photo
+ *                 (the person's own picture)
+ *   data-icons    sidebar icons: tiles (the default, like iPhone Settings), glass, tinted, mono, line (outline →
+ *                 solid), bold, light, duotone, gradient, classic
  *   data-font     inter (the default), geist, jakarta
  *   data-motion   smooth (the default), lively (a small spring), snappy
  *
@@ -402,7 +404,8 @@
 }
 
 /* ------------------------------------------------------------------ sidebar icons
-   Every row carries all four drawings; the attribute picks which one shows. Tiles are the default. */
+   Every icon carries all its drawings; the style decides which one shows. Colour tiles are the default.
+   Tiles, glass, tinted and mono follow iOS 26's Default, Clear, Tinted and Dark icon looks. */
 
 .cf-ni {
   position: relative;
@@ -411,89 +414,273 @@
   place-items: center;
   width: 22px;
   height: 22px;
-  transition: transform 450ms var(--ease-apple), color 200ms;
-}
-.cf-ni > svg {
-  grid-area: 1 / 1;
-  transition: opacity 220ms, transform 450ms var(--ease-apple), filter 220ms;
-}
-.cf-ni-line,
-.cf-ni-duo,
-.cf-ni-classic {
-  display: none;
-}
-
-/* Tiles: a colour squircle per page with a white solid glyph, like iPhone and Mac Settings. */
-.cf-ni {
   border-radius: 7px;
   background: var(--tile);
   color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -1px 0 rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 450ms var(--ease-apple), color 200ms, background 300ms, box-shadow 300ms;
 }
-.cf-ni-fill {
+.cf-ni > svg {
+  grid-area: 1 / 1;
   width: 14px;
   height: 14px;
+  transition: opacity 220ms, transform 450ms var(--ease-apple), filter 220ms;
+}
+.cf-ni-line,
+.cf-ni-bold,
+.cf-ni-light,
+.cf-ni-duo,
+.cf-ni-grad,
+.cf-ni-classic {
+  display: none;
 }
 a:active > .cf-ni {
   transform: scale(0.88);
 }
-
-/* Duotone, outline, classic: no tile, the glyph takes the text colour. */
-:root[data-icons="duotone"] .cf-ni,
-:root[data-icons="line"] .cf-ni,
-:root[data-icons="classic"] .cf-ni {
-  background: none;
-  box-shadow: none;
-  color: var(--faint);
-}
-:root[data-icons="duotone"] a:hover > .cf-ni,
-:root[data-icons="line"] a:hover > .cf-ni,
-:root[data-icons="classic"] a:hover > .cf-ni {
-  color: var(--muted);
-}
-:root[data-icons="duotone"] a[aria-current="page"] > .cf-ni,
-:root[data-icons="line"] a[aria-current="page"] > .cf-ni,
-:root[data-icons="classic"] a[aria-current="page"] > .cf-ni {
-  color: var(--primary);
-}
-:root[data-icons="duotone"] .cf-ni-fill,
-:root[data-icons="classic"] .cf-ni-fill {
+:root[data-icons="line"] .cf-ni:not([data-style]) .cf-ni-fill,
+.cf-ni[data-style="line"] .cf-ni-fill {
   display: none;
 }
-:root[data-icons="duotone"] .cf-ni-duo,
-:root[data-icons="line"] .cf-ni-line,
-:root[data-icons="classic"] .cf-ni-classic {
+:root[data-icons="line"] .cf-ni:not([data-style]) .cf-ni-line,
+.cf-ni[data-style="line"] .cf-ni-line {
   display: block;
   width: 20px;
   height: 20px;
 }
-:root[data-icons="classic"] .cf-ni-classic {
+:root[data-icons="bold"] .cf-ni:not([data-style]) .cf-ni-fill,
+.cf-ni[data-style="bold"] .cf-ni-fill {
+  display: none;
+}
+:root[data-icons="bold"] .cf-ni:not([data-style]) .cf-ni-bold,
+.cf-ni[data-style="bold"] .cf-ni-bold {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+:root[data-icons="light"] .cf-ni:not([data-style]) .cf-ni-fill,
+.cf-ni[data-style="light"] .cf-ni-fill {
+  display: none;
+}
+:root[data-icons="light"] .cf-ni:not([data-style]) .cf-ni-light,
+.cf-ni[data-style="light"] .cf-ni-light {
+  display: block;
+  width: 21px;
+  height: 21px;
+}
+:root[data-icons="duotone"] .cf-ni:not([data-style]) .cf-ni-fill,
+.cf-ni[data-style="duotone"] .cf-ni-fill {
+  display: none;
+}
+:root[data-icons="duotone"] .cf-ni:not([data-style]) .cf-ni-duo,
+.cf-ni[data-style="duotone"] .cf-ni-duo {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+:root[data-icons="gradient"] .cf-ni:not([data-style]) .cf-ni-fill,
+.cf-ni[data-style="gradient"] .cf-ni-fill {
+  display: none;
+}
+:root[data-icons="gradient"] .cf-ni:not([data-style]) .cf-ni-grad,
+.cf-ni[data-style="gradient"] .cf-ni-grad {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+:root[data-icons="classic"] .cf-ni:not([data-style]) .cf-ni-fill,
+.cf-ni[data-style="classic"] .cf-ni-fill {
+  display: none;
+}
+:root[data-icons="classic"] .cf-ni:not([data-style]) .cf-ni-classic,
+.cf-ni[data-style="classic"] .cf-ni-classic {
+  display: block;
   width: 18px;
   height: 18px;
 }
-:root[data-icons="duotone"] a[aria-current="page"] > .cf-ni {
+
+/* Glass (iOS 26 "Clear"): frosted, see-through tiles; the glyph keeps its colour. */
+:root[data-icons="glass"] .cf-ni:not([data-style]),
+.cf-ni[data-style="glass"] {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05));
+  color: var(--tint);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.25);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+:root[data-icons="glass"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="glass"][data-on] {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--tint) 70%, white), color-mix(in oklab, var(--tint) 45%, transparent));
+  color: #fff;
+}
+
+/* Tinted (iOS 26 "Tinted"): every tile in the theme's own colour. */
+:root[data-icons="tinted"] .cf-ni:not([data-style]),
+.cf-ni[data-style="tinted"] {
+  --tinted: color-mix(in oklab, var(--primary) 60%, white);
+  background: color-mix(in oklab, var(--tinted) 20%, transparent);
+  color: var(--tinted);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px color-mix(in oklab, var(--tinted) 28%, transparent);
+}
+:root[data-icons="tinted"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="tinted"][data-on] {
+  background: var(--tinted);
+  color: #0b0b18;
+}
+
+/* Mono (iOS 26 "Dark"): graphite tiles; the open page turns white. */
+:root[data-icons="mono"] .cf-ni:not([data-style]),
+.cf-ni[data-style="mono"] {
+  background: linear-gradient(160deg, #4a4a55, #23232b);
+  color: rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+:root[data-icons="mono"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="mono"][data-on] {
+  background: linear-gradient(160deg, #ffffff, #d4d4d8);
+  color: #18181b;
+}
+
+/* The glyph-only styles: no tile, the glyph takes the text colour and lights up on the open page. */
+:root[data-icons="line"] .cf-ni:not([data-style]),
+.cf-ni[data-style="line"],
+:root[data-icons="bold"] .cf-ni:not([data-style]),
+.cf-ni[data-style="bold"],
+:root[data-icons="light"] .cf-ni:not([data-style]),
+.cf-ni[data-style="light"],
+:root[data-icons="duotone"] .cf-ni:not([data-style]),
+.cf-ni[data-style="duotone"],
+:root[data-icons="gradient"] .cf-ni:not([data-style]),
+.cf-ni[data-style="gradient"],
+:root[data-icons="classic"] .cf-ni:not([data-style]),
+.cf-ni[data-style="classic"] {
+  background: none;
+  box-shadow: none;
+  color: var(--faint);
+}
+:root[data-icons="line"] a:hover > .cf-ni:not([data-style]),
+:root[data-icons="bold"] a:hover > .cf-ni:not([data-style]),
+:root[data-icons="light"] a:hover > .cf-ni:not([data-style]),
+:root[data-icons="duotone"] a:hover > .cf-ni:not([data-style]),
+:root[data-icons="gradient"] a:hover > .cf-ni:not([data-style]),
+:root[data-icons="classic"] a:hover > .cf-ni:not([data-style]) {
+  color: var(--muted);
+}
+:root[data-icons="line"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="line"][data-on],
+:root[data-icons="bold"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="bold"][data-on],
+:root[data-icons="light"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="light"][data-on],
+:root[data-icons="duotone"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="duotone"][data-on],
+:root[data-icons="gradient"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="gradient"][data-on],
+:root[data-icons="classic"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="classic"][data-on] {
+  color: var(--primary);
+}
+:root[data-icons="duotone"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="duotone"][data-on],
+:root[data-icons="bold"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="bold"][data-on],
+:root[data-icons="gradient"] a[aria-current="page"] > .cf-ni:not([data-style]),
+.cf-ni[data-style="gradient"][data-on] {
   transform: scale(1.08);
 }
 
-/* Outline → solid: the outline at rest; on the open page it turns into the solid glyph (like iOS tab bars). */
-:root[data-icons="line"] .cf-ni-fill {
+/* Gradient: each glyph in its own two colours; quieter until it's the open page. */
+:root[data-icons="gradient"] .cf-ni:not([data-style]) .cf-ni-grad,
+.cf-ni[data-style="gradient"] .cf-ni-grad {
+  opacity: 0.72;
+  filter: saturate(0.8);
+}
+:root[data-icons="gradient"] a[aria-current="page"] > .cf-ni:not([data-style]) .cf-ni-grad,
+.cf-ni[data-style="gradient"][data-on] .cf-ni-grad {
+  opacity: 1;
+  filter: drop-shadow(0 2px 6px color-mix(in oklab, var(--g2) 55%, transparent));
+}
+
+/* Outline → solid (like iOS tab bars): on the open page the outline turns into the solid glyph. */
+:root[data-icons="line"] .cf-ni:not([data-style]) .cf-ni-fill,
+.cf-ni[data-style="line"] .cf-ni-fill {
+  display: block;
   width: 20px;
   height: 20px;
   opacity: 0;
   transform: scale(0.5);
   filter: blur(2px);
 }
-:root[data-icons="line"] a[aria-current="page"] > .cf-ni .cf-ni-fill {
+:root[data-icons="line"] a[aria-current="page"] > .cf-ni:not([data-style]) .cf-ni-fill,
+.cf-ni[data-style="line"][data-on] .cf-ni-fill {
   opacity: 1;
   transform: none;
   filter: none;
 }
-:root[data-icons="line"] a[aria-current="page"] > .cf-ni .cf-ni-line {
+:root[data-icons="line"] a[aria-current="page"] > .cf-ni:not([data-style]) .cf-ni-line,
+.cf-ni[data-style="line"][data-on] .cf-ni-line {
   opacity: 0;
   transform: scale(1.3);
   filter: blur(2px);
 }
 
+
+/* ------------------------------------------------------------------ your picture
+   The picture (--cf-wall, set on <html>) fills the window behind the pages, softened by --cf-wall-blur and
+   faded towards the page colour by --cf-wall-dim; buttons and links take a colour picked from it. */
+
+:root {
+  --cf-wall-accent: #5b47e0;
+  --cf-wall-blur: 6px;
+  --cf-wall-dim: 45;
+}
+:root[data-visual="photo"] {
+  --brand-1: color-mix(in oklab, var(--cf-wall-accent) 75%, black);
+  --brand-2: var(--cf-wall-accent);
+  --brand-3: color-mix(in oklab, var(--cf-wall-accent) 70%, #c026d3);
+  --ink-top: color-mix(in oklab, var(--cf-wall-accent) 22%, #0b0b18);
+  --ink-bottom: #0b0b18;
+  --ink-primary: color-mix(in oklab, var(--cf-wall-accent) 55%, white);
+  --ambient: none;
+  --primary: color-mix(in oklab, var(--cf-wall-accent) 85%, black);
+  --primary-hover: color-mix(in oklab, var(--cf-wall-accent) 70%, black);
+  --primary-soft: color-mix(in oklab, var(--cf-wall-accent) 14%, white);
+  --glass-card: color-mix(in oklab, var(--surface) 74%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-visual="photo"]:not([data-theme="light"]) {
+    --primary: color-mix(in oklab, var(--cf-wall-accent) 70%, white);
+    --primary-hover: color-mix(in oklab, var(--cf-wall-accent) 58%, white);
+    --primary-soft: color-mix(in oklab, var(--cf-wall-accent) 24%, #07070e);
+  }
+}
+:root[data-visual="photo"][data-theme="dark"] {
+  --primary: color-mix(in oklab, var(--cf-wall-accent) 70%, white);
+  --primary-hover: color-mix(in oklab, var(--cf-wall-accent) 58%, white);
+  --primary-soft: color-mix(in oklab, var(--cf-wall-accent) 24%, #07070e);
+}
+:root[data-visual="photo"] body::before {
+  inset: calc(var(--cf-wall-blur) * -3);
+  background: var(--cf-wall) center / cover no-repeat;
+  filter: blur(var(--cf-wall-blur));
+  animation: none;
+  will-change: auto;
+}
+:root[data-visual="photo"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* a little more fade at the top, where the page titles sit */
+  background: linear-gradient(180deg,
+    color-mix(in oklab, var(--bg) min(calc(var(--cf-wall-dim) * 1% + 25%), 100%), transparent) 0,
+    color-mix(in oklab, var(--bg) calc(var(--cf-wall-dim) * 1%), transparent) 320px);
+}
+/* Cards turn to frosted glass so text stays easy to read over any picture. */
+:root[data-visual="photo"] .glass-card {
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
 /* ------------------------------------------------------------------ accessibility */
 
 @media (prefers-reduced-motion: reduce) {
@@ -507,7 +694,8 @@ a:active > .cf-ni {
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-visual="spatial"] .glass-card {
+  :root[data-visual="spatial"] .glass-card,
+  :root[data-visual="photo"] .glass-card {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

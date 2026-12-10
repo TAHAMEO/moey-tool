@@ -3,7 +3,8 @@
 import clsx from "clsx";
 import { CalendarClock, Brain, Check, Clapperboard, GraduationCap, Palette, RotateCcw, type LucideIcon } from "lucide-react";
 import { useRef, type CSSProperties, type ReactNode } from "react";
-import { GLYPHS, type GlyphName } from "@/components/theme/glyphs";
+import { NavIcon } from "@/components/theme/NavIcon";
+import { WallpaperSection } from "@/components/theme/WallpaperSection";
 import { Button, Card, PageHeader } from "@/components/ui";
 import {
   DEFAULT_APPEARANCE, useAppearance, type FontChoice, type IconStyle, type Motion, type Visual,
@@ -48,10 +49,16 @@ const PRESETS = [
   { name: "Graphite", main: "#52525b", glow: "#a1a1aa" },
 ];
 
-const ICONS: { id: IconStyle; name: string; line: string }[] = [
-  { id: "tiles", name: "Colour tiles", line: "Like iPhone and Mac Settings: every page has its own colour." },
-  { id: "line", name: "Outline → solid", line: "Like iOS tab bars: the open page's icon turns solid." },
+const ICONS: { id: IconStyle; name: string; line: string; tag?: string }[] = [
+  { id: "tiles", name: "Colour tiles", line: "Like iPhone and Mac Settings: every page has its own colour.", tag: "Apple · Default" },
+  { id: "glass", name: "Liquid glass", line: "See-through frosted tiles, like iOS 26's Clear icons.", tag: "iOS 26 · Clear" },
+  { id: "tinted", name: "Tinted", line: "Every tile in your theme's colour, like iOS 26's Tinted icons.", tag: "iOS 26 · Tinted" },
+  { id: "mono", name: "Graphite", line: "Dark tiles; the open page turns white. Like iOS 26's Dark icons.", tag: "iOS 26 · Dark" },
+  { id: "line", name: "Outline → solid", line: "Like iOS tab bars: the open page's icon turns solid.", tag: "SF Symbols" },
+  { id: "bold", name: "Bold", line: "Thick, confident glyphs that read well from far away." },
+  { id: "light", name: "Light", line: "Thin and elegant, for a calm, minimal sidebar." },
   { id: "duotone", name: "Soft duotone", line: "Two tones with a light fill. Calm and premium." },
+  { id: "gradient", name: "Gradient", line: "Each glyph in its own two colours, glowing when open." },
   { id: "classic", name: "Classic", line: "The thin grey outlines from before." },
 ];
 
@@ -92,7 +99,7 @@ export default function AppearancePage() {
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <PageHeader
         title="Customize theme"
-        description="Make CLIPFORGE feel like yours: a look for the mood you're in, the icons, the font and how things move. It changes as you click, and stays on this computer."
+        description="Make CLIPFORGE feel like yours: a look for the mood you're in, your own picture, the icons, the font and how things move. It changes as you click, and stays on this computer."
         action={<Button variant="secondary" icon={<RotateCcw className="size-4" />} disabled={isDefault} onClick={() => update(null)}>Back to default</Button>}
       />
 
@@ -144,10 +151,14 @@ export default function AppearancePage() {
         </div>
       </Section>
 
-      <Section title="Icons" description="How the pages in the sidebar are drawn. Colour tiles are the Apple default.">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Section title="Your picture" description="Put your own photo behind every page: your channel art, a place you love, anything. Add a few and switch between them.">
+        <WallpaperSection appearance={a} update={update} />
+      </Section>
+
+      <Section title="Icons" description="How the pages in the sidebar are drawn. Colour tiles are the Apple default; the next three are iOS 26's icon looks.">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {ICONS.map((o) => (
-            <Option key={o.id} active={a.icons === o.id} onPick={() => update({ icons: o.id })} title={o.name} line={o.line}>
+            <Option key={o.id} active={a.icons === o.id} onPick={() => update({ icons: o.id })} title={o.name} line={o.line} tag={o.tag}>
               <IconPreview style={o.id} />
             </Option>
           ))}
@@ -207,7 +218,9 @@ function Tick({ on }: { on: boolean }) {
   );
 }
 
-function Option({ active, onPick, title, line, children }: { active: boolean; onPick: () => void; title: string; line: string; children: ReactNode }) {
+function Option({ active, onPick, title, line, tag, children }: {
+  active: boolean; onPick: () => void; title: string; line: string; tag?: string; children: ReactNode;
+}) {
   return (
     <button type="button" aria-pressed={active} onClick={onPick}
       className={clsx("group glass-card flex flex-col rounded-2xl border p-4 text-left transition-[transform,box-shadow,border-color] duration-500 ease-[var(--ease-apple)] hover:-translate-y-0.5",
@@ -218,6 +231,7 @@ function Option({ active, onPick, title, line, children }: { active: boolean; on
         <span className="ml-auto"><Tick on={active} /></span>
       </span>
       <span className="mt-1 text-[13px] leading-snug text-muted">{line}</span>
+      {tag && <span className="mt-2 rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-semibold text-primary">{tag}</span>}
     </button>
   );
 }
@@ -259,41 +273,13 @@ function Swatch({ look, badge }: { look: Look; badge?: string }) {
   );
 }
 
-const PREVIEW_ICONS: [GlyphName, string, LucideIcon][] = [
-  ["brain", "linear-gradient(160deg, #b46cff, #7c3aed)", Brain],
-  ["videos", "linear-gradient(160deg, #ff7ab8, #db2777)", Clapperboard],
-  ["schedule", "linear-gradient(160deg, #ffa25c, #ea580c)", CalendarClock],
-  ["learn", "linear-gradient(160deg, #5ee08f, #16a34a)", GraduationCap],
-];
+const PREVIEW_ICONS: [string, LucideIcon][] = [["/", Brain], ["/videos", Clapperboard], ["/schedule", CalendarClock], ["/learning", GraduationCap]];
 
 /** Four sidebar icons in one style, on the sidebar's dark colour; the first is the open page. */
 function IconPreview({ style }: { style: IconStyle }) {
   return (
-    <div className="ink-glow flex items-center justify-around rounded-xl px-3 py-4">
-      {PREVIEW_ICONS.map(([name, tile, Lucide], i) => {
-        const g = GLYPHS[name] as { line: string; fill: string; tint: string; duo?: string };
-        const on = i === 0;
-        if (style === "tiles") {
-          return (
-            <span key={name} className="grid size-8 place-items-center rounded-[9px] text-white transition-transform duration-500 ease-[var(--ease-spring)] group-hover:scale-105"
-              style={{ background: tile, boxShadow: "inset 0 1px 0 rgba(255,255,255,.32), 0 1px 3px rgba(0,0,0,.3)" }}>
-              <svg viewBox="0 0 256 256" className="size-[19px]" fill="currentColor" aria-hidden><path d={g.fill} /></svg>
-            </span>
-          );
-        }
-        const colour: CSSProperties = { color: on ? "#b4a9ff" : "#8b8eae" };
-        if (style === "classic") {
-          return <span key={name} className="grid size-8 place-items-center" style={colour}><Lucide className="size-5" aria-hidden /></span>;
-        }
-        return (
-          <span key={name} className="grid size-8 place-items-center" style={colour}>
-            <svg viewBox="0 0 256 256" className="size-6" fill="currentColor" aria-hidden>
-              {style === "duotone" && <path d={g.tint} opacity={0.2} />}
-              <path d={style === "line" ? (on ? g.fill : g.line) : (g.duo ?? g.line)} />
-            </svg>
-          </span>
-        );
-      })}
+    <div className="ink ink-glow flex items-center justify-around rounded-xl px-3 py-4" style={{ zoom: 1.4 }}>
+      {PREVIEW_ICONS.map(([href, Icon], i) => <NavIcon key={href} href={href} icon={Icon} look={style} on={i === 0} />)}
     </div>
   );
 }
