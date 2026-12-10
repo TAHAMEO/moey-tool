@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/lib/auth";
 import { ToastProvider } from "@/components/toast";
 import "./globals.css";
+// The Apple-style finish (glass, motion, type) and Inter's display cut: add-ons on top of globals.css.
+import "@fontsource-variable/inter/opsz.css";
+import "./theme-apple.css";
 
 export const metadata: Metadata = {
   title: "CLIPFORGE AI",

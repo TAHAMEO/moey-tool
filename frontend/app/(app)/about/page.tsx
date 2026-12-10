@@ -1,0 +1,222 @@
+"use client";
+
+import {
+  Brain, Clock, Coins, Cpu, Heart, Languages, Lightbulb, Repeat, Rocket, Scissors, Send, ShieldCheck, Sparkles, Target,
+  TrendingUp, Zap,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { BrandMark } from "@/components/brand";
+import { Card, LinkButton } from "@/components/ui";
+import { useResource } from "@/lib/hooks";
+
+type About = { name: string; version: string; creators: string[]; description: string; computer: string; python: string };
+
+/** The people behind CLIPFORGE, shown even before the server answers. */
+const FOUNDERS = ["Abdul Ahad", "Taha Amin"];
+
+const WHY_USE = [
+  { icon: Scissors, title: "One video in, a week of Shorts out",
+    text: "CLIPFORGE finds the strongest moments, cuts them to vertical, adds captions, titles and covers — in minutes, not evenings." },
+  { icon: Coins, title: "Zero editing bills",
+    text: "Transcription, editing and rendering run on your own computer. No per-minute fees, no editor on payroll, no subscription that grows with you." },
+  { icon: Send, title: "Post everywhere at once",
+    text: "YouTube Shorts, Instagram Reels, TikTok, Facebook and Pinterest — scheduled to the minute, on several accounts." },
+  { icon: TrendingUp, title: "Gets sharper every week",
+    text: "It reads your real numbers, learns which hooks, lengths and times win, and leans into them." },
+  { icon: Languages, title: "Speaks your audience's language",
+    text: "English, Urdu and Hindi — accurate captions, right-to-left Urdu, the fonts done right." },
+  { icon: ShieldCheck, title: "Yours, and private",
+    text: "Your videos, keys and accounts stay on your machine. Nothing is posted without your OK unless you say so." },
+];
+
+const GOALS = [
+  { icon: Target, title: "Make every creator a full studio",
+    text: "What used to take an editor, a copywriter and a social media manager — one person, one click." },
+  { icon: Brain, title: "Local AI that edits like a pro",
+    text: "Smarter cuts, hooks and pacing from free models that run on your own PC, getting better with every release." },
+  { icon: Repeat, title: "Content that never stops",
+    text: "Full automation that turns your library and the day's trends into a steady stream of posts across every platform." },
+  { icon: Rocket, title: "Built to grow with you",
+    text: "More platforms, more languages, teams and agencies — the same simple chat at the centre of it all." },
+];
+
+export default function AboutPage() {
+  const { data } = useResource<About>("/about");
+  const founders = data?.creators?.length ? data.creators : FOUNDERS;
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+      {/* ------------------------------------------------------------ hero */}
+      <section className="flex flex-col items-center text-center">
+        <div className="relative">
+          <div className="absolute inset-0 -z-10 scale-150 rounded-full bg-brand opacity-25 blur-3xl" aria-hidden />
+          <BrandMark className="animate-float size-24 sm:size-28" />
+        </div>
+        <p className="mt-6 text-[13px] font-semibold uppercase tracking-[0.18em] text-primary">
+          CLIPFORGE{data?.version && <span className="ml-2 font-medium normal-case tracking-normal text-faint">version {data.version}</span>}
+        </p>
+        <h1 className="mt-3 max-w-3xl text-[36px] font-bold leading-[1.05] sm:text-[56px]">
+          Your always‑on <span className="text-gradient">content money machine</span>.
+        </h1>
+        <p className="mt-5 max-w-2xl text-[17px] leading-relaxed text-muted">
+          Drop in one long video. Walk away with a week of Shorts, Reels and TikToks — edited, captioned, titled and
+          scheduled, while you get on with making the next one.
+        </p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <LinkButton href="/" size="lg" icon={<Sparkles className="size-4" />}>Start making Shorts</LinkButton>
+          <LinkButton href="/start" size="lg" variant="secondary">Get started guide</LinkButton>
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ founders */}
+      <section className="mt-20">
+        <SectionTitle eyebrow="The founders" title="Built by creators, for creators" />
+        <div className="stagger grid gap-4 sm:grid-cols-2">
+          {founders.map((name) => (
+            <Card key={name} className="flex items-center gap-5 p-6">
+              <span className="flex size-16 shrink-0 items-center justify-center rounded-[22px] bg-brand text-xl font-semibold text-white shadow-glow" aria-hidden>
+                {initials(name)}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xl font-semibold tracking-tight">{name}</p>
+                <p className="text-[14px] font-medium text-primary">Co-founder, CLIPFORGE</p>
+              </div>
+            </Card>
+          ))}
+        </div>
+        <p className="mx-auto mt-5 max-w-2xl text-center text-[15px] leading-relaxed text-muted">
+          {founders.join(" and ")} started CLIPFORGE with one belief: the hardest part of growing online should be
+          having something to say — not the hours of cutting, captioning and posting that come after it.
+        </p>
+      </section>
+
+      {/* ------------------------------------------------------------ idea + why */}
+      <section className="mt-20 grid gap-4 md:grid-cols-2">
+        <Card className="p-7">
+          <IconBadge><Lightbulb className="size-5" /></IconBadge>
+          <h2 className="mt-4 text-[22px] font-semibold">The idea</h2>
+          <p className="mt-3 text-[15px] leading-relaxed text-muted">
+            Every podcast, stream, lesson and interview already holds dozens of great short videos. CLIPFORGE is one
+            chat that finds them, edits them like a professional and puts them in front of your audience — on every
+            platform, at the hour they are watching.
+          </p>
+        </Card>
+        <Card className="p-7">
+          <IconBadge><Heart className="size-5" /></IconBadge>
+          <h2 className="mt-4 text-[22px] font-semibold">Why we built it</h2>
+          <p className="mt-3 text-[15px] leading-relaxed text-muted">
+            Short video is where attention — and income — is today, but making it is slow and expensive. Editors cost
+            money, clipping tools charge by the minute and keep your videos on their servers. We wanted a studio that
+            does the whole job, costs nothing per video, and stays on your own computer.
+          </p>
+        </Card>
+      </section>
+
+      {/* ------------------------------------------------------------ money machine */}
+      <section className="mt-20">
+        <Card className="relative overflow-hidden p-8 sm:p-12">
+          <div className="absolute -right-24 -top-24 size-72 rounded-full bg-brand opacity-20 blur-3xl" aria-hidden />
+          <div className="relative grid items-center gap-8 md:grid-cols-[1.3fr_1fr]">
+            <div>
+              <p className="text-[13px] font-semibold uppercase tracking-[0.18em] text-primary">The money machine</p>
+              <h2 className="mt-3 text-[30px] font-bold leading-tight sm:text-[38px]">
+                Your old videos are <span className="text-gradient">money you haven&apos;t collected yet</span>.
+              </h2>
+              <p className="mt-4 text-[15px] leading-relaxed text-muted">
+                One hour of video can become 10–20 Shorts. Posted across five platforms, that is up to 100 chances to
+                be discovered — from a single recording. More posts mean more reach, more followers and more ways to
+                earn, while your editing bill stays at zero.
+              </p>
+            </div>
+            <div className="stagger grid grid-cols-2 gap-3">
+              <Metric icon={<Clock className="size-4" />} value="Minutes" label="not hours, per video" />
+              <Metric icon={<Coins className="size-4" />} value="$0" label="editing cost per clip" />
+              <Metric icon={<Send className="size-4" />} value="5" label="platforms from one chat" />
+              <Metric icon={<Zap className="size-4" />} value="24/7" label="automation, if you want it" />
+            </div>
+          </div>
+          <p className="relative mt-8 text-[12px] text-faint">
+            What you earn depends on your content, your audience and each platform&apos;s programmes. CLIPFORGE multiplies
+            your output; it can&apos;t promise income.
+          </p>
+        </Card>
+      </section>
+
+      {/* ------------------------------------------------------------ why use */}
+      <section className="mt-20">
+        <SectionTitle eyebrow="Why CLIPFORGE" title="Everything a short-video team does — in one app" />
+        <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {WHY_USE.map(({ icon: Icon, title, text }) => (
+            <Card key={title} className="p-6">
+              <IconBadge><Icon className="size-5" /></IconBadge>
+              <h3 className="mt-4 text-[16px] font-semibold">{title}</h3>
+              <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{text}</p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ goals */}
+      <section className="mt-20">
+        <SectionTitle eyebrow="Our goals" title="Where CLIPFORGE is going" />
+        <div className="stagger grid gap-4 sm:grid-cols-2">
+          {GOALS.map(({ icon: Icon, title, text }) => (
+            <Card key={title} className="flex gap-4 p-6">
+              <IconBadge><Icon className="size-5" /></IconBadge>
+              <div>
+                <h3 className="text-[16px] font-semibold">{title}</h3>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{text}</p>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ the details */}
+      <section className="mt-20 border-t border-border pt-8 text-center text-[12px] leading-relaxed text-faint">
+        <p className="flex items-center justify-center gap-1.5">
+          <Cpu className="size-3.5" aria-hidden />
+          {data ? <>CLIPFORGE {data.version} · {data.computer} · Python {data.python}</> : <>CLIPFORGE</>}
+        </p>
+        <p className="mx-auto mt-2 max-w-2xl">
+          Your videos, keys and accounts stay on this computer. CLIPFORGE uses open-source parts (FFmpeg, PostgreSQL,
+          faster-whisper and others); their licences are in THIRD_PARTY_NOTICES.md in the installation folder.
+        </p>
+        <p className="mt-2">Made with care by {founders.join(" and ")}.</p>
+      </section>
+    </div>
+  );
+}
+
+function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
+  return (
+    <div className="mb-8 text-center">
+      <p className="text-[13px] font-semibold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>
+      <h2 className="mt-2 text-[28px] font-bold leading-tight sm:text-[34px]">{title}</h2>
+    </div>
+  );
+}
+
+function IconBadge({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-primary-soft text-primary" aria-hidden>
+      {children}
+    </span>
+  );
+}
+
+function Metric({ icon, value, label }: { icon: ReactNode; value: string; label: string }) {
+  return (
+    <div className="glass rounded-2xl border p-4">
+      <span className="flex items-center gap-1.5 text-primary">{icon}</span>
+      <p className="mt-2 text-[22px] font-bold tracking-tight tabular-nums">{value}</p>
+      <p className="text-[12px] text-muted">{label}</p>
+    </div>
+  );
+}
+
+/** "Abdul Ahad" → "AA". */
+function initials(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase() || "?";
+}

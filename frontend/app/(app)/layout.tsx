@@ -24,6 +24,7 @@ const NAV = [
   { href: "/skills", label: "Skills", icon: Wand2 },
   { href: "/learning", label: "Learning Center", icon: GraduationCap },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/about", label: "About", icon: Info },
 ];
 // The sidebar shows the same pages in the same order, in two groups.
 const NAV_GROUPS = [
@@ -161,18 +162,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </div>
-      <div className="mt-2 space-y-1.5 border-t border-border px-1 pt-2 text-[12px] text-faint">
-        {guide?.hidden && (
+      {guide?.hidden && (
+        <div className="mt-2 space-y-1.5 border-t border-border px-1 pt-2 text-[12px] text-faint">
           <Link href="/start" className="flex items-center gap-1.5 transition-colors hover:text-primary">
             <Flag className="size-3.5" aria-hidden />
             Get started guide
           </Link>
-        )}
-        <Link href="/settings#about" className="flex items-center gap-1.5 transition-colors hover:text-primary">
-          <Info className="size-3.5" aria-hidden />
-          About CLIPFORGE
-        </Link>
-      </div>
+        </div>
+      )}
     </div>
   );
   const brand = (
@@ -196,7 +193,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {open && (
-        <div className="fixed inset-0 z-40 bg-[#07070e]/55 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)}>
+        <div className="animate-backdrop fixed inset-0 z-40 bg-[#07070e]/45 lg:hidden" onClick={() => setOpen(false)}>
           <aside className="ink ink-glow animate-slide-in flex h-full w-72 max-w-[85vw] flex-col px-3 py-5 shadow-pop" onClick={(e) => e.stopPropagation()}>
             <div className="mb-6 flex items-center justify-between gap-2">
               {brand}
@@ -211,7 +208,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-surface/75 px-4 backdrop-blur-xl lg:hidden">
+        <header className="glass sticky top-0 z-30 flex h-14 items-center gap-3 border-b px-4 lg:hidden">
           <button onClick={() => setOpen(true)} aria-label="Open menu" className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-text">
             <Menu className="size-5" />
           </button>
