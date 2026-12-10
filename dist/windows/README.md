@@ -26,9 +26,13 @@ kinds of motion, with *Back to default*; kept in the browser (see `docs/USER_GUI
 the web app packed in this installer: every page in the menu opens without an error; every look,
 mood, icon style, font and motion applies, a picture becomes the background, choices survive a
 reload and *Back to default* resets them; About shows 0.6.0 and both founders' pictures; no file is
-missing. The frontend type check and production build pass; the backend suite: see
-`docs/TEST_RESULTS.md`. Not yet run on real Windows: the *Windows installer* workflow runs on this
-push.
+missing. The frontend type check and production build pass; the backend suite passes (572 passed,
+1 skipped). The *Windows installer* workflow passed every check on real Windows Server 2022 and 2025
+([run 48667310857](https://github.com/TAHAMEO/moey-tool/actions/runs/48667310857)): install, start,
+update and uninstall; the Edge click-through now also opens *Customize theme* and *About* (the
+founders' names); the real-platform check, the spoken-video pipeline and the account test all passed
+again. YouTube again refused GitHub's servers ("confirm you're not a bot"). Details:
+`docs/TEST_RESULTS.md`.
 
 **0.5.9** was built with `installer/windows/build.sh 0.5.9` from this source (SHA-256
 2870b3ae55fafc1198f1d71823124c3a3dfb368eb6c56e67167e8f726a4fe32e). Two new features; nothing that

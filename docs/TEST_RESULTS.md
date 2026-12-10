@@ -4,6 +4,20 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## New look, Customize theme and About (2026-12-10, 0.6.0)
+
+Only the look changed; nothing that worked before was removed. Checked on the web app packed in
+`ClipForge-Setup-0.6.0.exe`: every page in the menu opens without an error; every look, mood, icon
+style (10), font (3) and motion (3) applies; a picture becomes the background; choices survive a
+reload and *Back to default* resets them; About shows 0.6.0 and both founders' pictures, which are
+bundled with the app (they show on a fresh install with no internet), while each person's own name
+and picture (*Edit profile*) stay in that browser only; no file is missing. Frontend type check and
+production build pass; backend suite: 572 passed, 1 skipped. *Windows installer* workflow on real
+Windows Server 2022 and 2025 ([run 48667310857](https://github.com/TAHAMEO/moey-tool/actions/runs/48667310857)):
+every check passed — install, start, update, uninstall, the Edge click-through (now also *Customize
+theme* and *About*), the real-platform check, the spoken-video pipeline and the account test.
+YouTube refused GitHub's servers again ("confirm you're not a bot").
+
 ## Get started and What happened today (2026-12-06, 0.5.9)
 
 Two new features; nothing that worked before was removed. The Dashboard's old *Get set up* card is
