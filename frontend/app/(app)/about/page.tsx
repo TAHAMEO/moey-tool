@@ -8,11 +8,16 @@ import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand";
 import { Card, LinkButton } from "@/components/ui";
 import { useResource } from "@/lib/hooks";
+import abdulAhad from "./founders/abdul-ahad.jpg";
+import tahaAmin from "./founders/taha-amin.jpg";
 
 type About = { name: string; version: string; creators: string[]; description: string; computer: string; python: string };
 
 /** The people behind CLIPFORGE, shown even before the server answers. */
 const FOUNDERS = ["Abdul Ahad", "Taha Amin"];
+
+/** Their pictures (bundled with the app, so they show without a network). */
+const PHOTOS: Record<string, string> = { "Abdul Ahad": abdulAhad.src, "Taha Amin": tahaAmin.src };
 
 const WHY_USE = [
   { icon: Scissors, title: "One video in, a week of Shorts out",
@@ -74,9 +79,18 @@ export default function AboutPage() {
         <div className="stagger grid gap-4 sm:grid-cols-2">
           {founders.map((name) => (
             <Card key={name} className="flex items-center gap-5 p-6">
-              <span className="flex size-16 shrink-0 items-center justify-center rounded-[22px] bg-brand text-xl font-semibold text-white shadow-glow" aria-hidden>
-                {initials(name)}
-              </span>
+              {PHOTOS[name] ? (
+                <span className="shrink-0 rounded-full bg-brand p-[3px] shadow-glow">
+                  <span className="block rounded-full bg-surface p-[3px]">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a small bundled picture */}
+                    <img src={PHOTOS[name]} alt={name} width={80} height={80} className="size-20 rounded-full object-cover" />
+                  </span>
+                </span>
+              ) : (
+                <span className="flex size-20 shrink-0 items-center justify-center rounded-full bg-brand text-xl font-semibold text-white shadow-glow" aria-hidden>
+                  {initials(name)}
+                </span>
+              )}
               <div className="min-w-0">
                 <p className="text-xl font-semibold tracking-tight">{name}</p>
                 <p className="text-[14px] font-medium text-primary">Co-founder, CLIPFORGE</p>
