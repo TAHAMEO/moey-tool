@@ -14,7 +14,7 @@
   --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --glass-fill: color-mix(in oklab, var(--surface) 70%, transparent);
-  --glass-fill-strong: color-mix(in oklab, var(--surface) 86%, transparent);
+  --glass-fill-strong: color-mix(in oklab, var(--surface) 94%, transparent);
   --glass-card: color-mix(in oklab, var(--surface) 82%, transparent);
   --glass-border: rgba(255, 255, 255, 0.7);
   --glass-edge: rgba(20, 16, 56, 0.08);

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand";
+import { ProfileButton } from "@/components/ProfileButton";
 import { useGuide } from "@/components/GettingStarted";
 import { browserZone } from "@/components/schedule";
 import { ErrorState, ProgressBar, Spinner } from "@/components/ui";
@@ -31,13 +32,6 @@ const NAV_GROUPS = [
   { title: "Studio", items: NAV.slice(0, 6) },
   { title: "AI & setup", items: NAV.slice(6) },
 ];
-
-/** "Abdul Ahad" → "AA", "taha.amin@…" → "TA" (whole characters, so an emoji or accented letter stays intact). */
-function initials(name: string): string {
-  const words = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  const first = (word: string) => Array.from(word)[0] ?? "";
-  return (first(words[0] ?? "") + (words.length > 1 ? first(words[words.length - 1]) : "")).toUpperCase() || "?";
-}
 
 function ThemeToggle() {
   const [theme, setTheme] = useState<"light" | "dark" | null>(null);
@@ -102,7 +96,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const control = settings?.control;
-  const name = me.display_name || me.email;
   const nav = (
     <nav className="flex flex-col">
       {guide && !guide.hidden && (
@@ -146,13 +139,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const account = (
     <div className="rounded-2xl border border-border bg-white/[0.04] p-2.5">
       <div className="flex items-center gap-2.5">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-[12px] font-semibold text-white" aria-hidden>
-          {initials(name)}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium">{name}</p>
-          {!me.local && <p className="text-[12px] capitalize text-faint">{me.role}</p>}
-        </div>
+        <ProfileButton me={me} />
         <div className="flex">
           <ThemeToggle />
           {!me.local && (
