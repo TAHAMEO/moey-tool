@@ -38,7 +38,7 @@ Batches make about 45% more word mistakes on Urdu, so the switch ships **off**.
 **Time bar** (`jobs/eta.py`, `tests/test_eta.py`, 6 tests): starting figures with a ±35% range, the
 computer's own history taking over (±15%), the pace of the running step, renders counted per clip,
 none while waiting for an approval; the jobs API carries it.
-Backend suite: 586 passed, 6 skipped before the last changes; the new and touched tests pass after them.
+Backend suite: 586 passed, 6 skipped before the last changes; the new and touched tests pass after them. The *Windows installer* workflow on real Windows Server 2022 and 2025 ([run 48800061033](https://github.com/TAHAMEO/moey-tool/actions/runs/48800061033)) passed every check: install, start, update, uninstall, the Edge click-through, the real-platform check and the spoken-video pipeline.
 
 ## New look, Customize theme and About (2026-12-10, 0.6.0)
 

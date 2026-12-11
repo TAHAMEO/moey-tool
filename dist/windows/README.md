@@ -22,7 +22,7 @@ a third less detail lost), **Smooth camera** (speaker-following frames glide ins
 accuracy on Urdu. Figures in `docs/TEST_RESULTS.md`. Checked on the web app packed in this installer:
 all 13 menu pages open without an error, the time bar shows on a running video, About shows 0.7.0, a
 new switch survives a reload. Backend suite: 586 passed, 6 skipped; frontend type check and production
-build pass.
+build pass. The *Windows installer* workflow on real Windows Server 2022 and 2025 ([run 48800061033](https://github.com/TAHAMEO/moey-tool/actions/runs/48800061033)) passed every check: install, start, update, uninstall, the Edge click-through, the real-platform check and the spoken-video pipeline.
 
 **0.6.0** was built with `installer/windows/build.sh 0.6.0` from this source (SHA-256
 a970251fe5b2db5bd4d4b8271f772eb642e6f24d979b20c80f913a9303eafe8c). A new look; nothing that worked
