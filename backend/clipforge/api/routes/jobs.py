@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ...db.base import get_db
 from ...db.models import Job, JobEvent, OutputPackage
-from ...jobs import queue
+from ...jobs import eta, queue
 from ...publishing import schedule
 from ...security.audit import audit
 from ..deps import Principal, client_ip, editor, viewer
@@ -60,7 +60,8 @@ def list_jobs(active: bool = False, project_id: uuid.UUID | None = None, limit: 
         query = query.where(Job.project_id == project_id)
     else:
         query = query.where(Job.parent_id.is_(None))
-    return [{**queue.job_summary(j), "step": current_step(db, j)} for j in db.execute(query).scalars()]
+    return [{**queue.job_summary(j), "step": current_step(db, j), "eta": eta.estimate(db, j)}
+            for j in db.execute(query).scalars()]
 
 
 def current_step(db: Session, job: Job) -> dict | None:
@@ -92,6 +93,7 @@ def get_job(job_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), 
     return {
         **queue.job_summary(job),
         "step": current_step(db, job),
+        "eta": eta.estimate(db, job),  # the time bar (jobs/eta.py)
         "result": job.result,
         "events": [{"at": e.created_at, "level": e.level, "stage": e.stage, "message": e.message} for e in events],
         "children": [queue.job_summary(c) for c in children],
