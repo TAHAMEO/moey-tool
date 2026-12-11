@@ -1,16 +1,28 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.6.0.exe` installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.7.0.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.6.0.exe.sha256`. Earlier installers are not kept here (they remain in the git
-  history).
+- SHA-256: see `ClipForge-Setup-0.7.0.exe.sha256`. The previous installer, `ClipForge-Setup-0.6.0.exe`, is
+  kept next to it (installing 0.7.0 over it keeps your videos and settings); older ones remain in the
+  git history.
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.7.0** was built with `installer/windows/build.sh 0.7.0` from commit 7e71579 (SHA-256
+c7a00dc36c53f9640c9cac5e03a23742d46509dc94b6dc95c7eee9c00745473c). Sharper and faster Shorts, nothing
+removed: **Keep the original picture** (H.264 videos are not encoded again: preparing about 4× faster,
+a third less detail lost), **Smooth camera** (speaker-following frames glide instead of stepping),
+**Best picture quality for Shorts** (x264 medium, CRF 18) and a **time bar** on every video being made
+(time left, ready-at time, each step). *Faster speech recognition* is there but off: it lowered
+accuracy on Urdu. Figures in `docs/TEST_RESULTS.md`. Checked on the web app packed in this installer:
+all 13 menu pages open without an error, the time bar shows on a running video, About shows 0.7.0, a
+new switch survives a reload. Backend suite: 586 passed, 6 skipped; frontend type check and production
+build pass.
 
 **0.6.0** was built with `installer/windows/build.sh 0.6.0` from this source (SHA-256
 a970251fe5b2db5bd4d4b8271f772eb642e6f24d979b20c80f913a9303eafe8c). A new look; nothing that worked
