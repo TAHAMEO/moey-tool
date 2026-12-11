@@ -29,6 +29,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
 };
 
 const EVENT = "cf-appearance";
+/** Sent when a choice could not be saved in this browser (it still applies until the page is closed). */
+export const UNSAVED_EVENT = "cf-appearance-unsaved";
 const HEX = /^#[0-9a-f]{6}$/i;
 
 const clamp = (v: unknown, lo: number, hi: number, fallback: number) => {
@@ -133,7 +135,9 @@ export function useAppearance() {
       if (change === null) localStorage.removeItem(KEY);
       else localStorage.setItem(KEY, JSON.stringify(next));
     } catch {
-      /* storage may be unavailable: still apply for this visit */
+      // Storage full (background pictures) or switched off: still apply for this visit, and say so, because
+      // the choice will be gone on the next start (the Customize theme page shows the message).
+      window.dispatchEvent(new Event(UNSAVED_EVENT));
     }
     applyAppearance(next);
     window.dispatchEvent(new Event(EVENT));
@@ -144,6 +148,8 @@ export function useAppearance() {
 /* ------------------------------------------------------------------ the person's own pictures */
 
 const MAX_WALLPAPERS = 6;
+/** Characters the saved pictures may take together (about 3 MB of the browser's ~5 MB for this site). */
+const WALLPAPER_BUDGET = 3_000_000;
 const EMPTY: Wallpaper[] = [];
 let wallCache: Wallpaper[] | undefined;
 
@@ -233,6 +239,11 @@ export function useWallpapers() {
     if (file.size > 25 * 1024 * 1024) throw new Error("That picture is too large (25 MB at most).");
     const wall = await toWallpaper(file);
     const next = [wall, ...wallpapers()].slice(0, MAX_WALLPAPERS);
+    // Browsers give a site about 5 MB of storage, shared with the theme and profile choices: keep the pictures
+    // well under it, so later choices can still be saved.
+    if (JSON.stringify(next).length > WALLPAPER_BUDGET) {
+      throw new Error("Your pictures already use the room this browser gives CLIPFORGE. Remove one, then add this one.");
+    }
     try {
       saveWallpapers(next);
     } catch {

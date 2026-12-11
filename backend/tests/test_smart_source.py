@@ -69,3 +69,28 @@ def test_settings_default_to_the_quality_first_choices():
 
     cfg = ClipSettings()
     assert (cfg.prepare_mode, cfg.smooth_camera, cfg.render_quality, cfg.batched_speech) == ("smart", True, "best", False)
+
+
+def test_a_failing_copy_check_falls_back_instead_of_failing_the_job(tmp_path, monkeypatch):
+    """0.7 check: can_copy ran outside the fallback, so a stalled ffprobe failed the whole Prepare step."""
+    from clipforge.handlers import media_jobs
+
+    def stalled(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired(cmd="ffprobe", timeout=120)
+
+    monkeypatch.setattr(smart_source, "can_copy", stalled)
+    events: list[str] = []
+
+    class Ctx:
+        def event(self, message, **_kw):
+            events.append(message)
+
+        def progress(self, *_a, **_kw):
+            pass
+
+        def cancelled(self):
+            return False
+
+    out = media_jobs._prepare_copy(Ctx(), tmp_path / "in.mp4", object(), tmp_path / "m.mp4", None, tmp_path / "a.wav")
+    assert out is None
+    assert any("fresh encode" in e for e in events)

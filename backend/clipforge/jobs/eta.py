@@ -26,10 +26,10 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..db.models import Clip, Job, MediaAsset, Project, Source
+from ..db.models import Clip, Job, JobEvent, MediaAsset, Project, Source
 
 log = logging.getLogger(__name__)
 
@@ -42,10 +42,14 @@ STEPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("render", "Render", ("media.render",)),
     ("package", "Titles", ()),
 )
-#: The workflow's own stage names → step.
-STAGE_STEP = {"resolve": "download", "acquire": "download", "download": "download", "prepare": "prepare",
-              "transcribe": "understand", "analyze": "understand", "understand": "understand", "select": "select",
-              "render": "render", "package": "package"}
+#: Every step is done (the workflow is publishing or finishing): nothing left to time.
+DONE = "done"
+#: The workflow's own stage names → step (handlers/video_workflow.py ``_progress`` stages). A stage not
+#: listed here gives no bar at all rather than a wrong one.
+STAGE_STEP = {"resolve": "download", "acquire": "download", "download": "download", "live": "download",
+              "prepare": "prepare", "transcribe": "understand", "analyze": "understand", "understand": "understand",
+              "transcript": "understand", "select": "select", "render": "render", "package": "package",
+              "publish": DONE, "finalize": DONE}
 #: Starting figures for a 4-core processor without a graphics card (measured for 0.7.0, see
 #: docs/TEST_RESULTS.md): seconds of work per second of source (per second of clip for rendering),
 #: or seconds per project for the steps without media work.
@@ -183,9 +187,12 @@ def _estimate(db: Session, workflow: Job) -> dict[str, Any] | None:
     renders = [c for c in children if c.type == "media.render"]
     clip_count = len(renders) or int(request.get("count") or 5)
     clip_len = (float(request.get("min_seconds") or 15) + float(request.get("max_seconds") or 59)) / 2
-    current = STAGE_STEP.get(workflow.stage or "", "download")
+    current = STAGE_STEP.get(workflow.stage) if workflow.stage else "download"
+    if current is None:
+        log.debug("No time estimate for stage %r of %s", workflow.stage, workflow.id)
+        return None
     order = [key for key, _, _ in STEPS]
-    at = order.index(current) if current in order else 0
+    at = len(order) if current == DONE else order.index(current)
     learned = 0
     steps: list[dict[str, Any]] = []
     remaining = 0.0
@@ -249,6 +256,7 @@ def _estimate(db: Session, workflow: Job) -> dict[str, Any] | None:
         "high_s": round(remaining * (1 + spread)),
         "elapsed_s": round(elapsed),
         "ready_at": (now.timestamp() + remaining),
+        "at": now.timestamp(),  # when this estimate was made: the time bar re-bases on every new one
         "learned": learned >= 3,
         "source_s": round(length),
         "clips": clip_count,
@@ -286,7 +294,11 @@ def _fixed_history(db: Session, key: str) -> float | None:
             starts = [_aware(k.created_at) for k in kids if k.type == "media.render"]
         else:
             ends = [_aware(k.finished_at) for k in kids if k.type == "media.render" and k.finished_at]
-            starts = [_aware(wf.finished_at or wf.updated_at)] if ends else []
+            # Titles end where publishing begins: an auto-published project's finish time also counts the
+            # uploads, which would make "Titles" look minutes long.
+            published = db.execute(select(func.min(JobEvent.created_at))
+                                   .where(JobEvent.job_id == wf.id, JobEvent.stage == "publish")).scalar()
+            starts = [_aware(published or wf.finished_at or wf.updated_at)] if ends else []
         if ends and starts and min(starts) and max(ends):
             span = (min(starts) - max(ends)).total_seconds() if key == "select" else (starts[0] - max(ends)).total_seconds()
             if 0 < span < 3600:

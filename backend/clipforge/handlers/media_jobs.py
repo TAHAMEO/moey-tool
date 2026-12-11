@@ -216,7 +216,12 @@ def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: 
         mode = app_settings.get_section(db, "clips").prepare_mode
     if mode != "smart":
         return None
-    check = smart_source.can_copy(src, info)
+    try:
+        check = smart_source.can_copy(src, info)
+    except Exception as exc:  # noqa: BLE001 - a stalled or failing ffprobe: the classic way still works
+        log.info("Could not check the original for copying, re-encoding instead: %s", exc)
+        ctx.event("Preparing with a fresh encode: the video could not be checked for copying", stage="prepare")
+        return None
     if not check.ok:
         ctx.event(f"Preparing with a fresh encode: {check.reason}", stage="prepare")
         return None

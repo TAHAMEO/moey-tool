@@ -29,6 +29,10 @@ function clockTime(epochSeconds: number): string {
 /**
  * Counts down between server updates and eases toward each new estimate, so the number never jumps around:
  * the server re-plans every few seconds, the person sees one calm countdown.
+ *
+ * It re-bases on every server update, also when the number is the same as before: work that waits in the
+ * queue keeps the same estimate, and the countdown must then stay put instead of running down to
+ * "Almost ready" (``eta.at`` is when the server made the estimate, so each update is a new one).
  */
 function useCountdown(eta: JobEta): number {
   const base = useRef({ value: eta.remaining_s, at: Date.now() });
@@ -40,7 +44,7 @@ function useCountdown(eta: JobEta): number {
     // A small correction is blended in; a big one (a step finished much faster or slower) is taken as is.
     const value = gap > Math.max(60, shown * 0.4) ? eta.remaining_s : shown * 0.6 + eta.remaining_s * 0.4;
     base.current = { value, at: Date.now() };
-  }, [eta.remaining_s]);
+  }, [eta.remaining_s, eta.at]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);

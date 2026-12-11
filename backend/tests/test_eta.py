@@ -141,3 +141,48 @@ def test_the_jobs_api_carries_the_estimate(owner_client):
     assert body["eta"]["remaining_s"] > 0 and body["eta"]["steps"][1]["state"] == "running"
     listed = owner_client.get("/api/jobs?active=true").json()
     assert next(j for j in listed if j["id"] == job_id)["eta"]["source_s"] == 600
+
+
+def test_publishing_counts_as_done_not_as_starting_over():
+    """0.7 check: the "publish" stage used to fall back to Download, so the bar started over at the end."""
+    with session_scope() as db:
+        project, source = _project(db)
+        workflow = _workflow(db, project, "publish")
+        workflow.status = "running"
+        workflow.checkpoint = {}
+        _child(db, workflow, "media.prepare", "completed", source=source, took=60)
+        result = eta.estimate(db, workflow)
+    assert result is not None
+    assert result["remaining_s"] == 0
+    assert all(step["state"] == "done" for step in result["steps"])
+    assert result["at"] > 0
+
+
+def test_an_unknown_stage_gives_no_bar_rather_than_a_wrong_one():
+    with session_scope() as db:
+        project, _source = _project(db)
+        workflow = _workflow(db, project, "something_new")
+        assert eta.estimate(db, workflow) is None
+
+
+def test_titles_history_ends_where_publishing_begins():
+    """An auto-published project's finish time includes the uploads: they are not "Titles"."""
+    from clipforge.db.models import JobEvent
+
+    now = datetime.now(UTC)
+    with session_scope() as db:
+        for _ in range(2):
+            project, _source = _project(db)
+            workflow = Job(type="workflow.video", status="completed", stage="publish", project_id=project.id,
+                           started_at=now - timedelta(minutes=30), finished_at=now - timedelta(minutes=1))
+            db.add(workflow)
+            db.flush()
+            render = Job(type="media.render", status="completed", parent_id=workflow.id, queue="media",
+                         payload={}, started_at=now - timedelta(minutes=12), finished_at=now - timedelta(minutes=11))
+            db.add(render)
+            # titles took 20 s, then 10 minutes of uploads
+            db.add(JobEvent(job_id=workflow.id, message="Publishing", stage="publish",
+                            created_at=now - timedelta(minutes=11) + timedelta(seconds=20)))
+            db.flush()
+        span = eta._fixed_history(db, "package")
+    assert span is not None and span < 60

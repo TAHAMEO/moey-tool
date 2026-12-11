@@ -27,6 +27,8 @@ export type JobSummary = {
 
 export type JobEta = {
   remaining_s: number; low_s: number; high_s: number; elapsed_s: number; ready_at: number; learned: boolean;
+  /** When the server made this estimate (epoch seconds): every update is a new one, even with the same numbers. */
+  at?: number;
   source_s: number; clips: number;
   steps: { key: string; label: string; state: "done" | "running" | "todo"; seconds: number; spent: number | null }[];
 };

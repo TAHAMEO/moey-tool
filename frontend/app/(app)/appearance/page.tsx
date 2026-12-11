@@ -2,12 +2,13 @@
 
 import clsx from "clsx";
 import { CalendarClock, Brain, Check, Clapperboard, GraduationCap, Palette, RotateCcw, type LucideIcon } from "lucide-react";
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { NavIcon } from "@/components/theme/NavIcon";
 import { WallpaperSection } from "@/components/theme/WallpaperSection";
+import { useToast } from "@/components/toast";
 import { Button, Card, PageHeader } from "@/components/ui";
 import {
-  DEFAULT_APPEARANCE, useAppearance, type FontChoice, type IconStyle, type Motion, type Visual,
+  DEFAULT_APPEARANCE, UNSAVED_EVENT, useAppearance, type FontChoice, type IconStyle, type Motion, type Visual,
 } from "@/lib/appearance";
 
 /* ------------------------------------------------------------------ the choices */
@@ -87,6 +88,13 @@ const MOTION_OPTIONS: { id: Motion; name: string; line: string; easing: string; 
 
 export default function AppearancePage() {
   const [a, update] = useAppearance();
+  const toast = useToast();
+  useEffect(() => {
+    // A choice the browser could not keep (its storage is full or off) still shows, but is gone next time: say so.
+    const onUnsaved = () => toast("error", "This browser couldn't keep that choice (its storage is full). Remove a background picture, then choose again.");
+    window.addEventListener(UNSAVED_EVENT, onUnsaved);
+    return () => window.removeEventListener(UNSAVED_EVENT, onUnsaved);
+  }, [toast]);
   const isDefault = JSON.stringify(a) === JSON.stringify(DEFAULT_APPEARANCE);
   const custom = a.custom;
   const customLook: Look = {
