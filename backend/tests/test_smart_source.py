@@ -68,4 +68,4 @@ def test_settings_default_to_the_quality_first_choices():
     from clipforge.services.app_settings import ClipSettings
 
     cfg = ClipSettings()
-    assert (cfg.prepare_mode, cfg.smooth_camera, cfg.render_quality, cfg.batched_speech) == ("smart", True, "best", True)
+    assert (cfg.prepare_mode, cfg.smooth_camera, cfg.render_quality, cfg.batched_speech) == ("smart", True, "best", False)

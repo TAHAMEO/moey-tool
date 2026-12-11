@@ -127,6 +127,14 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **0.7.0 speed-ups apply only when they are safe.** *Keep the original picture* only works for H.264
+  videos up to 1080p with a steady frame rate (most YouTube and phone videos); HEVC, VP9, AV1, 4K,
+  10-bit and variable-frame-rate videos are encoded as before. *Smooth camera* applies to single-crop
+  framing (not the split layout, not with motion frame interpolation). *Best picture quality* adds a
+  little encode time on the processor and does nothing when the graphics card encodes. The time bar is
+  a rough estimate (±35%) for the first videos; after about three it learns this computer's speed
+  (±15%). *Faster speech recognition* stays off: it lowered accuracy on Urdu.
+
 - **Get started and What happened today (0.5.9) only know what CLIPFORGE did.** The steps tick from
   what CLIPFORGE recorded (videos, Shorts made, accounts, tests, posts): a Short you upload yourself in
   YouTube Studio doesn't count. On a server with several people the steps are the whole studio's —

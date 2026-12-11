@@ -389,7 +389,7 @@ and this PC's details.
 | Publishing | Ask me first / Publish automatically / Drafts only; **Force publish** (see above); your YouTube API quota; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels, Pinterest); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); Pinterest link to the full video; made-for-kids |
 | Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages, Pinterest and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; the Pinterest board; **Test** on each account (see *Testing an account* below); a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
 | Sources | Download public videos (on/off): YouTube, Instagram, TikTok, Facebook, Twitch past broadcasts and clips, Pinterest, X, Vimeo, Reddit, Dailymotion — up to Full HD |
-| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on); **Learn from my 👍 / 👎** (on); **Use the graphics card** (on — see *Faster Shorts* below): score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
+| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on); **Learn from my 👍 / 👎** (on); **Use the graphics card** (on — see *Faster Shorts* below); **Keep the original picture**, **Smooth camera**, **Best picture quality for Shorts** (on), **Faster speech recognition** (off) — see *Sharper Shorts* below; score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
 | Brand | Channel name, accent colour (highlighted caption word), watermark and its position |
 | Live streams | Create live sessions and get the SRT address for OBS |
 | Media library | Music, sound effects, B-roll, logos and original masters — only files you confirm you have the rights to |
@@ -434,9 +434,31 @@ runs speech-to-text on an NVIDIA card (CUDA) — but only after a real test on y
 anything fails on the card, that video is redone on the processor at once and the card is not used
 again until CLIPFORGE restarts, so a Short is never lost to a driver problem. The line under the
 switch shows what is used right now; the error report includes it too. Without a working card the
-processor encodes Shorts with the x264 *faster* preset: about 15% less time for the encoding step
-than before at practically the same picture quality (measured on a 20-second 1080×1920 clip; the
-other render steps — framing, captions, sound — take as long as before).
+processor encodes Shorts with x264: with *Best picture quality for Shorts* on (the default, 0.7.0)
+the careful *medium* preset at CRF 18, otherwise the *faster* preset (about 15% less time for the
+encoding step).
+
+### Sharper Shorts, smoother camera, and a time bar (0.7.0)
+
+Four switches in *Settings → Clips & editing*; the first three are on by default, and turning one
+off brings back the way 0.6.0 worked. Measured figures are in [TEST_RESULTS.md](TEST_RESULTS.md).
+
+- **Keep the original picture** — when a video is already H.264 (most YouTube, phone and screen
+  recordings), its picture is kept as it is instead of being encoded again: preparing takes about
+  a quarter of the time, and Shorts lose a third less detail. The file is checked first (format,
+  size up to 1080p, steady frame rate, no damage); any other video is encoded as before. Downloads
+  pick H.264 when it comes in the same size.
+- **Smooth camera** — when the frame follows a speaker, it glides at sub-pixel steps instead of
+  jumping a few pixels at a time.
+- **Best picture quality for Shorts** — the processor encodes Shorts with more care (a little
+  more time, clearly sharper picture). No effect when the graphics card encodes.
+- **Faster speech recognition** (off) — the Whisper engine recognises several parts of the speech at
+  once. Measured: about twice as fast on Urdu but with about 45% more word mistakes; on English as
+  accurate but only ~4% faster. Kept off so accuracy never drops; if it fails, the usual way is used.
+
+While a video is being made, its card shows **how long is left** and **when it will be ready**, with
+a bar for each step (download, prepare, speech, picking clips, rendering, titles). The first estimate
+is a rough one; after a few videos it is learned from how fast your computer really was.
 
 ### Clean cuts, smooth motion, frame rate and framing
 

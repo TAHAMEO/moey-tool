@@ -152,9 +152,10 @@ class ClipSettings(_Section):
     #: Encoding of Shorts on the processor: "best" (x264 medium, CRF 18: sharper, a little slower) or
     #: "balanced" (x264 faster, CRF 20, as before 0.7.0). The graphics card keeps its own settings.
     render_quality: Literal["best", "balanced"] = "best"
-    #: Recognise speech in batches (several parts of the audio at once): faster, and as accurate or better
-    #: in tests; off recognises one part after another, as before 0.7.0.
-    batched_speech: bool = True
+    #: Recognise speech in batches (several parts of the audio at once). Off by default: measured on
+    #: Urdu it made about 45% more word mistakes (English: the same, and only ~4% faster), so CLIPFORGE
+    #: recognises one part after another unless you turn this on (docs/TEST_RESULTS.md, 0.7.0).
+    batched_speech: bool = False
 
 
 class ShortsSettings(_Section):

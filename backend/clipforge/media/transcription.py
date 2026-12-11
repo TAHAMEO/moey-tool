@@ -139,7 +139,7 @@ BATCH_SIZE = 8
 
 
 def _batched_speech() -> bool:
-    """Settings → Clips → "batched_speech" (default on); on when settings cannot be read (tests, first start).
+    """Settings → Clips → "batched_speech" (default off); off when settings cannot be read (tests, first start).
     Measured with CLIPFORGE's own decoding options in docs/TEST_RESULTS.md (0.7.0)."""
     try:
         from ..db.base import session_scope
@@ -148,7 +148,7 @@ def _batched_speech() -> bool:
         with session_scope() as db:
             return bool(app_settings.get_section(db, "clips").batched_speech)
     except Exception:  # noqa: BLE001 - no database here: the default
-        return True
+        return False
 
 
 class FasterWhisperEngine(Engine):

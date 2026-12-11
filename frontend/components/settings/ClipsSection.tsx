@@ -99,8 +99,8 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           label="Smooth camera" description="When the frame follows a speaker, it glides smoothly instead of moving in small steps." />
         <Toggle checked={(c.render_quality ?? "best") === "best"} disabled={!editable} onChange={(v) => set({ render_quality: v ? "best" : "balanced" })}
           label="Best picture quality for Shorts" description="Encodes Shorts more carefully on the processor: a clearly sharper picture for a little more time. Turn off to finish Shorts faster. Has no effect when the graphics card encodes." />
-        <Toggle checked={c.batched_speech ?? true} disabled={!editable} onChange={(v) => set({ batched_speech: v })}
-          label="Faster speech recognition" description="Recognises several parts of the speech at once with the Whisper engine: about 25% faster with the same accuracy. If anything goes wrong it falls back to the usual way." />
+        <Toggle checked={c.batched_speech ?? false} disabled={!editable} onChange={(v) => set({ batched_speech: v })}
+          label="Faster speech recognition (test)" description="Recognises several parts of the speech at once with the Whisper engine. Off by default: in our tests it was about twice as fast on Urdu but made clearly more mistakes there; on English it was as accurate but hardly faster." />
       </Row>
       <Row className="space-y-4">
         <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}
