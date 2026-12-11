@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { AccessBadge, ACCESS_LABELS, PIPELINE_STEPS, StatusBadge, StepProgress, stepIndex } from "@/components/status";
+import { TimeBar } from "@/components/TimeBar";
 import { useToast } from "@/components/toast";
 import { Button, ErrorState, ProgressBar } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
@@ -90,8 +91,8 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
 
       {job.type === "workflow.video" && !failed && !accessLimited && (
         <div className="mt-4">
-          <ProgressBar value={finished ? 1 : job.progress} tone={finished ? "success" : "primary"} />
-          <ol className="mt-3 grid grid-cols-3 gap-x-2 gap-y-1.5 sm:grid-cols-6">
+          {!finished && job.eta ? <TimeBar eta={job.eta} /> : <ProgressBar value={finished ? 1 : job.progress} tone={finished ? "success" : "primary"} />}
+          {!(job.eta && !finished) && <ol className="mt-3 grid grid-cols-3 gap-x-2 gap-y-1.5 sm:grid-cols-6">
             {PIPELINE_STEPS.map((step, i) => {
               const done = finished ? true : i < current;
               const now = !finished && i === current;
@@ -102,7 +103,7 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
                 </li>
               );
             })}
-          </ol>
+          </ol>}
           {!finished && job.step && <StepProgress step={job.step} className="mt-3" />}
         </div>
       )}

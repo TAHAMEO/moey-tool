@@ -2,7 +2,6 @@
 
 import clsx from "clsx";
 import { useEffect, useState } from "react";
-import { AboutSection } from "@/components/settings/AboutSection";
 import { AccountsSection } from "@/components/settings/AccountsSection";
 import { AutomationSection, UISection } from "@/components/settings/AutomationSection";
 import { BrandSection, ClipsSection } from "@/components/settings/ClipsSection";
@@ -35,7 +34,6 @@ const SECTIONS = [
   { id: "security", label: "Account & security" },
   { id: "data", label: "Your data" },
   { id: "advanced", label: "Advanced" },
-  { id: "about", label: "About" },
 ];
 
 const PLATFORM_NAMES: Record<string, string> = { youtube: "YouTube", instagram: "Instagram", google_drive: "Google Drive" };
@@ -113,7 +111,6 @@ export default function SettingsPage() {
             <UISection {...props} />
             {can("admin") && <Diagnostics />}
           </SettingsSection>
-          <AboutSection />
         </div>
       </div>
     </div>

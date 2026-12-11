@@ -259,7 +259,10 @@ async function check(name, fn) {
   // 5. Every other page opens without an error.
   for (const [route, expect] of [["/dashboard", /Today so far/], ["/today", null], ["/start", /Get started/],
                                  ["/schedule", null], ["/autopilot", null], ["/connections", null],
-                                 ["/skills", null], ["/learning", null], ["/settings", /Abdul Ahad[\s\S]*Taha Amin|Taha Amin[\s\S]*Abdul Ahad/]]) {
+                                 ["/skills", null], ["/learning", null], ["/appearance", /Customize theme/],
+                                 // The founders moved from Settings to their own About page in 0.6.0.
+                                 ["/about", /Abdul Ahad[\s\S]*Taha Amin|Taha Amin[\s\S]*Abdul Ahad/],
+                                 ["/settings", null]]) {  // last: the check below reads this page
     await check(`${route} opens`, async () => {
       await page.goto(base + route, { waitUntil: "networkidle" });
       await page.waitForTimeout(1500);

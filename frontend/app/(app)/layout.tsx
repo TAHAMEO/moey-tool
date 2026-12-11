@@ -1,11 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
+import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Palette, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand";
+import { ProfileButton } from "@/components/ProfileButton";
+import { NavIcon } from "@/components/theme/NavIcon";
 import { useGuide } from "@/components/GettingStarted";
 import { browserZone } from "@/components/schedule";
 import { ErrorState, ProgressBar, Spinner } from "@/components/ui";
@@ -23,20 +25,15 @@ const NAV = [
   { href: "/connections", label: "AI Connections", icon: Bot },
   { href: "/skills", label: "Skills", icon: Wand2 },
   { href: "/learning", label: "Learning Center", icon: GraduationCap },
+  { href: "/appearance", label: "Customize theme", icon: Palette },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/about", label: "About", icon: Info },
 ];
 // The sidebar shows the same pages in the same order, in two groups.
 const NAV_GROUPS = [
   { title: "Studio", items: NAV.slice(0, 6) },
   { title: "AI & setup", items: NAV.slice(6) },
 ];
-
-/** "Abdul Ahad" → "AA", "taha.amin@…" → "TA" (whole characters, so an emoji or accented letter stays intact). */
-function initials(name: string): string {
-  const words = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  const first = (word: string) => Array.from(word)[0] ?? "";
-  return (first(words[0] ?? "") + (words.length > 1 ? first(words[words.length - 1]) : "")).toUpperCase() || "?";
-}
 
 function ThemeToggle() {
   const [theme, setTheme] = useState<"light" | "dark" | null>(null);
@@ -101,7 +98,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const control = settings?.control;
-  const name = me.display_name || me.email;
   const nav = (
     <nav className="flex flex-col">
       {guide && !guide.hidden && (
@@ -132,7 +128,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   )}
                 >
                   {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
-                  <Icon className={clsx("size-[18px] transition-colors", active ? "text-primary" : "text-faint group-hover:text-muted")} aria-hidden />
+                  <NavIcon href={href} icon={Icon} />
                   {label}
                 </Link>
               );
@@ -145,13 +141,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const account = (
     <div className="rounded-2xl border border-border bg-white/[0.04] p-2.5">
       <div className="flex items-center gap-2.5">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-[12px] font-semibold text-white" aria-hidden>
-          {initials(name)}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium">{name}</p>
-          {!me.local && <p className="text-[12px] capitalize text-faint">{me.role}</p>}
-        </div>
+        <ProfileButton me={me} />
         <div className="flex">
           <ThemeToggle />
           {!me.local && (
@@ -161,18 +151,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </div>
-      <div className="mt-2 space-y-1.5 border-t border-border px-1 pt-2 text-[12px] text-faint">
-        {guide?.hidden && (
+      {guide?.hidden && (
+        <div className="mt-2 space-y-1.5 border-t border-border px-1 pt-2 text-[12px] text-faint">
           <Link href="/start" className="flex items-center gap-1.5 transition-colors hover:text-primary">
             <Flag className="size-3.5" aria-hidden />
             Get started guide
           </Link>
-        )}
-        <Link href="/settings#about" className="flex items-center gap-1.5 transition-colors hover:text-primary">
-          <Info className="size-3.5" aria-hidden />
-          About CLIPFORGE
-        </Link>
-      </div>
+        </div>
+      )}
     </div>
   );
   const brand = (
@@ -196,7 +182,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {open && (
-        <div className="fixed inset-0 z-40 bg-[#07070e]/55 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)}>
+        <div className="animate-backdrop fixed inset-0 z-40 bg-[#07070e]/45 lg:hidden" onClick={() => setOpen(false)}>
           <aside className="ink ink-glow animate-slide-in flex h-full w-72 max-w-[85vw] flex-col px-3 py-5 shadow-pop" onClick={(e) => e.stopPropagation()}>
             <div className="mb-6 flex items-center justify-between gap-2">
               {brand}
@@ -211,7 +197,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-surface/75 px-4 backdrop-blur-xl lg:hidden">
+        <header className="glass sticky top-0 z-30 flex h-14 items-center gap-3 border-b px-4 lg:hidden">
           <button onClick={() => setOpen(true)} aria-label="Open menu" className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-text">
             <Menu className="size-5" />
           </button>

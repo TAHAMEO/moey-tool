@@ -4,6 +4,56 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Sharper Shorts, smooth camera and the time bar (2026-12-11, 0.7.0)
+
+Quality first: nothing here was allowed to make the picture or the words worse. Every change is a
+switch in *Settings → Clips & editing*; off gives back 0.6.0's behaviour. Measured on 4 vCPU, no GPU.
+
+| What | 0.6.0 | 0.7.0 | Difference |
+|---|---|---|---|
+| Picture kept in a Short (SSIM vs the original; Sintel clip, 1080p H.264) | 0.99405 | 0.99614 (keep original) / 0.99668 (+ best quality) | 35% / 44% less detail lost (1−SSIM) |
+| Same, on a noisy/grainy video | 0.8925 | 0.9329 | 38% less detail lost |
+| PSNR, Sintel Short | 48.4 dB | 51.0 dB | +2.6 dB |
+| Preparing a 52 s 1080p H.264 video | 17.3 s | 4.2 s | 4.1× faster |
+| Making the edit copy (stream copy vs encode, measured alone) | 19.3 s | 0.1 s | — |
+| Edit copy + Short encode on the processor (20 s 1080×1920) | 47.0 s | 39.4 s (original kept, medium CRF 18) | 16% faster *and* sharper |
+| Speaker-following pan: size of each step (px, std / max) | 1.38 / 3.77, 80% of frames standing still | 0.04 / 0.8, 0% standing still | smooth glide |
+| Render time with smooth camera | 2.3 s | 2.6 s | +0.3 s |
+
+**Keep the original picture** (`media/smart_source.py`, `tests/test_smart_source.py`, 7 tests): the
+copied picture is bit-identical (framemd5); MPEG-4, 4:4:4, 1440p and variable-frame-rate videos are
+re-encoded as before, each with its reason in the job log; a damaged file is caught from the
+decoder's messages and re-encoded. Downloads choose H.264 when it comes in the same size.
+**Smooth camera** (`media/smooth_camera.py`, `tests/test_smooth_camera.py`, 4 tests): a real render
+of a slow pan over a striped picture, measured to a hundredth of a pixel per frame; a self-test at
+start checks FFmpeg's frame numbering and falls back to the old crop if it is unexpected.
+**Speech in batches** — measured with CLIPFORGE's own decoding options (large-v3-turbo, int8):
+
+| Speech | One part after another | In batches |
+|---|---|---|
+| Urdu (FLEURS ur_pk, 8 min) | 245 s, 24.3% WER | 127 s, 35.4% WER |
+| English (LibriSpeech, 8.6 min) | 98 s, 3.57% WER | 94 s, 3.30% WER |
+
+Batches make about 45% more word mistakes on Urdu, so the switch ships **off**.
+**Time bar** (`jobs/eta.py`, `tests/test_eta.py`, 6 tests): starting figures with a ±35% range, the
+computer's own history taking over (±15%), the pace of the running step, renders counted per clip,
+none while waiting for an approval; the jobs API carries it.
+Backend suite: 586 passed, 6 skipped before the last changes; the new and touched tests pass after them. The *Windows installer* workflow on real Windows Server 2022 and 2025 ([run 48800061033](https://github.com/TAHAMEO/moey-tool/actions/runs/48800061033)) passed every check: install, start, update, uninstall, the Edge click-through, the real-platform check and the spoken-video pipeline.
+
+## New look, Customize theme and About (2026-12-10, 0.6.0)
+
+Only the look changed; nothing that worked before was removed. Checked on the web app packed in
+`ClipForge-Setup-0.6.0.exe`: every page in the menu opens without an error; every look, mood, icon
+style (10), font (3) and motion (3) applies; a picture becomes the background; choices survive a
+reload and *Back to default* resets them; About shows 0.6.0 and both founders' pictures, which are
+bundled with the app (they show on a fresh install with no internet), while each person's own name
+and picture (*Edit profile*) stay in that browser only; no file is missing. Frontend type check and
+production build pass; backend suite: 572 passed, 1 skipped. *Windows installer* workflow on real
+Windows Server 2022 and 2025 ([run 48667310857](https://github.com/TAHAMEO/moey-tool/actions/runs/48667310857)):
+every check passed — install, start, update, uninstall, the Edge click-through (now also *Customize
+theme* and *About*), the real-platform check, the spoken-video pipeline and the account test.
+YouTube refused GitHub's servers again ("confirm you're not a bot").
+
 ## Get started and What happened today (2026-12-06, 0.5.9)
 
 Two new features; nothing that worked before was removed. The Dashboard's old *Get set up* card is

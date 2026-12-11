@@ -293,7 +293,7 @@ export default function BrainChatPage() {
                 )}
               </div>
             )}
-            <div className="flex items-end gap-2 rounded-2xl border border-border bg-surface p-2 shadow-pop transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
+            <div className="glass-strong flex items-end gap-2 rounded-2xl border p-2 transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
               <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach a video or audio file"
                 className="rounded-xl p-2 text-muted transition-colors hover:bg-surface-2 hover:text-text">
                 <Paperclip className="size-[18px]" />

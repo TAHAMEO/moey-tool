@@ -21,6 +21,14 @@ export type JobSummary = {
   detail?: JobLiveDetail | null;
   /** What a waiting workflow is doing now: the steps it waits for and their combined progress. */
   step?: JobStep | null;
+  /** How long a running production still needs, learned from earlier runs on this computer. */
+  eta?: JobEta | null;
+};
+
+export type JobEta = {
+  remaining_s: number; low_s: number; high_s: number; elapsed_s: number; ready_at: number; learned: boolean;
+  source_s: number; clips: number;
+  steps: { key: string; label: string; state: "done" | "running" | "todo"; seconds: number; spent: number | null }[];
 };
 
 export type JobLiveDetail = {
@@ -352,6 +360,7 @@ export type ClipSettings = {
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
+  prepare_mode: "smart" | "full"; smooth_camera: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;

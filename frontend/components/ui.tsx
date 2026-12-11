@@ -18,7 +18,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 function buttonClasses(variant: NonNullable<ButtonProps["variant"]>, size: NonNullable<ButtonProps["size"]>, className?: string) {
   return clsx(
-    "inline-flex select-none items-center justify-center gap-2 font-medium transition-[background-color,border-color,box-shadow,filter,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0",
+    "press inline-flex select-none items-center justify-center gap-2 font-medium transition-[background-color,border-color,box-shadow,filter,transform] duration-200 ease-[var(--ease-apple)] disabled:cursor-not-allowed disabled:opacity-50",
     size === "sm" && "h-8 rounded-lg px-3 text-[13px]",
     size === "md" && "h-10 rounded-xl px-4 text-sm",
     size === "lg" && "h-12 rounded-xl px-5 text-[15px]",
@@ -57,7 +57,7 @@ export function LinkButton({ href, variant = "primary", size = "md", icon, class
 
 export function Card({ className, children, ...rest }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div {...rest} className={clsx("rounded-2xl border border-border bg-surface shadow-card", className)}>
+    <div {...rest} className={clsx("glass-card rounded-2xl border", className)}>
       {children}
     </div>
   );
@@ -205,7 +205,7 @@ export function Toggle({ checked, onChange, label, description, disabled, "aria-
         className={clsx("relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-[background-color,box-shadow] duration-200",
           checked ? "bg-brand shadow-[0_4px_14px_-4px_rgba(124,58,237,0.65)]" : "bg-border")}
       >
-        <span className={clsx("absolute top-0.5 size-5 rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-[left] duration-200",
+        <span className={clsx("absolute top-0.5 size-5 rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-[left] duration-300 ease-[var(--ease-spring)]",
           checked ? "left-[22px]" : "left-0.5")} />
       </button>
     </label>
@@ -323,12 +323,12 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
   // Rendered at the end of <body>: an animated (transformed) ancestor would otherwise trap the
   // fixed-position overlay inside it and let later page content paint over the dialog.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#07070e]/55 p-0 backdrop-blur-[3px] sm:items-center sm:p-4" onClick={onClose}>
+    <div className="animate-backdrop fixed inset-0 z-50 flex items-end justify-center bg-[#07070e]/45 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={clsx("animate-fade-up max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-border bg-surface shadow-pop sm:rounded-2xl",
+        className={clsx("animate-sheet glass-strong max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border sm:rounded-3xl",
           wide ? "sm:max-w-2xl" : "sm:max-w-lg")}
         onClick={(event) => event.stopPropagation()}
       >
@@ -355,7 +355,7 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
           aria-selected={tab.value === value}
           onClick={() => onChange(tab.value)}
           className={clsx(
-            "whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-[background-color,color,box-shadow]",
+            "whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-300 ease-[var(--ease-apple)]",
             tab.value === value ? "bg-surface text-text shadow-card" : "text-muted hover:text-text",
           )}
         >
