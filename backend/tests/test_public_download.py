@@ -226,3 +226,34 @@ def test_cache_and_work_paths_stay_inside_the_data_directory(media_server, gener
     cache = tmp_path / "cache"
     result = pd.download(f"{base}/clip.mp4", tmp_path / "out", max_bytes=50 * 1024 * 1024, max_seconds=3600, cache_dir=cache)
     assert Path(result.path).parent == tmp_path / "out"
+
+
+@pytest.mark.parametrize(("mode", "h264"), [("smart", True), ("full", False)])
+def test_download_prefers_h264_only_when_the_original_picture_is_kept(monkeypatch, tmp_path, mode, h264):
+    """Same size first; then H.264 (kept without re-encoding) only with Settings → Clips → Keep the original picture."""
+    captured: dict = {}
+
+    class Recorder:
+        def __init__(self, options):
+            captured.update(options)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def extract_info(self, url, download):
+            raise pd.DownloadError("stop", state=rs.SOURCE_UNAVAILABLE)
+
+    import yt_dlp
+
+    from clipforge.services import app_settings
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", Recorder)
+    monkeypatch.setattr(pd, "_prefer_h264", lambda: mode == "smart")
+    with pytest.raises(pd.DownloadError):
+        pd.download("https://www.youtube.com/watch?v=aaaaaaaaaaa", tmp_path, max_bytes=1, max_seconds=1)
+    order = captured["format_sort"]
+    assert order[0] == "res:1080" and ("vcodec:h264" in order) is h264
+    assert app_settings.ClipSettings().prepare_mode == "smart"

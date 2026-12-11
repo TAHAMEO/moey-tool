@@ -134,6 +134,23 @@ class VoskEngine(Engine):
                 for w in result.get("result", []) if w.get("word")]
 
 
+#: Windows recognised together by the batched pipeline (faster-whisper's own benchmark uses 8).
+BATCH_SIZE = 8
+
+
+def _batched_speech() -> bool:
+    """Settings → Clips → "batched_speech" (default on); on when settings cannot be read (tests, first start).
+    Measured with CLIPFORGE's own decoding options in docs/TEST_RESULTS.md (0.7.0)."""
+    try:
+        from ..db.base import session_scope
+        from ..services import app_settings
+
+        with session_scope() as db:
+            return bool(app_settings.get_section(db, "clips").batched_speech)
+    except Exception:  # noqa: BLE001 - no database here: the default
+        return True
+
+
 class FasterWhisperEngine(Engine):
     """CTranslate2 Whisper. Uses the best installed model of the chain preferred → fallback →
     anything else installed (see ``models.whisper_chain``), with decoding tuned for noisy audio:
@@ -277,6 +294,19 @@ class FasterWhisperEngine(Engine):
                 FasterWhisperEngine._models.pop(f"{model_ref}|cuda", None)  # free the card's memory
             return self._transcribe(self._load(model_ref), audio, start_s, language)  # now on the processor
 
+    @staticmethod
+    def _pipeline(model):
+        """faster-whisper's batched pipeline around an already loaded model (shares its memory, and is
+        kept on the model, so freeing the model frees it too)."""
+        from faster_whisper import BatchedInferencePipeline
+
+        with FasterWhisperEngine._lock:
+            pipeline = getattr(model, "_clipforge_batched", None)
+            if pipeline is None:
+                pipeline = BatchedInferencePipeline(model=model)
+                model._clipforge_batched = pipeline
+            return pipeline
+
     def _transcribe(self, model, audio, start_s: float, language: str | None) -> list[WordOut]:
         lang = language if language and language != "auto" else None
         if lang is None and audio.size >= ffmpeg_tools.ASR_RATE:
@@ -285,7 +315,17 @@ class FasterWhisperEngine(Engine):
             detected, probability, _all = model.detect_language(audio, vad_filter=True)
             FasterWhisperEngine.last_detection = {"language": detected, "probability": round(float(probability), 3)}
             lang = detected if probability >= 0.5 else None
-        segments, _info = model.transcribe(audio, **self.decode_options(lang))
+        options = self.decode_options(lang)
+        segments = None
+        if _batched_speech():
+            try:  # Settings → Clips → batched speech (0.7.0): several 30 s windows at once
+                segments = list(self._pipeline(model).transcribe(audio, batch_size=BATCH_SIZE, **options)[0])
+            except Exception as exc:  # noqa: BLE001 - out of memory, an old faster-whisper…: one by one instead
+                log.warning("Batched speech recognition failed (%s); recognising one part after another",
+                            f"{type(exc).__name__}: {exc}"[:300])
+                segments = None
+        if segments is None:
+            segments, _info = model.transcribe(audio, **options)
         words: list[WordOut] = []
         for segment in segments:
             for w in segment.words or []:

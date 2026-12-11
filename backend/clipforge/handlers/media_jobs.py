@@ -162,18 +162,23 @@ def prepare_job(ctx: JobContext) -> dict:
     mez_key = f"{base}/mezzanine.{'mp4' if info.has_video else 'm4a'}"
     mez_path = _writable(mez_key)
     ctx.progress(0.1, label="Preparing media", stage="prepare")
-    mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.cancelled,
-                                           on_progress=lambda f: ctx.progress(0.1 + 0.6 * f))
-    _commit(mez_key, mez_path)
-    proxy_key = None
-    if mez_info.has_video:
-        proxy_key = f"{base}/proxy.mp4"
-        proxy_path = _writable(proxy_key)
-        ffmpeg_tools.make_proxy(mez_path, proxy_path, mez_info.duration_s, cancelled=ctx.cancelled)
-        _commit(proxy_key, proxy_path)
+    proxy_key = f"{base}/proxy.mp4" if info.has_video else None
+    proxy_path = _writable(proxy_key) if proxy_key else None
     asr_key = f"{base}/asr.wav"
     asr_path = _writable(asr_key)
-    ffmpeg_tools.extract_asr_audio(mez_path, asr_path, mez_info.duration_s, cancelled=ctx.cancelled)
+    mez_info, prepared_by = _prepare_copy(ctx, src, info, mez_path, proxy_path, asr_path), "copy"
+    if mez_info is None:  # the classic way: re-encode the edit copy, then proxy and speech audio from it
+        prepared_by = "encode"
+        mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.cancelled,
+                                               on_progress=lambda f: ctx.progress(0.1 + 0.6 * f))
+        if mez_info.has_video and proxy_path:
+            ffmpeg_tools.make_proxy(mez_path, proxy_path, mez_info.duration_s, cancelled=ctx.cancelled)
+        ffmpeg_tools.extract_asr_audio(mez_path, asr_path, mez_info.duration_s, cancelled=ctx.cancelled)
+    _commit(mez_key, mez_path)
+    if not mez_info.has_video:
+        proxy_key = None
+    if proxy_key:
+        _commit(proxy_key, proxy_path)
     _commit(asr_key, asr_path)
     profile = analysis.audio_profile(asr_path)
     with session_scope() as db:
@@ -184,7 +189,7 @@ def prepare_job(ctx: JobContext) -> dict:
         db.flush()
         _asset(db, kind="mezzanine", key=mez_key, source_id=source_id, mime="video/mp4" if mez_info.has_video else "audio/mp4",
                path=mez_path, duration_s=mez_info.duration_s, width=mez_info.width, height=mez_info.height,
-               info={"probe": mez_info.to_dict(), "original_probe": info.to_dict()})
+               info={"probe": mez_info.to_dict(), "original_probe": info.to_dict(), "prepared_by": prepared_by})
         if proxy_key:
             _asset(db, kind="proxy", key=proxy_key, source_id=source_id, mime="video/mp4", path=_local(proxy_key))
         _asset(db, kind="asr_audio", key=asr_key, source_id=source_id, mime="audio/wav", path=asr_path,
@@ -194,10 +199,39 @@ def prepare_job(ctx: JobContext) -> dict:
         original = db.get(MediaAsset, original_id)
         original.info = {**(original.info or {}), "validated": True, "probe": info.to_dict()}
         original.duration_s = info.duration_s
-    ctx.progress(1.0, message=f"Prepared {mez_info.duration_s:.0f}s of media", stage="prepare")
+    ctx.progress(1.0, message=f"Prepared {mez_info.duration_s:.0f}s of media"
+                 + (" (original picture kept, no re-encode)" if prepared_by == "copy" else ""), stage="prepare")
     return {"mezzanine": mez_key, "proxy": proxy_key, "asr": asr_key, "duration": mez_info.duration_s,
             "has_video": mez_info.has_video, "has_audio": True, "width": mez_info.width, "height": mez_info.height,
-            "reused": False}
+            "reused": False, "prepared_by": prepared_by}
+
+
+def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: Path | None,
+                  asr_path: Path):
+    """Settings → Clips → "Keep the original picture": copy an edit-ready original instead of
+    re-encoding it (media/smart_source.py). ``None`` when the classic way must be used."""
+    from ..media import smart_source
+
+    with session_scope() as db:
+        mode = app_settings.get_section(db, "clips").prepare_mode
+    if mode != "smart":
+        return None
+    check = smart_source.can_copy(src, info)
+    if not check.ok:
+        ctx.event(f"Preparing with a fresh encode: {check.reason}", stage="prepare")
+        return None
+    try:
+        out = smart_source.prepare_copy(src, mez_path, proxy_path, asr_path, info, cancelled=ctx.cancelled,
+                                        on_progress=lambda f: ctx.progress(0.1 + 0.8 * f))
+    except ffmpeg_tools.MediaError as exc:
+        log.info("Copy preparation failed, re-encoding instead: %s", exc)
+        ctx.event("The original picture could not be kept as it is, so it is re-encoded", stage="prepare")
+        for leftover in (mez_path, proxy_path, asr_path):
+            if leftover is not None:
+                leftover.unlink(missing_ok=True)
+        return None
+    ctx.event("Original picture kept as it is (no re-encode): faster, and the Shorts are sharper", stage="prepare")
+    return out
 
 
 # ---------------------------------------------------------------- transcribe
@@ -491,6 +525,7 @@ def render_job(ctx: JobContext) -> dict:
             plan = render.plan_timeline(timeline, silences, words, **plan_options)
         else:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
+        plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:

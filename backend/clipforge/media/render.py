@@ -96,6 +96,10 @@ class EditPlan:
     #: still computed for every output frame) or, with ``interpolate``, motion-interpolated.
     fps: float = FPS
     interpolate: bool = False
+    #: Move the crop by fractions of a pixel on moving shots (clips.smooth_camera, media/smooth_camera.py).
+    smooth_camera: bool = False
+    #: Encoding on the processor (clips.render_quality): "best" (x264 medium, CRF 18) or "balanced".
+    render_quality: str = "balanced"
     #: Framing for a source whose shape is far from the output's (clips.framing): "fill" crops to
     #: fill the frame, "fit" shows the whole frame over a blurred fill, "auto" gives square and
     #: close-up shots a wider (4:5) window over a blurred fill so the person is not over-zoomed.
@@ -474,6 +478,21 @@ def broll_chain(parts: list[str], current: str, placements: list[dict], indices:
     return current
 
 
+def _smooth_crop(plan: EditPlan, segment: CropSegment, path: CropPath, interpolate: bool) -> str | None:
+    """The sub-pixel crop of a moving shot (media/smooth_camera.py), or ``None`` for the classic crop:
+    smooth camera off, a still shot, a motion-interpolated render (frames are counted after the crop
+    there), or an FFmpeg on which the self-test did not line up."""
+    if not plan.smooth_camera or interpolate or segment.is_static:
+        return None
+    from . import smooth_camera
+
+    offset = smooth_camera.perspective_frame_offset()
+    if offset is None:
+        return None
+    return smooth_camera.smooth_crop_filter(segment, fps=plan.fps, source_width=path.source_width,
+                                            source_height=path.source_height, frame_offset=offset)
+
+
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
@@ -516,7 +535,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             else:
                 piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
                                         keyframes=seg.keyframes, strategy=seg.strategy, zoom=seg.zoom)
-                chain = [segment_crop_filter(piece_seg, relative=True)]
+                chain = [_smooth_crop(plan, piece_seg, path, interpolate) or segment_crop_filter(piece_seg, relative=True)]
                 chain = [rate, *chain] if not interpolate else [*chain, rate]
                 if punched[n]:
                     chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
@@ -779,6 +798,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         tail += ["-map", "[still]", "-frames:v", "1", "-q:v", "2", "-update", "1", str(still_path)]
     # On the graphics card when it works (redone on the processor if it fails there).
     encoder = hardware.run_encode(lambda video: [*head, *video, *tail], run=ffmpeg_tools.run,
+                                  kind="short_best" if plan.render_quality == "best" else "short",
                                   duration_s=plan.output_duration, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
@@ -806,7 +826,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "music": bool(music_index is not None),
         "watermark": bool(watermark_index is not None),
         "loudness_target": plan.loudness_lufs,
-        "encoder": encoder.label if encoder else "Processor (x264)",
+        "encoder": encoder.label if encoder else ("Processor (x264, best quality)" if plan.render_quality == "best"
+                                                  else "Processor (x264)"),
+        "smooth_camera": bool(plan.smooth_camera and has_video and split_layout(plan) is None and any(
+            not s.fit and _smooth_crop(plan, s, path, plan.interpolate) for s in path.segments)),
         "notes": plan.notes,
         "words": [{"text": w.text, "start": w.start, "end": w.end} for w in out_words],
     }

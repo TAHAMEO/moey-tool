@@ -56,6 +56,15 @@ HARDWARE: tuple[Encoder, ...] = (
 #: The processor (libx264): always works.
 CPU_SHORT = ["-c:v", "libx264", "-preset", "faster", "-crf", "20", "-profile:v", "high", "-pix_fmt", "yuv420p"]
 CPU_MEZZANINE = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"]
+#: Shorts with Settings → Clips → Shorts quality "best" (0.7.0): measured on a 1080p clip, 44% less
+#: distortion (1 − SSIM) than the edit copy + "faster" path before 0.7.0, 25% larger files, and with
+#: the original picture kept still 16% faster in total (docs/TEST_RESULTS.md).
+CPU_SHORT_BEST = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p"]
+
+
+def _cpu(kind: str) -> list[str]:
+    """The processor's encoder arguments for a kind of encode ("short", "short_best", "mezzanine")."""
+    return list({"mezzanine": CPU_MEZZANINE, "short_best": CPU_SHORT_BEST}.get(kind, CPU_SHORT))
 
 
 @dataclass
@@ -149,7 +158,7 @@ def encode_args(kind: str = "short") -> tuple[list[str], Encoder | None]:
     encoder = video_encoder()
     if encoder:
         return encoder.args(kind), encoder
-    return list(CPU_MEZZANINE if kind == "mezzanine" else CPU_SHORT), None
+    return _cpu(kind), None
 
 
 def mark_broken(encoder: Encoder, reason: str) -> None:
@@ -170,7 +179,7 @@ def run_encode(build, *, run, **kwargs) -> Encoder | None:
 
     kind = kwargs.pop("kind", "short")
     args, encoder = encode_args(kind)
-    cpu = list(CPU_MEZZANINE if kind == "mezzanine" else CPU_SHORT)
+    cpu = _cpu(kind)
     if encoder is None:
         run(build(cpu), **kwargs)
         return None

@@ -101,6 +101,18 @@ class Downloaded:
     info: dict[str, Any] = field(default_factory=dict)
 
 
+def _prefer_h264() -> bool:
+    """On when Settings → Clips → "prepare_mode" is "smart" (the default), or when settings cannot be read."""
+    try:
+        from ..db.base import session_scope
+        from ..services import app_settings
+
+        with session_scope() as db:
+            return app_settings.get_section(db, "clips").prepare_mode == "smart"
+    except Exception:  # noqa: BLE001 - no database here: the default
+        return True
+
+
 def deno_path() -> str | None:
     try:
         import deno
@@ -247,7 +259,9 @@ def download(url: str, out_dir: Path, *, max_bytes: int, max_seconds: float, cac
     options: dict[str, Any] = {
         # best video up to 1080p on its short side + best audio, preferring MP4/M4A (no re-encode to merge)
         "format": "bv*+ba/b",
-        "format_sort": ["res:1080", "ext:mp4:m4a"],
+        # at the same size, H.264 first: such a file is kept as it is (Settings → Clips → Keep the original
+        # picture) instead of being encoded again, which is faster and sharper (docs/TEST_RESULTS.md, 0.7.0)
+        "format_sort": ["res:1080", "vcodec:h264", "ext:mp4:m4a"] if _prefer_h264() else ["res:1080", "ext:mp4:m4a"],
         "merge_output_format": "mp4",
         "outtmpl": {"default": "download.%(ext)s"},
         "paths": {"home": str(out_dir), "temp": str(out_dir)},
