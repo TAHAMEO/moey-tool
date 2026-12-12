@@ -7,6 +7,7 @@ import type { BrandSettings, ClipSettings, HardwareStatus, LibraryItem, ShortsSe
 import { Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
 export const CAPTION_STYLES: { value: ClipSettings["caption_style"]; label: string }[] = [
+  { value: "signature", label: "Signature — the CLIPFORGE look: one bold line, spoken word pops yellow, key words green" },
   { value: "bold_pop", label: "Bold pop — big words, active word highlighted" },
   { value: "karaoke_fill", label: "Karaoke — words fill in as they're spoken" },
   { value: "clean_lower", label: "Clean — understated lower captions" },
@@ -97,6 +98,12 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           label="Keep the original picture" description="When your video is already in a common format, CLIPFORGE keeps its picture exactly as it is instead of encoding it again. Preparing is about 4× faster and Shorts come out sharper. Other videos are encoded as before." />
         <Toggle checked={c.smooth_camera ?? true} disabled={!editable} onChange={(v) => set({ smooth_camera: v })}
           label="Smooth camera" description="When the frame follows a speaker, it glides smoothly instead of moving in small steps." />
+        <Toggle checked={c.caption_face_aware ?? true} disabled={!editable} onChange={(v) => set({ caption_face_aware: v })}
+          label="Keep captions off faces" description="When a caption line would cover the speaker's face (a close-up or a selfie), it moves just below the chin, or above the head when there is no room below." />
+        <Toggle checked={c.hide_source_subtitles ?? true} disabled={!editable} onChange={(v) => set({ hide_source_subtitles: v })}
+          label="Hide subtitles that are already in the video" description="When your video already has subtitles in the picture, the Short is framed just above them, so viewers never see two sets of words at once." />
+        <Toggle checked={c.close_framing ?? true} disabled={!editable} onChange={(v) => set({ close_framing: v })}
+          label="Frame far-away speakers closer" description="When the speaker is small in the picture (sitting far from the camera), the Short shows head and shoulders instead of the whole room, without enlarging the picture so much that it gets soft." />
         <Toggle checked={(c.render_quality ?? "best") === "best"} disabled={!editable} onChange={(v) => set({ render_quality: v ? "best" : "balanced" })}
           label="Best picture quality for Shorts" description="Encodes Shorts more carefully on the processor: a clearly sharper picture for a little more time. Turn off to finish Shorts faster. Has no effect when the graphics card encodes." />
         <Toggle checked={c.batched_speech ?? false} disabled={!editable} onChange={(v) => set({ batched_speech: v })}

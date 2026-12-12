@@ -51,6 +51,8 @@ PUNCH_SETTLE_S = 2.0
 PUNCH_MIN_PIECE_S = 1.2
 #: Default output frame rate (the render uses ``EditPlan.fps``).
 FPS = 30
+#: Above this many kept pieces the render reads the source once instead of once per piece.
+MAX_PIECE_INPUTS = 150
 #: Highest frame rate the platforms play (Instagram, TikTok and YouTube Shorts).
 PLATFORM_MAX_FPS = 60
 
@@ -69,6 +71,12 @@ class EditPlan:
     watermark_position: str = "top_right"
     #: Brand accent colour for the highlighted caption word (styles that highlight words).
     caption_accent: str | None = None
+    #: 0.7.15: move a caption line off the speaker's face (clips.caption_face_aware).
+    caption_face_aware: bool = True
+    #: 0.7.15: frame above subtitles already burned into the source (clips.hide_source_subtitles).
+    hide_source_subtitles: bool = True
+    #: 0.7.15: bring a small, far-away speaker closer (clips.close_framing).
+    close_framing: bool = True
     music: str | None = None
     music_db: float = -22.0
     fade_s: float = 0.15
@@ -270,16 +278,73 @@ def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], wor
 
 
 def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word]:
-    """Map source-time words onto the edited output timeline."""
+    """Map source-time words onto the edited output timeline.
+
+    0.7.15: a word is kept when most of it is heard in the piece (before, only words lying wholly
+    inside a piece were kept, and the word at a cut — often the first word of the clip — had no
+    caption). A word is captioned once, in the piece where most of it is heard."""
     out: list[Word] = []
     offset = 0.0
     for a, b in keep:
         for w in words:
-            if w["start"] >= a - 0.05 and w["end"] <= b + 0.05:
-                out.append(Word(text=w["text"], start=round(offset + max(0.0, w["start"] - a), 3),
-                                end=round(offset + min(b, w["end"]) - a, 3), speaker=w.get("speaker")))
+            ws, we = float(w["start"]), float(w["end"])
+            heard = min(b, we) - max(a, ws)
+            if heard <= 0 or heard < 0.5 * max(0.01, we - ws):
+                continue
+            out.append(Word(text=w["text"], start=round(offset + max(0.0, ws - a), 3),
+                            end=round(offset + min(b, we) - a, 3), speaker=w.get("speaker")))
         offset += b - a
     return out
+
+
+#: Captions keep clear of this much of the bottom (the platforms' name, caption and buttons) …
+CAPTION_SAFE_BOTTOM = 0.20
+#: … and of the top (the platforms' search and camera icons).
+CAPTION_SAFE_TOP = 0.12
+
+
+def caption_placement(plan: EditPlan, path: CropPath, default_margin: float):
+    """0.7.15: where each caption line goes so it stays off faces. Returns ``f(start, end, block) ->
+    margin | None`` on the output timeline (margin = distance from the bottom, share of the height).
+
+    The face band of each shot (from the reframer) is mapped onto the output frame. A line that would
+    cover a face moves just below the chin when that stays above the platforms' buttons, else just
+    above the head; when neither fits it stays where it was."""
+    out_w, out_h = RATIOS[plan.aspect]
+    spans = []  # (out_start, out_end, top, bottom) in output shares of the height
+    out_t = 0.0
+    for a, b in plan.keep:
+        ra, rb = a - plan.clip_start, b - plan.clip_start
+        for seg in path.segments:
+            pa, pb = max(ra, seg.start_s), min(rb, seg.end_s)
+            if pb - pa <= 0.05:
+                continue
+            if seg.subject_bottom > seg.subject_top:
+                top, bottom = seg.subject_top, seg.subject_bottom
+                if seg.fit:  # the window is shown whole, centred over the blurred fill
+                    shown_h = min(1.0, out_w * seg.height / max(1, seg.width) / out_h)
+                    top, bottom = (1 - shown_h) / 2 + top * shown_h, (1 - shown_h) / 2 + bottom * shown_h
+                spans.append((out_t + pa - ra, out_t + pb - ra, top, bottom))
+        out_t += b - a
+
+    def place(start: float, end: float, block: float) -> float | None:
+        faces = [(t, b) for s0, s1, t, b in spans if s0 < end and s1 > start]
+        if not faces:
+            return None
+        face_top, face_bottom = min(t for t, _ in faces), max(b for _, b in faces)
+        line_bottom = 1 - default_margin
+        line_top = line_bottom - block
+        if line_bottom <= face_top or line_top >= face_bottom:
+            return None  # already clear of the face
+        below = face_bottom + 0.015 + block
+        if below <= 1 - CAPTION_SAFE_BOTTOM:
+            return round(1 - below, 4)
+        above = face_top - 0.015
+        if above - block >= CAPTION_SAFE_TOP:
+            return round(1 - above, 4)
+        return None
+
+    return place
 
 
 def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcript=None) -> CropPath:
@@ -305,8 +370,76 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
         plan.notes.append("face-aware reframing unavailable; centre crop used")
         path = centre_crop(info.width, info.height, duration, aspect_w=aw, aspect_h=ah)
     _protect_offscreen_content(mezzanine, path, plan)
+    if plan.close_framing and plan.aspect == "9:16":
+        frame_closer(path, plan)
+    if plan.hide_source_subtitles and plan.burn_captions:
+        _hide_source_subtitles(mezzanine, path, plan)
     apply_framing(path, plan)
     return path
+
+
+#: Close framing (0.7.15): a speaker whose face is narrower than this share of the 9:16 window is far
+#: away (seated, full body: the face was 12 % of the width in the test interview) …
+CLOSE_FRAMING_BELOW = 0.20
+#: … and is brought to this share: a medium close-up, head and shoulders, as the most-watched clips do.
+CLOSE_FRAMING_TARGET = 0.30
+#: The window never gets shorter than this share of the source height, so the picture stays sharp
+#: (a 1080p source is then enlarged at most 2.5x for the 1920-high Short).
+CLOSE_FRAMING_MIN_HEIGHT = 0.70
+
+
+def frame_closer(path: CropPath, plan: EditPlan) -> None:
+    """0.7.15: bring a small, far-away speaker closer (tracked single-speaker shots only). The window
+    keeps its 9:16 shape and its horizontal centre on the face; vertically the face sits a little
+    above the middle, as in a head-and-shoulders shot."""
+    from ..vendor.autoclip.reframe.croppath import Strategy
+
+    tightened = 0
+    for seg in path.segments:
+        if seg.fit or seg.strategy != Strategy.TRACK or not seg.subject_width or seg.subject_bottom <= seg.subject_top:
+            continue
+        share = seg.subject_width / max(1, seg.width)
+        if share >= CLOSE_FRAMING_BELOW:
+            continue
+        zoom = min(CLOSE_FRAMING_TARGET / share, seg.height / (CLOSE_FRAMING_MIN_HEIGHT * path.source_height))
+        if zoom < 1.08:
+            continue
+        new_h = int(seg.height / zoom) // 2 * 2
+        new_w = int(seg.width / zoom) // 2 * 2
+        face_top = seg.subject_top * seg.height
+        face_bottom = seg.subject_bottom * seg.height
+        old_first_y = seg.keyframes[0].y if seg.keyframes else 0.0
+        for k in seg.keyframes:
+            centre_y = k.y + (face_top + face_bottom) / 2
+            k.x = max(0.0, min(path.source_width - new_w, k.x + (seg.width - new_w) / 2))
+            k.y = max(0.0, min(path.source_height - new_h, centre_y - 0.40 * new_h))
+        if seg.keyframes:  # the face band inside the new window (where captions must not go)
+            shift = seg.keyframes[0].y - old_first_y
+            seg.subject_top = round(max(0.0, (face_top - shift) / new_h), 3)
+            seg.subject_bottom = round(min(1.0, (face_bottom - shift) / new_h), 3)
+        seg.width, seg.height = new_w, new_h
+        tightened += 1
+    if tightened:
+        plan.notes.append(f"close framing: {tightened} shot(s) of a far-away speaker brought closer "
+                          "(head and shoulders)")
+
+
+def _hide_source_subtitles(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
+    """0.7.15: subtitles already burned into the source stay out of the picture (the crop ends above
+    them), so they never show under or behind CLIPFORGE's own captions (media/source_subtitles.py)."""
+    from . import source_subtitles
+
+    try:
+        band = source_subtitles.detect_band(mezzanine, plan.clip_start, plan.clip_end)
+    except Exception as exc:  # noqa: BLE001 - a detection problem must never block a render
+        log.warning("Subtitle detection failed (%s)", exc)
+        return
+    if band is None:
+        return
+    changed = source_subtitles.crop_above(path, band)
+    if changed:
+        plan.notes.append(f"the source has subtitles burned in (from {band * 100:.0f}% of the height): "
+                          f"{changed} shot(s) framed above them so only CLIPFORGE's captions show")
 
 
 #: "auto" framing: a source this close to square (width / height) is shown through a wider window …
@@ -396,6 +529,47 @@ def _pieces(plan: EditPlan, path: CropPath) -> list[tuple[float, float, CropSegm
             if pb - pa > 0.05:
                 pieces.append((round(pa, 4), round(pb, 4), seg))
     return pieces
+
+
+def snap_to_frames(plan: EditPlan, info) -> None:
+    """Move every cut onto a source picture (at most half a frame, 0.7.15). A cut between two
+    pictures has no picture of its own: the first frame of the piece was then shown twice — a tiny
+    freeze at about every second cut."""
+    fps = info.fps or 0.0
+    if fps <= 1:
+        return
+    offset = info.video_offset_s
+
+    def snap(t: float) -> float:
+        return round(offset + round((t - offset) * fps) / fps, 4)
+
+    keep = []
+    for a, b in plan.keep:
+        sa, sb = snap(a), snap(b)
+        if sb - sa >= 1 / fps:
+            keep.append((sa, sb))
+    if keep:
+        plan.keep = keep
+
+
+def piece_frames(pieces: list[tuple[float, float, CropSegment]], fps: float) -> list[int]:
+    """Output frames per piece (0.7.15). Counted on the running total, so the edit never drifts:
+    every piece is a whole number of frames, and the end of piece k is within half a frame of the
+    true edit time. Video and audio of a piece get exactly this length, so they always stay
+    together (before, each piece's video was rounded on its own and the audio was not, and the
+    differences added up: the picture froze at the end while the sound went on)."""
+    counts, total_s, done = [], 0.0, 0
+    for pa, pb, _seg in pieces:
+        total_s += pb - pa
+        frames = max(1, round(total_s * fps) - done)
+        counts.append(frames)
+        done += frames
+    return counts
+
+
+def output_length(plan: EditPlan, path: CropPath) -> float:
+    """The exact length of the rendered edit (whole frames)."""
+    return sum(piece_frames(_pieces(plan, path), plan.fps)) / plan.fps
 
 
 def punch_flags(plan: EditPlan, pieces: list[tuple[float, float, CropSegment]]) -> list[bool]:
@@ -496,25 +670,38 @@ def _smooth_crop(plan: EditPlan, segment: CropSegment, path: CropPath, interpola
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
-                      source_fps: float | None = None) -> tuple[str, str]:
+                      source_fps: float | None = None, piece_inputs: bool = False) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
-    mezzanine's frame rate (motion interpolation only applies above it)."""
+    mezzanine's frame rate (motion interpolation only applies above it).
+
+    ``piece_inputs`` (0.7.15): input ``n`` is piece ``n`` already cut out of the source (``-ss``/``-t``
+    per piece, see :func:`render`). Before, every piece was trimmed out of one shared input: FFmpeg
+    then keeps every decoded frame that a later piece still needs, and memory grew with every cut
+    (20 cuts took 8 GB, 40 crashed). Per-piece inputs keep it flat (40 cuts: 2.6 GB)."""
     out_w, out_h = RATIOS[plan.aspect]
     fps = _rate(plan.fps)
     pieces = _pieces(plan, path)
+    frames = piece_frames(pieces, plan.fps)
     punched = punch_flags(plan, pieces)
     # Frame rate first, so crop moves are computed for every output frame. Above the source's
     # rate with ``interpolate``, new in-between frames are made from the motion instead (per
     # piece, so nothing is ever interpolated across a cut).
     interpolate = bool(plan.interpolate and source_fps and plan.fps > source_fps + 0.5)
-    rate = f"minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" if interpolate else f"fps={fps}"
+    # ``start_time=0``: output frame k of a piece is the source picture at (piece start + k / fps).
+    rate = (f"minterpolate=fps={fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1" if interpolate
+            else f"fps=fps={fps}:start_time=0")
     parts: list[str] = []
     vlabels, alabels = [], []
-    total = sum(pb - pa for pa, pb, _ in pieces)
+    total = sum(frames) / plan.fps
     for n, (pa, pb, seg) in enumerate(pieces):
+        exact = frames[n] / plan.fps
         if has_video:
-            trim = f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-STARTPTS"
+            # The piece's clock starts at its cut point, NOT at its first picture (0.7.15): the first
+            # picture after a cut is up to one frame later, and "PTS-STARTPTS" pulled the picture
+            # that much ahead of the sound at every cut (measured: 18-29 ms on average, 54 ms worst).
+            trim = (f"[{n}:v]setpts=PTS" if piece_inputs
+                    else f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-{pa:.4f}/TB")
             if split_layout(plan) is not None:  # the layout replaces single-subject framing
                 parts += split_piece_chain(f"{trim},{rate}", n, split_layout(plan), out_w, out_h, fps)
             elif seg.fit:
@@ -541,12 +728,19 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                     chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
                 chain += [f"scale={out_w}:{out_h}:flags=lanczos", "setsar=1", "format=yuv420p"]
                 parts.append(f"{trim},{','.join(chain)}[v{n}]")
-            vlabels.append(f"[v{n}]")
+            # Exactly ``frames[n]`` frames: a piece that comes up a frame short repeats its last
+            # frame (never the next piece's), a longer one is cut.
+            parts.append(f"[v{n}]tpad=stop_mode=clone:stop=3,trim=end_frame={frames[n]},setpts=PTS-STARTPTS[vx{n}]")
+            vlabels.append(f"[vx{n}]")
         if has_audio:
-            dur = pb - pa
-            fade = min(0.02, dur / 4)
-            parts.append(f"[0:a]atrim=start={pa:.4f}:end={pb:.4f},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,"
-                         f"afade=t=in:d={fade:.3f},afade=t=out:st={max(0.0, dur - fade):.3f}:d={fade:.3f}[a{n}]")
+            fade = min(0.012, exact / 4)
+            source = (f"[{n}:a]atrim=end={exact:.6f}" if piece_inputs
+                      else f"[0:a]atrim=start={pa:.4f}:end={pa + exact:.6f}")
+            # Same length as the picture: each input runs 0.25 s past the piece, so the trim always
+            # lands; the joint concat pads a piece the source ends in with silence. (``apad`` here
+            # made FFmpeg hold the whole edit in memory: 20 cuts went past 6 GB.)
+            parts.append(f"{source},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,"
+                         f"afade=t=in:d={fade:.3f},afade=t=out:st={max(0.0, exact - fade):.4f}:d={fade:.3f}[a{n}]")
             alabels.append(f"[a{n}]")
     if not has_video:
         # Audiogram for audio-only sources: brand background + waveform.
@@ -554,6 +748,12 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         parts.append(f"{''.join(alabels)}concat=n={len(alabels)}:v=0:a=1,asplit=2[acat][awave]")
         parts.append(f"[awave]showwaves=s={out_w}x{out_h // 4}:mode=cline:colors=0xFFD400:rate={fps}[wave]")
         parts.append("[bgc][wave]overlay=0:(H-h)/2,format=yuv420p[vcat]")
+    elif has_audio and len(vlabels) > 1:
+        # Picture and sound joined in ONE concat (0.7.15): with two separate ones the sound raced
+        # ahead through the pieces and FFmpeg had to hold every decoded picture it had read on the
+        # way, which is most of the memory a long edit used.
+        pairs = "".join(f"{v}{a}" for v, a in zip(vlabels, alabels, strict=True))
+        parts.append(f"{pairs}concat=n={len(vlabels)}:v=1:a=1[vcat][acat]")
     else:
         if len(vlabels) == 1:
             parts.append(f"{vlabels[0]}null[vcat]")
@@ -585,7 +785,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         current = "[vmain]"
     if has_video and broll_indices:
         current = broll_chain(parts, current, plan.broll, broll_indices, out_w, out_h, fps=fps)
-    fade_out_at = max(0.0, total - plan.fade_s - 0.05)
+    fade_out_at = max(0.0, total - plan.fade_s)
     fades = ([f"fade=t=in:st=0:d={plan.fade_s}"] if plan.fade_in else []) + \
         ([f"fade=t=out:st={fade_out_at:.3f}:d={plan.fade_s}"] if plan.fade_out else [])
     parts.append(f"{current}{','.join(fades) or 'null'}[vfade]")
@@ -727,6 +927,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     workspace = work_dir / out_path.stem
     workspace.mkdir(parents=True, exist_ok=True)
     path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript)
+    if has_video:
+        snap_to_frames(plan, ffmpeg_tools.probe(mezzanine))
     out_words = remap_words(words, plan.keep)
     subtitle_name = None
     cwd = None
@@ -738,15 +940,17 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             # Split-screen: captions sit on the divider, never on either person's face.
             style = dataclasses.replace(style, margin_v_ratio=0.47)
         emphasis = None
-        if style.animation in ("kinetic", "highlight"):
+        if style.animation in ("kinetic", "highlight", "signature"):
             from ..shorts import captions as scaptions
 
             scores = plan.caption_power or scaptions.power_scores(" ".join(w.text for w in out_words))
-            emphasis = scaptions.emphasis(scores)
+            emphasis = scaptions.emphasis(scores, strict=style.animation == "signature")
             for group in vcaptions.group_words(out_words, max_words=style.max_words):
-                power_words += [group.words[i].text for i in emphasis([w.text for w in group.words])]
+                power_words += [group.words[i].text.strip(".,!?;:\"'") for i in emphasis([w.text for w in group.words])]
+        placement = (caption_placement(plan, path, style.margin_v_ratio)
+                     if has_video and split_layout(plan) is None and plan.caption_face_aware else None)
         ass_path = vcaptions.write_ass(workspace / "captions.ass", out_words, style, width=out_w, height=out_h,
-                                       emphasis=emphasis)
+                                       emphasis=emphasis, placement=placement)
         if style.font in ("Noto Naskh Arabic",):
             set_rtl(ass_path)
     if plan.hook_text:
@@ -760,8 +964,22 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                     fade_in_ms=120)
     if ass_path is not None:
         cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass_path, vcaptions.FONT_DIR)
-    inputs = ["-ss", f"{plan.clip_start:.4f}", "-t", f"{plan.clip_end - plan.clip_start:.4f}", "-i", str(mezzanine)]
-    next_index = 1
+    pieces = _pieces(plan, path)
+    # 0.7.15: one input per kept piece (flat memory, see build_filtergraph); a very long edit falls
+    # back to one shared input so the command line stays within Windows' limit.
+    piece_inputs = 0 < len(pieces) <= MAX_PIECE_INPUTS
+    if piece_inputs:
+        inputs = []
+        for pa, pb, _seg in pieces:
+            # Two decoding threads per piece: only one piece decodes at a time, and each extra
+            # thread holds frames of its own (40 cuts: 2.9 GB -> 1.9 GB, same speed).
+            inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pa:.4f}", "-t", f"{pb - pa + 0.25:.4f}",
+                       "-i", str(mezzanine)]
+        next_index = len(pieces)
+    else:
+        inputs = ["-ss", f"{plan.clip_start:.4f}", "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}",
+                  "-i", str(mezzanine)]
+        next_index = 1
     watermark_index = music_index = None
     if plan.watermark and Path(plan.watermark).exists():
         inputs += ["-i", plan.watermark]
@@ -786,20 +1004,22 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     graph, audio_label = build_filtergraph(plan, path, has_video=has_video, has_audio=has_audio,
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
                                            music_index=music_index, still_at=still_at if want_still else None,
-                                           broll_indices=broll_indices, source_fps=source_fps)
+                                           broll_indices=broll_indices, source_fps=source_fps,
+                                           piece_inputs=piece_inputs)
+    length = output_length(plan, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
     if audio_label:
         head += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
-            "-t", f"{plan.output_duration + 0.05:.3f}", str(out_path)]
+            "-t", f"{length:.4f}", str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)
         tail += ["-map", "[still]", "-frames:v", "1", "-q:v", "2", "-update", "1", str(still_path)]
     # On the graphics card when it works (redone on the processor if it fails there).
     encoder = hardware.run_encode(lambda video: [*head, *video, *tail], run=ffmpeg_tools.run,
                                   kind="short_best" if plan.render_quality == "best" else "short",
-                                  duration_s=plan.output_duration, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
+                                  duration_s=length, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
     return {

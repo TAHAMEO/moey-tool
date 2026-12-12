@@ -51,6 +51,9 @@ class ProbeResult:
     rotation: int
     format_name: str
     bit_rate: int | None
+    #: Where the first picture sits after the file's start (seconds; 0.7.15). A cut lands on a
+    #: picture when it is this plus a whole number of frames.
+    video_offset_s: float = 0.0
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -92,12 +95,22 @@ def probe(path: Path) -> ProbeResult:
         rotation=rotation,
         format_name=fmt.get("format_name", ""),
         bit_rate=int(fmt["bit_rate"]) if fmt.get("bit_rate", "").isdigit() else None,
+        video_offset_s=_video_offset(video, fmt),
     )
+
+
+def _video_offset(video: dict | None, fmt: dict) -> float:
+    try:
+        return max(0.0, float(video.get("start_time", 0) or 0) - float(fmt.get("start_time", 0) or 0)) if video else 0.0
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def run(args: list[str], *, duration_s: float | None = None, on_progress: Callable[[float], None] | None = None,
         cancelled: Callable[[], bool] | None = None, cwd: Path | None = None) -> None:
-    threads = get_settings().ffmpeg_threads
+    settings = get_settings()
+    vff.LOW_PRIORITY = settings.ffmpeg_low_priority
+    threads = settings.ffmpeg_threads
     if threads:
         args = ["-threads", str(threads), *args]
     try:

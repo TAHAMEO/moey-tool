@@ -115,13 +115,21 @@ class ClipSettings(_Section):
     min_seconds: float = Field(15, ge=3, le=180)
     max_seconds: float = Field(59, ge=5, le=900)
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
-    caption_style: CaptionStyleName = "bold_pop"
+    #: 0.7.15: "signature" is the house style (docs/STYLE_GUIDE.md); a saved choice is kept.
+    caption_style: CaptionStyleName = "signature"
+    #: 0.7.15: move a caption line off the speaker's face (below the chin, or above the head).
+    caption_face_aware: bool = True
+    #: 0.7.15: when the source already has subtitles in the picture, frame the Short above them.
+    hide_source_subtitles: bool = True
+    #: 0.7.15: bring a small, far-away speaker closer (head and shoulders), within sharpness limits.
+    close_framing: bool = True
     burn_captions: bool = True
     languages: list[str] = Field(default_factory=lambda: ["en"])
     remove_silences: bool = True
-    min_silence_to_cut_s: float = Field(0.7, ge=0.2, le=5)
+    #: 0.7.15: 0.5 s (was 0.7) - short-form pacing; each side keeps 0.15 s, so a natural breath stays.
+    min_silence_to_cut_s: float = Field(0.5, ge=0.2, le=5)
     #: Cut single hesitation words ("um", "uh", Hindi/Urdu equivalents) found by speech recognition.
-    remove_filler_words: bool = False
+    remove_filler_words: bool = True  # 0.7.15: on by default
     punch_in_zoom: bool = True
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)

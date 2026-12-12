@@ -63,7 +63,8 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
           {render?.video_url ? (
             <video key={render.video_url} src={render.video_url} controls preload="metadata" playsInline poster={render.thumbnail_url ?? undefined}
               className={clsx("mx-auto max-h-[520px] w-full", render.aspect === "16:9" ? "aspect-video" : render.aspect === "1:1" ? "aspect-square" : "aspect-[9/16]")}>
-              {render.vtt_url && <track kind="captions" src={render.vtt_url} srcLang="en" label="Captions" />}
+              {/* 0.7.15: no caption track over captions that are already in the picture (two sets of words) */}
+              {render.vtt_url && !render.captions_burned && <track kind="captions" src={render.vtt_url} srcLang="en" label="Captions" />}
             </video>
           ) : (
             <div className="flex aspect-[9/16] items-center justify-center p-6 text-center text-[13px] text-white/60">
@@ -143,7 +144,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
               <Field label="Start (s)"><Input inputMode="decimal" value={edit.start} onChange={(e) => setEdit({ ...edit, start: e.target.value })} /></Field>
               <Field label="End (s)"><Input inputMode="decimal" value={edit.end} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></Field>
               <Field label="Captions"><Select value={edit.style} onChange={(v) => setEdit({ ...edit, style: v })} options={[
-                { value: "", label: "Keep style" }, { value: "bold_pop", label: "Bold pop" }, { value: "karaoke_fill", label: "Karaoke" },
+                { value: "", label: "Keep style" }, { value: "signature", label: "Signature" }, { value: "bold_pop", label: "Bold pop" }, { value: "karaoke_fill", label: "Karaoke" },
                 { value: "clean_lower", label: "Clean" }, { value: "boxed", label: "Boxed" }, { value: "kinetic", label: "Kinetic" },
                 { value: "word_pop", label: "Word pop" }, { value: "highlight", label: "Highlighter" }]} /></Field>
               <div className="flex items-end"><Button size="sm" className="w-full" onClick={rerender}>Re-render</Button></div>

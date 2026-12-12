@@ -11,6 +11,7 @@ Scores are potential estimates, never predictions of virality.
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
 from dataclasses import dataclass, field
@@ -295,7 +296,18 @@ def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, m
     if not idx.sents:
         return []
     out: list[Candidate] = []
+    # 0.7.15: spread the windows over the WHOLE source. They used to be made from the start until
+    # ``max_windows`` was reached: a 3-hour video was only looked at up to 1 h 48 min (60 %).
+    # Count first (durations only), then take every k-th start sentence so the budget covers it all.
+    total = 0
     for i in range(len(idx.sents)):
+        for j in range(i, len(idx.sents)):
+            duration = idx.sents[j].end - idx.sents[i].start
+            if duration > req.max_s:
+                break
+            total += duration >= req.min_s
+    step = max(1, -(-total // max_windows))
+    for i in range(0, len(idx.sents), step):
         start = idx.sents[i].start
         for j in range(i, len(idx.sents)):
             duration = idx.sents[j].end - start
@@ -303,8 +315,6 @@ def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, m
                 break
             if duration >= req.min_s:
                 out.append(_window(idx, i, j, req, focus_vec, interest_vecs, avoid_vecs))
-                if len(out) >= max_windows:
-                    return out
     if not out:
         # Source shorter than the minimum: offer the whole thing as one clip.
         out.append(_window(idx, 0, len(idx.sents) - 1, req, focus_vec, interest_vecs, avoid_vecs))
@@ -312,18 +322,27 @@ def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, m
 
 
 def validate_context(cand: Candidate, idx_sents: list[tu.Sentence], words: list[dict], req: SelectionRequest) -> Candidate:
-    """Fix clips that open mid-thought by pulling in the preceding sentence when it fits."""
-    first_tok = tu.tokens(tu.strip_discourse(cand.hook))[:1]
-    callback = bool(tu.CALLBACK_RE.search(cand.hook))
-    if ((first_tok and first_tok[0] in tu.DANGLING_START) or callback) and cand.first > 0:
+    """Fix clips that open mid-thought by pulling in the preceding sentence when it fits (up to two
+    sentences back, 0.7.15: the sentence pulled in can itself open with "However")."""
+    for _ in range(2):
+        first_tok = tu.tokens(tu.strip_discourse(cand.hook))[:1]
+        callback = bool(tu.CALLBACK_RE.search(cand.hook))
+        if not (((first_tok and first_tok[0] in tu.DANGLING_START) or callback) and cand.first > 0):
+            break
         prev = idx_sents[cand.first - 1]
-        if cand.end - prev.start <= req.max_s:
-            cand.adjusted.append(f"extended start to include context (“{prev.text[:60]}…”)")
-            cand.first -= 1
-            cand.start = prev.start
-            cand.text = prev.text + " " + cand.text
-            cand.hook = prev.text
+        if cand.end - prev.start > req.max_s:
+            break
+        cand.adjusted.append(f"extended start to include context (“{prev.text[:60]}…”)")
+        cand.first -= 1
+        cand.start = prev.start
+        cand.text = prev.text + " " + cand.text
+        cand.hook = prev.text
     return cand
+
+
+#: Two chosen clips may share at most this share of the shorter one (0.7.15; it was 30 %, and two
+#: of five test clips repeated the same 10.7 s). Only when too few clips are left is 30 % allowed.
+DISTINCT_OVERLAP = 0.05
 
 
 class LLMRating(BaseModel):
@@ -495,13 +514,21 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
         shortlist = reviewed + shortlist[len(reviewed):]  # moved windows replace the originals
         shortlist.sort(key=lambda c: c.total, reverse=True)
         stats["boundaries_moved"] = sum(1 for c in reviewed if any(a.startswith("AI second look:") for a in c.adjusted))
+    same_topic = _near_duplicate_test(shortlist)
     chosen: list[Candidate] = []
-    for cand in shortlist:
-        if any(_overlap(cand, kept) >= 0.3 for kept in chosen):
-            continue
-        if any(float(cand.features["_vec"] @ kept.features["_vec"]) > 0.95 for kept in chosen):
-            continue
-        chosen.append(validate_context(cand, sents, words, req))
+    # Context is fixed BEFORE the overlap check, so a start pulled back cannot run into another clip.
+    for limit in (DISTINCT_OVERLAP, 0.3):
+        for cand in shortlist:
+            if len(chosen) >= req.count:
+                break
+            fixed = copy.copy(cand)
+            fixed.adjusted = list(cand.adjusted)
+            fixed = validate_context(fixed, sents, words, req)
+            if any(_overlap(fixed, kept) >= limit for kept in chosen):
+                continue
+            if any(same_topic(cand, kept) for kept in chosen):
+                continue
+            chosen.append(fixed)
         if len(chosen) >= req.count:
             break
     for cand in chosen:
@@ -510,6 +537,31 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
         cand.features.pop("_vec", None)
     stats["shortlist"] = len(shortlist)
     return chosen, stats
+
+
+def _near_duplicate_test(shortlist: list[Candidate]):
+    """Two clips "say the same thing" when their meaning vectors are almost identical. 0.7.15: when
+    the embedder cannot tell this source's passages apart at all (Urdu: median similarity 0.99, so
+    every second clip was thrown away and an 8-minute Urdu video gave ONE clip), the shared words
+    decide instead."""
+    vecs = [c.features.get("_vec") for c in shortlist[:30]]
+    vecs = [v for v in vecs if v is not None]
+    blind = False
+    if len(vecs) >= 4:
+        mat = np.asarray(vecs, dtype=np.float32)
+        sims = mat @ mat.T
+        blind = float(np.median(sims[np.triu_indices(len(vecs), 1)])) > 0.9
+
+    def words_of(c: Candidate) -> set[str]:
+        return {t for t in tu.tokens(c.text) if len(t) > 2}
+
+    def same(a: Candidate, b: Candidate) -> bool:
+        if not blind:
+            return float(a.features["_vec"] @ b.features["_vec"]) > 0.95
+        wa, wb = words_of(a), words_of(b)
+        return len(wa & wb) / max(1, len(wa | wb)) > 0.5
+
+    return same
 
 
 def padded_bounds(cand: Candidate, words: list[dict], duration: float) -> tuple[float, float]:

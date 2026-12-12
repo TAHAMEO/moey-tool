@@ -526,6 +526,9 @@ def render_job(ctx: JobContext) -> dict:
         else:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
+        plan.caption_face_aware = clips_cfg.caption_face_aware
+        plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
+        plan.close_framing = clips_cfg.close_framing
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:

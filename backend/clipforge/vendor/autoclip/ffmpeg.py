@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -282,6 +284,27 @@ def relative_filter_workspace(subtitle_path: Path, fonts_dir: Path) -> tuple[Pat
     return workspace, staged_subtitles.name, staged_fonts.name
 
 
+#: CLIPFORGE 0.7.15: run FFmpeg below normal priority so the PC stays responsive while a clip renders
+#: (it used to take every core at normal priority and the whole desktop stuttered). The render is
+#: just as fast when nothing else needs the processor. Set from config.ffmpeg_low_priority.
+LOW_PRIORITY = True
+
+
+def _priority_kwargs() -> dict:
+    if not LOW_PRIORITY:
+        return {}
+    if sys.platform == "win32":
+        return {"creationflags": getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)}
+    return {"preexec_fn": _lower_priority}
+
+
+def _lower_priority() -> None:  # pragma: no cover - runs in the child process
+    try:
+        os.nice(5)
+    except OSError:
+        pass
+
+
 def run(
     args: Sequence[str],
     *,
@@ -323,6 +346,7 @@ def run(
         encoding="utf-8",
         errors="replace",
         cwd=str(cwd) if cwd else None,
+        **_priority_kwargs(),
     )
     # CLIPFORGE: read ffmpeg's messages while it runs (see "Never leave a pipe unread" above); the last
     # lines are kept for the error message.

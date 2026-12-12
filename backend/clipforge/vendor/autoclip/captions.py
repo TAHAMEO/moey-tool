@@ -94,6 +94,9 @@ class CaptionStyle:
     boxed: bool = False
     box_colour: str = "#000000"
     box_alpha: int = 40
+    #: CLIPFORGE 0.7.15: colour of the clip's power words while they are not being spoken
+    #: ("signature" style). None keeps them white.
+    emphasis_colour: str | None = None
 
     @property
     def font_path(self) -> Path:
@@ -201,6 +204,27 @@ PRESETS: dict[str, CaptionStyle] = {
         scale_percent=106,
         max_words=4,
     ),
+    # CLIPFORGE 0.7.15: the house style, from what the most-watched clips do (bold white capitals on a
+    # heavy outline, 1-4 words on ONE line, the spoken word in yellow with a quick pop, the clip's key
+    # words in green, each new line popping in). See docs/STYLE_GUIDE.md.
+    "signature": CaptionStyle(
+        key="signature",
+        label="Signature",
+        description="The CLIPFORGE look: one bold line at a time, the spoken word pops in yellow, key words in green.",
+        font="Anton",
+        font_file="Anton-Regular.ttf",
+        size_ratio=0.064,
+        primary="#FFFFFF",
+        accent="#FFE500",
+        outline_width=6.5,
+        shadow=3.0,
+        all_caps=True,
+        margin_v_ratio=0.26,
+        animation="signature",
+        scale_percent=112,
+        max_words=4,
+        emphasis_colour="#3CF07A",
+    ),
     "boxed": CaptionStyle(
         key="boxed",
         label="Boxed",
@@ -258,6 +282,7 @@ def group_words(
     *,
     max_words: int = DEFAULT_MAX_WORDS,
     max_gap_s: float = DEFAULT_MAX_GAP_S,
+    max_chars: int = 0,
 ) -> list[CaptionGroup]:
     """Split words into caption-sized groups.
 
@@ -272,7 +297,10 @@ def group_words(
     for index, word in enumerate(words):
         if current:
             gap = word.start - current[-1].end
-            if gap > max_gap_s or len(current) >= max_words:
+            # CLIPFORGE 0.7.15: ``max_chars`` keeps every caption on ONE line (a line that wrapped to
+            # two made the caption jump up and back down several times a minute).
+            too_long = max_chars > 0 and len(" ".join(w.text.strip() for w in current)) + 1 + len(word.text.strip()) > max_chars
+            if gap > max_gap_s or len(current) >= max_words or too_long:
                 groups.append(CaptionGroup(words=current))
                 current = []
 
@@ -304,8 +332,12 @@ def build_ass(
     height: int,
     time_offset_s: float = 0.0,
     emphasis=None,
+    placement=None,
 ) -> pysubs2.SSAFile:
     """Build an ASS subtitle file for a clip.
+
+    ``placement`` (CLIPFORGE 0.7.15): ``f(start_s, end_s, block_ratio) -> margin ratio | None`` moves a
+    caption line up or down (distance from the bottom, share of the height) so it stays off faces.
 
     ``emphasis`` (kinetic style): ``f(tokens) -> indices`` of the power words of one line.
 
@@ -319,14 +351,18 @@ def build_ass(
     subs.info["PlayResX"] = str(width)
     subs.info["PlayResY"] = str(height)
     subs.info["ScaledBorderAndShadow"] = "yes"
-    subs.info["WrapStyle"] = "0"
+    # CLIPFORGE 0.7.15: never wrap (WrapStyle 2); lines are grouped to fit one line instead, and a
+    # single word too wide for the frame is drawn with a smaller copy of the style.
+    subs.info["WrapStyle"] = "2"
 
     scale = height / REFERENCE_HEIGHT
     subs.styles[STYLE_NAME] = _build_ass_style(style, height=height, scale=scale)
+    max_chars = line_chars(style, width=width, height=height)
 
-    groups = group_words(words, max_words=style.max_words)
+    groups = group_words(words, max_words=style.max_words, max_chars=max_chars)
 
     for group in groups:
+        first = len(subs.events)
         if style.animation == "kinetic":
             power = emphasis([w.text for w in group.words]) if emphasis else []
             subs.events.extend(_kinetic_events(group, style, time_offset_s, set(power)))
@@ -339,10 +375,44 @@ def build_ass(
             subs.events.append(_karaoke_event(group, style, time_offset_s))
         elif style.animation == "scale" and style.accent:
             subs.events.extend(_per_word_events(group, style, time_offset_s))
+        elif style.animation == "signature":
+            power = emphasis([w.text for w in group.words]) if emphasis else []
+            subs.events.extend(_signature_events(group, style, time_offset_s, set(power)))
         else:
             subs.events.append(_static_event(group, style, time_offset_s))
+        events = subs.events[first:]
+        chars = len(group.text)
+        if max_chars and chars > max_chars:
+            # One word wider than the frame: a smaller copy of the style, so it still fits one line.
+            factor = max_chars / chars
+            name = f"{STYLE_NAME}{round(factor * 100)}"
+            if name not in subs.styles:
+                small = subs.styles[STYLE_NAME].copy()
+                small.fontsize = max(8, round(small.fontsize * factor))
+                subs.styles[name] = small
+            for event in events:
+                event.style = name
+        if placement is not None:
+            margin = placement(group.start - time_offset_s, group.end - time_offset_s, style.size_ratio * 1.3)
+            if margin is not None:
+                for event in events:
+                    event.marginv = round(height * margin)
 
     return subs
+
+
+#: Average width of a character as a share of the font size (capitals of the condensed display
+#: fonts the presets use; wider for the plain fonts).
+_CHAR_WIDTH = {"Anton": 0.47, "Inter": 0.56}
+
+
+def line_chars(style: CaptionStyle, *, width: int, height: int) -> int:
+    """CLIPFORGE 0.7.15: how many characters fit on one caption line, the spoken word's pop included."""
+    fontsize = height * style.size_ratio
+    usable = width - 2 * round(height * 0.03) - 2 * style.outline_width * height / REFERENCE_HEIGHT
+    grow = max(100, style.scale_percent) / 100
+    per_char = fontsize * _CHAR_WIDTH.get(style.font, 0.52) * (1.0 if style.all_caps or style.font in _CHAR_WIDTH else 0.95)
+    return max(6, int(usable / (per_char * (1 + (grow - 1) / 2))))
 
 
 def _build_ass_style(style: CaptionStyle, *, height: int, scale: float) -> pysubs2.SSAStyle:
@@ -512,6 +582,38 @@ def _highlight_events(group: CaptionGroup, style: CaptionStyle, offset: float, p
     return events
 
 
+def _signature_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]
+                      ) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.7.15 house style. A new line pops in (88 % -> 100 % in 90 ms, with a 60 ms fade);
+    the spoken word turns yellow and grows to ``scale_percent`` in 70 ms; the clip's power words and
+    numbers stay green. The line never reflows: every event draws the whole line."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    green = f"\\c{ass_colour_override(style.emphasis_colour or style.primary)}"
+    big = style.scale_percent
+    events: list[pysubs2.SSAEvent] = []
+    for active, word in enumerate(group.words):
+        rendered: list[str] = []
+        for index, other in enumerate(group.words):
+            text = _text_of(other, style)
+            target = big if index == active else 100
+            if active == 0:  # the line pops in
+                size = f"\\fscx88\\fscy88\\t(0,90,\\fscx{target}\\fscy{target})"
+            elif index == active:
+                size = f"\\t(0,70,\\fscx{big}\\fscy{big})"
+            else:
+                size = ""
+            colour = accent if index == active else green if (index in power or _is_number(other.text)) else ""
+            tags = colour + size
+            rendered.append(f"{{{tags}}}{text}{{\\r}}" if tags else text)
+        end = word.end if active + 1 < len(group.words) else group.end
+        next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
+        line = " ".join(rendered)
+        if active == 0:
+            line = "{\\fad(60,0)}" + line
+        events.append(_event(word.start, max(end, next_start), line, offset))
+    return events
+
+
 def write_ass(
     path: Path,
     words: list[Word],
@@ -521,9 +623,11 @@ def write_ass(
     height: int,
     time_offset_s: float = 0.0,
     emphasis=None,
+    placement=None,
 ) -> Path:
     """Render captions to an .ass file and return its path."""
-    subs = build_ass(words, style, width=width, height=height, time_offset_s=time_offset_s, emphasis=emphasis)
+    subs = build_ass(words, style, width=width, height=height, time_offset_s=time_offset_s, emphasis=emphasis,
+                     placement=placement)
     path.parent.mkdir(parents=True, exist_ok=True)
     subs.save(str(path), encoding="utf-8")
     return path

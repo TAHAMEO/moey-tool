@@ -1,0 +1,126 @@
+"""0.7.15 production fixes: tracking through drop-outs, face-safe one-line captions, the signature
+style, frame-exact cuts, far-away speakers, burned-in source subtitles, and clip selection."""
+
+from __future__ import annotations
+
+import subprocess
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from clipforge.media import highlights, render, source_subtitles
+from clipforge.media import textutils as tu
+from clipforge.shorts import captions as scaptions
+from clipforge.vendor.autoclip import captions as vc
+from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropPath, CropSegment, Strategy
+from clipforge.vendor.autoclip.reframe.faces import FaceObservation
+from clipforge.vendor.autoclip.reframe.tracker import FaceTrack, stitch_tracks
+from clipforge.vendor.autoclip.transcript import Word
+
+
+def _face(t: float, cx: float, w: float = 100.0) -> FaceObservation:
+    return FaceObservation(t=t, cx=cx, cy=400.0, width=w, height=w * 1.2, eye_y=380.0, mar=0.1)
+
+
+def test_one_person_keeps_one_track_through_a_detection_drop_out():
+    first = FaceTrack(id=1, observations=[_face(t / 10, 900) for t in range(0, 30)])
+    # 1.5 s without a detection, then the same face a little to the right
+    second = FaceTrack(id=2, observations=[_face(4.5 + t / 10, 960) for t in range(0, 30)])
+    joined = stitch_tracks([first, second])
+    assert len(joined) == 1 and len(joined[0].observations) == 60
+
+
+def test_two_people_are_never_stitched_together():
+    left = FaceTrack(id=1, observations=[_face(t / 10, 300) for t in range(0, 30)])
+    right = FaceTrack(id=2, observations=[_face(3.5 + t / 10, 1600) for t in range(0, 30)])
+    assert len(stitch_tracks([left, right])) == 2
+
+
+def test_captions_stay_on_one_line():
+    words = [Word(text=t, start=i * 0.3, end=i * 0.3 + 0.25)
+             for i, t in enumerate("unbelievable extraordinary communication responsibilities ok".split())]
+    groups = vc.group_words(words, max_words=4, max_chars=24)
+    assert all(len(" ".join(w.text for w in g.words)) <= 24 or len(g.words) == 1 for g in groups)
+    subs = vc.build_ass(words, vc.get_style("signature"), width=1080, height=1920)
+    assert subs.info["WrapStyle"] == "2"  # libass never wraps a line onto a second row
+
+
+def test_signature_style_marks_the_spoken_word_and_one_power_word():
+    words = [Word(text=t, start=i * 0.4, end=i * 0.4 + 0.35) for i, t in enumerate("we grew 300% fast".split())]
+    style = vc.get_style("signature")
+    events = vc.build_ass(words, style, width=1080, height=1920, emphasis=lambda toks: [2]).events
+    assert len(events) == len(words)
+    assert "\\fad(60,0)" in events[0].text  # the line pops in once
+    assert "\\c&H00E5FF&" in events[1].text  # the spoken word is yellow
+    assert "\\c&H7AF03C&" in events[0].text  # the power word is green
+
+
+def test_signature_colours_at_most_one_clear_word():
+    scores = {"we": 0.0, "grew": 0.4, "fast": 0.45}
+    assert scaptions.pick(["we", "grew", "fast"], scores, strict=True) == []
+    scores["300%"] = 1.0
+    assert scaptions.pick(["we", "grew", "300%", "fast"], scores, strict=True) == [2]
+
+
+def test_cuts_land_on_source_frames():
+    plan = SimpleNamespace(keep=[(1.013, 3.987), (5.51, 5.52), (7.0, 9.0)])
+    render.snap_to_frames(plan, SimpleNamespace(fps=25.0, video_offset_s=0.0))
+    assert plan.keep == [(1.0, 4.0), (7.0, 9.0)]  # a piece shorter than a frame is dropped
+    frames = render.piece_frames([(0.0, 1.02, None), (0.0, 1.02, None), (0.0, 1.02, None)], 25.0)
+    assert sum(frames) == round(3.06 * 25)  # the running total never drifts
+
+
+def _track_path(face_share: float) -> CropPath:
+    seg = CropSegment(start_s=0, end_s=10, width=608, height=1080, strategy=Strategy.TRACK,
+                      keyframes=[CropKeyframe(t=0, x=656, y=0)])
+    seg.subject_width = face_share * 608
+    seg.subject_top, seg.subject_bottom = 0.15, 0.30
+    return CropPath(source_width=1920, source_height=1080, segments=[seg])
+
+
+def test_a_far_away_speaker_is_framed_closer_without_going_soft():
+    plan = render.plan_edits(0, 10, [], [], aspect="9:16")
+    path = _track_path(0.12)
+    render.frame_closer(path, plan)
+    seg = path.segments[0]
+    assert seg.height >= render.CLOSE_FRAMING_MIN_HEIGHT * 1080 - 2  # never more than ~1.43x
+    assert abs(seg.width / seg.height - 608 / 1080) < 0.01  # still 9:16
+    assert seg.subject_top < seg.subject_bottom
+    near = _track_path(0.3)
+    render.frame_closer(near, plan)
+    assert near.segments[0].height == 1080  # a close speaker is left alone
+
+
+def test_crop_ends_above_burned_in_subtitles():
+    path = _track_path(0.3)
+    assert source_subtitles.crop_above(path, 0.85) == 1
+    seg = path.segments[0]
+    assert seg.keyframes[0].y + seg.height <= 0.85 * 1080 + 1
+
+
+@pytest.mark.slow
+def test_burned_in_subtitles_are_detected(tmp_path):
+    video = tmp_path / "subs.mp4"
+    # a moving grey scene, and white "subtitle" boxes that change every 0.5 s near the bottom
+    boxes = ",".join(f"drawbox=x={300 + 40 * (i % 3)}:y=930:w={500 + 120 * (i % 4)}:h=50:color=white:t=fill:"
+                     f"enable='between(t,{i * 0.5},{i * 0.5 + 0.45})'" for i in range(12))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=25:d=6",
+                    "-vf", f"hue=s=0,eq=brightness=-0.2,{boxes}", "-g", "12", "-pix_fmt", "yuv420p",
+                    str(video)], check=True)
+    band = source_subtitles.detect_band(video, 0, 6)
+    assert band is not None and 0.8 < band < 0.87
+
+
+def test_clips_never_start_on_a_connector_word():
+    for word in ("however", "لیکن", "तो"):
+        assert word in tu.DANGLING_START
+
+
+def test_near_duplicates_use_shared_words_when_the_embedder_is_blind():
+    vec = np.ones(4, dtype=np.float32) / 2
+    texts = ["alpha beta gamma delta", "alpha beta gamma delta epsilon", "zeta theta iota kappa", "lambda sigma omega tau"]
+    shortlist = [SimpleNamespace(text=t, features={"_vec": vec}) for t in texts]
+    same = highlights._near_duplicate_test(shortlist)
+    assert same(shortlist[0], shortlist[1])
+    assert not same(shortlist[0], shortlist[2])
