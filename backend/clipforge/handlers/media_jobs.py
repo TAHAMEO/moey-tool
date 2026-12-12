@@ -529,6 +529,7 @@ def render_job(ctx: JobContext) -> dict:
         plan.caption_face_aware = clips_cfg.caption_face_aware
         plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
         plan.close_framing = clips_cfg.close_framing
+        plan.voice_leveling = clips_cfg.voice_leveling
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:

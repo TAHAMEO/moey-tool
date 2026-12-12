@@ -77,6 +77,8 @@ class EditPlan:
     hide_source_subtitles: bool = True
     #: 0.7.15: bring a small, far-away speaker closer (clips.close_framing).
     close_framing: bool = True
+    #: 0.7.15: even out the voice before loudnorm, so clips reach the loudness target (VOICE_LEVELER).
+    voice_leveling: bool = True
     music: str | None = None
     music_db: float = -22.0
     fade_s: float = 0.15
@@ -832,11 +834,17 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         # loudnorm leaves the channel layout open; FFmpeg 6.0 (the Windows build) then can't pick one
         # for the AAC encoder when it re-initialises the graph mid-render ("Cannot select channel
         # layout … format_out"). Naming the output format makes every FFmpeg version agree.
-        parts.append(f"{speech}loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,aresample=48000,"
+        leveler = f"{VOICE_LEVELER}," if plan.voice_leveling else ""
+        parts.append(f"{speech}{leveler}loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,aresample=48000,"
                      f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]")
         audio_out = "[aout]"
     return ";".join(parts), audio_out
 
+
+#: 0.7.15 voice leveling: a gentle 3:1 compressor above -24 dB. Measured on an interview: loudnorm
+#: alone gave -16.1 / -17.1 LUFS for a -14 target (its true-peak limit holds the gain back), with
+#: this first -14.8 / -15.0.
+VOICE_LEVELER = "acompressor=threshold=-24dB:ratio=3:attack=10:release=150:makeup=1"
 
 HOOK_STYLE = "TextHook"
 

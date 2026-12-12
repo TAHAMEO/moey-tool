@@ -123,6 +123,9 @@ class ClipSettings(_Section):
     hide_source_subtitles: bool = True
     #: 0.7.15: bring a small, far-away speaker closer (head and shoulders), within sharpness limits.
     close_framing: bool = True
+    #: 0.7.15: a gentle compressor before loudness normalisation (single-pass loudnorm alone left
+    #: speech 2-3 LU under the -14 LUFS target, held back by its peaks).
+    voice_leveling: bool = True
     burn_captions: bool = True
     languages: list[str] = Field(default_factory=lambda: ["en"])
     remove_silences: bool = True

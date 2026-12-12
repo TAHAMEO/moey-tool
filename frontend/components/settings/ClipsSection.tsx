@@ -104,6 +104,8 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           label="Hide subtitles that are already in the video" description="When your video already has subtitles in the picture, the Short is framed just above them, so viewers never see two sets of words at once." />
         <Toggle checked={c.close_framing ?? true} disabled={!editable} onChange={(v) => set({ close_framing: v })}
           label="Frame far-away speakers closer" description="When the speaker is small in the picture (sitting far from the camera), the Short shows head and shoulders instead of the whole room, without enlarging the picture so much that it gets soft." />
+        <Toggle checked={c.voice_leveling ?? true} disabled={!editable} onChange={(v) => set({ voice_leveling: v })}
+          label="Even out the voice" description="Gently evens out loud and quiet words before the volume is set, so every Short reaches the same loudness on the phone (about -14 LUFS) and quiet words stay clear." />
         <Toggle checked={(c.render_quality ?? "best") === "best"} disabled={!editable} onChange={(v) => set({ render_quality: v ? "best" : "balanced" })}
           label="Best picture quality for Shorts" description="Encodes Shorts more carefully on the processor: a clearly sharper picture for a little more time. Turn off to finish Shorts faster. Has no effect when the graphics card encodes." />
         <Toggle checked={c.batched_speech ?? false} disabled={!editable} onChange={(v) => set({ batched_speech: v })}
