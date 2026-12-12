@@ -9,6 +9,7 @@ import { BrandMark } from "@/components/brand";
 import { ProfileButton } from "@/components/ProfileButton";
 import { NavIcon } from "@/components/theme/NavIcon";
 import { useGuide } from "@/components/GettingStarted";
+import { RunningWork } from "@/components/jobs/RunningWork";
 import { browserZone } from "@/components/schedule";
 import { ErrorState, ProgressBar, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -111,6 +112,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <span className="mt-2 block"><ProgressBar value={guide.total ? guide.done / guide.total : 0} tone={guide.finished ? "success" : "primary"} /></span>
         </Link>
       )}
+      <RunningWork />
       {NAV_GROUPS.map((group) => (
         <div key={group.title} className="mb-3">
           <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{group.title}</p>

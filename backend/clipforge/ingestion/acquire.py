@@ -36,6 +36,16 @@ class AcquisitionError(RuntimeError):
         self.state = state
 
 
+class AcquisitionStopped(AcquisitionError):
+    """The owner stopped or paused the download; what arrived is in :func:`work_dir`."""
+
+
+def work_dir(source_id: uuid.UUID) -> Path:
+    """Where a source's download is written until it is stored (kept when a stopped download is to
+    continue)."""
+    return get_settings().work_dir / "acquire" / str(source_id)
+
+
 def _store_source_media(db: Session, source: Source, path: Path, *, sha: str, mime: str, origin: dict) -> MediaAsset:
     existing = db.execute(select(MediaAsset).where(MediaAsset.sha256 == sha, MediaAsset.kind.in_(("source", "upload")))).scalars().first()
     if existing is not None and asset_present(existing):
@@ -91,10 +101,13 @@ class TransferMeter:
 DOWNLOAD_LIMIT_S = 12 * 3600
 
 
-def acquire(db: Session, source: Source, access: dict, on_progress=None) -> dict:
+def acquire(db: Session, source: Source, access: dict, on_progress=None, *, cancelled=None,
+            resume: bool = False) -> dict:
     """Returns {'media_asset_id'|'transcript_id': ..., 'method': ...}.
 
-    ``on_progress(fraction, detail)`` reports a download's progress (bytes, speed, time left)."""
+    ``on_progress(fraction, detail)`` reports a download's progress (bytes, speed, time left).
+    ``cancelled()`` stops a download (:class:`AcquisitionStopped`, its part kept in :func:`work_dir`);
+    ``resume`` continues such a part where the server allows it."""
     meter = TransferMeter()
 
     def progress(done: int, total: int | None) -> None:
@@ -103,7 +116,7 @@ def acquire(db: Session, source: Source, access: dict, on_progress=None) -> dict
     method = access.get("method")
     params = access.get("acquire") or {}
     settings = get_settings()
-    tmp_dir = settings.work_dir / "acquire" / str(source.id)
+    tmp_dir = work_dir(source.id)
     tmp_dir.mkdir(parents=True, exist_ok=True)
     max_bytes = settings.max_download_mb * 1024 * 1024
 
@@ -123,10 +136,12 @@ def acquire(db: Session, source: Source, access: dict, on_progress=None) -> dict
         dest = tmp_dir / ("download" + (Path(params["url"].split("?")[0]).suffix[:6] or ".bin"))
         try:
             result = ssrf.safe_download(params["url"], dest, max_bytes=max_bytes, timeout_s=DOWNLOAD_LIMIT_S,
-                                        on_progress=progress)
+                                        on_progress=progress, cancelled=cancelled, resume=resume)
         except ssrf.UnsafeURLError as exc:
             raise AcquisitionError(f"Link blocked for safety: {exc}", state=r.ACCESS_DENIED) from exc
         except ssrf.FetchError as exc:
+            if exc.code == "cancelled":
+                raise AcquisitionStopped("Download stopped.") from exc
             retry = exc.code in ("timeout",) or (exc.status or 0) >= 500
             state = {"access_denied": r.ACCESS_DENIED, "not_found": r.SOURCE_UNAVAILABLE}.get(exc.code)
             message = str(exc)
@@ -167,11 +182,14 @@ def acquire(db: Session, source: Source, access: dict, on_progress=None) -> dict
         for attempt in (1, 2):
             try:
                 result = ssrf.safe_download(url, dest, max_bytes=max_bytes, allowed_redirect_hosts=None,
-                                            timeout_s=DOWNLOAD_LIMIT_S, on_progress=progress)
+                                            timeout_s=DOWNLOAD_LIMIT_S, on_progress=progress, cancelled=cancelled,
+                                            resume=resume and attempt == 1)
                 break
             except ssrf.UnsafeURLError as exc:
                 raise AcquisitionError(f"Instagram media link refused: {exc}", state=r.ACCESS_DENIED) from exc
             except ssrf.FetchError as exc:
+                if exc.code == "cancelled":
+                    raise AcquisitionStopped("Download stopped.") from exc
                 # Instagram's media URLs are signed and expire (e.g. when a retry runs hours later):
                 # ask the API once for a fresh link to the same media instead of retrying a dead one.
                 if attempt == 1 and exc.code in ("access_denied", "not_found") and params.get("media_id"):

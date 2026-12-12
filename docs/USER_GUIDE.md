@@ -59,6 +59,8 @@ Type what you want in plain language. Examples:
 | `Process all videos in the Podcast folder: 2 shorts each, post one a day at 6pm` | watches that inbox folder with this recipe (see *Processing a whole folder*) |
 | `Hold off posting for now` / `resume publishing` | switches publishing off/on (processing continues) |
 | `Pause everything` / `resume everything` / `emergency stop` | automation controls (admins) |
+| `Stop this video` / `pause this video` / `resume this video` | the video this chat is working on (see *Stop, pause and change running work*); Stop asks first |
+| `Make 6 clips instead` | changes that video's clip count, reusing its transcript and analysis; asks first |
 | `Give me a tip for Shorts titles` | answered by your AI connection and saved as knowledge |
 | `Make clip 2 5 seconds shorter` / `cut the first 3 seconds of clip 1` | changes the clip and renders it again |
 | `Use karaoke captions on all clips` / `remove the captions from clip 3` | new caption style (or none), re-rendered |
@@ -490,6 +492,37 @@ Also new, with nothing to set:
   report (*Settings → Data → download error report*).
 - Long videos: the search for clips covers the whole video, every 10 minutes of it alike (before, on a
   3-hour talk it could stop around the 90-minute mark).
+
+### Stop, pause and change running work (0.8.0)
+
+Every video's card in Brain Chat has its own buttons, and the chat box is never blocked by running
+work: paste the next link while the first video is still being made. CLIPFORGE works on one video at
+a time, so the new card shows **In line: #2** until the one before it is done.
+
+- **× (Stop)** in the card's corner asks first: *Stop this? Download 45%*, with **Stop** and **Keep
+  going** (Esc or a click elsewhere means Keep going). Stop ends the download or the processing within
+  about 2 seconds and removes the half-made files; the card then shows *Stopped* with **Start again**.
+  While a video downloads you can tick **Keep what's downloaded to resume later**: Start again then
+  continues the download from where it stopped instead of starting over.
+- **Pause / Resume** — Pause stops the running step and keeps everything finished so far; Resume
+  continues from there (a download from what it has, speech recognition from its next part, rendering
+  from the clip it was on). A video waiting for your approval has nothing running, so it has no Pause.
+- **Change…** — the clip count, the shortest and longest clip, captions on or off, B-roll and the spoken
+  language. CLIPFORGE reuses what is already done: a new count or length only chooses the clips again
+  (clips that are still chosen keep their videos; only the new ones are rendered), captions or B-roll
+  render the clips again, and a new language recognises the speech again. *3 clips → 6 clips* is one
+  click on **6**. While the video is still being downloaded or prepared, the change is simply used when
+  it gets to the clips. Once any of its posts is approved, scheduled or posted, Change… is refused:
+  change single clips in My Videos instead.
+- **Details** — how long each step took, the log, which files were made and how much space they take,
+  and (in the Windows app) **Open folder**, which shows the video's Shorts in Explorer.
+- **Running work** at the top of the sidebar lists every video and job still going, with its progress,
+  Pause or Resume, its ×, and **Stop all** (which asks first). Posts waiting for their scheduled time,
+  housekeeping and videos waiting for your approval are not in it, and Stop all leaves them alone.
+- In chat, *stop this video*, *pause this video*, *resume this video* and *make 6 clips instead* do the
+  same for the video this chat is working on. Pause and Resume happen at once; Stop and a change show
+  the same question as the buttons first. Asking (*should I stop this video?*) or saying *don't stop
+  the video* changes nothing.
 
 ### Clean cuts, smooth motion, frame rate and framing
 

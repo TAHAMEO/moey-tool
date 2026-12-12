@@ -4,6 +4,67 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Stop, pause and change running work (2026-12-12, 0.8.0, part B)
+
+Measured on the same 4 vCPU build machine, no GPU, with the real worker, Postgres, yt-dlp and FFmpeg;
+the slow downloads come from a local server that sends 512 KB a second and answers byte ranges.
+
+| What | Result |
+|---|---|
+| Stop a running yt-dlp download (`tests/test_job_control.py`, 5 runs) | stopped in **0.28–0.39 s**; the job is *cancelled* (not failed), labelled *Stopped*; its download folder is removed; no FFmpeg or yt-dlp process is left |
+| Stop a running direct-link download (5 runs) | **0.38–0.49 s**; no `.part` file left |
+| *Keep what's downloaded*, then *Start again* | 1,114,112 bytes kept; the download continued with a byte range from exactly that byte and finished |
+| Pause a job between its saved steps, then Resume | paused in **0.50 s**; nothing ran while paused; every one of its 20 steps ran exactly once |
+| Pause a whole video while a clip renders (`tests/test_job_change_e2e.py`) | the video and its running render paused in **1.33 s**, FFmpeg gone within 2 s; after Resume it finished; the download, preparation and speech-to-text ran once each |
+| *Change… 3 clips → 6 clips* on a finished video (same file) | **6 clips, without transcribing again**: one transcript, the speech engine was not asked for one more word; preparation, transcript and analysis reused; the 3 clips chosen again kept their rendered videos (same render rows); only 3 new clips were rendered. The changed run took 53.8 s |
+| Speech recognition after the stop checks (`scripts/speech_benchmark.py`, 4 threads) | Urdu **19.83%**, English **4.43%** WER: unchanged from part A. The times (Urdu 302.2 s, English 402.8 s) are not compared with part A's: those were measured on 11 December, before the cloud machine was restarted, and the Urdu run shared the machine with the screenshots. The stop check itself costs 0.06–0.28 µs each time it is asked (once per 30-second window of speech) |
+| yt-dlp reads fixed at 64 KB (so Stop is seen many times a second) vs. yt-dlp's own reads (0.7.0), which grow to about a second of data; a 152.5 MB file from a local server, modes alternated, 5 rounds (3 for CPU) | at 5 MB/s **30.56 s both** (median), Stop seen at least every 0.06 s vs. every 0.84 s; at 20 MB/s **7.7 s both**, 0.75 s of CPU vs. 0.21 s (256 KB reads: 0.40 s); with no limit (local only) 229 vs. 798 MB/s, both above a gigabit line |
+
+64 KB was kept rather than 256 KB: Stop is seen only between reads, and the worker looks for it once a second, so a read may take at most a second to keep Stop within 2 s: 64 KB does on a line of 64 KB/s or faster, 256 KB only from 256 KB/s. The cost is about 0.5 s of CPU per 150 MB downloaded.
+
+**Stop** (`jobs/queue.py`, `jobs/worker.py`): the worker asks the database once a second, in one small
+query for all its running jobs, whether Stop or Pause was pressed (leases are still renewed every
+10 seconds). A stopped download or FFmpeg run raises its own error; the worker records the job as
+*cancelled* or *paused* when that was asked for, never as *failed*. yt-dlp is stopped from its progress
+hook (and before merging video and sound); direct links from the download loop; FFmpeg is killed; speech
+recognition stops between segments (faster-whisper), blocks (Vosk) or replies (WhisperX); scene, frame and
+sound analysis per frame or block. Half-made files are removed: the download folder, the edit copy,
+proxy and speech audio, a half-rendered Short and its work folder. *Keep what's downloaded* keeps yt-dlp's
+`.part` file, or for direct links the part with the server's ETag or Last-Modified date; Start again sends
+a byte range with `If-Range`, so a changed file is downloaded again from the start.
+
+**Pause / Resume**: a running step stops at its next check and is *paused*; a video waiting for its steps
+pauses with them; Resume continues from the saved checkpoint (finished steps are not run again). A video
+waiting for approval can't be paused (nothing runs). **Start again** is Retry for a stopped job; a run
+replaced by *Change…* can't be started again (its newer run can).
+
+**Change…** (`services/job_change.py`): clip count, shortest/longest clip, captions, B-roll, spoken
+language. A count or length change re-chooses the clips (a clip whose moment overlaps a new one by 90% or
+more is kept with its videos, the others are removed with their files), captions or B-roll render again,
+a new language transcribes again (a transcript in that language is reused if there is one). Before the
+video has clips, the change only updates its settings. Refused once any of its posts is approved,
+scheduled or posted, and for the moment its workflow itself is running (*try again in a few seconds*).
+
+**Job card and tray** (frontend): × with *Stop this? Download 45%* (*Stop* / *Keep going*, Esc closes,
+the safe button has the focus), *Keep what's downloaded to resume later* while downloading, *Stopped* with
+*Start again*, *Pause*/*Resume*, *Change…* (one click on **6**), *Details* (each step's time, the log, the
+files and their sizes, *Open folder* in the Windows app), *In line: #2* while another video is ahead, and a
+*Running work* tray in the sidebar with Stop all. The live job stream sends the videos waiting in line
+again whenever a media step finishes, stops or pauses, so their number moves up (a test fails without
+this). In chat, *stop / pause / resume this video* and *make 6 clips instead* act on the video of that
+chat; Stop and Change show a question card first.
+
+Screenshots: the chat with the Stop question open, and the Running work tray, in all six Looks, light and
+dark (12 pairs, no page errors, Esc closed the question each time); the Change dialog, Details, a stopped,
+a paused card and the chat's change question in light and dark.
+
+Tests added: `tests/test_job_control.py` (4, real downloads and worker), `tests/test_job_change_e2e.py` (2,
+slow: whole videos), `tests/test_job_control_api.py` (14: Stop all leaves scheduled posts, housekeeping and
+approvals alone; In line; Details; Open folder; Change refusals; chat phrases and cards; the stream).
+
+Checks: the full backend suite, slow video tests included: **670 passed, 6 skipped** (20 min 53 s); ruff and `tsc --noEmit` clean; the installer's render check: every render OK (its hidden-console-window check is for Windows and fails on Linux, as before).
+
+
 ## Speed and efficiency (2026-12-12, 0.8.0, part A)
 
 Quality first: nothing here was allowed to make a Short look or sound worse for the sake of speed.

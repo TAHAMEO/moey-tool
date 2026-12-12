@@ -81,7 +81,10 @@ class JobContext:
     project_id: uuid.UUID | None
     user_id: uuid.UUID | None
     worker_id: str = ""
-    flags: dict[str, bool] = field(default_factory=lambda: {"cancel": False, "pause": False, "lost": False})
+    #: What the owner asked of this job while it runs, read about once a second (jobs/worker.py): stop
+    #: ("cancel"), pause, keep a download's part ("keep"); "lost": the job was handed to another worker.
+    flags: dict[str, bool] = field(default_factory=lambda: {"cancel": False, "pause": False, "lost": False,
+                                                            "keep": False})
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     # ------------------------------------------------------------ reporting
@@ -100,6 +103,11 @@ class JobContext:
     # ------------------------------------------------------------- control
     def cancelled(self) -> bool:
         return self.flags.get("cancel", False) or self.flags.get("lost", False)
+
+    def stopping(self) -> bool:
+        """Stop now: cancelled, lost, or paused. For work that can pick up where it stopped (a download
+        keeps its part; a clip is rendered again), so Pause takes effect at once instead of at the end."""
+        return self.cancelled() or self.flags.get("pause", False)
 
     def check(self) -> None:
         """Call at safe points: raises when the user cancelled or paused, or the job was lost."""

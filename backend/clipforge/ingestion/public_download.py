@@ -268,6 +268,10 @@ def download(url: str, out_dir: Path, *, max_bytes: int, max_seconds: float, cac
                   "part": min(len(sizes), planned), "parts": planned}
         on_progress(fraction, "Downloading", detail)
 
+    def stop_before_merge(status: dict) -> None:
+        if cancelled and cancelled() and status.get("status") == "started":
+            raise yt_dlp.utils.DownloadCancelled("Cancelled")
+
     runtime = deno_path()
     options: dict[str, Any] = {
         # best video up to 1080p on its short side + best audio, preferring MP4/M4A (no re-encode to merge)
@@ -289,6 +293,13 @@ def download(url: str, out_dir: Path, *, max_bytes: int, max_seconds: float, cac
         "max_filesize": max_bytes,
         "match_filter": gate,
         "progress_hooks": [hook],
+        "postprocessor_hooks": [stop_before_merge],
+        # Small fixed reads, so the hook above (and with it Stop and Pause) runs several times a second at
+        # any speed; yt-dlp would otherwise grow them to about a second's worth of data each (up to 4 MB, which
+        # a slowing line takes far longer to fill). 64 KB keeps Stop within 2 s down to 64 KB/s; it costs about
+        # 0.5 s of CPU per 150 MB and no download time (docs/TEST_RESULTS.md, 0.8.0 part B).
+        "buffersize": 64 * 1024,
+        "noresizebuffer": True,
         "logger": logger,
         "quiet": True,
         "no_warnings": False,
@@ -309,7 +320,10 @@ def download(url: str, out_dir: Path, *, max_bytes: int, max_seconds: float, cac
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=True)
     except yt_dlp.utils.DownloadCancelled as exc:
-        raise DownloadError("Download cancelled.", state=r.SOURCE_UNAVAILABLE, retryable=False) from exc
+        # Stopped or paused by the owner: what was downloaded stays in out_dir (yt-dlp continues a
+        # ".part" file next time); the caller keeps or removes it.
+        raise DownloadError("Download stopped.", state=r.SOURCE_UNAVAILABLE, retryable=False,
+                            detail="cancelled") from exc
     except (yt_dlp.utils.DownloadError, yt_dlp.utils.ExtractorError) as exc:
         message = str(exc)
         if "larger than" in message.lower() and "limit" in message.lower():

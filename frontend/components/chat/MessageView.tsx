@@ -8,6 +8,7 @@ import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { Card, Message } from "@/lib/types";
+import { JobActionCard } from "./JobActionCard";
 import { JobCard } from "./JobCard";
 
 function RichText({ text }: { text: string }) {
@@ -164,6 +165,7 @@ export function MessageView({ message }: { message: Message }) {
         )}
         {cards.map((card, i) => {
           if (card.type === "job") return <JobCard key={card.job_id} jobId={card.job_id} projectId={card.project_id} />;
+          if (card.type === "job_action") return <JobActionCard key={`${card.action}-${card.job_id}-${i}`} card={card} />;
           if (card.type === "settings_suggestion") return <SettingsSuggestion key={i} card={card} />;
           if (card.type === "settings_changed") return <SettingsChanged key={i} card={card} />;
           if (card.type === "memory_matches") return <MemoryMatches key={i} card={card} />;

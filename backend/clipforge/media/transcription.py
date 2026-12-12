@@ -23,6 +23,8 @@ import re
 import shutil
 import subprocess
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
@@ -54,6 +56,33 @@ class WordOut:
 
 
 # --------------------------------------------------------------------------- engines
+class Stopped(Exception):
+    """The owner stopped or paused the job while a part was being recognised (see :func:`stop_when`)."""
+
+
+_stop = threading.local()
+
+
+@contextlib.contextmanager
+def stop_when(check: Callable[[], bool]):
+    """Inside it, speech recognition asks ``check()`` as it goes (each half second of audio for Vosk,
+    each 30 s window for faster-whisper, each half second of waiting for WhisperX) and raises
+    :class:`Stopped` when it says True: Stop and Pause take effect within a second or two instead of
+    at the end of the part (which is then recognised again next time)."""
+    previous = getattr(_stop, "check", None)
+    _stop.check = check
+    try:
+        yield
+    finally:
+        _stop.check = previous
+
+
+def _check_stop() -> None:
+    check = getattr(_stop, "check", None)
+    if check is not None and check():
+        raise Stopped("Speech recognition stopped")
+
+
 class Engine:
     name = "base"
     quality = 1
@@ -129,6 +158,7 @@ class VoskEngine(Engine):
         data = samples.tobytes()
         step = block * 2
         for offset in range(0, len(data), step):
+            _check_stop()
             if recognizer.AcceptWaveform(data[offset:offset + step]):
                 words.extend(self._words(json.loads(recognizer.Result()), start_s))
         words.extend(self._words(json.loads(recognizer.FinalResult()), start_s))
@@ -316,6 +346,8 @@ class FasterWhisperEngine(Engine):
             return self._transcribe(self._load(model_ref), audio, start_s, language)
         try:
             return self._transcribe(self._load(model_ref), audio, start_s, language)
+        except Stopped:
+            raise
         except Exception as exc:  # noqa: BLE001 - missing CUDA libraries, out of memory…: use the processor
             from . import hardware
 
@@ -349,7 +381,12 @@ class FasterWhisperEngine(Engine):
         segments = None
         if _batched_speech():
             try:  # Settings → Clips → batched speech (0.7.0): several 30 s windows at once
-                segments = list(self._pipeline(model).transcribe(audio, batch_size=BATCH_SIZE, **options)[0])
+                segments = []
+                for segment in self._pipeline(model).transcribe(audio, batch_size=BATCH_SIZE, **options)[0]:
+                    _check_stop()
+                    segments.append(segment)
+            except Stopped:
+                raise
             except Exception as exc:  # noqa: BLE001 - out of memory, an old faster-whisper…: one by one instead
                 log.warning("Batched speech recognition failed (%s); recognising one part after another",
                             f"{type(exc).__name__}: {exc}"[:300])
@@ -357,7 +394,8 @@ class FasterWhisperEngine(Engine):
         if segments is None:
             segments, _info = model.transcribe(audio, **options)
         words: list[WordOut] = []
-        for segment in segments:
+        for segment in segments:  # recognised one 30 s window at a time, as they are asked for
+            _check_stop()
             for w in segment.words or []:
                 text = w.word.strip()
                 if text:
@@ -478,11 +516,20 @@ class _WhisperXServer:
             self._proc.stdin.flush()
         except (OSError, ValueError) as exc:
             raise TranscriptionUnavailable(f"WhisperX stopped: {self._stderr_tail() or exc}") from exc
-        try:
-            line = self._replies.get(timeout=timeout)
-        except queue_module.Empty as exc:
-            self._proc.kill()
-            raise TranscriptionUnavailable(f"WhisperX took longer than {timeout:.0f} s for one part") from exc
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                line = self._replies.get(timeout=0.5)
+                break
+            except queue_module.Empty as exc:
+                try:
+                    _check_stop()
+                except Stopped:
+                    self._proc.kill()  # the part is recognised again next time
+                    raise
+                if time.monotonic() > deadline:
+                    self._proc.kill()
+                    raise TranscriptionUnavailable(f"WhisperX took longer than {timeout:.0f} s for one part") from exc
         if line is None:
             raise TranscriptionUnavailable(f"WhisperX failed: {self._stderr_tail() or 'the process ended'}")
         reply = json.loads(line)

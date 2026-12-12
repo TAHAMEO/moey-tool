@@ -127,6 +127,20 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **Stop, Pause and Change… (0.8.0) act at the next check.** Downloads, FFmpeg, speech recognition and
+  scene/frame/sound analysis check for Stop and Pause as they go (measured: a running download stopped
+  in under 2 seconds, a render paused in 1.3 seconds). A download from a server that has stopped sending
+  anything is only noticed when its 30-second read timeout runs out. Steps that wait on an AI model
+  (choosing clips with a language model, writing titles) stop when that answer arrives. *Keep what's
+  downloaded* works for links fetched with yt-dlp and for direct links whose server says it can resume
+  (byte ranges, with an ETag or a date to check the file is unchanged); otherwise Start again downloads
+  from the beginning. Change… is refused once any of the video's posts is approved, scheduled or posted,
+  and for a moment while the video is between two steps ("try again in a few seconds"). After a change of
+  clip count or length, the clips are chosen again with the same rules, so a clip that was chosen before
+  can be replaced by a better one; clips chosen again (the same moment, at least 90% overlap) keep their
+  videos. *In line: #N* counts the videos ahead of this one in the media worker's line; it is updated
+  when one of them finishes, stops or pauses.
+
 - **0.8.0 speed changes have limits.** *Speech threads* on *Automatic* changes nothing on a 4-core PC: it
   keeps all four cores, as 0.7.0 did, because leaving one free made speech recognition about 30% slower
   there; the gain on PCs with 6 or more cores was not measured. *Read each clip once* looks at about four

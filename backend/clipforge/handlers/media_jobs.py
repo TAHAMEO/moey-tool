@@ -15,13 +15,14 @@ import shutil
 import uuid
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 
 from ..config import get_settings
 from ..db.base import session_scope
 from ..db.models import (
     Analysis,
     Clip,
+    Job,
     LibraryItem,
     MediaAsset,
     Project,
@@ -31,10 +32,11 @@ from ..db.models import (
     TranscriptChunk,
 )
 from ..ingestion import acquire as acq
-from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
+from ..jobs.registry import Cancelled, JobContext, PermanentError, RetryableError, handler
 from ..media import analysis, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
 from ..services import app_settings
 from ..storage import asset_present, get_storage, space
+from ..vendor.autoclip import ffmpeg as vff
 
 log = logging.getLogger(__name__)
 
@@ -61,19 +63,45 @@ def _asset(db, *, kind: str, key: str, source_id=None, project_id=None, mime: st
 
 
 # ------------------------------------------------------------------- acquire
+def _stopped_download(ctx: JobContext, work: Path) -> Cancelled:
+    """The owner stopped or paused a download. Pause, or Stop with "Keep what's downloaded", keeps what
+    arrived so Resume / Start again continues it; a plain Stop removes it. Raises what the job's flags
+    say (the worker records it as paused or stopped, never as failed), else returns Cancelled to raise."""
+    if not ctx.flags.get("lost"):  # handed to another worker: the files are its business now
+        keep = bool(ctx.flags.get("pause") or ctx.flags.get("keep"))
+        if not keep:
+            shutil.rmtree(work, ignore_errors=True)
+        ctx.save_checkpoint(partial_kept=keep)
+    ctx.check()
+    return Cancelled()
+
+
 @handler("source.acquire", queue="default", needs_secrets=True)
 def acquire_job(ctx: JobContext) -> dict:
     ctx.progress(0.1, label="Fetching available source data", stage="acquire")
+    source_id = uuid.UUID(ctx.payload["source_id"])
+    resume = bool(ctx.checkpoint.get("partial_kept"))
     with session_scope() as db:
-        source = db.get(Source, uuid.UUID(ctx.payload["source_id"]))
+        source = db.get(Source, source_id)
+        if source.media_asset_id and source.media_status == "available" and \
+                asset_present(db.get(MediaAsset, source.media_asset_id)):
+            # Fetched before (a retried or changed run): not downloaded again.
+            ctx.event("Reusing the video fetched earlier", stage="acquire")
+            return {"media_asset_id": str(source.media_asset_id),
+                    "method": (ctx.payload.get("access") or {}).get("method"), "reused": True}
         try:
             result = acq.acquire(db, source, ctx.payload["access"],
                                  on_progress=lambda f, detail: ctx.progress(0.1 + 0.85 * f, label="Downloading video",
-                                                                            detail=detail))
+                                                                            detail=detail),
+                                 cancelled=ctx.stopping, resume=resume)
+        except acq.AcquisitionStopped:
+            result = None
         except acq.AcquisitionError as exc:
             if exc.retryable:
                 raise RetryableError(str(exc)) from exc
             raise PermanentError(str(exc), code="acquire", details={"state": exc.state}) from exc
+    if result is None:
+        raise _stopped_download(ctx, acq.work_dir(source_id))
     return result
 
 
@@ -94,7 +122,10 @@ def download_job(ctx: JobContext) -> dict:
             return {"media_asset_id": str(source.media_asset_id), "method": "public_download", "reused": True}
     settings = get_settings()
     work = settings.work_dir / "download" / str(source_id)
-    shutil.rmtree(work, ignore_errors=True)
+    if ctx.checkpoint.get("partial_kept") and work.is_dir():
+        ctx.event("Continuing the download from where it stopped", stage="acquire")
+    else:
+        shutil.rmtree(work, ignore_errors=True)
     ctx.progress(0.02, label="Downloading video", stage="acquire")
     def room(expected: int) -> str | None:
         short = space.problem(expected)
@@ -106,8 +137,10 @@ def download_job(ctx: JobContext) -> dict:
             max_seconds=settings.max_source_duration_hours * 3600, cache_dir=settings.data_dir / "cache" / "yt-dlp",
             on_progress=lambda f, _label, detail=None: ctx.progress(0.02 + 0.93 * f, label="Downloading video",
                                                                     detail=detail),
-            cancelled=ctx.cancelled, room=room)
+            cancelled=ctx.stopping, room=room)
     except public_download.DownloadError as exc:
+        if exc.detail == "cancelled":
+            raise _stopped_download(ctx, work) from None
         shutil.rmtree(work, ignore_errors=True)
         if exc.detail == "disk_space":
             raise PermanentError(str(exc), code="disk_space", label="Not enough disk space") from exc
@@ -176,14 +209,21 @@ def prepare_job(ctx: JobContext) -> dict:
     proxy_path = _writable(proxy_key) if proxy_key else None
     asr_key = f"{base}/asr.wav"
     asr_path = _writable(asr_key)
-    mez_info, prepared_by = _prepare_copy(ctx, src, info, mez_path, proxy_path, asr_path), "copy"
-    if mez_info is None:  # the classic way: re-encode the edit copy, then proxy and speech audio from it
-        prepared_by = "encode"
-        mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.cancelled,
-                                               on_progress=lambda f: ctx.progress(0.1 + 0.6 * f))
-        if mez_info.has_video and proxy_path:
-            ffmpeg_tools.make_proxy(mez_path, proxy_path, mez_info.duration_s, cancelled=ctx.cancelled)
-        ffmpeg_tools.extract_asr_audio(mez_path, asr_path, mez_info.duration_s, cancelled=ctx.cancelled)
+    try:
+        mez_info, prepared_by = _prepare_copy(ctx, src, info, mez_path, proxy_path, asr_path), "copy"
+        if mez_info is None:  # the classic way: re-encode the edit copy, then proxy and speech audio from it
+            prepared_by = "encode"
+            mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.stopping,
+                                                   on_progress=lambda f: ctx.progress(0.1 + 0.6 * f))
+            if mez_info.has_video and proxy_path:
+                ffmpeg_tools.make_proxy(mez_path, proxy_path, mez_info.duration_s, cancelled=ctx.stopping)
+            ffmpeg_tools.extract_asr_audio(mez_path, asr_path, mez_info.duration_s, cancelled=ctx.stopping)
+    except vff.Cancelled:
+        if not ctx.flags.get("lost"):
+            for partial in (mez_path, proxy_path, asr_path):
+                if partial is not None:
+                    partial.unlink(missing_ok=True)  # made again when it carries on
+        raise
     _commit(mez_key, mez_path)
     if not mez_info.has_video:
         proxy_key = None
@@ -237,7 +277,7 @@ def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: 
         return None
     report: dict = {}
     try:
-        out = smart_source.prepare_copy(src, mez_path, proxy_path, asr_path, info, cancelled=ctx.cancelled,
+        out = smart_source.prepare_copy(src, mez_path, proxy_path, asr_path, info, cancelled=ctx.stopping,
                                         on_progress=lambda f: ctx.progress(0.1 + 0.8 * f), report=report)
     except ffmpeg_tools.MediaError as exc:
         log.info("Copy preparation failed, re-encoding instead: %s", exc)
@@ -259,8 +299,11 @@ def transcribe_job(ctx: JobContext) -> dict:
     source_id = uuid.UUID(ctx.payload["source_id"])
     language = speech.normalize_language(ctx.payload.get("language") or "en")  # "urdu" -> "ur", "" -> "auto"
     with session_scope() as db:
-        done = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.status == "completed",
-                                                   Transcript.origin == "asr").order_by(Transcript.created_at.desc())).scalars().first()
+        saved = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.status == "completed",
+                                                    Transcript.origin == "asr").order_by(Transcript.created_at.desc())).scalars()
+        if ctx.payload.get("language_changed"):  # Change… to another language: only a transcript in it
+            saved = (t for t in saved if speech.normalize_language(t.language) == language)
+        done = next(iter(saved), None)
         if done is not None:
             ctx.event(f"Reusing saved transcript ({done.engine}, {done.word_count} words)", stage="transcribe")
             return {"transcript_id": str(done.id), "engine": done.engine, "words": done.word_count, "reused": True}
@@ -326,13 +369,18 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
     total = len(plan)
     ctx.progress(0.0, label="Transcribing", stage="transcribe",
                  message=f"Transcribing with {engine.name} ({total} chunk{'s' if total != 1 else ''})")
-    with engine.session():  # WhisperX: one process, its models loaded once for every chunk (0.8)
+    # WhisperX: one process, its models loaded once for every chunk (0.8). Stop and Pause end the part
+    # being recognised within a second or two; it is recognised again when the job carries on.
+    with engine.session(), transcription.stop_when(ctx.stopping):
         for n, (chunk_id, idx, start, end, status) in enumerate(plan):
             if status == "done":
                 continue
             ctx.check()
             try:
                 words = engine.transcribe(wav, start, end, language)
+            except transcription.Stopped:
+                ctx.check()
+                raise Cancelled() from None
             except Exception as exc:
                 with session_scope() as db:
                     chunk = db.get(TranscriptChunk, chunk_id)
@@ -394,10 +442,12 @@ def analyze_job(ctx: JobContext) -> dict:
     has_video = bool(ctx.payload.get("has_video", True))
     with session_scope() as db:
         done = {a.kind for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
-    steps = [("audio_events", lambda: analysis.audio_events(_local(f"sources/{source_id}/asr.wav")))]
+    stop = ctx.stopping  # Stop and Pause end the analysis running now; it runs again when the job carries on
+    steps = [("audio_events", lambda: analysis.audio_events(_local(f"sources/{source_id}/asr.wav"), cancelled=stop))]
     if has_video:
-        steps = [("scenes", lambda: analysis.detect_scenes(_local(f"sources/{source_id}/proxy.mp4"))),
-                 ("visual", lambda: analysis.visual_features(_local(f"sources/{source_id}/proxy.mp4"))), *steps]
+        steps = [("scenes", lambda: analysis.detect_scenes(_local(f"sources/{source_id}/proxy.mp4"), cancelled=stop)),
+                 ("visual", lambda: analysis.visual_features(_local(f"sources/{source_id}/proxy.mp4"), cancelled=stop)),
+                 *steps]
     summary = {}
     for n, (kind, fn) in enumerate(steps):
         ctx.check()
@@ -407,6 +457,9 @@ def analyze_job(ctx: JobContext) -> dict:
         ctx.progress(n / len(steps), label="Analyzing", stage="analyze", message=f"Analyzing {kind.replace('_', ' ')}")
         try:
             data = fn()
+        except analysis.Stopped:
+            ctx.check()
+            raise Cancelled() from None
         except Exception as exc:  # noqa: BLE001 - one failed analysis must not sink the project
             log.warning("Analysis %s failed: %s", kind, exc)
             data = {"error": str(exc)[:300]}
@@ -431,10 +484,16 @@ def _source_paths(source_id: uuid.UUID) -> dict:
                 "probe": ffmpeg_tools.probe_from((mez.info or {}).get("probe"))}
 
 
-def load_words(source_id: uuid.UUID) -> list[dict]:
+def load_words(source_id: uuid.UUID, language: str | None = None) -> list[dict]:
+    """The words of the source's transcript: word-level first, then the one in ``language`` (a video
+    whose language was changed with Change… has one per language), then the newest."""
+    wanted = speech.normalize_language(language) if language else "auto"
+    order = [Transcript.word_level.desc(), Transcript.created_at.desc()]
+    if wanted != "auto":
+        order.insert(1, case((Transcript.language == wanted, 0), else_=1))
     with session_scope() as db:
         transcript = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.status == "completed")
-                                .order_by(Transcript.word_level.desc(), Transcript.created_at.desc())).scalars().first()
+                                .order_by(*order)).scalars().first()
         if transcript is None:
             return []
         key = transcript.storage_key
@@ -499,7 +558,6 @@ def clip_look(mezzanine: Path, plan, info, *, faces: bool, enabled: bool, cancel
     if not enabled or info is None or not info.has_video:
         return None
     from ..media import clipscan
-    from ..vendor.autoclip import ffmpeg as vff
 
     try:
         return clipscan.look(mezzanine, clip_start=plan.clip_start, clip_end=plan.clip_end, keep=plan.keep,
@@ -539,6 +597,14 @@ def render_job(ctx: JobContext) -> dict:
         brand = app_settings.get_section(db, "brand")
         aspects = project.request.get("aspects") or clips_cfg.aspects
         scores = dict(clip.scores or {})
+        if options.get("supersede_older"):
+            # Change… to other captions or B-roll: what was rendered before this job was made is made again
+            # (not what an earlier attempt of this job rendered).
+            cutoff = db.get(Job, ctx.job_id).created_at
+            for old in db.execute(select(Render).where(Render.clip_id == clip_id, Render.status == "done",
+                                                       Render.created_at < cutoff)).scalars():
+                old.status = "superseded"
+            db.flush()
         done = {r.aspect for r in db.execute(select(Render).where(Render.clip_id == clip_id, Render.status == "done")).scalars()}
         # Owner-licensed assets only (rights explicitly confirmed in the media library).
         library = {}
@@ -556,7 +622,7 @@ def render_job(ctx: JobContext) -> dict:
                 library["music_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
         options = {**library, **options}
     paths = _source_paths(source_id)
-    words = load_words(source_id)
+    words = load_words(source_id, language=(project.request.get("languages") or ["en"])[0])
     analyses = load_analysis(source_id, window=analysis_window(start, end, timeline))
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
@@ -613,7 +679,7 @@ def render_job(ctx: JobContext) -> dict:
                                    has_video=paths["has_video"], library=broll_library, request=visual_request,
                                    info=info)
         look = clip_look(paths["mezzanine"], plan, info, faces=want_faces, enabled=clips_cfg.one_look,
-                         cancelled=ctx.cancelled)
+                         cancelled=ctx.stopping)
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
@@ -632,9 +698,17 @@ def render_job(ctx: JobContext) -> dict:
                 out_t = offset + (best_src_t - a)
                 break
             offset += b - a
-        decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
-                                  has_audio=True, cancelled=ctx.cancelled,
-                                  still_at=out_t, still_path=work / f"{slug}_frame.jpg", look=look, info=info)
+        existed = out_path.exists()
+        try:
+            decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
+                                      has_audio=True, cancelled=ctx.stopping,
+                                      still_at=out_t, still_path=work / f"{slug}_frame.jpg", look=look, info=info)
+        except vff.Cancelled:  # Stop or Pause: this shape is rendered again when it carries on
+            if not ctx.flags.get("lost"):
+                if not existed:
+                    out_path.unlink(missing_ok=True)
+                shutil.rmtree(work / slug, ignore_errors=True)
+            raise
         if look is not None:
             decisions["one_look"] = look.summary()
         if shorts_cfg.loop_seam and aspect == "9:16":

@@ -7,6 +7,8 @@ source, so a resubmitted link never re-analyses the same media.
 from __future__ import annotations
 
 import logging
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -24,15 +26,41 @@ EVENT_CLASSES = {
 }
 
 
-def detect_scenes(video: Path, *, threshold: float = 27.0, min_scene_len_s: float = 1.0) -> list[dict]:
-    """Scene cuts with PySceneDetect's ContentDetector (run on the low-res proxy)."""
+class Stopped(Exception):
+    """The owner stopped or paused the job during an analysis (``cancelled`` said so)."""
+
+
+def _stop_if(cancelled: Callable[[], bool] | None) -> None:
+    if cancelled is not None and cancelled():
+        raise Stopped("Analysis stopped")
+
+
+def detect_scenes(video: Path, *, threshold: float = 27.0, min_scene_len_s: float = 1.0,
+                  cancelled: Callable[[], bool] | None = None) -> list[dict]:
+    """Scene cuts with PySceneDetect's ContentDetector (run on the low-res proxy). ``cancelled()`` is
+    asked twice a second; when it says True the detection stops and :class:`Stopped` is raised."""
     from scenedetect import ContentDetector, SceneManager, open_video
 
     stream = open_video(str(video), backend="opencv")
     fps = stream.frame_rate or 10.0
     manager = SceneManager()
     manager.add_detector(ContentDetector(threshold=threshold, min_scene_len=max(2, int(min_scene_len_s * fps))))
-    manager.detect_scenes(stream, show_progress=False)
+    done = threading.Event()
+
+    def watch() -> None:
+        while not done.wait(0.5):
+            if cancelled is not None and cancelled():
+                manager.stop()  # detect_scenes returns after the frame it is on
+                return
+
+    watcher = threading.Thread(target=watch, daemon=True, name="scenes-stop") if cancelled is not None else None
+    if watcher is not None:
+        watcher.start()
+    try:
+        manager.detect_scenes(stream, show_progress=False)
+    finally:
+        done.set()
+    _stop_if(cancelled)
     scenes = manager.get_scene_list()
     if not scenes:
         duration = ffmpeg_tools.probe(video).duration_s
@@ -43,8 +71,8 @@ def detect_scenes(video: Path, *, threshold: float = 27.0, min_scene_len_s: floa
     return [{"start": round(secs(s), 3), "end": round(secs(e), 3)} for s, e in scenes]
 
 
-def visual_features(proxy: Path, *, fps: float = 2.0) -> list[dict]:
-    """Per-sample sharpness, brightness, motion and face presence."""
+def visual_features(proxy: Path, *, fps: float = 2.0, cancelled: Callable[[], bool] | None = None) -> list[dict]:
+    """Per-sample sharpness, brightness, motion and face presence. ``cancelled()``: as detect_scenes."""
     import cv2
 
     detector = None
@@ -63,6 +91,7 @@ def visual_features(proxy: Path, *, fps: float = 2.0) -> list[dict]:
     previous = None
     try:
         for t, frame in ffmpeg_tools.sample_frames(proxy, fps=fps, width=640):
+            _stop_if(cancelled)  # leaving the loop ends FFmpeg (sample_frames kills it)
             gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
             sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
             bright = float(gray.mean())
@@ -99,8 +128,9 @@ def _detect_faces_tiled(detector, mp, frame: np.ndarray) -> list[dict]:
     return [{k: v for k, v in f.items() if not k.startswith("_")} for f in found]
 
 
-def audio_events(wav: Path, *, block_s: float = 60.0) -> list[dict]:
-    """YAMNet events per ~1 s window (only classes relevant to highlights)."""
+def audio_events(wav: Path, *, block_s: float = 60.0, cancelled: Callable[[], bool] | None = None) -> list[dict]:
+    """YAMNet events per ~1 s window (only classes relevant to highlights). ``cancelled()`` is asked
+    before each block (about a second of work)."""
     from mediapipe.tasks.python import BaseOptions
     from mediapipe.tasks.python.audio import audio_classifier as ac
     from mediapipe.tasks.python.components.containers import audio_data as ad
@@ -112,6 +142,7 @@ def audio_events(wav: Path, *, block_s: float = 60.0) -> list[dict]:
     with ac.AudioClassifier.create_from_options(options) as classifier:
         start = 0.0
         while start < duration:
+            _stop_if(cancelled)
             end = min(duration, start + block_s)
             samples = ffmpeg_tools.read_wav(wav, start, end).astype(np.float32) / 32768.0
             if samples.size >= ffmpeg_tools.ASR_RATE:

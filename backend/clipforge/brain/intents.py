@@ -133,6 +133,9 @@ class ParsedRequest:
     burn_captions: bool | None = None
     languages: list[str] = field(default_factory=list)
     control_action: str | None = None
+    #: For "job_control": what to do with the video this chat is about ("stop", "pause", "resume",
+    #: "change"; "change" carries ``count``, ``min_seconds`` and ``max_seconds``).
+    job_action: str | None = None
     #: For "control_info": how the message named the control without ordering it
     #: ("question", "negated" or "mention").
     control_mode: str | None = None
@@ -338,6 +341,41 @@ def control_request(lower: str) -> tuple[str, str] | None:
     return found
 
 
+# --- one video's work ("stop this video", "make 6 clips instead") -------------------------------
+_THIS_WORK = r"(?:this|that|the|my|current)\s+(?:video|download|job|work|processing|render(?:ing)?|one)"
+_JOB_PHRASES = (
+    ("stop", rf"(?:stop|cancel|abort|kill|end)\s+{_THIS_WORK}"),
+    ("pause", rf"(?:pause|hold)\s+{_THIS_WORK}"),
+    ("resume", rf"(?:resume|unpause|continue|carry on with|restart)\s+{_THIS_WORK}"),
+)
+_INSTEAD_RE = re.compile(r"\b(?:(?:make|do|give me|want|change (?:it )?to|switch to|go for)\s+)?(?:it\s+)?(\d{1,2})"
+                         r"\s+(?:clips?|shorts?|reels?|videos?)\s+instead\b")
+
+
+def job_request(lower: str) -> tuple[str, dict] | None:
+    """An order about the video this chat is about: ("stop", {}), ("pause", {}), ("resume", {}) or
+    ("change", {"count": 6}). Like the global controls, only an order counts: "should I stop this
+    video?" or "don't stop the video" are not orders."""
+    for clause, end in _clauses(lower):
+        found = None
+        for action, phrase in _JOB_PHRASES:
+            if m := re.search(rf"\b{phrase}\b", clause):
+                found = action, {}, m
+                break
+        if found is None and (m := _INSTEAD_RE.search(clause)):
+            found = "change", {"count": int(m.group(1))}, m
+        if found is None:
+            continue
+        action, extra, m = found
+        head = clause[:m.start()]
+        polite = bool(re.search(r"\b(?:can|could|would|will)\s+(?:you|we)\b", head))
+        if _NEGATED.search(head) or ("?" in end and not polite) or _ASKS_ABOUT.match(clause) and not polite:
+            return None
+        if action == "change" or re.fullmatch(_FILLER + _ASKING + _FILLER, head):
+            return action, extra
+    return None
+
+
 def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     text = (text or "").strip()
     urls = extract_urls(text)
@@ -352,6 +390,9 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     control = control_request(lower)
     if control and control[1] == "command":
         return ParsedRequest("control", control_action=control[0], **base)
+    if not urls and not has_attachments and (job := job_request(lower)):
+        action, extra = job
+        return ParsedRequest("job_control", job_action=action, **extra, **base)
 
     clipish = bool(re.search(r"\b(clip|short|reel|highlight|cut|edit|analy[sz]e|process|watch|make|create|turn|find|best|moments?|repurpose)", lower))
     # "this upload" / "the uploaded video" name the file sent, they don't ask to publish it.

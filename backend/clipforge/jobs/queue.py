@@ -172,6 +172,27 @@ def heartbeat(job_id: uuid.UUID, worker_id: str, lease_seconds: int) -> dict[str
                 "pause": bool((job.checkpoint or {}).get("pause_requested"))}
 
 
+def control_flags(job_ids: Collection[uuid.UUID], worker_id: str) -> dict[uuid.UUID, dict[str, bool]]:
+    """What the owner asked of these running jobs (Stop, Pause, keep the download), in one small query.
+    The worker asks every second, so a stop is noticed within about a second instead of at the next
+    heartbeat (10 s). "lost": the job is no longer this worker's (see :func:`heartbeat`)."""
+    ids = list(job_ids)
+    if not ids:
+        return {}
+    with session_scope() as db:
+        rows = db.execute(select(Job.id, Job.status, Job.locked_by, Job.cancel_requested, Job.checkpoint)
+                          .where(Job.id.in_(ids))).all()
+    flags: dict[uuid.UUID, dict[str, bool]] = {
+        job_id: {"lost": True, "cancel": False, "pause": False, "keep": False} for job_id in ids}
+    for job_id, status, locked_by, cancel_requested, checkpoint in rows:
+        checkpoint = checkpoint or {}
+        lost = status != "running" or locked_by != worker_id
+        flags[job_id] = {"lost": lost, "cancel": bool(cancel_requested) and not lost,
+                         "pause": bool(checkpoint.get("pause_requested")) and not lost,
+                         "keep": bool(checkpoint.get("keep_partial"))}
+    return flags
+
+
 # --------------------------------------------------------------- progress
 #: Pure progress updates (a number and live figures, nothing else) are written at most once a second, or
 #: sooner when the number moved by 1% or more (0.8): FFmpeg reports about twice a second, downloads many
@@ -336,9 +357,14 @@ def mark_waiting(job_id: uuid.UUID, *, label: str, info: dict[str, Any] | None =
         job.attempts = max(0, job.attempts - 1)
         job.checkpoint = {**(job.checkpoint or {}), "waiting": info or {}}
         db.add(JobEvent(job_id=job_id, message=f"Waiting: {label}", stage="waiting", data=info or {}))
+        group = (info or {}).get("wait_group")
+        if job.checkpoint.get("pause_requested") and (info or {}).get("type") != "approval":
+            # Pause was pressed while the workflow was busy: it pauses now, with the steps it just started.
+            _pause_waiting(db, job)
+            _progress_event(job)
+            return
         _progress_event(job)
         # Children may already have finished before the parent suspended.
-        group = (info or {}).get("wait_group")
         if group:
             _maybe_resume_parent(db, job, group)
 
@@ -361,17 +387,18 @@ def mark_paused(job_id: uuid.UUID, label: str = "Paused", *, worker_id: str | No
         _progress_event(job)
 
 
-def mark_cancelled(job_id: uuid.UUID, reason: str = "Cancelled", *, worker_id: str | None = None) -> None:
+def mark_cancelled(job_id: uuid.UUID, reason: str | None = None, *, worker_id: str | None = None) -> None:
+    """``reason``: None keeps what the owner was told when they pressed Stop (see :func:`cancel`)."""
     with session_scope() as db:
         job = _for_transition(db, job_id, worker_id)
         if job is None or job.status in TERMINAL:
             return
-        _cancel_row(db, job, reason)
+        _cancel_row(db, job, reason or (job.checkpoint or {}).get("stop_reason") or "Stopped")
 
 
 def _cancel_row(db: Session, job: Job, reason: str) -> None:
     job.status = "cancelled"
-    job.status_label = "Cancelled"
+    job.status_label = "Stopped"
     job.finished_at = utcnow()
     job.locked_by = None
     job.lease_expires_at = None
@@ -432,34 +459,79 @@ def resume_with(db: Session, job_id: uuid.UUID, value: Any, *, label: str = "Res
 
 
 # ---------------------------------------------------------- user actions
-def cancel(db: Session, job_id: uuid.UUID, reason: str = "Cancelled by user") -> Job:
+def _note(job: Job, **values: Any) -> None:
+    job.checkpoint = {**(job.checkpoint or {}), **values}
+
+
+def _active_children(db: Session, job: Job) -> list[Job]:
+    return list(db.execute(select(Job).where(Job.parent_id == job.id, Job.status.in_(ACTIVE))
+                           .with_for_update()).scalars())
+
+
+def cancel(db: Session, job_id: uuid.UUID, reason: str = "Stopped", *, keep_partial: bool = False) -> Job:
+    """Stop a job and the steps it waits for (Stop on a job card, in chat, Stop all).
+
+    A job that isn't running stops at once. A running one is asked to stop and does within about a
+    second (the worker reads stop requests every second; downloads and FFmpeg check them as they go),
+    and is then "cancelled", not "failed". Its partial files are removed, unless ``keep_partial``: then
+    a download keeps what it has, and Start again (:func:`retry`) continues it."""
     job = db.execute(select(Job).where(Job.id == job_id).with_for_update()).scalar_one()
     if job.status in TERMINAL:
         return job
+    children = _active_children(db, job)
+    for row in (job, *children):
+        _note(row, keep_partial=keep_partial, stop_reason=reason)
     if job.status == "running":
         job.cancel_requested = True
-        db.add(JobEvent(job_id=job.id, level="warning", message="Cancellation requested", stage="cancel"))
-        for child in db.execute(select(Job).where(Job.parent_id == job.id, Job.status.in_(ACTIVE))).scalars():
+        db.add(JobEvent(job_id=job.id, level="warning", message="Stop requested", stage="cancel"))
+        for child in children:
             if child.status == "running":
                 child.cancel_requested = True
             else:
                 _cancel_row(db, child, f"Parent cancelled: {reason}")
     else:
-        _cancel_row(db, job, reason)
+        _cancel_row(db, job, reason)  # its children too (a running one is asked to stop)
     return job
 
 
+def _pause_children(db: Session, job: Job) -> None:
+    for child in _active_children(db, job):
+        if child.status == "queued":
+            child.status, child.status_label = "paused", "Paused"
+        elif child.status == "running":
+            _note(child, pause_requested=True)  # at its next check (a download at once)
+        elif child.status == "waiting":
+            _pause_waiting(db, child)
+
+
+def _pause_waiting(db: Session, job: Job) -> None:
+    """A workflow waiting for its steps pauses now; the steps pause too."""
+    job.status, job.status_label = "paused", "Paused"
+    checkpoint = dict(job.checkpoint or {})
+    checkpoint.pop("pause_requested", None)
+    job.checkpoint = {**checkpoint, "paused_while_waiting": True}
+    db.add(JobEvent(job_id=job.id, message="Paused", stage="paused"))
+    _pause_children(db, job)
+
+
 def pause(db: Session, job_id: uuid.UUID) -> Job:
+    """Pause a job and the steps it waits for. Resume (:func:`unpause`) continues from the checkpoint:
+    a download from what it has, transcription from its next part, rendering from the next clip."""
     job = db.execute(select(Job).where(Job.id == job_id).with_for_update()).scalar_one()
+    if job.status in TERMINAL or job.status == "paused":
+        return job
+    if job.status == "waiting" and ((job.checkpoint or {}).get("waiting") or {}).get("type") == "approval":
+        raise ValueError("This video is waiting for your approval; nothing is running that could be paused.")
     if job.status == "queued":
-        job.status = "paused"
-        job.status_label = "Paused"
-    elif job.status in ("running", "waiting"):
-        # Takes effect at the next safe checkpoint.
-        job.checkpoint = {**(job.checkpoint or {}), "pause_requested": True}
-        if job.status == "waiting":
-            job.checkpoint = {**job.checkpoint, "paused_while_waiting": True}
-    db.add(JobEvent(job_id=job.id, message="Pause requested", stage="pause"))
+        job.status, job.status_label = "paused", "Paused"
+        db.add(JobEvent(job_id=job.id, message="Paused", stage="paused"))
+    elif job.status == "running":
+        _note(job, pause_requested=True)  # takes effect at its next check
+        db.add(JobEvent(job_id=job.id, message="Pause requested", stage="pause"))
+        _pause_children(db, job)
+    else:  # waiting for its steps
+        _pause_waiting(db, job)
+    _progress_event(job)
     return job
 
 
@@ -467,21 +539,51 @@ def unpause(db: Session, job_id: uuid.UUID) -> Job:
     job = db.execute(select(Job).where(Job.id == job_id).with_for_update()).scalar_one()
     checkpoint = dict(job.checkpoint or {})
     checkpoint.pop("pause_requested", None)
-    checkpoint.pop("paused_while_waiting", None)
+    was_waiting = checkpoint.pop("paused_while_waiting", None)
     job.checkpoint = checkpoint
+    _unpause_children(db, job)
     if job.status == "paused":
-        job.status = "queued"
-        job.status_label = "Resuming"
-        job.run_after = utcnow()
-        _signal(job.queue)
+        waiting = checkpoint.get("waiting") or {}
+        if was_waiting and waiting.get("wait_group"):
+            # Back to waiting for its steps; if they all finished meanwhile, it carries on now.
+            job.status, job.status_label = "waiting", waiting.get("label") or "Working"
+            _maybe_resume_parent(db, job, waiting["wait_group"])
+        else:
+            job.status = "queued"
+            job.status_label = "Resuming"
+            job.run_after = utcnow()
+            _signal(job.queue)
     db.add(JobEvent(job_id=job.id, message="Resumed by user", stage="resume"))
+    _progress_event(job)
     return job
 
 
+def _unpause_children(db: Session, job: Job) -> None:
+    for child in _active_children(db, job):
+        checkpoint = dict(child.checkpoint or {})
+        checkpoint.pop("pause_requested", None)
+        was_waiting = checkpoint.pop("paused_while_waiting", None)
+        child.checkpoint = checkpoint
+        _unpause_children(db, child)
+        if child.status != "paused":
+            continue
+        waiting = checkpoint.get("waiting") or {}
+        if was_waiting and waiting.get("wait_group"):
+            child.status, child.status_label = "waiting", waiting.get("label") or "Working"
+            _maybe_resume_parent(db, child, waiting["wait_group"])
+        else:
+            child.status, child.status_label, child.run_after = "queued", "Resuming", utcnow()
+            _signal(child.queue)
+
+
 def retry(db: Session, job_id: uuid.UUID) -> Job:
+    """Retry a failed job, or Start again a stopped one: from its last checkpoint (a download kept with
+    "Keep what's downloaded" continues), re-running only the steps that did not finish."""
     job = db.execute(select(Job).where(Job.id == job_id).with_for_update()).scalar_one()
     if job.status not in ("failed", "cancelled"):
-        raise ValueError("Only failed or cancelled jobs can be retried")
+        raise ValueError("Only failed or stopped jobs can be started again")
+    if (job.checkpoint or {}).get("replaced_by"):
+        raise ValueError("This run was replaced by a changed one; start that one again instead.")
     job.status = "queued"
     job.status_label = "Retrying"
     job.cancel_requested = False
@@ -525,7 +627,7 @@ def cancel_all_active(db: Session, *, reason: str) -> int:
         cancel(db, job.id, reason)
         count += 1
     db.execute(update(Job).where(Job.status.in_(("queued", "waiting", "paused"))).values(
-        status="cancelled", status_label="Cancelled", finished_at=utcnow(), error={"message": reason}))
+        status="cancelled", status_label="Stopped", finished_at=utcnow(), error={"message": reason}))
     return count
 
 
@@ -596,4 +698,7 @@ def job_summary(job: Job) -> dict[str, Any]:
         "finished_at": job.finished_at,
         "waiting": (job.checkpoint or {}).get("waiting"),
         "detail": (job.checkpoint or {}).get("detail") if job.status == "running" else None,
+        "pause_requested": bool((job.checkpoint or {}).get("pause_requested")) and job.status in ("running", "waiting"),
+        # "Change…" started a new run for the same video: cards follow it.
+        "replaced_by": (job.checkpoint or {}).get("replaced_by"),
     }

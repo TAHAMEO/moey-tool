@@ -57,6 +57,12 @@ DEFAULT_SCHEDULES = [
     ("automation-run", "automation.run", 30 * 60),
 ]
 
+#: How often running jobs are asked whether the owner pressed Stop or Pause (one small query for all of
+#: them): a download or an FFmpeg run then stops within about a second. Leases and the worker's own row
+#: are renewed every HEARTBEAT_S, as before.
+CONTROL_POLL_S = 1.0
+HEARTBEAT_S = 10.0
+
 TRANSIENT_EXCEPTIONS: tuple[type[BaseException], ...] = (
     ConnectionError, TimeoutError, httpx.TransportError, OperationalError, RetryableError,
 )
@@ -150,9 +156,29 @@ class Worker:
                                        hostname=socket.gethostname(), pid=os.getpid(),
                                        has_secrets=self.has_secrets, capabilities=capabilities))
 
+    def _control(self, running: list[JobContext]) -> None:
+        """Copy Stop/Pause requests into the running jobs' flags (each second)."""
+        if not running:
+            return
+        try:
+            flags = queue.control_flags([ctx.job_id for ctx in running], self.worker_id)
+        except Exception as exc:  # noqa: BLE001 - the next second tries again
+            log.warning("Control check failed: %s", exc)
+            return
+        for ctx in running:
+            if ctx.job_id in flags:
+                ctx.flags.update(flags[ctx.job_id])
+
     def _heartbeat_loop(self) -> None:
         beats = 0
-        while not self._done.wait(10):
+        last = time.monotonic()
+        while not self._done.wait(CONTROL_POLL_S):
+            with self._running_lock:
+                running = list(self._running.values())
+            self._control(running)  # outside the lock: a slow database must not hold up job starts/ends
+            if time.monotonic() - last < HEARTBEAT_S:
+                continue
+            last = time.monotonic()
             beats += 1
             try:
                 # Models can be installed while the worker runs: refresh what it reports every ~5 min.
@@ -293,11 +319,14 @@ class Worker:
             log.warning("Job %s (%s): this worker's lease lapsed and the job was handed on; stopped working on it",
                         job.id, job.type)
         except Cancelled:
-            queue.mark_cancelled(job.id, "Cancelled by user", worker_id=self.worker_id)
-        except PermanentError as exc:
-            queue.fail(job.id, {"message": exc.user_message, "code": exc.code, **exc.details}, retryable=False,
-                       label=exc.label, worker_id=self.worker_id)
+            self._stopped(ctx, job)
         except Exception as exc:
+            if self._stopped(ctx, job, error=exc):
+                return
+            if isinstance(exc, PermanentError):
+                queue.fail(job.id, {"message": exc.user_message, "code": exc.code, **exc.details}, retryable=False,
+                           label=exc.label, worker_id=self.worker_id)
+                return
             transient = _is_transient(exc)
             log.exception("Job %s (%s) failed%s", job.id, job.type, " (transient)" if transient else "")
             # A RetryableError's text is written for the owner ("No speech model is installed ... press Retry"):
@@ -315,6 +344,25 @@ class Worker:
             with self._running_lock:
                 self._running.pop(job.id, None)
             log.info("Job %s (%s) finished in %.1fs", job.id, job.type, time.monotonic() - started)
+
+    def _stopped(self, ctx: JobContext, job: Job, *, error: BaseException | None = None) -> bool:
+        """The job ended because the owner stopped or paused it (or it was handed on): record that, not a
+        failure. A download or FFmpeg run that was stopped raises its own error; the flags say why.
+        Returns False when nobody asked it to stop (``error`` is then a real failure)."""
+        self._control([ctx])  # a stop pressed in the last second counts too
+        if ctx.flags.get("lost"):
+            log.warning("Job %s (%s): handed to another worker; stopped working on it", job.id, job.type)
+        elif ctx.flags.get("cancel"):
+            queue.mark_cancelled(job.id, worker_id=self.worker_id)
+        elif ctx.flags.get("pause"):
+            queue.mark_paused(job.id, worker_id=self.worker_id)
+        elif error is None:  # Cancelled with no request behind it (a handler gave up): as before
+            queue.mark_cancelled(job.id, "Cancelled", worker_id=self.worker_id)
+        else:
+            return False
+        if error is not None:
+            log.info("Job %s (%s) stopped as asked (%s)", job.id, job.type, error.__class__.__name__)
+        return True
 
 
 def run_worker(queues: list[str]) -> None:

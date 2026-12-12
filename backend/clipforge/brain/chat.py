@@ -587,6 +587,75 @@ def _act_control(state: ChatState) -> ChatState:
             "actions": [{"step": "Applied control", "detail": action.replace("_", " ")}]}
 
 
+def _chat_video(db, state: ChatState) -> Job | None:
+    """The video a chat message like "stop this video" means: the newest video started in this chat,
+    else the newest one being worked on."""
+    query = select(Job).where(Job.type == "workflow.video", Job.parent_id.is_(None)).order_by(Job.created_at.desc())
+    if state.get("conversation_id"):
+        here = db.execute(query.join(Project, Project.id == Job.project_id).where(
+            Project.conversation_id == uuid.UUID(state["conversation_id"]))).scalars().first()
+        if here is not None:
+            return here
+    return db.execute(query.where(Job.status.in_(queue.ACTIVE))).scalars().first()
+
+
+def _act_job_control(state: ChatState) -> ChatState:
+    """"stop / pause / resume this video", "make 6 clips instead" (see intents.job_request). Pause and
+    Resume act at once; Stop and Change… show a card that asks first (the job card's own buttons)."""
+    from ..services import job_change
+
+    _require(state, "editor")
+    parsed = state["parsed"]
+    action = parsed["job_action"]
+    with session_scope() as db:
+        job = _chat_video(db, state)
+        if job is None:
+            return {"facts": {"job_action": action, "missing": True}}
+        if job.status == "cancelled" and (job.checkpoint or {}).get("replaced_by"):
+            job = db.get(Job, uuid.UUID(job.checkpoint["replaced_by"])) or job  # changed: its newer run
+        project = db.get(Project, job.project_id) if job.project_id else None
+        title = project.title if project is not None else "this video"
+        facts: dict[str, Any] = {"job_action": action, "title": title, "status": job.status,
+                                 "label": job.status_label, "progress": round(job.progress or 0.0, 3)}
+        card: dict[str, Any] = {"type": "job", "job_id": str(job.id), "project_id": str(job.project_id) if job.project_id else None}
+        step = {"step": "Found the video", "detail": title}
+        try:
+            if action == "pause":
+                if job.status not in queue.ACTIVE or job.status == "paused":
+                    facts["nothing"] = True
+                else:
+                    queue.pause(db, job.id)
+                    facts["done"] = True
+            elif action == "resume":
+                if job.status != "paused" and not (job.checkpoint or {}).get("pause_requested"):
+                    facts["nothing"] = True
+                else:
+                    queue.unpause(db, job.id)
+                    facts["done"] = True
+            elif action == "stop":
+                if job.status not in queue.ACTIVE:
+                    facts["nothing"] = True
+                else:
+                    card = {"type": "job_action", "action": "stop", "job_id": str(job.id),
+                            "project_id": str(job.project_id) if job.project_id else None, "title": title}
+            else:  # change
+                changes = {k: parsed[k] for k in ("count", "min_seconds", "max_seconds") if parsed.get(k)}
+                clips = list(db.execute(select(Clip).where(Clip.project_id == job.project_id)).scalars()) \
+                    if job.project_id else []
+                if project is None:
+                    facts["nothing"] = True
+                else:
+                    plan = job_change.plan(project, changes, has_clips=bool(clips),
+                                           rendered=sum(1 for c in clips if c.status == "rendered"))
+                    facts.update(changes=plan.changed, reuses=plan.reuses, runs_again=plan.runs_again)
+                    card = {"type": "job_action", "action": "change", "job_id": str(job.id),
+                            "project_id": str(job.project_id), "title": title, "changes": plan.changed,
+                            "reuses": plan.reuses, "runs_again": plan.runs_again}
+        except (ValueError, job_change.ChangeError) as exc:
+            facts["problem"] = str(exc)
+    return {"facts": facts, "cards": [card], "actions": [step]}
+
+
 def _act_control_info(state: ChatState) -> ChatState:
     """A control was asked about, refused or only mentioned: report its state and change nothing."""
     with session_scope() as db:
@@ -737,6 +806,7 @@ _ACTIONS = {
     "approve": _act_approve,
     "control": _act_control,
     "control_info": _act_control_info,
+    "job_control": _act_job_control,
     "costs": _act_costs,
     "analytics": _act_analytics,
     "learning": _act_learning,
@@ -1029,6 +1099,36 @@ def _reply_conversation(state: ChatState) -> str:
     return answer or "I'm not sure how to help with that yet."
 
 
+def _reply_job_control(state: ChatState) -> str:
+    facts = state["facts"]
+    action = facts.get("job_action")
+    verb = {"stop": "stop", "pause": "pause", "resume": "resume", "change": "change"}.get(action, "do that to")
+    if facts.get("missing"):
+        return f"I can't find a video in this chat to {verb}. Paste a link and I'll start one."
+    title = f"“{facts.get('title')}”"
+    if facts.get("problem"):
+        return f"I couldn't {verb} {title}: {facts['problem']}"
+    if facts.get("nothing"):
+        return {"pause": f"{title} isn't running, so there is nothing to pause.",
+                "resume": f"{title} isn't paused.",
+                "stop": f"{title} isn't running any more, so there is nothing to stop."}.get(
+            action, f"There is nothing to change on {title}.")
+    if action == "pause":
+        return f"Paused {title}. Say “resume this video”, or press Resume on its card, to carry on from where it stopped."
+    if action == "resume":
+        return f"Resumed {title}: it carries on from where it stopped."
+    if action == "stop":
+        done = f" ({round(facts.get('progress', 0) * 100)}% done)" if facts.get("progress") else ""
+        return (f"Stop {title}{done}? Press Stop on the card to stop it, or Keep going. "
+                "Its partial files are removed unless you keep what's downloaded.")
+    changes = facts.get("changes") or {}
+    what = f"{changes['count']} clips" if "count" in changes else "the clips"
+    reuses = ", ".join(facts.get("reuses") or [])
+    again = ", ".join(facts.get("runs_again") or [])
+    return (f"I can make {what} from {title} instead. Kept: {reuses}. Done again: {again}. "
+            "Press the button on the card to go ahead.")
+
+
 _REPLIES = {
     "process_source": _reply_process,
     "process_folder": _reply_process_folder,
@@ -1039,6 +1139,7 @@ _REPLIES = {
     "approve": _reply_publish,
     "control": _reply_control,
     "control_info": _reply_control_info,
+    "job_control": _reply_job_control,
     "costs": _reply_costs,
     "analytics": _reply_analytics,
     "learning": _reply_learning,

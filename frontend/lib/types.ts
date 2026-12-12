@@ -26,6 +26,37 @@ export type JobSummary = {
   step?: JobStep | null;
   /** How long a running production still needs, learned from earlier runs on this computer. */
   eta?: JobEta | null;
+  /** The video's title (lists of running work). */
+  title?: string | null;
+  /** Its place in line while the media worker finishes the videos before it (2 = one is ahead). */
+  in_line?: number | null;
+  /** Pause was pressed and the running step stops at its next check. */
+  pause_requested?: boolean;
+  /** "Change…" started a new run for the same video: cards follow that one. */
+  replaced_by?: string | null;
+};
+
+/** The answer to `POST /jobs/{id}/change`: the run that makes the changed clips. */
+export type ChangeResult = {
+  job: JobSummary;
+  /** True when a new run replaced this one; false when the change was made to the run still going. */
+  replaced: boolean;
+  changed: Record<string, unknown>;
+  reuses: string[];
+  runs_again: string[];
+};
+
+/** `GET /jobs/{id}/details`: each step's time, the log, the files made and their sizes. */
+export type JobDetails = {
+  id: string;
+  status: JobSummary["status"];
+  seconds: number | null;
+  steps: { key: string; label: string; status: string; seconds: number | null; started_at: string | null;
+    finished_at: string | null; attempts: number }[];
+  events: { id: string; at: string; level: string; stage: string | null; message: string; step?: string | null }[];
+  files: { kind: string; label: string; count: number; bytes: number }[];
+  total_bytes: number;
+  can_open_folder: boolean;
 };
 
 export type JobEta = {
@@ -68,7 +99,11 @@ export type Card =
   | { type: "settings_suggestion"; section: string; patch: Record<string, unknown>; reason?: string }
   | { type: "settings_changed"; section: string; patch: Record<string, unknown>; undo: Record<string, unknown> }
   | { type: "memory_matches"; items: { id: string; memory: string }[] }
-  | { type: "link"; href: string; label: string };
+  | { type: "link"; href: string; label: string }
+  /** "stop this video" / "make 6 clips instead" in chat: asks first, like the job card's own buttons. */
+  | { type: "job_action"; action: "stop"; job_id: string; project_id: string | null; title: string }
+  | { type: "job_action"; action: "change"; job_id: string; project_id: string; title: string;
+      changes: Record<string, unknown>; reuses: string[]; runs_again: string[] };
 
 export type Message = {
   id: string;

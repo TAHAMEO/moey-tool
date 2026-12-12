@@ -36,6 +36,7 @@ from ..ingestion import resolver as rs
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..media import highlights, metadata
 from ..services import app_settings
+from ..storage import asset_present, get_storage
 from .media_jobs import load_analysis, load_words
 
 log = logging.getLogger(__name__)
@@ -53,6 +54,9 @@ class VideoState(TypedDict, total=False):
     approved: list[str]
     published: list[dict]
     outcome: str
+    #: A run started by Change… (services/job_change.py): what to do again — "reselect" the clips,
+    #: "rerender" them, recognise the speech again ("transcribe").
+    change: dict
     notes: Annotated[list[str], operator.add]
 
 
@@ -87,6 +91,18 @@ def _fail(state: VideoState, message: str, *, code: str, label: str = "Failed") 
 def resolve_node(state: VideoState, config) -> VideoState:
     _progress(config, 0.03, "Checking access", "resolve")
     _set_project(state["project_id"], status="running", label="Checking access")
+    if state.get("change"):
+        # Changed with Change…: the video is already here, so its access is not checked online again
+        # (the stored check keeps everything else as it was: whose video it is, how it was fetched).
+        with session_scope() as db:
+            source = db.get(Source, uuid.UUID(state["source_id"]))
+            stored = dict(source.access_detail or {})
+            media = db.get(MediaAsset, source.media_asset_id) if source.media_asset_id else None
+            here = stored.get("state") in (rs.FULL_MEDIA_ACCESS, rs.REPLAY_ACCESSIBLE) and asset_present(media)
+        if here:
+            job_context(config).event("Using the video already here (changed run: no new access check)",
+                                      stage="resolve")
+            return {"access": stored, "notes": ["Access: the video already here was used"]}
     with session_scope() as db:
         source = db.get(Source, uuid.UUID(state["source_id"]))
         result = rs.resolve(db, source)
@@ -204,8 +220,11 @@ def transcribe_analyze_node(state: VideoState, config) -> VideoState:
         from ..media.speech import normalize_language
 
         language = normalize_language((db.get(Project, uuid.UUID(state["project_id"])).request.get("languages") or ["en"])[0])
+    # After Change… to another language, only a transcript in that language is reused.
+    relanguage = bool((state.get("change") or {}).get("transcribe"))
     outcomes = await_children(config, "understand", [
-        ChildSpec("transcribe", "media.transcribe", {"source_id": state["source_id"], "language": language},
+        ChildSpec("transcribe", "media.transcribe", {"source_id": state["source_id"], "language": language,
+                                                     **({"language_changed": True} if relanguage else {})},
                   queue="media", max_attempts=4, label="Transcribing"),
         ChildSpec("analyze", "media.analyze", {"source_id": state["source_id"],
                                                "has_video": state["prepared"].get("has_video", True)},
@@ -224,7 +243,9 @@ def select_node(state: VideoState, config) -> VideoState:
     _set_project(state["project_id"], label="Finding highlights")
     ctx: JobContext = job_context(config)
     source_id = uuid.UUID(state["source_id"])
-    words = load_words(source_id)
+    with session_scope() as db:
+        spoken = (db.get(Project, uuid.UUID(state["project_id"])).request.get("languages") or ["en"])[0]
+    words = load_words(source_id, language=spoken)
     analyses = load_analysis(source_id)
     profile = analyses.get("audio_profile") or {}
     prepared = state.get("prepared") or {}
@@ -276,10 +297,19 @@ def select_node(state: VideoState, config) -> VideoState:
     with session_scope() as db:
         existing_ids = [str(c.id) for c in db.execute(select(Clip).where(
             Clip.project_id == uuid.UUID(state["project_id"]))).scalars()]
-    if mode != "standard" and not existing_ids:
+    # Change… to another clip count or length: the clips are chosen again; those still chosen are kept.
+    reselect = bool((state.get("change") or {}).get("reselect")) and bool(existing_ids)
+    if reselect:
+        ctx.event("Choosing the clips again with the changed settings (transcript and analysis reused)",
+                  stage="select")
+    if mode != "standard" and (not existing_ids or reselect):
         run = editorial.run(mode, words, sigs, request, editorial_cfg, job_id=ctx.job_id,
                             project_id=uuid.UUID(state["project_id"]), source_id=source_id)
         if run.timelines:
+            if reselect:
+                with session_scope() as db:
+                    _drop_clips(db, list(db.execute(select(Clip).where(
+                        Clip.project_id == uuid.UUID(state["project_id"]))).scalars()))
             return _store_editorial_clips(state, ctx, run, source_id, strategy_id, variant)
         explanation = run.stats.get("explanation") or f"The {mode} editor found no moment that passes its rules."
         ctx.event(f"{explanation} Standard clips were made instead.", stage="select")
@@ -296,11 +326,20 @@ def select_node(state: VideoState, config) -> VideoState:
             log.warning("Chapter analysis failed: %s", exc)
     clip_ids = []
     with session_scope() as db:
-        for existing in db.execute(select(Clip).where(Clip.project_id == uuid.UUID(state["project_id"]))).scalars():
-            clip_ids.append(str(existing.id))
-        if not clip_ids:
-            for rank, cand in enumerate(sorted(chosen, key=lambda c: c.total, reverse=True), 1):
-                start, end = highlights.padded_bounds(cand, words, sigs.duration)
+        existing = list(db.execute(select(Clip).where(Clip.project_id == uuid.UUID(state["project_id"]))
+                                   .order_by(Clip.rank)).scalars())
+        if existing and not reselect:
+            clip_ids = [str(c.id) for c in existing]
+        else:
+            ranked = sorted(chosen, key=lambda c: c.total, reverse=True)
+            bounds = [highlights.padded_bounds(cand, words, sigs.duration) for cand in ranked]
+            kept = _same_moments(existing, bounds)
+            for rank, (cand, (start, end)) in enumerate(zip(ranked, bounds, strict=True), 1):
+                clip = kept.get(rank - 1)
+                if clip is not None:  # still chosen: its videos are kept
+                    clip.rank = rank
+                    clip_ids.append(str(clip.id))
+                    continue
                 clip = Clip(project_id=uuid.UUID(state["project_id"]), source_id=source_id, rank=rank, start_s=start,
                             end_s=end, title=(cand.llm or {}).get("title") or "", hook=cand.hook,
                             transcript_text=cand.text, scores=cand.scores, total_score=cand.total,
@@ -309,11 +348,51 @@ def select_node(state: VideoState, config) -> VideoState:
                 db.add(clip)
                 db.flush()
                 clip_ids.append(str(clip.id))
+            if reselect:
+                dropped = [c for c in existing if str(c.id) not in clip_ids]
+                _drop_clips(db, dropped)
+                ctx.event(f"Kept {len(kept)} clip(s) with their videos, added {len(clip_ids) - len(kept)}, "
+                          f"removed {len(dropped)}", stage="select")
     ctx.event(f"Selected {len(clip_ids)} clip(s) from {stats['candidates']} candidate windows"
               + (f"; re-ranked with {stats['llm_model']}" if stats.get("llm_model") else " (local scoring)")
               + (f"; AI second look moved {stats['boundaries_moved']} clip boundary(ies)"
                  if stats.get("boundaries_moved") else ""), stage="select")
     return {"clip_ids": clip_ids}
+
+
+def _same_moments(existing: list[Clip], bounds: list[tuple[float, float]]) -> dict[int, Clip]:
+    """Which newly chosen moments (by index) are clips the project already has: nine tenths of the two
+    overlap. Each clip matches once."""
+    found: dict[int, Clip] = {}
+    used: set[uuid.UUID] = set()
+    for index, (start, end) in enumerate(bounds):
+        for clip in existing:
+            if clip.id in used:
+                continue
+            overlap = min(end, clip.end_s) - max(start, clip.start_s)
+            span = max(end, clip.end_s) - min(start, clip.start_s)
+            if span > 0 and overlap / span >= 0.9:
+                found[index] = clip
+                used.add(clip.id)
+                break
+    return found
+
+
+def _drop_clips(db, clips: list[Clip]) -> None:
+    """Clips no longer chosen after Change…, removed with their files (Change… is refused once a clip of
+    the video is approved, scheduled or posted)."""
+    storage = get_storage()
+    for clip in clips:
+        prefix = f"projects/{clip.project_id}/clips/{clip.id}/"
+        for asset in db.execute(select(MediaAsset).where(MediaAsset.project_id == clip.project_id,
+                                                         MediaAsset.storage_key.startswith(prefix))).scalars():
+            try:
+                storage.delete(asset.storage_key)
+            except OSError as exc:  # leftover files are removed by the retention clean-up
+                log.warning("Could not delete %s: %s", asset.storage_key, exc)
+            db.delete(asset)
+        db.delete(clip)  # its renders and packages go with it
+    db.flush()
 
 
 def _note_limitation(project_id: str, text: str) -> None:
@@ -346,8 +425,10 @@ def _store_editorial_clips(state: VideoState, ctx: JobContext, run, source_id: u
 def render_node(state: VideoState, config) -> VideoState:
     _progress(config, 0.65, "Editing clips", "render")
     _set_project(state["project_id"], label="Rendering")
+    # Change… to other captions or B-roll: every clip is rendered again (what was rendered before this run).
+    extra = {"options": {"supersede_older": True}} if (state.get("change") or {}).get("rerender") else {}
     outcomes = await_children(config, "render", [
-        ChildSpec(f"render-{cid}", "media.render", {"clip_id": cid}, queue="media", label="Rendering")
+        ChildSpec(f"render-{cid}", "media.render", {"clip_id": cid, **extra}, queue="media", label="Rendering")
         for cid in state["clip_ids"]
     ], label="Rendering clips")
     failed = [k for k, o in outcomes.items() if not o.ok]
@@ -859,7 +940,7 @@ def graph():
 @handler("workflow.video", queue="default", needs_secrets=True)
 def video_workflow(ctx: JobContext) -> dict:
     values = run_graph_job(ctx, graph(), {"project_id": ctx.payload["project_id"], "source_id": ctx.payload["source_id"],
-                                          "notes": []})
+                                          "change": ctx.payload.get("change") or {}, "notes": []})
     access = values.get("access") or {}
     label = {"access_limited": "Access required", "transcript_only": "Completed (transcript only)"}.get(values.get("outcome"),
                                                                                                        "Completed")

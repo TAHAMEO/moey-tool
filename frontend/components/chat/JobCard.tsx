@@ -1,9 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, ExternalLink, RotateCcw, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, ExternalLink, Info, Pause, Play, RotateCcw, SlidersHorizontal, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ConfirmPopover } from "@/components/ConfirmPopover";
+import { ChangeDialog } from "@/components/jobs/ChangeDialog";
+import { JobDetailsModal } from "@/components/jobs/JobDetailsModal";
+import { canKeepPartial, canPause, nowDoing, pauseJob, resumeJob, startAgain, stopJob, stopReason, useReplaced } from "@/components/jobs/jobControl";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { AccessBadge, ACCESS_LABELS, PIPELINE_STEPS, StatusBadge, StepProgress, stepIndex } from "@/components/status";
 import { TimeBar } from "@/components/TimeBar";
@@ -12,10 +16,21 @@ import { Button, ErrorState, ProgressBar } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import { useJobStreamLive, useJobUpdates } from "@/lib/jobStream";
-import type { JobDetail, ProjectDetail } from "@/lib/types";
+import type { ChangeResult, JobDetail, ProjectDetail } from "@/lib/types";
 
 const ACTIVE = ["queued", "running", "waiting", "paused"];
 const isFinished = (job: JobDetail) => !ACTIVE.includes(job.status);
+
+/** The step a video is on, as the workflow names it (its stage), for when its label doesn't say. */
+const STAGE_STEPS: Record<string, string> = { resolve: "Checking access", acquire: "Fetching", prepare: "Preparing media",
+  transcribe: "Transcribing", transcript: "Analyzing", select: "Finding highlights", render: "Editing clips",
+  package: "Editing clips", publish: "Publishing", live: "Processing live stream" };
+
+/** A paused (or resuming) video still shows the step it is on, not the first one. */
+function stepLabel(job: JobDetail): string {
+  if (PIPELINE_STEPS.some((step) => step.match.test(job.label))) return job.label;
+  return job.waiting?.label || (job.stage && STAGE_STEPS[job.stage]) || job.label;
+}
 
 export function JobCard({ jobId, projectId }: { jobId: string; projectId: string | null }) {
   // Live updates come from the tab's one job stream; the card asks the server itself only while the
@@ -31,14 +46,24 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
     if (!ACTIVE.includes(update.status)) reload(); // finished: fetch the result once
   }, !finished);
   const awaitingApproval = job?.status === "waiting" && job.waiting?.type === "approval";
+  const [changing, setChanging] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [askStop, setAskStop] = useState(false);
+  const [keepPartial, setKeepPartial] = useState(false);
+  const [followed, setFollowed] = useState<string | null>(null);
+  useReplaced(jobId, setFollowed); // changed from another card or from chat
   const { data: project, error: projectError, errorStatus: projectStatus, reload: reloadProject } =
-    useResource<ProjectDetail>(projectId && (finished || awaitingApproval) ? `/projects/${projectId}` : null);
+    useResource<ProjectDetail>(projectId && (finished || awaitingApproval || changing) ? `/projects/${projectId}` : null);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const requested = job?.waiting?.schedule ?? null;
   const [when, setWhen] = useState<ScheduleChoice | null>(null);
   const choice = when ?? defaultChoice(requested?.at, requested?.every_minutes);
+
+  // "Change…" started a new run for the same video: this card shows that one from now on.
+  const next = followed ?? job?.replaced_by ?? null;
+  if (next && next !== jobId) return <JobCard jobId={next} projectId={projectId} />;
 
   if (!job && errorStatus === 404) {
     return (
@@ -54,10 +79,39 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
     return <div className="skeleton mt-3 h-24 w-full max-w-xl" />;
   }
 
-  const current = stepIndex(job.label);
-  const failed = job.status === "failed" || job.status === "cancelled";
+  const current = stepIndex(stepLabel(job));
+  const stopped = job.status === "cancelled";
+  const failed = job.status === "failed" || stopped;
+  const active = ACTIVE.includes(job.status);
+  const paused = job.status === "paused";
+  const inLine = job.in_line && job.in_line > 1 ? job.in_line : null;
+  const isVideo = job.type === "workflow.video";
   const access = project?.access;
   const accessLimited = access && !access.capabilities.media && finished;
+
+  async function control(what: "stop" | "pause" | "resume" | "again") {
+    setBusy(true);
+    try {
+      const updated = what === "stop" ? await stopJob(jobId, keepPartial) : what === "pause" ? await pauseJob(jobId)
+        : what === "resume" ? await resumeJob(jobId) : await startAgain(jobId);
+      setData((prev) => (prev ? { ...prev, ...updated } : prev));
+      if (what === "stop") {
+        setAskStop(false);
+        toast("info", keepPartial ? "Stopped. What was downloaded is kept: Start again continues from there." : "Stopped.");
+      }
+      if (what === "again") toast("info", "Starting again from where it stopped.");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "That didn't work");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function changed(result: ChangeResult) {
+    if (result.replaced) setFollowed(result.job.id);
+    else reload();
+  }
 
   async function retry() {
     setBusy(true);
@@ -95,11 +149,32 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
     <div className="animate-fade-up mt-3 w-full max-w-xl rounded-2xl border border-border bg-surface p-4 shadow-card">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{project?.title ?? "Video project"}</p>
+          <p className="truncate text-sm font-semibold">{project?.title ?? job.title ?? "Video project"}</p>
           <p className="mt-0.5 text-[12px] text-faint">{job.type === "workflow.video" ? "Production" : job.type}</p>
         </div>
-        <StatusBadge label={job.label} status={job.step ? "running" : job.status} />
+        <div className="relative flex shrink-0 items-center gap-1.5">
+          {inLine ? <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">In line: #{inLine}</span>
+            : <StatusBadge label={stopped ? "Stopped" : job.pause_requested && !paused ? "Pausing…" : job.label}
+                status={stopped ? "cancelled" : job.step ? "running" : job.status} />}
+          {active && (
+            <button onClick={() => setAskStop(true)} aria-label="Stop this" title="Stop"
+              className="-mr-1 rounded-lg p-1 text-faint transition-colors hover:bg-danger-soft hover:text-danger">
+              <X className="size-4" />
+            </button>
+          )}
+          <ConfirmPopover open={askStop} onClose={() => setAskStop(false)} title="Stop this?" detail={nowDoing(job)}
+            confirmLabel="Stop" cancelLabel="Keep going" busy={busy} onConfirm={() => control("stop")}>
+            {canKeepPartial(job) && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={keepPartial} onChange={(e) => setKeepPartial(e.target.checked)}
+                  className="size-3.5 accent-[var(--primary)]" />
+                Keep what&apos;s downloaded to resume later
+              </label>
+            )}
+          </ConfirmPopover>
+        </div>
       </div>
+      {inLine && <p className="mt-2 text-[12px] text-muted">Starts when the video before it is done. You can keep chatting meanwhile.</p>}
 
       {job.type === "workflow.video" && !failed && !accessLimited && (
         <div className="mt-4">
@@ -120,7 +195,16 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
         </div>
       )}
 
-      {failed && (
+      {stopped && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-[13px]">
+          <span className="text-muted">Stopped{stopReason(job) ? ` — ${stopReason(job)}` : ""}</span>
+          <Button size="sm" variant="secondary" icon={<RotateCcw className="size-3.5" />} loading={busy} onClick={() => control("again")}>
+            Start again
+          </Button>
+        </div>
+      )}
+
+      {failed && !stopped && (
         <div className="mt-3 rounded-xl bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
           <div className="flex items-start gap-2">
             <XCircle className="mt-0.5 size-4 shrink-0" />
@@ -230,6 +314,24 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
           ))))}
         </div>
       )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-border pt-2.5">
+        {active && canPause(job) && !paused && (
+          <Button size="sm" variant="ghost" icon={<Pause className="size-3.5" />} loading={busy} disabled={job.pause_requested}
+            onClick={() => control("pause")}>{job.pause_requested ? "Pausing…" : "Pause"}</Button>
+        )}
+        {paused && (
+          <Button size="sm" variant="ghost" icon={<Play className="size-3.5" />} loading={busy} onClick={() => control("resume")}>Resume</Button>
+        )}
+        {isVideo && projectId && (
+          <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-3.5" />} onClick={() => setChanging(true)}>Change…</Button>
+        )}
+        <Button size="sm" variant="ghost" icon={<Info className="size-3.5" />} onClick={() => setShowDetails(true)}>Details</Button>
+      </div>
+      {isVideo && projectId && (
+        <ChangeDialog open={changing} onClose={() => setChanging(false)} jobId={jobId} project={project ?? null} onChanged={changed} />
+      )}
+      <JobDetailsModal jobId={jobId} open={showDetails} onClose={() => setShowDetails(false)} />
     </div>
   );
 }
