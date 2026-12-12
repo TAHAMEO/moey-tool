@@ -75,6 +75,10 @@ def create_app() -> FastAPI:
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException):
         detail = exc.detail if isinstance(exc.detail, dict) else {"code": "error", "message": str(exc.detail)}
+        if isinstance(detail.get("message"), str):  # never a traceback or a folder (security/redact.py)
+            from ..security.redact import scrub
+
+            detail = {**detail, "message": scrub(detail["message"])}
         return JSONResponse({"error": detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
     @app.exception_handler(RequestValidationError)

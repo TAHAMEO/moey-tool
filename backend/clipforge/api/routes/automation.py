@@ -16,6 +16,7 @@ from ...db.base import get_db
 from ...db.models import AutomationRun, Job, Project, SocialAccount, TrendSignal
 from ...jobs import queue
 from ...security.audit import audit
+from ...security.redact import scrub
 from ...services import app_settings
 from ..deps import Principal, admin, client_ip, viewer
 
@@ -30,7 +31,7 @@ class AccountAutomation(BaseModel):
 
 
 def _run(row: AutomationRun) -> dict:
-    return {"id": str(row.id), "trigger": row.trigger, "status": row.status, "summary": row.summary, "error": row.error,
+    return {"id": str(row.id), "trigger": row.trigger, "status": row.status, "summary": row.summary, "error": scrub(row.error) or None,
             "started_at": row.started_at, "finished_at": row.finished_at}
 
 

@@ -51,6 +51,11 @@ def start_upload(body: NewUpload, principal: Principal = Depends(editor)) -> dic
             raise HTTPException(400, {"code": "type",
                                       "message": "Upload a video or audio file (mp4, mov, webm, mkv, mp3, wav, m4a…)."})
         limit = get_settings().max_upload_mb * 1024 * 1024
+        from ...storage import space
+
+        short = space.problem(body.size)  # the upload, then its edit copy, proxy and Shorts
+        if short is not None:
+            raise HTTPException(507, {"code": "disk_space", "message": str(short)})
     else:
         limit = LIBRARY_MAX_BYTES
     try:

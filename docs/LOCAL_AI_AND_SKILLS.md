@@ -39,11 +39,12 @@ titles, tags, descriptions and captions (`metadata`), chapter names, understandi
 On a CPU that is seconds instead of minutes. Choosing, ranking and editing clips (Perfect 30, Funny,
 re-ranking, the second look) and the assistant's actions keep the big editorial model.
 
-The small model is the first installed of `qwen2.5:3b`, `llama3.2:3b`, `qwen3:4b`, `phi3.5`,
+The small model is the first installed of `qwen3.5:4b`, `qwen3:4b`, `llama3.2:3b`, `phi3.5`,
 `gemma2:2b`, `qwen2.5:1.5b`, else the largest other installed 1.5–4.5B model (1B models are too weak
 for good titles). You can name another one (`fast_model`). With no small model installed, easy jobs
-use the usual model but still skip thinking; the Local AI card suggests downloading Qwen 2.5 3B
-(about 2 GB). Every answer is validated exactly as before, and a failing model falls back as before.
+use the usual model but still skip thinking; the Local AI card suggests downloading Qwen 3 4B
+(about 2.5 GB, Apache-2.0). Since 0.8.0 Qwen 2.5 3B is never picked by itself: its model card lists the
+Qwen Research License, which does not allow commercial use (you can still name it yourself). Every answer is validated exactly as before, and a failing model falls back as before.
 
 ## The assistant (Brain Chat) with full access
 

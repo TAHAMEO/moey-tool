@@ -36,6 +36,10 @@ that exist, and how to operate them. Report vulnerabilities privately to the rep
 - **Isolation:** the media worker container receives no master key, no platform secrets and
   cannot decrypt anything (`SecretsUnavailable`). The images contain no secrets; `.env` is
   excluded from the build context. Build-time proxy certificates are used only in builder stages.
+  The Windows app's media worker (0.8.0) starts the same way: its environment has no master key,
+  setup code, platform app secret or database address, so FFmpeg and yt-dlp, which it runs on
+  untrusted videos, inherit none of them. It reads the database address from `run/database.url`,
+  a file locked to the Windows account (`desktop.part_environment`, tested in `tests/test_desktop.py`).
 - **OAuth apps** (Google client, Instagram app) saved through *Settings → Accounts* are stored
   like API keys (AES-256-GCM, admin-only, audit-logged). A copy can also have them built in
   (`config/oauth-apps.json`, mounted read-only, git-ignored): a Google *Desktop app* secret is not
@@ -95,6 +99,12 @@ addresses. `CLIPFORGE_SSRF_PRIVATE_ALLOWLIST` exists for development only.
   OpenAPI docs are disabled in production.
 - Audit log (Settings → Account & security): sign-ins, failed sign-ins, setting changes, connections,
   publishing, data export and deletion, credential views.
+- Error messages (0.8.0): error responses, job errors and job log lines never carry a traceback, and
+  every file path in them is cut down to the file's name (`security/redact.py`, `tests/test_redact.py`).
+  The full detail stays in the server's log files, which the error report reads.
+- Updates (0.8.0): before an update changes the database's tables, the database is backed up first
+  (listed in *Settings → Data* with `before-update` in its name); if no backup can be made the update still runs
+  and says so.
 
 ## Media handling
 

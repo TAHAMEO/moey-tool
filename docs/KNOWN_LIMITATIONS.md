@@ -127,6 +127,15 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **0.8.0 speed changes have limits.** *Speech threads* on *Automatic* changes nothing on a 4-core PC: it
+  keeps all four cores, as 0.7.0 did, because leaving one free made speech recognition about 30% slower
+  there; the gain on PCs with 6 or more cores was not measured. *Read each clip once* looks at about four
+  frames a second (every 7th frame of a 29.97 fps video), as the face tracker always did; if that read fails,
+  the clip is framed the 0.7.0 way. It made a clip's render 16% quicker on average (19% median) on a 4-core
+  PC, short of the 20–40% planned: about 80% of a render is the video encode itself, which was left as it
+  is so the picture stays as good (docs/TEST_RESULTS.md, 0.8.0). The disk check before a download or preparation is an estimate
+  (about 2.5 times the video's size) and can't know what other programs will write meanwhile.
+
 - **0.7.0 speed-ups apply only when they are safe.** *Keep the original picture* only works for H.264
   videos up to 1080p with a steady frame rate (most YouTube and phone videos); HEVC, VP9, AV1, 4K,
   10-bit and variable-frame-rate videos are encoded as before. *Smooth camera* applies to single-crop

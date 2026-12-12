@@ -273,7 +273,7 @@ no cost, nothing leaves the PC.
 
 1. **Get Ollama** (free, for Windows, macOS and Linux) and open it; it runs in the background.
 2. **Check again**: the card shows *Ollama is running* and its models.
-3. **Download** a model: *Qwen 2.5 3B* (1.9 GB, about 4 GB of memory) is recommended for most PCs;
+3. **Download** a model: *Qwen 3 4B* (2.5 GB, about 5 GB of memory) is recommended for most PCs;
    *Qwen 2.5 7B* answers better but needs about 8 GB of free memory. The card shows the download's
    progress (size, speed, time left); when it finishes the model is connected by itself.
 
@@ -389,7 +389,7 @@ and this PC's details.
 | Publishing | Ask me first / Publish automatically / Drafts only; **Force publish** (see above); your YouTube API quota; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels, Pinterest); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); Pinterest link to the full video; made-for-kids |
 | Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages, Pinterest and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; the Pinterest board; **Test** on each account (see *Testing an account* below); a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
 | Sources | Download public videos (on/off): YouTube, Instagram, TikTok, Facebook, Twitch past broadcasts and clips, Pinterest, X, Vimeo, Reddit, Dailymotion — up to Full HD |
-| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on); **Learn from my 👍 / 👎** (on); **Use the graphics card** (on — see *Faster Shorts* below); **Keep the original picture**, **Smooth camera**, **Best picture quality for Shorts** (on), **Faster speech recognition** (off) — see *Sharper Shorts* below; score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
+| Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on); **Learn from my 👍 / 👎** (on); **Use the graphics card** (on — see *Faster Shorts* below); **Keep the original picture**, **Smooth camera**, **Best picture quality for Shorts** (on), **Faster speech recognition** (off) — see *Sharper Shorts* below; **Read each clip once**, **Speech threads**, **Keep the app quick while videos are made**, **Keep one processor core free** — see *A quicker app* below; score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
 | Brand | Channel name, accent colour (highlighted caption word), watermark and its position |
 | Live streams | Create live sessions and get the SRT address for OBS |
 | Media library | Music, sound effects, B-roll, logos and original masters — only files you confirm you have the rights to |
@@ -459,6 +459,37 @@ off brings back the way 0.6.0 worked. Measured figures are in [TEST_RESULTS.md](
 While a video is being made, its card shows **how long is left** and **when it will be ready**, with
 a bar for each step (download, prepare, speech, picking clips, rendering, titles). The first estimate
 is a rough one; after a few videos it is learned from how fast your computer really was.
+
+### A quicker app while videos are made (0.8.0)
+
+Four settings in *Settings → Clips & editing*, all on (or *Automatic*) by default; turning one off
+brings back the way 0.7.0 worked. Measured figures are in [TEST_RESULTS.md](TEST_RESULTS.md).
+
+- **Read each clip once** — faces, shot changes and the cover picture come from one read of the clip's
+  video instead of three, and the read is kept for the clip's other shapes and re-renders. Shorts are
+  framed the same way or better: faces on slides, logos and badges no longer count, and a speaker who
+  looks away for a moment stays framed instead of the whole frame being shown small. If the read
+  fails, the clip is made the older way.
+- **Speech threads** — how many processor cores recognise speech. *Automatic* uses the cores less one,
+  but never fewer than 4 (on a 4-core PC that is all four, as before: leaving one free made speech
+  recognition about 30% slower there).
+- **Keep the app quick while videos are made** — video work runs at a lower priority, so clicks and
+  typing answer at once; it still uses the whole processor when you are not using the app.
+- **Keep one processor core free** — on PCs with 6 or more cores, video work leaves one core for the
+  app and your other programs. The last two take effect the next time CLIPFORGE starts.
+
+Also new, with nothing to set:
+
+- Job cards in Brain Chat stop asking the server once their video is finished; running ones get their
+  updates over one live connection per browser tab instead of asking every 2 seconds each.
+- Before a download or preparation starts, CLIPFORGE checks there is room on the disk (about 2.5 times
+  the video's size) and says how much is missing instead of failing half-way.
+- Before an update changes the database, a backup is made (listed in *Settings → Data* with
+  `before-update` in its name).
+- Error messages never show program internals or folder names; the full details stay in the error
+  report (*Settings → Data → download error report*).
+- Long videos: the search for clips covers the whole video, every 10 minutes of it alike (before, on a
+  3-hour talk it could stop around the 90-minute mark).
 
 ### Clean cuts, smooth motion, frame rate and framing
 

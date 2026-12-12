@@ -322,6 +322,10 @@ def run_worker(queues: list[str]) -> None:
 
     from .. import handlers  # noqa: F401  (registers job handlers)
 
+    if "media" in queues:  # FFmpeg, Whisper and the analysers run here: below normal priority, one core left
+        from ..media import cpu
+
+        cpu.apply_to_media_worker()
     worker = Worker(queues)
     signal.signal(signal.SIGTERM, lambda *_: worker.stop())
     signal.signal(signal.SIGINT, lambda *_: worker.stop())

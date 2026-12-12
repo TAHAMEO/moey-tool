@@ -158,7 +158,13 @@ def model_matches(model_id: str, wanted: str) -> bool:
 #: ranking and editing clips, the assistant's actions — keep the bigger model.
 EASY_TASKS = frozenset({"metadata", "chapter_titles", "intent", "chat_reply", "memory_extract"})
 #: Small models for easy jobs, best first; any other installed 1.5–4.5B chat model is used if none is there.
-FAST_MODELS = ("qwen2.5:3b", "llama3.2:3b", "qwen3:4b", "phi3.5", "gemma2:2b", "qwen2.5:1.5b")
+#: All allow commercial use (Apache-2.0, MIT, or the Llama 3.2 and Gemma terms).
+FAST_MODELS = ("qwen3.5:4b", "qwen3:4b", "llama3.2:3b", "phi3.5", "gemma2:2b", "qwen2.5:1.5b")
+#: The small model the Local AI card offers to download when none is installed.
+FAST_SUGGESTION = "qwen3:4b"
+#: Models whose model card forbids commercial use (Qwen Research License). Never picked automatically;
+#: an owner who installed one can still choose it by name in Settings → AI.
+RESEARCH_ONLY = ("qwen2.5:3b", "qwen2.5-coder:3b")
 FAST_BONUS = 7.0  # above an editorial preference (6) — easy jobs don't need the editor
 
 
@@ -167,21 +173,22 @@ def is_easy(task_name: str) -> bool:
 
 
 def model_size_b(model_id: str) -> float | None:
-    """Billions of parameters from a model's name ("qwen2.5:3b" → 3.0), or None."""
+    """Billions of parameters from a model's name ("llama3.2:3b" → 3.0), or None."""
     found = re.search(r"(?:^|[:\-_/ ])(\d+(?:\.\d+)?)b(?![a-z0-9])", model_id.lower())
     return float(found.group(1)) if found else None
 
 
 def fast_model(local_models: list[str], chosen: str = "") -> str | None:
     """The small model for easy jobs among the installed local chat models: the owner's choice if it is
-    installed, else the first of FAST_MODELS, else the largest 1.5–4.5B model; None when there is none."""
+    installed, else the first of FAST_MODELS, else the largest 1.5–4.5B model that allows commercial use;
+    None when there is none."""
     if chosen:
         return next((m for m in local_models if model_matches(m, chosen)), None)
     for wanted in FAST_MODELS:
         for model in local_models:
             if model_matches(model, wanted):
                 return model
-    small = [(model_size_b(m), m) for m in local_models]
+    small = [(model_size_b(m), m) for m in local_models if not any(model_matches(m, r) for r in RESEARCH_ONLY)]
     small = [(size, m) for size, m in small if size is not None and 1.5 <= size <= 4.5]
     return max(small)[1] if small else None
 

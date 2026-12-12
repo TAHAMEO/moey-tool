@@ -99,6 +99,18 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           label="Smooth camera" description="When the frame follows a speaker, it glides smoothly instead of moving in small steps." />
         <Toggle checked={(c.render_quality ?? "best") === "best"} disabled={!editable} onChange={(v) => set({ render_quality: v ? "best" : "balanced" })}
           label="Best picture quality for Shorts" description="Encodes Shorts more carefully on the processor: a clearly sharper picture for a little more time. Turn off to finish Shorts faster. Has no effect when the graphics card encodes." />
+        <Field label="Speech threads" hint="processor cores used to recognise speech">
+          <Select value={String(c.speech_threads ?? "auto")} onChange={(v) => set({ speech_threads: v === "auto" ? "auto" : Number(v) })} options={[
+            { value: "auto", label: "Automatic: the cores less one, at least 4 (recommended)" },
+            ...[1, 2, 3, 4, 6, 8, 12, 16].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? "thread" : "threads"}` })),
+          ]} />
+        </Field>
+        <Toggle checked={c.lower_priority ?? true} disabled={!editable} onChange={(v) => set({ lower_priority: v })}
+          label="Keep the app quick while videos are made" description="Video work runs at a lower priority, so clicks and typing answer at once. It still uses the whole processor when you are not using the app. Takes effect the next time CLIPFORGE starts." />
+        <Toggle checked={c.leave_one_core ?? true} disabled={!editable} onChange={(v) => set({ leave_one_core: v })}
+          label="Keep one processor core free" description="On PCs with 6 or more cores, video work leaves one core for the app and your other programs. Smaller PCs keep every core for the work (giving one up made speech recognition 30% slower on a 4-core PC). Takes effect the next time CLIPFORGE starts." />
+        <Toggle checked={c.one_look ?? true} disabled={!editable} onChange={(v) => set({ one_look: v })}
+          label="Read each clip once" description="Faces, shot changes and the cover come from one read of the clip's video, kept for its other shapes and re-renders. Off: the older way, which reads it three times for every shape." />
         <Toggle checked={c.batched_speech ?? false} disabled={!editable} onChange={(v) => set({ batched_speech: v })}
           label="Faster speech recognition (test)" description="Recognises several parts of the speech at once with the Whisper engine. Off by default: in our tests it was about twice as fast on Urdu but made clearly more mistakes there; on English it was as accurate but hardly faster." />
       </Row>

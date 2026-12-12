@@ -16,12 +16,35 @@ from .textutils import strip_discourse
 
 log = logging.getLogger(__name__)
 
+#: How sure the face detector must be before a face counts towards a cover (0.8.0; was 0.35). Real
+#: faces scored 0.74-0.97 in our tests; text on slides, logos and badges scored 0.20-0.43, and at
+#: 0.35 those decided some covers (docs/TEST_RESULTS.md, 0.8.0).
+COVER_FACE_CONFIDENCE = 0.6
 
-def best_frame_time(video: Path, start_s: float, end_s: float, *, scene_cuts: list[float] | None = None) -> float:
-    """Pick the sharpest, best-exposed moment with a visible face."""
+def frame_score(frame: np.ndarray, detector=None, mp=None) -> float:
+    """How good a cover this frame (RGB, 480 px wide) makes: sharp, well exposed, with a big face.
+    Shared by best_frame_time and the one read of a clip (clipscan.py)."""
     import cv2
 
+    gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
+    sharp = min(1.0, np.log10(max(cv2.Laplacian(gray, cv2.CV_64F).var(), 1)) / 3)
+    bright = 1.0 - abs(float(gray.mean()) - 128) / 128
+    contrast = min(1.0, float(gray.std()) / 64)
+    face = 0.0
+    if detector is not None:
+        from ..media.analysis import _detect_faces_tiled
+
+        faces = _detect_faces_tiled(detector, mp, frame)
+        face = min(1.0, max((f["area"] for f in faces), default=0.0) * 12) if faces else 0.0
+    return 0.4 * sharp + 0.15 * bright + 0.1 * contrast + 0.35 * face
+
+
+def best_frame_time(video: Path, start_s: float, end_s: float, *, scene_cuts: list[float] | None = None,
+                    info=None) -> float:
+    """Pick the sharpest, best-exposed moment with a visible face. ``info``: the video's probe, when
+    the caller has it."""
     detector = None
+    mp = None
     try:
         import mediapipe as mp
         from mediapipe.tasks.python import BaseOptions
@@ -30,27 +53,19 @@ def best_frame_time(video: Path, start_s: float, end_s: float, *, scene_cuts: li
         from . import models
 
         detector = FaceDetector.create_from_options(FaceDetectorOptions(
-            base_options=BaseOptions(model_asset_path=str(models.ensure("face_detector"))), min_detection_confidence=0.35))
+            base_options=BaseOptions(model_asset_path=str(models.ensure("face_detector"))),
+            min_detection_confidence=COVER_FACE_CONFIDENCE))
     except Exception as exc:  # noqa: BLE001 - degrade gracefully; logged
         log.debug("Face detector unavailable for thumbnails: %s", exc)
     cuts = scene_cuts or []
     best_t, best_score = (start_s + end_s) / 2, -1.0
     margin = min(0.6, (end_s - start_s) / 4)
     try:
-        for t, frame in ffmpeg_tools.sample_frames(video, fps=2, width=480, start_s=start_s + margin, end_s=end_s - margin):
+        for t, frame in ffmpeg_tools.sample_frames(video, fps=2, width=480, start_s=start_s + margin, end_s=end_s - margin,
+                                                   info=info):
             if any(abs(t - c) < 0.4 for c in cuts):
                 continue
-            gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
-            sharp = min(1.0, np.log10(max(cv2.Laplacian(gray, cv2.CV_64F).var(), 1)) / 3)
-            bright = 1.0 - abs(float(gray.mean()) - 128) / 128
-            contrast = min(1.0, float(gray.std()) / 64)
-            face = 0.0
-            if detector is not None:
-                from ..media.analysis import _detect_faces_tiled
-
-                faces = _detect_faces_tiled(detector, mp, frame)
-                face = min(1.0, max((f["area"] for f in faces), default=0.0) * 12) if faces else 0.0
-            score = 0.4 * sharp + 0.15 * bright + 0.1 * contrast + 0.35 * face
+            score = frame_score(frame, detector, mp)
             if score > best_score:
                 best_t, best_score = t, score
     finally:

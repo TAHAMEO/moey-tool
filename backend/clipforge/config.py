@@ -15,7 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -35,6 +35,9 @@ class Settings(BaseSettings):
 
     # --- Infrastructure -------------------------------------------------------
     database_url: str = "postgresql+psycopg://clipforge:clipforge_dev_pw@127.0.0.1:5432/clipforge"
+    #: A file holding ``database_url`` instead (the Windows app's media worker: the password stays out of
+    #: its environment, so out of FFmpeg, yt-dlp and everything else it starts).
+    database_url_file: Path | None = None
     redis_url: str = "redis://127.0.0.1:6379/0"
     data_dir: Path = REPO_DIR / "var"
     #: Where log files are written, for the error report (the Windows app: logs/ next to data/, found by itself).
@@ -108,7 +111,8 @@ class Settings(BaseSettings):
     #: "auto" (an NVIDIA card when Settings → Clips → "Use the graphics card" is on and CUDA works,
     #: else the processor; anything failing on the card falls back to the processor), "cpu" or "cuda".
     faster_whisper_device: str = "auto"
-    #: CPU threads for speech recognition (0 = CTranslate2's default: every core).
+    #: CPU threads for speech recognition. 0 = Settings → Clips → "Speech threads" (auto: the physical cores
+    #: less one, at least 4). faster-whisper's own default would be 4 threads on any PC, not every core.
     faster_whisper_cpu_threads: int = Field(0, ge=0, le=128)
     faster_whisper_beam_size: int = Field(5, ge=1, le=10)
     #: Keep "um"/"uh" (and Hindi/Urdu hesitations) in transcripts so fillers can be measured and
@@ -208,6 +212,15 @@ class Settings(BaseSettings):
     @classmethod
     def _absolute(cls, value: Path) -> Path:
         return value.expanduser().resolve()
+
+    @model_validator(mode="after")
+    def _database_url_from_file(self) -> Settings:
+        if self.database_url_file is not None:
+            text = self.database_url_file.read_text(encoding="utf-8").strip()
+            if not text:
+                raise ValueError("CLIPFORGE_DATABASE_URL_FILE is empty")
+            self.database_url = text
+        return self
 
     @field_validator("allowed_origins", "ssrf_private_allowlist", "editorial_models", mode="before")
     @classmethod

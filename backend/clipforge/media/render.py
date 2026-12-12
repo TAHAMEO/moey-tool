@@ -282,9 +282,19 @@ def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word
     return out
 
 
-def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcript=None) -> CropPath:
+def needs_faces(info, aspect: str) -> bool:
+    """Whether framing ``aspect`` from a picture of this shape looks for faces (a source already
+    in the output's shape is centre-cropped)."""
+    out_w, out_h = RATIOS[aspect]
+    return bool(info and info.width and info.height) and abs(info.width / info.height - out_w / out_h) >= 0.02
+
+
+def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcript=None, look=None,
+                  info=None) -> CropPath:
+    """``look``: what one read of the clip found (clipscan.Look), used instead of reading the video
+    again; ``info``: the video's probe, when the caller has it."""
     out_w, out_h = RATIOS[plan.aspect]
-    info = ffmpeg_tools.probe(mezzanine)
+    info = info or ffmpeg_tools.probe(mezzanine)
     duration = plan.clip_end - plan.clip_start
     if not has_video:
         return CropPath(source_width=out_w, source_height=out_h,
@@ -297,17 +307,37 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
     if abs(src_ratio - out_w / out_h) < 0.02:
         return centre_crop(info.width, info.height, duration, aspect_w=out_w, aspect_h=out_h)
     aw, ah = (9, 16) if plan.aspect == "9:16" else (1, 1) if plan.aspect == "1:1" else (16, 9)
+    found = look.observations() if look is not None else None
     try:
         path = build_crop_path(mezzanine, start_s=plan.clip_start, end_s=plan.clip_end, transcript=transcript,
-                               config=ReframeConfig(aspect_w=aw, aspect_h=ah, sample_fps=4.0))
+                               config=ReframeConfig(aspect_w=aw, aspect_h=ah,
+                                                    sample_fps=(look.sample_fps or 4.0) if found is not None else 4.0,
+                                                    min_presence=MIN_FACE_PRESENCE if found is not None else 0.0,
+                                                    rejoin_gap_s=FACE_REJOIN_GAP_S if found is not None else 0.0),
+                               info=info,
+                               observations=found,
+                               shots=look.shots if found is not None and look.cuts is not None else None)
     except Exception as exc:  # noqa: BLE001 - reframing must never block a render
         log.warning("Reframing failed (%s); using centre crop", exc)
         plan.notes.append("face-aware reframing unavailable; centre crop used")
         path = centre_crop(info.width, info.height, duration, aspect_w=aw, aspect_h=ah)
-    _protect_offscreen_content(mezzanine, path, plan)
+    _protect_offscreen_content(mezzanine, path, plan, look=look, info=info)
     apply_framing(path, plan)
     return path
 
+
+#: Framing from one read of the clip (clipscan.py): a face must be seen in this share of a shot's frames,
+#: and for about a second (reframe._segments_for_shot), to be framed. In our tests real people were seen
+#: in 40-100% of their shots' frames (40%: the second person of a two-shot); stray "faces" (a hand,
+#: food, the badge on a butter pack) in at most 16% of a shot, or in 3 frames of a 2-second shot.
+#: Counting every sighting (as 0.7 does) let such strays decide the framing of cut-away shots
+#: (docs/TEST_RESULTS.md, 0.8.0).
+MIN_FACE_PRESENCE = 0.2
+#: Framing from one read: a face gone for up to this long (looking away, a hand in front) that comes back
+#: in the same place is the same person. 0.7 ended a track after 0.8 s, so one speaker could become
+#: "two people" in one spot; a shot with two people who move further apart than the crop is shown
+#: whole and small, which happened to a single speaker in our tests (docs/TEST_RESULTS.md, 0.8.0).
+FACE_REJOIN_GAP_S = 2.0
 
 #: "auto" framing: a source this close to square (width / height) is shown through a wider window …
 SQUARE_RATIO_MAX = 1.3
@@ -349,15 +379,27 @@ def apply_framing(path: CropPath, plan: EditPlan) -> None:
                           + " over a blurred fill so the person is not over-zoomed")
 
 
-def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, *, threshold: float = 0.3) -> None:
+def _edge_columns(mezzanine: Path, t: float, info=None):
+    """Edge pixels per column of the frame at ``t``, 640 px wide (the 0.7 way: one decode per frame)."""
+    import cv2
+
+    frames = list(ffmpeg_tools.sample_frames(mezzanine, fps=1, width=640, start_s=t, end_s=t + 0.9, info=info))
+    if not frames:
+        return None
+    gray = cv2.cvtColor(frames[0][1], cv2.COLOR_RGB2GRAY)
+    return (cv2.Canny(gray, 80, 160) > 0).sum(axis=0)
+
+
+def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, *, threshold: float = 0.3,
+                               look=None, info=None) -> None:
     """Switch no-face shots to the blurred 'fit' layout when cropping would cut text or graphics.
 
     Centre-cropping a slide, screen recording or title card to 9:16 slices its
     content. For shots without a tracked face we compare edge density outside
     the crop window with the whole frame; if a meaningful share of the detail
-    lies outside, the whole frame is kept over a blurred fill instead.
+    lies outside, the whole frame is kept over a blurred fill instead. The edges
+    come from the one read of the clip (``look``) when there is one.
     """
-    import cv2
     import numpy as np
 
     from ..vendor.autoclip.reframe.croppath import Strategy
@@ -368,18 +410,19 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
         times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.25, 0.5, 0.75)]
         outside_share = []
         for t in times:
-            frames = list(ffmpeg_tools.sample_frames(mezzanine, fps=1, width=640, start_s=t, end_s=t + 0.9))
-            if not frames:
+            # A moment the one read did not cover (between far-apart parts of a timeline) is read here.
+            columns = look.edge_columns(t) if look is not None else None
+            if columns is None:
+                columns = _edge_columns(mezzanine, t, info)
+            if columns is None:
                 continue
-            gray = cv2.cvtColor(frames[0][1], cv2.COLOR_RGB2GRAY)
-            edges = cv2.Canny(gray, 80, 160) > 0
-            scale = gray.shape[1] / path.source_width
+            scale = len(columns) / path.source_width
             x0 = int((seg.keyframes[0].x if seg.keyframes else (path.source_width - seg.width) / 2) * scale)
             x1 = int(x0 + seg.width * scale)
-            total = edges.sum()
+            total = columns.sum()
             if total < 500:  # flat frame: nothing to protect
                 continue
-            inside = edges[:, max(0, x0):min(edges.shape[1], x1)].sum()
+            inside = columns[max(0, x0):min(len(columns), x1)].sum()
             outside_share.append(1 - inside / total)
         if outside_share and float(np.median(outside_share)) >= threshold:
             seg.fit, seg.width, seg.height = True, path.source_width, path.source_height
@@ -716,17 +759,19 @@ def caption_style_for(plan: EditPlan, text: str = "") -> vcaptions.CaptionStyle:
 
 def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, work_dir: Path, *, has_video: bool,
            has_audio: bool, transcript=None, crop_path: CropPath | None = None, on_progress=None, cancelled=None,
-           still_at: float | None = None, still_path: Path | None = None) -> dict:
+           still_at: float | None = None, still_path: Path | None = None, look=None, info=None) -> dict:
     """Render one clip. Returns the edit decisions actually applied.
 
     ``still_at``/``still_path`` additionally write one clean frame (no captions or
-    watermark) at that output time, from the same FFmpeg pass.
+    watermark) at that output time, from the same FFmpeg pass. ``look``: what one
+    read of the clip found (clipscan.Look); ``info``: the video's probe.
     """
     want_still = still_at is not None and still_path is not None
     out_w, out_h = RATIOS[plan.aspect]
     workspace = work_dir / out_path.stem
     workspace.mkdir(parents=True, exist_ok=True)
-    path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript)
+    path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript, look=look,
+                                      info=info)
     out_words = remap_words(words, plan.keep)
     subtitle_name = None
     cwd = None
@@ -782,7 +827,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                        "-t", f"{float(b['end']) - float(b['start']) + 0.1:.3f}", "-i", b["path"]]
             broll_indices.append(next_index)
             next_index += 1
-    source_fps = ffmpeg_tools.probe(mezzanine).fps if has_video and plan.interpolate else None
+    source_fps = (info or ffmpeg_tools.probe(mezzanine)).fps if has_video and plan.interpolate else None
     graph, audio_label = build_filtergraph(plan, path, has_video=has_video, has_audio=has_audio,
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
                                            music_index=music_index, still_at=still_at if want_still else None,
@@ -791,7 +836,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
     if audio_label:
         head += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
+    # No metadata from the source (a phone's location, its software, chapters): the edit copy can be
+    # the original file itself since 0.8.0 (smart_source.py), and a Short must not carry them.
     tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
+            "-map_metadata", "-1", "-map_chapters", "-1",
             "-t", f"{plan.output_duration + 0.05:.3f}", str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)

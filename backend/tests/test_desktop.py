@@ -44,6 +44,41 @@ def test_environment_is_local_and_single_person(tmp_path):
     assert env["CLIPFORGE_REDIS_URL"] == "none"
 
 
+def test_the_media_worker_and_web_server_start_without_keys_or_passwords(tmp_path, monkeypatch):
+    """0.8: FFmpeg and yt-dlp open untrusted files and inherit the media worker's environment, and the web
+    server runs third-party JavaScript: neither gets the master key, the database password or app secrets."""
+    layout = desktop.Layout(tmp_path)
+    config = desktop.ensure_config(layout)
+    env = {**desktop.environment(layout, config), "CLIPFORGE_GOOGLE_CLIENT_SECRET": "g-secret"}
+    password, key = config["CLIPFORGE_DB_PASSWORD"], config["CLIPFORGE_MASTER_KEY"]
+    media = desktop.part_environment("media-worker", env, layout)
+    assert not any(password in value or key in value or value == "g-secret" for value in media.values())
+    assert "CLIPFORGE_MASTER_KEY" not in media and "CLIPFORGE_DATABASE_URL" not in media
+    url_file = Path(media["CLIPFORGE_DATABASE_URL_FILE"])
+    assert url_file.read_text(encoding="utf-8") == env["CLIPFORGE_DATABASE_URL"]
+    if os.name != "nt":
+        assert url_file.stat().st_mode & 0o077 == 0  # only this user may read it
+    assert media["CLIPFORGE_LOCAL_MODE"] == "true" and media["CLIPFORGE_DATA_DIR"] == env["CLIPFORGE_DATA_DIR"]
+    web = desktop.part_environment("web", env, layout)
+    assert not [k for k in web if k.startswith("CLIPFORGE_")] and web.get("PATH") == env.get("PATH")
+    assert desktop.part_environment("worker", env, layout)["CLIPFORGE_MASTER_KEY"] == key  # it publishes
+
+    # The media worker's settings: the database address read from the file, and no key to decrypt with.
+    from clipforge.config import get_settings
+
+    for name in [k for k in os.environ if k.startswith("CLIPFORGE_")]:
+        monkeypatch.delenv(name)
+    for name, value in media.items():
+        if name.startswith("CLIPFORGE_"):
+            monkeypatch.setenv(name, value)
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.database_url == env["CLIPFORGE_DATABASE_URL"] and settings.resolved_master_keys() == []
+    finally:
+        get_settings.cache_clear()
+
+
 def test_no_redis_means_no_connection_attempts(monkeypatch):
     from clipforge.config import get_settings
     from clipforge.services import redis_client

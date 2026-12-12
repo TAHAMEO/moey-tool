@@ -54,6 +54,7 @@ dependencies = [
     # --- The Windows app (no Docker, no Linux): PostgreSQL 16 with pgvector, FFmpeg and Node.js
     #     arrive as ordinary packages, checksum-pinned in uv.lock like everything else ---
     "pgserver==0.1.4; sys_platform == 'win32'",
+    "psutil>=7.0",  # processor cores and a lower priority for the media worker (media/cpu.py)
     "ffmpeg-binaries==1.1.0; sys_platform == 'win32'",
     "nodejs-wheel-binaries==24.19.0; sys_platform == 'win32'",
 ]

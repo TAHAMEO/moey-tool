@@ -18,6 +18,7 @@ frame that is always correct and always moving.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -73,6 +74,14 @@ class ReframeConfig:
     smoothing: SmoothingConfig | None = None
     #: Skip face detection entirely and centre-crop everything.
     centre_only: bool = False
+    #: CLIPFORGE: a face track counts in a shot only when it is seen in at least this
+    #: share of the shot's sampled frames (and at least twice). 0 counts any sighting,
+    #: as before: then one stray "face" on a hand or a bowl near a cut can carry a track
+    #: into a cut-away shot, which is then cropped around it.
+    min_presence: float = 0.0
+    #: CLIPFORGE: a face that is gone for up to this long and comes back in the same place stays
+    #: the same track (tracker.build_tracks). 0 ends a track after ``MAX_GAP_S``, as before.
+    rejoin_gap_s: float = 0.0
 
 
 def build_crop_path(
@@ -82,11 +91,19 @@ def build_crop_path(
     end_s: float,
     transcript: Transcript | None = None,
     config: ReframeConfig | None = None,
+    observations: list[FaceObservation] | None = None,
+    shots: Callable[[], list[Shot]] | None = None,
+    info=None,
 ) -> CropPath:
     """Compute the crop path for one clip.
 
     Falls back to a centred crop whenever face detection is unavailable or finds
     nothing — a centre crop is an acceptable result, an exception is not.
+
+    CLIPFORGE: ``observations`` (faces in clip-relative seconds and source pixels),
+    ``shots`` (returns the clip's shots) and ``info`` (the video's probe) are what
+    the caller already found (media/clipscan.py reads a clip once for all of
+    them); without them the video is read here, as before.
 
     Preconditions:
         video exists; 0 <= start_s < end_s <= source duration.
@@ -94,7 +111,7 @@ def build_crop_path(
     config = config or ReframeConfig()
     duration = end_s - start_s
 
-    info = ffmpeg.probe(video)
+    info = info or ffmpeg.probe(video)
     if not info.has_video or not info.width or not info.height:
         raise ValueError(f"{video.name} has no video stream to reframe.")
 
@@ -107,9 +124,10 @@ def build_crop_path(
         )
 
     try:
-        observations = sample_faces(
-            video, start_s=start_s, end_s=end_s, sample_fps=config.sample_fps
-        )
+        if observations is None:  # CLIPFORGE: faces found by the caller are used as they are
+            observations = sample_faces(
+                video, start_s=start_s, end_s=end_s, sample_fps=config.sample_fps
+            )
     except FaceDetectionUnavailable as exc:
         log.warning("Face detection unavailable (%s); using a centre crop.", exc)
         return centre_crop(
@@ -132,8 +150,8 @@ def build_crop_path(
             zoom=GENERAL_ZOOM,
         )
 
-    tracks = build_tracks(observations)
-    shots = detect_shots(video, start_s=start_s, end_s=end_s)
+    tracks = build_tracks(observations, rejoin_gap_s=config.rejoin_gap_s)
+    shots = shots() if shots is not None else detect_shots(video, start_s=start_s, end_s=end_s)
 
     turns = _clip_relative_turns(transcript, start_s, end_s)
     speaker_map = map_tracks_to_speakers(tracks, turns) if turns else {}
@@ -205,6 +223,12 @@ def _segments_for_shot(
     crop_h: int,
     config: ReframeConfig,
 ) -> list[CropSegment]:
+    if config.min_presence > 0:  # CLIPFORGE: stray sightings don't make a face shot
+        expected = shot.duration_s * config.sample_fps
+        # Seen in a share of the shot's frames, and for about a second: four sightings, or half
+        # the frames of a shot too short to hold four.
+        needed = max(2.0, min(4.0, 0.5 * expected), config.min_presence * expected)
+        tracks = [t for t in tracks if len(t.observations_between(shot.start_s, shot.end_s)) >= needed]
     assignments = assign_speakers(
         tracks,
         shot_start_s=shot.start_s,

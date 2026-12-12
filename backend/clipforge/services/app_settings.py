@@ -46,7 +46,7 @@ class AISettings(_Section):
     #: Easy jobs (titles, tags, captions, chapter names, understanding a chat message) go to a small,
     #: fast model on this PC without thinking; the big model is kept for choosing and editing clips.
     fast_easy_jobs: bool = True
-    #: The small model for easy jobs; empty = automatic (the best installed 2–4B model, e.g. qwen2.5:3b).
+    #: The small model for easy jobs; empty = automatic (the best installed 2–4B model, e.g. qwen3:4b).
     fast_model: str = Field("", max_length=120)
 
 
@@ -156,6 +156,26 @@ class ClipSettings(_Section):
     #: Urdu it made about 45% more word mistakes (English: the same, and only ~4% faster), so CLIPFORGE
     #: recognises one part after another unless you turn this on (docs/TEST_RESULTS.md, 0.7.0).
     batched_speech: bool = False
+    #: Processor threads for speech recognition: "auto" = the physical cores less one, but never fewer than
+    #: the 4 faster-whisper itself would use whatever the PC has; or a number (media/cpu.py, 0.8).
+    speech_threads: Literal["auto"] | int = "auto"
+    #: Run the heavy work (FFmpeg, Whisper, analysis) below normal priority, so the app stays quick while a
+    #: video is being made (media/cpu.py).
+    lower_priority: bool = True
+    #: Keep one processor core free for the app while videos are made (PCs with 6+ cores only: on a
+    #: 4-core PC giving one up made speech recognition 30% slower, see docs/TEST_RESULTS.md).
+    leave_one_core: bool = True
+    #: Read each clip's video once for faces, shot changes and the cover, and keep what was found for the
+    #: clip's other shapes and re-renders (media/clipscan.py, 0.8). Off: the 0.7 way, which reads it
+    #: three times per shape.
+    one_look: bool = True
+
+    @field_validator("speech_threads")
+    @classmethod
+    def _threads(cls, value: str | int) -> str | int:
+        if isinstance(value, int) and not 1 <= value <= 64:
+            raise ValueError("speech threads must be auto or 1–64")
+        return value
 
 
 class ShortsSettings(_Section):

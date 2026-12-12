@@ -380,6 +380,39 @@ def migrate(layout: Layout, env: dict[str, str]) -> None:
 
 
 # ----------------------------------------------------------------------------- the parts
+#: Never in the media worker's environment (0.8): it opens untrusted videos with FFmpeg and yt-dlp, which
+#: inherit everything it has. It needs none of these (jobs that do are routed to the other worker); its
+#: database address comes from a file only this user can read.
+MEDIA_WORKER_WITHHELD = (
+    "CLIPFORGE_MASTER_KEY", "CLIPFORGE_MASTER_KEY_PREVIOUS", "CLIPFORGE_DATABASE_URL", "CLIPFORGE_SETUP_TOKEN",
+    "CLIPFORGE_GOOGLE_CLIENT_SECRET", "CLIPFORGE_YOUTUBE_API_KEY", "CLIPFORGE_META_APP_SECRET",
+    "CLIPFORGE_META_CLIENT_TOKEN", "CLIPFORGE_TIKTOK_CLIENT_SECRET", "CLIPFORGE_FACEBOOK_APP_SECRET",
+    "CLIPFORGE_PINTEREST_APP_SECRET",
+)
+
+
+def database_url_file(layout: Layout, env: dict[str, str]) -> Path:
+    """The database address in a file only this user may read (for the media worker)."""
+    layout.run.mkdir(parents=True, exist_ok=True)
+    path = layout.run / "database.url"
+    path.write_text(env["CLIPFORGE_DATABASE_URL"], encoding="utf-8")
+    _restrict_to_user(path)
+    return path
+
+
+def part_environment(name: str, env: dict[str, str], layout: Layout) -> dict[str, str]:
+    """What one part runs with: the media worker without the keys and passwords (MEDIA_WORKER_WITHHELD),
+    the web server without any CLIPFORGE setting (it only forwards to the API: CLIPFORGE_API_URL)."""
+    if name == "media-worker":
+        trimmed = {k: v for k, v in env.items() if k not in MEDIA_WORKER_WITHHELD}
+        trimmed["CLIPFORGE_DATABASE_URL_FILE"] = str(database_url_file(layout, env))
+        trimmed["CLIPFORGE_DISABLE_DEV_KEY"] = "1"
+        return trimmed
+    if name == "web":
+        return {k: v for k, v in env.items() if not k.startswith("CLIPFORGE_")}
+    return dict(env)
+
+
 def service_command(name: str, config: dict[str, str], layout: Layout) -> tuple[list[str], dict[str, str]]:
     extra: dict[str, str] = {}
     if name == "api":
@@ -401,7 +434,7 @@ class Part:
     def __init__(self, name: str, layout: Layout, config: dict[str, str], env: dict[str, str]):
         self.name, self.layout = name, layout
         self.args, extra = service_command(name, config, layout)
-        self.env = {**env, **extra}
+        self.env = {**part_environment(name, env, layout), **extra}
         self.proc: subprocess.Popen | None = None
         self.starts: list[float] = []
 

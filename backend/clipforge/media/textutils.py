@@ -92,14 +92,27 @@ def sentences(words: list[dict]) -> list[Sentence]:
 
 
 def _split_long(words: list[dict], first: int, last: int) -> list[Sentence]:
-    """One sentence, or several when an unpunctuated run is too long (split at the longest pause)."""
-    span = words[first:last + 1]
-    too_long = len(span) > MAX_SENTENCE_WORDS or span[-1]["end"] - span[0]["start"] > MAX_SENTENCE_S
-    if not too_long or len(span) < 8:
-        return [Sentence(first, last, span[0]["start"], span[-1]["end"], " ".join(w["text"] for w in span))]
-    # Longest gap, keeping at least 3 words on each side.
-    cut = max(range(first + 2, last - 2), key=lambda k: words[k + 1]["start"] - words[k]["end"])
-    return _split_long(words, first, cut) + _split_long(words, cut + 1, last)
+    """One sentence, or several when an unpunctuated run is too long (split at the longest pause).
+
+    Without recursion (0.8): an hour of unpunctuated speech (Vosk, some Urdu transcripts) used to recurse once
+    per sentence and fail with RecursionError. Of equally long pauses the one nearest the middle is taken.
+    """
+    out: list[Sentence] = []
+    stack = [(first, last)]
+    while stack:
+        a, b = stack.pop()
+        span = words[a:b + 1]
+        too_long = len(span) > MAX_SENTENCE_WORDS or span[-1]["end"] - span[0]["start"] > MAX_SENTENCE_S
+        if not too_long or len(span) < 8:
+            out.append(Sentence(a, b, span[0]["start"], span[-1]["end"], " ".join(w["text"] for w in span)))
+            continue
+        # Longest gap, keeping at least 3 words on each side.
+        middle = (a + b) / 2
+        cut = max(range(a + 2, b - 2),
+                  key=lambda k: (round(words[k + 1]["start"] - words[k]["end"], 3), -abs(k - middle)))
+        stack.append((cut + 1, b))
+        stack.append((a, cut))  # popped first: the sentences come out in order
+    return out
 
 
 def idf_table(docs: list[str]) -> dict[str, float]:

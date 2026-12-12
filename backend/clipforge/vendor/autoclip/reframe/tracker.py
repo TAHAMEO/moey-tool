@@ -26,6 +26,10 @@ CENTRE_DISTANCE_FACTOR = 1.2
 MAX_GAP_S = 0.8
 #: Tracks shorter than this are detection noise, not people.
 MIN_TRACK_DURATION_S = 0.5
+#: CLIPFORGE: only a track seen this many times (about a second) may continue after a gap
+#: (``build_tracks(rejoin_gap_s=...)``): scattered single sightings of a logo or a badge must not
+#: chain into a "person".
+REJOIN_MIN_OBSERVATIONS = 4
 
 
 @dataclass
@@ -95,8 +99,15 @@ def build_tracks(
     *,
     max_gap_s: float = MAX_GAP_S,
     min_duration_s: float = MIN_TRACK_DURATION_S,
+    rejoin_gap_s: float = 0.0,
 ) -> list[FaceTrack]:
     """Link observations into tracks, newest-first by prominence.
+
+    CLIPFORGE: ``rejoin_gap_s`` (0: off, as before) keeps a track open that long, but past ``max_gap_s``
+    only a track seen ``REJOIN_MIN_OBSERVATIONS`` times, and only by a face in the same place (boxes
+    overlapping, ``IOU_THRESHOLD``), continues: someone who looks away or is hidden by a hand for a
+    second stays one person, instead of becoming two people standing in the same spot (which made a
+    single speaker's shot "wide" and could show it whole and small).
 
     Preconditions:
         observations may arrive in any order; they are sorted internally.
@@ -115,14 +126,17 @@ def build_tracks(
     for timestamp in sorted(by_time):
         frame_observations = by_time[timestamp]
 
-        open_tracks = [t for t in open_tracks if timestamp - t.end_s <= max_gap_s]
+        open_tracks = [t for t in open_tracks if timestamp - t.end_s <= max(max_gap_s, rejoin_gap_s)]
 
         # Greedy best-first matching: strongest pairing claimed first, so a
         # weak-but-valid match can't steal a track from a better candidate.
         pairs: list[tuple[float, FaceTrack, FaceObservation]] = []
         for track in open_tracks:
+            rejoin = timestamp - track.end_s > max_gap_s
+            if rejoin and len(track.observations) < REJOIN_MIN_OBSERVATIONS:
+                continue
             for observation in frame_observations:
-                score = _match_score(track, observation)
+                score = _match_score(track, observation, same_place_only=rejoin)
                 if score > 0:
                     pairs.append((score, track, observation))
         pairs.sort(key=lambda p: p[0], reverse=True)
@@ -151,8 +165,9 @@ def build_tracks(
     return surviving
 
 
-def _match_score(track: FaceTrack, observation: FaceObservation) -> float:
-    """Score linking ``observation`` to ``track``; 0 means no link."""
+def _match_score(track: FaceTrack, observation: FaceObservation, *, same_place_only: bool = False) -> float:
+    """Score linking ``observation`` to ``track``; 0 means no link. ``same_place_only``: only
+    overlapping boxes link (a track continued after a gap, ``build_tracks(rejoin_gap_s=...)``)."""
     last = track.last
     if last is None:
         return 0.0
@@ -160,6 +175,8 @@ def _match_score(track: FaceTrack, observation: FaceObservation) -> float:
     iou = last.iou(observation)
     if iou >= IOU_THRESHOLD:
         return 1.0 + iou
+    if same_place_only:
+        return 0.0
 
     # At 5 fps a person can move further than their own face width between
     # samples, which zeroes IoU on a perfectly good match. Fall back to

@@ -58,7 +58,8 @@ libass caption builder.
 | Vosk `vosk-model-en-us-0.22` | Apache-2.0 | Downloaded at install time from alphacephei.com, verified file by file |
 | MediaPipe face landmarker, BlazeFace, Universal Sentence Encoder, YAMNet | Apache-2.0 | Downloaded at install time from Google, SHA-256 pinned |
 | faster-whisper / WhisperX models (optional) | MIT (Whisper), model-specific for alignment/diarisation models | Downloaded by you from Hugging Face |
-| Local language models you add (optional) | each model's own licence | e.g. Llama 3.2 Community License. Check the upstream model card before commercial use — Qwen2.5-3B's card lists the Qwen Research License even though some repackaged copies ship an Apache-2.0 text |
+| Recommended local language models (optional): Qwen 3.5 9B, Qwen 2.5 7B, Qwen 3 4B; Llama 3.2 3B | Apache-2.0 (the three Qwen models); Llama 3.2 Community License | Downloaded by you through Ollama; never bundled. Licences read from each Hugging Face model card (December 2026) |
+| Local language models you add (optional) | each model's own licence | Check the upstream model card before commercial use. Qwen2.5-3B's card lists the Qwen Research License (no commercial use) even though some repackaged copies ship an Apache-2.0 text, so since 0.8.0 CLIPFORGE never recommends it or picks it by itself |
 
 ## Python packages (backend runtime, from `backend/uv.lock`)
 

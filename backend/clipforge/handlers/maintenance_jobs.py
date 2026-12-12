@@ -122,27 +122,35 @@ def publish_scheduled(ctx: JobContext) -> dict:
     return schedule.reconcile()
 
 
-def run_backup(label: str = "scheduled") -> dict:
-    """pg_dump (custom format) + memory export, keeping the newest 14 backups."""
+def run_backup(label: str = "scheduled", *, memory: bool = True) -> dict:
+    """pg_dump (custom format) + memory export, keeping the newest 14 backups. ``memory=False``: the
+    database only (before an update: the dump already holds the memory's vectors)."""
     settings = get_settings()
     now = utcnow()
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     target = settings.backups_dir / f"{stamp}-{label}"
     target.mkdir(parents=True, exist_ok=True)
     dump = target / "database.dump"
-    proc = subprocess.run(["pg_dump", "--format=custom", "--no-owner", "--file", str(dump), settings.psycopg_dsn],
-                          check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3600)
+    try:
+        proc = subprocess.run(["pg_dump", "--format=custom", "--no-owner", "--file", str(dump), settings.psycopg_dsn],
+                              check=False, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=3600)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        shutil.rmtree(target, ignore_errors=True)
+        raise RuntimeError(f"pg_dump could not run: {exc}") from exc
     if proc.returncode != 0:
+        shutil.rmtree(target, ignore_errors=True)
         raise RuntimeError(f"pg_dump failed: {proc.stderr[-500:]}")
     manifest = {"name": target.name, "created_at": now.isoformat(), "database": dump.name,
                 "size": dump.stat().st_size, "label": label}
-    try:
-        from ..memory.service import get_memory
+    if memory:
+        try:
+            from ..memory.service import get_memory
 
-        (target / "memory-export.json").write_text(json.dumps(get_memory().export(), default=str), encoding="utf-8")
-        manifest["memory_export"] = "memory-export.json"
-    except Exception as exc:  # noqa: BLE001 - the database dump already contains the vectors
-        manifest["memory_export_error"] = str(exc)[:200]
+            (target / "memory-export.json").write_text(json.dumps(get_memory().export(), default=str), encoding="utf-8")
+            manifest["memory_export"] = "memory-export.json"
+        except Exception as exc:  # noqa: BLE001 - the database dump already contains the vectors
+            manifest["memory_export_error"] = str(exc)[:200]
     history = settings.data_dir / "mem0" / "history.db"
     if history.exists():
         shutil.copy2(history, target / "mem0-history.db")

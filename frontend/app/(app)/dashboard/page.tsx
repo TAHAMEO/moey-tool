@@ -12,7 +12,12 @@ import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, ProgressBar, S
 import { api, money, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
+import { useJobBatches, useJobStreamLive } from "@/lib/jobStream";
 import type { DayReport, JobSummary, ProjectSummary, ScheduleItem, YouTubeQuota } from "@/lib/types";
+
+const ACTIVE_JOB = ["queued", "running", "waiting", "paused"];
+/** Background housekeeping (never listed as running work; see ROUTINE_PREFIXES in api/routes/jobs.py). */
+const ROUTINE_JOB = ["maintenance.", "analytics.", "learning.", "folders.", "memory."];
 
 const JOB_NAMES: Record<string, string> = {
   "workflow.video": "Video production", "workflow.publish": "Publishing", "batch.ingest_file": "Taking in a video from a watched folder",
@@ -101,7 +106,17 @@ function UpcomingPosts() {
 export default function DashboardPage() {
   const { can } = useAuth();
   const toast = useToast();
-  const { data: jobs, error: jobsError, reload: reloadJobs } = useResource<JobSummary[]>("/jobs?active=true", { poll: 3000 });
+  // Running work is kept current by the tab's job stream; the list is asked for again only when a job
+  // starts or ends (and every 30 s to be safe), or every 3 s while the stream isn't getting through.
+  const live = useJobStreamLive();
+  const { data: jobs, error: jobsError, reload: reloadJobs, setData: setJobs } =
+    useResource<JobSummary[]>("/jobs?active=true", { poll: live ? 30000 : 3000 });
+  useJobBatches((batch) => {
+    const listed = new Set((jobs ?? []).map((j) => j.id));
+    const changed = batch.filter((j) => !j.parent_id && !ROUTINE_JOB.some((prefix) => j.type.startsWith(prefix)));
+    setJobs((prev) => prev?.map((j) => changed.find((u) => u.id === j.id) ?? j) ?? prev);
+    if (changed.some((j) => listed.has(j.id) !== ACTIVE_JOB.includes(j.status))) reloadJobs();
+  });
   const { data: projects, error: projectsError, reload: reloadProjects } = useResource<ProjectSummary[]>("/projects?limit=8", { poll: 10000 });
   const { data: usage, error: usageError, reload: reloadUsage } = useResource<Usage>("/usage/summary", { poll: 30000 });
   const { data: connections, error: connectionsError, reload: reloadConnections } = useResource<Connections>("/connections");

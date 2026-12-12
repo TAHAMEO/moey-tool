@@ -15,6 +15,7 @@ from ...db.base import get_db
 from ...db.models import Batch, MediaAsset, WatchFolder
 from ...jobs import queue
 from ...security.audit import audit
+from ...security.redact import scrub
 from ..deps import Principal, client_ip, editor, viewer
 
 router = APIRouter(tags=["batches"])
@@ -95,7 +96,7 @@ def add_item(batch_id: uuid.UUID, body: NewItem, db: Session = Depends(get_db, s
     except service.BatchError as exc:
         raise HTTPException(409, {"code": "batch", "message": str(exc)}) from exc
     return {"id": str(item.id), "status": item.status, "project_id": str(item.project_id) if item.project_id else None,
-            "error": item.error}
+            "error": scrub(item.error) or None}
 
 
 @router.post("/batches/{batch_id}/{action}")

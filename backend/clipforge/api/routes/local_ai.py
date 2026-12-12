@@ -40,16 +40,16 @@ async def status(db: Session = Depends(get_db, scope="function"), _: Principal =
                                 "models": sorted(m.model_id for m in conn.models if m.enabled)} if conn else None)
     pulling = db.execute(select(Job).where(Job.type == "ai.pull_model", Job.status.in_(queue.ACTIVE))
                          .order_by(Job.created_at.desc())).scalars().first()
-    from ...providers.hub import FAST_MODELS, fast_model
+    from ...providers.hub import FAST_SUGGESTION, fast_model
     from ...services import app_settings
 
     ai = app_settings.get_section(db, "ai")
     installed = [m for s in servers if s.get("connection") for m in s["connection"]["models"]]
     return {"servers": servers, "recommended": local_ai.recommended(), "memory_gb": local_ai.total_memory_gb(),
             "editorial_models": get_settings().editorial_models, "install_url": local_ai.OLLAMA_DOWNLOAD_URL,
-            # The small model easy jobs go to (None: none installed — suggest FAST_MODELS[0]).
+            # The small model easy jobs go to (None: none installed — suggest FAST_SUGGESTION).
             "fast_model": fast_model(installed, ai.fast_model) if ai.fast_easy_jobs else None,
-            "fast_suggestion": FAST_MODELS[0],
+            "fast_suggestion": FAST_SUGGESTION,
             "chat_ready": local_ai.chat_model_ready(db),
             "pulling": {**queue.job_summary(pulling), "model": pulling.payload.get("model")} if pulling else None}
 
@@ -92,7 +92,7 @@ def connect(body: ConnectBody, request: Request, db: Session = Depends(get_db, s
 def pull(body: PullBody, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     name = body.model.strip()
     if not local_ai.valid_model_name(name):
-        raise HTTPException(400, {"code": "model", "message": "That is not a valid model name (for example qwen2.5:3b)."})
+        raise HTTPException(400, {"code": "model", "message": "That is not a valid model name (for example qwen3:4b)."})
     found = local_ai._probe(local_ai.server("ollama"), 1.5)
     if not found["running"]:
         raise HTTPException(409, {"code": "not_running", "message": (

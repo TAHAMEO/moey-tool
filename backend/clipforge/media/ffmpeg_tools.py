@@ -56,6 +56,17 @@ class ProbeResult:
         return asdict(self)
 
 
+def probe_from(saved: dict | None) -> ProbeResult | None:
+    """A probe saved with a stored file (``MediaAsset.info["probe"]``), or None when there is none or
+    it is from an older version (the caller then probes the file)."""
+    if not isinstance(saved, dict):
+        return None
+    try:
+        return ProbeResult(**saved)
+    except TypeError:
+        return None
+
+
 def probe(path: Path) -> ProbeResult:
     command = ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", *SAFE_INPUT, str(path)]
     proc = subprocess.run(command, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
@@ -228,9 +239,11 @@ def silences_from_curve(levels: list[float], window_s: float = 0.5, *, min_durat
     return spans
 
 
-def sample_frames(video: Path, *, fps: float, width: int, start_s: float = 0.0, end_s: float | None = None):
-    """Yield (t, rgb ndarray) frames decoded by FFmpeg at a fixed rate."""
-    info = probe(video)
+def sample_frames(video: Path, *, fps: float, width: int, start_s: float = 0.0, end_s: float | None = None,
+                  info: ProbeResult | None = None):
+    """Yield (t, rgb ndarray) frames decoded by FFmpeg at a fixed rate. ``info``: the video's probe,
+    when the caller has it (saves running ffprobe again)."""
+    info = info or probe(video)
     if not info.has_video or not info.width or not info.height:
         return
     height = int(round(info.height * width / info.width / 2) * 2)

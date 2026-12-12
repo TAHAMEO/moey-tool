@@ -288,23 +288,74 @@ def score_window(prep: Prepared, i: int, j: int, req: SelectionRequest) -> Candi
     return _window(prep.idx, i, j, req, prep.focus_vec, prep.interest_vecs, prep.avoid_vecs)
 
 
+#: Long videos: the window budget is shared out per this many seconds of the video (0.8), so the last
+#: hour of a 3-hour talk is searched as well as the first (before, the budget ran out at about 92 minutes).
+BUCKET_S = 600.0
+
+
+def _spans(sents, req: SelectionRequest) -> list[tuple[int, int]]:
+    """Every (first, last) sentence pair whose length fits the clip length, in order (cheap: no scoring)."""
+    spans: list[tuple[int, int]] = []
+    for i in range(len(sents)):
+        start = sents[i].start
+        for j in range(i, len(sents)):
+            duration = sents[j].end - start
+            if duration > req.max_s:
+                break
+            if duration >= req.min_s:
+                spans.append((i, j))
+    return spans
+
+
+def _share(sizes: list[int], budget: int) -> list[int]:
+    """Split ``budget`` over buckets holding ``sizes`` windows: every bucket gets an equal share, and what a
+    small bucket does not need goes to the others."""
+    shares = [0] * len(sizes)
+    open_ = [k for k, n in enumerate(sizes) if n]
+    left = budget
+    while open_ and left > 0:
+        each = max(1, left // len(open_))
+        still: list[int] = []
+        for k in open_:
+            give = min(each, sizes[k] - shares[k], left)
+            shares[k] += give
+            left -= give
+            if shares[k] < sizes[k]:
+                still.append(k)
+            if left <= 0:
+                break
+        open_ = still
+    return shares
+
+
 def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, max_windows: int = 8000,
-             prep: Prepared | None = None) -> list[Candidate]:
+             prep: Prepared | None = None, stats: dict[str, Any] | None = None) -> list[Candidate]:
     prep = prep or prepare(words, sigs, req)
     idx, focus_vec, interest_vecs, avoid_vecs = prep.idx, prep.focus_vec, prep.interest_vecs, prep.avoid_vecs
     if not idx.sents:
         return []
-    out: list[Candidate] = []
-    for i in range(len(idx.sents)):
-        start = idx.sents[i].start
-        for j in range(i, len(idx.sents)):
-            duration = idx.sents[j].end - start
-            if duration > req.max_s:
-                break
-            if duration >= req.min_s:
-                out.append(_window(idx, i, j, req, focus_vec, interest_vecs, avoid_vecs))
-                if len(out) >= max_windows:
-                    return out
+    spans = _spans(idx.sents, req)
+    capped = len(spans) > max_windows
+    if capped:
+        # Share the budget per 10 minutes of video, and inside each part take windows evenly spread over it.
+        buckets: dict[int, list[tuple[int, int]]] = {}
+        for span in spans:
+            buckets.setdefault(int(idx.sents[span[0]].start // BUCKET_S), []).append(span)
+        keys = sorted(buckets)
+        shares = _share([len(buckets[k]) for k in keys], max_windows)
+        chosen: list[tuple[int, int]] = []
+        for key, share in zip(keys, shares, strict=True):
+            part = buckets[key]
+            step = len(part) / share if share else 0
+            chosen.extend(part[int(n * step)] for n in range(share))
+        spans = chosen
+    out = [_window(idx, i, j, req, focus_vec, interest_vecs, avoid_vecs) for i, j in spans]
+    if stats is not None:
+        stats["windows_scored"] = len(out)
+        if capped:
+            stats["window_cap_reached"] = True
+            stats["window_note"] = (f"Long video: {len(out)} of the possible clip windows were scored, "
+                                    f"spread over every {int(BUCKET_S // 60)} minutes of it")
     if not out:
         # Source shorter than the minimum: offer the whole thing as one clip.
         out.append(_window(idx, 0, len(idx.sents) - 1, req, focus_vec, interest_vecs, avoid_vecs))
@@ -477,8 +528,9 @@ def llm_rerank(cands: list[Candidate], req: SelectionRequest, prep: Prepared | N
 
 def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tuple[list[Candidate], dict]:
     prep = prepare(words, sigs, req)
-    cands = generate(words, sigs, req, prep=prep)
-    stats: dict[str, Any] = {"candidates": len(cands), "llm_model": None}
+    stats: dict[str, Any] = {"llm_model": None}
+    cands = generate(words, sigs, req, prep=prep, stats=stats)
+    stats["candidates"] = len(cands)
     if not cands:
         return [], stats
     sents = tu.sentences(words)

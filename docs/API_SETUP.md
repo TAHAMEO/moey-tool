@@ -152,7 +152,7 @@ ever shown again.
 | Ollama (local) | none | Free, private. Run `docker compose --profile local-ai up -d`, add it with `http://ollama:11434/v1` |
 
 Local models with Ollama: pull models from the Ollama library
-(`docker compose exec ollama ollama pull qwen2.5:3b`) or import a GGUF file you already have
+(`docker compose exec ollama ollama pull qwen3:4b`) or import a GGUF file you already have
 (`ollama create <name> -f Modelfile` with `FROM /path/model.gguf`). CLIPFORGE gives Ollama a
 context window sized to each request (Ollama's 4k default is too small for memory extraction).
 On a CPU-only server, small models (1–3B) answer chat questions in seconds but take a minute or

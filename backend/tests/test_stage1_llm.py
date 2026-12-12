@@ -144,6 +144,6 @@ def test_recommended_models_lead_with_the_editor_and_report_memory_fit(monkeypat
     assert names[:2] == ["qwen3.5:9b", "qwen2.5:7b"]
     monkeypatch.setattr(local_ai, "total_memory_gb", lambda: 12.0)
     fits = {m["name"]: m["fits"] for m in local_ai.recommended()}
-    assert fits["qwen3.5:9b"] is False and fits["qwen2.5:3b"] is True
+    assert fits["qwen3.5:9b"] is False and fits["qwen3:4b"] is True
     monkeypatch.setattr(local_ai, "total_memory_gb", lambda: None)
     assert all(m["fits"] is None for m in local_ai.recommended())

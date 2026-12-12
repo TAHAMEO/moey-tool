@@ -62,6 +62,37 @@ def cmd_worker(args: argparse.Namespace) -> int:
     return 0
 
 
+def pending_migration(config) -> tuple[str | None, str | None]:
+    """(the database's revision, the newest one) — equal when nothing is to be done; the first is None
+    for an empty database (nothing to keep)."""
+    from alembic.runtime.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+
+    from .db.base import get_engine
+
+    head = ScriptDirectory.from_config(config).get_current_head()
+    with get_engine().connect() as conn:
+        current = MigrationContext.configure(conn).get_current_revision()
+    return current, head
+
+
+def backup_before_migration(current: str | None, head: str | None) -> dict | None:
+    """A full database backup (Settings → Data → Backups) before its layout is changed, so an update that
+    goes wrong can be undone. Nothing when the database is empty or already current. A backup that can't
+    be made (no pg_dump here) is reported and the update goes ahead, as before 0.8."""
+    if current is None or current == head:
+        return None
+    from .handlers.maintenance_jobs import run_backup
+
+    try:
+        manifest = run_backup(label=f"before-update-{current}-to-{head}", memory=False)
+    except Exception as exc:  # noqa: BLE001 - the update itself must still run
+        print(f"Warning: could not back up the database before updating it ({str(exc)[:200]}).", file=sys.stderr)
+        return None
+    print(f"Database backed up before the update: {manifest['name']}.")
+    return manifest
+
+
 def cmd_migrate(_: argparse.Namespace) -> int:
     from alembic import command
     from alembic.config import Config
@@ -69,6 +100,7 @@ def cmd_migrate(_: argparse.Namespace) -> int:
     root = Path(__file__).resolve().parent.parent
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "migrations"))
+    backup_before_migration(*pending_migration(config))
     command.upgrade(config, "head")
     # LangGraph's checkpoint tables are created by the library itself.
     from .brain.runtime import get_checkpointer

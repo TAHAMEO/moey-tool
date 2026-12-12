@@ -15,6 +15,12 @@ clipforge/media/transcription.py, WhisperXEngine):
 
     transcribe.py --download --model small --models-dir DIR [--language en]
         fetch the Whisper model (and the English alignment model) into DIR.
+
+    transcribe.py --serve --model small --models-dir DIR
+        (0.8) transcribe many parts with the models loaded once: read one JSON request a line from
+        stdin, {"wav", "start", "end", "language", "out"}, write the same OUT.json as above, and answer
+        each with a line "CLIPFORGE-REPLY {"ok": true}" (or {"ok": false, "error": ...}) on stdout.
+        Ends at the end of stdin. Other output on stdout is not part of the protocol.
 """
 
 from __future__ import annotations
@@ -78,21 +84,59 @@ def download(args: argparse.Namespace) -> int:
     return 0
 
 
-def transcribe(args: argparse.Namespace) -> int:
+REPLY = "CLIPFORGE-REPLY "
+
+
+class Models:
+    """The speech and alignment models, each loaded once per language and kept for the next part."""
+
+    def __init__(self, model: str, models_dir: Path):
+        self.model, self.models_dir = model, models_dir
+        self.asr: dict[str | None, tuple] = {}
+        self.align: dict[str, tuple | None] = {}
+        self._audio: tuple[str, object] | None = None
+
+    def audio(self, wav: str):
+        """The whole speech audio, read once for all the parts of one file."""
+        if self._audio is None or self._audio[0] != wav:
+            import whisperx
+
+            self._audio = (wav, whisperx.load_audio(wav))
+        return self._audio[1]
+
+    def speech(self, language: str | None):
+        if language not in self.asr:
+            self.asr[language] = _load(self.model, self.models_dir, language, offline=True)
+        return self.asr[language]
+
+    def aligner(self, language: str, device: str):
+        if language not in self.align:
+            import whisperx
+
+            try:
+                self.align[language] = whisperx.load_align_model(
+                    language_code=language, device=device, model_dir=str(self.models_dir / "whisperx-align"),
+                    model_cache_only=True)
+            except Exception as exc:  # noqa: BLE001 - none for this language: segment-level timing
+                print(f"alignment unavailable ({exc}); using evenly spaced word times", file=sys.stderr)
+                self.align[language] = None
+        return self.align[language]
+
+
+def transcribe_part(models: Models, wav: str, start: float, end: float, language: str | None) -> dict:
     import whisperx
 
-    models_dir = Path(args.models_dir)
-    language = None if args.language in (None, "auto") else args.language
-    asr, device = _load(args.model, models_dir, language, offline=True)
-    audio = whisperx.load_audio(args.wav)
-    segment = audio[int(args.start * SAMPLE_RATE): int(args.end * SAMPLE_RATE)]
+    asr, device = models.speech(language)
+    audio = models.audio(wav)
+    segment = audio[int(start * SAMPLE_RATE): int(end * SAMPLE_RATE)]
     result = asr.transcribe(segment, batch_size=8, language=language)
     detected = result.get("language") or language or "en"
     words: list[dict] = []
+    aligner = models.aligner(detected, device)
     try:
-        align_model, metadata = whisperx.load_align_model(language_code=detected, device=device,
-                                                          model_dir=str(models_dir / "whisperx-align"),
-                                                          model_cache_only=True)
+        if aligner is None:
+            raise LookupError(f"no alignment model for {detected}")
+        align_model, metadata = aligner
         aligned = whisperx.align(result["segments"], align_model, metadata, segment, device,
                                  return_char_alignments=False)
         for seg in aligned.get("segments", []):
@@ -109,7 +153,32 @@ def transcribe(args: argparse.Namespace) -> int:
             span = (seg["end"] - seg["start"]) / max(1, len(tokens))
             words += [{"text": t, "start": seg["start"] + i * span, "end": seg["start"] + (i + 1) * span, "conf": 0.6}
                       for i, t in enumerate(tokens)]
-    Path(args.out).write_text(json.dumps({"language": detected, "words": _fill_missing_times(words)}))
+    return {"language": detected, "words": _fill_missing_times(words)}
+
+
+def transcribe(args: argparse.Namespace) -> int:
+    language = None if args.language in (None, "auto") else args.language
+    result = transcribe_part(Models(args.model, Path(args.models_dir)), args.wav, args.start, args.end, language)
+    Path(args.out).write_text(json.dumps(result))
+    return 0
+
+
+def serve(args: argparse.Namespace) -> int:
+    """Many parts, one process: the models load at the first part and stay loaded (0.8)."""
+    models = Models(args.model, Path(args.models_dir))
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            request = json.loads(line)
+            language = None if request.get("language") in (None, "auto") else request["language"]
+            result = transcribe_part(models, request["wav"], float(request["start"]), float(request["end"]), language)
+            Path(request["out"]).write_text(json.dumps(result))
+            reply = {"ok": True}
+        except Exception as exc:  # noqa: BLE001 - reported to the caller, the next part may still work
+            reply = {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"[:500]}
+        sys.stdout.write(REPLY + json.dumps(reply) + "\n")
+        sys.stdout.flush()
     return 0
 
 
@@ -117,6 +186,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--download", action="store_true")
+    parser.add_argument("--serve", action="store_true")
     parser.add_argument("--wav")
     parser.add_argument("--start", type=float, default=0.0)
     parser.add_argument("--end", type=float, default=0.0)
@@ -129,6 +199,8 @@ def main() -> int:
         return check(args)
     if args.download:
         return download(args)
+    if args.serve:
+        return serve(args)
     if not (args.wav and args.out and args.end > args.start):
         parser.error("--wav, --out and --end > --start are required")
     return transcribe(args)

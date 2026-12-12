@@ -11,13 +11,25 @@ import { useToast } from "@/components/toast";
 import { Button, ErrorState, ProgressBar } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
+import { useJobStreamLive, useJobUpdates } from "@/lib/jobStream";
 import type { JobDetail, ProjectDetail } from "@/lib/types";
 
 const ACTIVE = ["queued", "running", "waiting", "paused"];
+const isFinished = (job: JobDetail) => !ACTIVE.includes(job.status);
 
 export function JobCard({ jobId, projectId }: { jobId: string; projectId: string | null }) {
-  const { data: job, error, errorStatus, reload } = useResource<JobDetail>(`/jobs/${jobId}`, { poll: 2000 });
-  const finished = job && !ACTIVE.includes(job.status);
+  // Live updates come from the tab's one job stream; the card asks the server itself only while the
+  // stream isn't getting through, and never again once the job has finished. The card shows no log,
+  // so it doesn't download one (events=false).
+  const live = useJobStreamLive();
+  const { data: job, error, errorStatus, reload, setData } = useResource<JobDetail>(`/jobs/${jobId}?events=false`, {
+    poll: live ? 0 : 2000, stopWhen: isFinished,
+  });
+  const finished = job && isFinished(job);
+  useJobUpdates(jobId, (update) => {
+    setData((prev) => (prev ? { ...prev, ...update } : prev));
+    if (!ACTIVE.includes(update.status)) reload(); // finished: fetch the result once
+  }, !finished);
   const awaitingApproval = job?.status === "waiting" && job.waiting?.type === "approval";
   const { data: project, error: projectError, errorStatus: projectStatus, reload: reloadProject } =
     useResource<ProjectDetail>(projectId && (finished || awaitingApproval) ? `/projects/${projectId}` : null);

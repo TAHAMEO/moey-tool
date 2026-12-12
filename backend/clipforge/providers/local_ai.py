@@ -38,17 +38,23 @@ SERVERS: tuple[dict[str, str], ...] = (
 )
 
 #: Models for an ordinary PC without a graphics card, best editor first. Qwen 3.5 9B is the preferred
-#: editorial brain (Ollama library ``qwen3.5:9b``, 6.6 GB); Qwen 2.5 7B is the fallback; the 3B
+#: editorial brain (Ollama library ``qwen3.5:9b``, 6.6 GB); Qwen 2.5 7B is the fallback; the small
 #: models are for PCs with 8 GB of memory. Sizes are the Ollama library's default (Q4_K_M) builds.
+#: Every model here allows commercial use (licence from its Hugging Face model card): Qwen 2.5 3B is
+#: not offered because its card lists the Qwen Research License (no commercial use).
 RECOMMENDED: tuple[dict[str, Any], ...] = (
     {"name": "qwen3.5:9b", "label": "Qwen 3.5 9B", "download_gb": 6.6, "memory_gb": 10, "role": "editor",
+     "licence": "Apache-2.0",
      "note": "Recommended editor: best at choosing openings, endings and funny moments. Needs about 10 GB of "
              "free memory (a PC with 16 GB); slower without a graphics card."},
     {"name": "qwen2.5:7b", "label": "Qwen 2.5 7B", "download_gb": 4.7, "memory_gb": 8, "role": "editor_fallback",
+     "licence": "Apache-2.0",
      "note": "Good editing decisions with less memory (about 8 GB free)."},
-    {"name": "qwen2.5:3b", "label": "Qwen 2.5 3B", "download_gb": 1.9, "memory_gb": 4, "role": "chat",
+    {"name": "qwen3:4b", "label": "Qwen 3 4B", "download_gb": 2.5, "memory_gb": 5, "role": "chat",
+     "licence": "Apache-2.0",
      "note": "Quick on most PCs and good at following instructions; weaker editorial judgement."},
     {"name": "llama3.2:3b", "label": "Llama 3.2 3B", "download_gb": 2.0, "memory_gb": 4, "role": "chat",
+     "licence": "Llama 3.2 Community License",
      "note": "Similar size; a good alternative."},
 )
 
@@ -98,7 +104,7 @@ def editorial_model(installed: list[str]) -> str | None:
 
 
 OLLAMA_DOWNLOAD_URL = "https://ollama.com/download"
-#: Ollama model names: "qwen2.5:3b", "library/llama3.2", "user/model:tag" — nothing else is sent.
+#: Ollama model names: "qwen3:4b", "library/llama3.2", "user/model:tag" — nothing else is sent.
 _NAME_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-:/")
 
 

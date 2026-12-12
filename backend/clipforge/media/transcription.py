@@ -15,6 +15,7 @@ checkpoint, so a failure re-runs only the chunks that did not finish.
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import logging
@@ -64,6 +65,11 @@ class Engine:
 
     def transcribe(self, wav: Path, start_s: float, end_s: float, language: str | None) -> list[WordOut]:
         raise NotImplementedError
+
+    def session(self):
+        """Context for transcribing all the parts of one job: an engine that runs in its own process keeps
+        that process (and its loaded models) for every part instead of starting it again for each."""
+        return contextlib.nullcontext()
 
     @property
     def model_label(self) -> str:
@@ -132,6 +138,26 @@ class VoskEngine(Engine):
     def _words(result: dict, offset: float) -> list[WordOut]:
         return [WordOut(w["word"], offset + float(w["start"]), offset + float(w["end"]), float(w.get("conf", 1.0)))
                 for w in result.get("result", []) if w.get("word")]
+
+
+def speech_threads() -> int:
+    """Processor threads for faster-whisper: ``CLIPFORGE_FASTER_WHISPER_CPU_THREADS`` when set, else Settings →
+    Clips → "Speech threads" (``auto``: the physical cores less one, media/cpu.py)."""
+    from . import cpu
+
+    explicit = get_settings().faster_whisper_cpu_threads
+    if explicit:
+        return explicit
+    choice: str | int = "auto"
+    try:
+        from ..db.base import session_scope
+        from ..services import app_settings
+
+        with session_scope() as db:
+            choice = app_settings.get_section(db, "clips").speech_threads
+    except Exception as exc:  # noqa: BLE001 - no database here (tests, first start): auto
+        log.debug("Speech threads setting unavailable (%s); using automatic", exc)
+    return cpu.speech_threads(choice)
 
 
 #: Windows recognised together by the batched pipeline (faster-whisper's own benchmark uses 8).
@@ -233,17 +259,21 @@ class FasterWhisperEngine(Engine):
         return "cpu", ("int8" if compute in ("float16", "int8_float16", "bfloat16", "int8_bfloat16") else compute)
 
     def _load(self, model_ref: str, device: tuple[str, str] | None = None):
-        settings = get_settings()
         device_name, compute = device or self.device()
+        threads = speech_threads() if device_name == "cpu" else 0
         with FasterWhisperEngine._lock:
             key = f"{model_ref}|{device_name}"
             model = FasterWhisperEngine._models.get(key)
+            if model is not None and device_name == "cpu" and getattr(model, "_clipforge_threads", threads) != threads:
+                model = None  # Settings → Clips → Speech threads changed: load it again with the new count
             if model is None:
                 from faster_whisper import WhisperModel
 
                 model = FasterWhisperEngine._models[key] = WhisperModel(
-                    model_ref, device=device_name, compute_type=compute,
-                    cpu_threads=settings.faster_whisper_cpu_threads)
+                    model_ref, device=device_name, compute_type=compute, cpu_threads=threads)
+                model._clipforge_threads = threads
+                if device_name == "cpu":
+                    log.info("Speech model %s on the processor with %d threads", model_ref, threads)
             return model
 
     def decode_options(self, language: str | None) -> dict:
@@ -368,18 +398,107 @@ class WhisperXEngine(Engine):
             return True, proc.stdout.strip()[:200] or "ready"
         return False, (proc.stdout + proc.stderr).strip().splitlines()[-1][:300] if (proc.stdout + proc.stderr).strip() else "not ready"
 
+    def __init__(self) -> None:
+        self._local = threading.local()  # the running server of this thread's job (session())
+
+    @contextlib.contextmanager
+    def session(self):
+        """One WhisperX process for every part of a job (``transcribe.py --serve``): the speech and
+        alignment models and the audio load once instead of once per part (0.8)."""
+        if getattr(self._local, "server", None) is not None:
+            yield  # already inside a session on this thread
+            return
+        server = _WhisperXServer([str(get_settings().whisperx_python), str(self._script()), "--serve",
+                                  "--model", self.model_label, "--models-dir", str(get_settings().models_dir)])
+        self._local.server = server
+        try:
+            yield
+        finally:
+            self._local.server = None
+            server.close()
+
     def transcribe(self, wav: Path, start_s: float, end_s: float, language: str | None) -> list[WordOut]:
-        python = get_settings().whisperx_python
         out_path = wav.parent / f"whisperx_{int(start_s)}_{int(end_s)}.json"
-        proc = subprocess.run([str(python), str(self._script()), "--wav", str(wav), "--start", str(start_s),
-                               "--end", str(end_s), "--language", language or "auto", "--model", self.model_label,
-                               "--models-dir", str(get_settings().models_dir), "--out", str(out_path)],
-                              check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=max(600, int((end_s - start_s) * 6)))
-        if proc.returncode != 0:
-            raise TranscriptionUnavailable(f"WhisperX failed: {(proc.stderr or proc.stdout)[-500:]}")
+        timeout = max(600, int((end_s - start_s) * 6))
+        server = getattr(self._local, "server", None)
+        if server is not None:
+            server.ask({"wav": str(wav), "start": start_s, "end": end_s, "language": language or "auto",
+                        "out": str(out_path)}, timeout=timeout)
+        else:  # a single part: the process (and its models) for this part only, as before 0.8
+            python = get_settings().whisperx_python
+            proc = subprocess.run([str(python), str(self._script()), "--wav", str(wav), "--start", str(start_s),
+                                   "--end", str(end_s), "--language", language or "auto", "--model", self.model_label,
+                                   "--models-dir", str(get_settings().models_dir), "--out", str(out_path)],
+                                  check=False, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=timeout)
+            if proc.returncode != 0:
+                raise TranscriptionUnavailable(f"WhisperX failed: {(proc.stderr or proc.stdout)[-500:]}")
         data = json.loads(out_path.read_text(encoding="utf-8"))
         out_path.unlink(missing_ok=True)
         return [WordOut(w["text"], start_s + w["start"], start_s + w["end"], w.get("conf", 1.0)) for w in data["words"]]
+
+
+class _WhisperXServer:
+    """``transcribe.py --serve`` running for one job: requests go in on stdin, one answer line each comes
+    back on stdout (marked, so anything else the libraries print there is ignored)."""
+
+    REPLY = "CLIPFORGE-REPLY "
+
+    def __init__(self, command: list[str]):
+        import queue as queue_module
+        import tempfile
+
+        # Kept open for the whole job and closed in close(): the server's messages, read when it fails.
+        self._errors = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")  # noqa: SIM115
+        self._proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._errors,
+                                      text=True, encoding="utf-8", errors="replace", bufsize=1)
+        self._replies: queue_module.Queue[str | None] = queue_module.Queue()
+        threading.Thread(target=self._read, daemon=True, name="whisperx-replies").start()
+
+    def _read(self) -> None:
+        assert self._proc.stdout is not None
+        for line in self._proc.stdout:
+            if line.startswith(self.REPLY):
+                self._replies.put(line[len(self.REPLY):])
+        self._replies.put(None)  # the process ended
+
+    def _stderr_tail(self) -> str:
+        try:
+            self._errors.seek(0)
+            return self._errors.read()[-500:]
+        except (OSError, ValueError):
+            return ""
+
+    def ask(self, request: dict, *, timeout: float) -> None:
+        import queue as queue_module
+
+        try:
+            assert self._proc.stdin is not None
+            self._proc.stdin.write(json.dumps(request) + "\n")
+            self._proc.stdin.flush()
+        except (OSError, ValueError) as exc:
+            raise TranscriptionUnavailable(f"WhisperX stopped: {self._stderr_tail() or exc}") from exc
+        try:
+            line = self._replies.get(timeout=timeout)
+        except queue_module.Empty as exc:
+            self._proc.kill()
+            raise TranscriptionUnavailable(f"WhisperX took longer than {timeout:.0f} s for one part") from exc
+        if line is None:
+            raise TranscriptionUnavailable(f"WhisperX failed: {self._stderr_tail() or 'the process ended'}")
+        reply = json.loads(line)
+        if not reply.get("ok"):
+            raise TranscriptionUnavailable(f"WhisperX failed: {reply.get('error', 'unknown error')}")
+
+    def close(self) -> None:
+        try:
+            if self._proc.stdin is not None:
+                self._proc.stdin.close()  # the end of the requests: the server exits by itself
+            self._proc.wait(timeout=30)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            self._proc.kill()
+            self._proc.wait()
+        finally:
+            self._errors.close()
 
 
 ENGINES: dict[str, Engine] = {"whisperx": WhisperXEngine(), "faster_whisper": FasterWhisperEngine(), "vosk": VoskEngine()}

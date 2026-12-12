@@ -11,7 +11,10 @@ export type JobSummary = {
   max_attempts: number;
   error: { message?: string; code?: string } | null;
   project_id: string | null;
+  /** The workflow this job is a step of (null: a job of its own). */
+  parent_id?: string | null;
   created_at: string;
+  started_at?: string | null;
   finished_at: string | null;
   waiting?: {
     type?: string; label?: string; packages?: ApprovalPackage[]; schedule?: RequestedSchedule | null;
@@ -46,7 +49,8 @@ export type RequestedSchedule = { at: string; every_minutes: number | null; assu
 
 export type JobDetail = JobSummary & {
   result: Record<string, unknown> | null;
-  events: { at: string; level: string; stage: string | null; message: string }[];
+  /** The log (none when asked with events=false; only newer lines when asked with after=). */
+  events: { id?: string; at: string; level: string; stage: string | null; message: string }[];
   children: JobSummary[];
 };
 
@@ -363,6 +367,7 @@ export type ClipSettings = {
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
   prepare_mode: "smart" | "full"; smooth_camera: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
+  speech_threads?: "auto" | number; lower_priority?: boolean; leave_one_core?: boolean; one_look?: boolean;
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
@@ -492,7 +497,7 @@ export type LocalAIServer = {
 
 export type LocalAIStatus = {
   servers: LocalAIServer[];
-  recommended: { name: string; label: string; download_gb: number; memory_gb: number; note: string; role?: string; fits?: boolean | null }[];
+  recommended: { name: string; label: string; download_gb: number; memory_gb: number; note: string; role?: string; licence?: string; fits?: boolean | null }[];
   memory_gb?: number | null; editorial_models?: string[];
   install_url: string;
   chat_ready: boolean;

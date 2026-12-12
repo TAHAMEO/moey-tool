@@ -74,7 +74,7 @@ clips" — works best with an AI model. A local one costs nothing and keeps ever
 1. Install **Ollama** for Windows from [ollama.com/download](https://ollama.com/download) (no
    administrator rights needed) and open it; it stays in the background (llama icon by the clock).
 2. In CLIPFORGE open **AI Connections**. The *Local AI on this PC* card shows *Ollama is running*.
-3. Click **Download** under *Qwen 2.5 3B* (1.9 GB; recommended). The card shows the progress; when
+3. Click **Download** under *Qwen 3 4B* (2.5 GB; recommended). The card shows the progress; when
    it finishes the model is connected and Brain Chat uses it.
 
 A running Ollama that already has a model is connected by itself the first time CLIPFORGE needs AI

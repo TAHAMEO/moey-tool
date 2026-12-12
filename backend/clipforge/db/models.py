@@ -722,6 +722,7 @@ class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
         Index("ix_jobs_claim", "queue", "status", "run_after", "priority"),
+        Index("ix_jobs_updated", "updated_at"),  # the live job stream asks "what changed?" each second
         Index(
             "uq_jobs_active_dedupe",
             "dedupe_key",

@@ -9,8 +9,16 @@ and the copy took ~0.1 s instead of ~19 s.
 
 So when the original video stream already is what the edit copy would be — H.264, 8-bit 4:2:0,
 progressive, constant frame rate up to 60 fps, square pixels, not rotated, at most 1080 on the short
-side — :func:`prepare_copy` *copies* it into the edit copy (only the audio is re-encoded, to the same
-AAC the classic copy has). Everything else is prepared the classic way, unchanged.
+side — :func:`prepare_copy` *copies* it into the edit copy. Everything else is prepared the classic
+way, unchanged.
+
+Since 0.8.0 the copy costs neither disk space nor a sound encode when it doesn't have to: sound that
+already is stereo AAC-LC at 44.1 or 48 kHz is copied as it is (re-encoding it only lost quality), and
+an MP4 that holds just that picture and that sound, starting at zero, *is* the edit copy — a second
+name for the same file on disk (a hard link), not a second copy. Where a link can't be made (another
+drive, a file system without links, cloud storage) the streams are copied into a new file as before.
+Rendered Shorts drop the source's metadata themselves (render.py), so a phone's location tags in an
+original never reach a Short.
 
 Safety stays as before: a copied stream is decoded once, in full, by our own FFmpeg while it makes
 the analysis proxy and the speech audio, and any decode error FFmpeg reports on the way (it would
@@ -133,14 +141,78 @@ def can_copy(src: Path, info: ProbeResult) -> CopyCheck:
     return CopyCheck(True, "H.264, constant frame rate, up to 1080p")
 
 
-def copy_mezzanine(src: Path, dest: Path, info: ProbeResult, *, cancelled=None) -> ProbeResult:
-    """The edit copy with the original video stream copied (audio re-encoded as in the classic copy).
-    Raises :class:`MediaError` when the result does not match the original."""
+#: Sound copied as it is into the edit copy: what the classic copy would make of it anyway.
+COPY_AUDIO_RATES = (44100, 48000)
+#: Containers an original may be in to be used as the edit copy itself (file name endings).
+REUSE_SUFFIXES = (".mp4", ".m4v")
+#: How far from zero the picture and sound may start for the original to be used as it is.
+REUSE_START_TOLERANCE_S = 0.05
+
+
+def audio_details(src: Path) -> dict:
+    """The first audio stream's details (empty when unreadable)."""
+    data = _ffprobe(["-show_streams", "-select_streams", "a:0", *SAFE_INPUT, str(src)])
+    return (data.get("streams") or [{}])[0]
+
+
+def audio_copyable(stream: dict) -> bool:
+    """True when the sound already is what the classic edit copy would encode: stereo AAC-LC, 44.1/48 kHz."""
+    try:
+        rate = int(stream.get("sample_rate") or 0)
+    except ValueError:
+        return False
+    return (stream.get("codec_name") == "aac" and str(stream.get("profile", "")).upper() == "LC"
+            and int(stream.get("channels") or 0) == 2 and rate in COPY_AUDIO_RATES)
+
+
+def reusable_as_is(src: Path) -> bool:
+    """True when the original file can *be* the edit copy: an MP4 holding exactly one picture and one
+    sound stream, both starting at zero (what the copy would produce, metadata aside)."""
+    if src.suffix.lower() not in REUSE_SUFFIXES:
+        return False
+    streams = _ffprobe(["-show_streams", *SAFE_INPUT, str(src)]).get("streams", [])
+    kinds = sorted(str(s.get("codec_type")) for s in streams)
+    if kinds != ["audio", "video"]:
+        return False
+    for stream in streams:
+        try:
+            if abs(float(stream.get("start_time") or 0.0)) > REUSE_START_TOLERANCE_S:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def _link(src: Path, dest: Path) -> bool:
+    """``dest`` as a second name for ``src`` (no copy); False when this disk or storage can't."""
+    import os
+
+    try:
+        dest.unlink(missing_ok=True)
+        os.link(src, dest)
+    except OSError as exc:
+        log.info("Could not link the original as the edit copy (%s); copying its streams instead", exc)
+        return False
+    return True
+
+
+def copy_mezzanine(src: Path, dest: Path, info: ProbeResult, *, cancelled=None,
+                   report: dict | None = None) -> ProbeResult:
+    """The edit copy with the original video stream copied, and the sound copied too when it is
+    already edit-ready (else re-encoded as in the classic copy); the original file itself when it
+    can be (see the module notes). ``report`` gets ``file`` ("linked"/"copied") and ``audio``
+    ("copied"/"encoded"). Raises :class:`MediaError` when the result does not match the original."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    ffmpeg_tools.run([*SAFE_INPUT, "-i", str(src), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
-                      "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-avoid_negative_ts", "make_zero",
-                      "-movflags", "+faststart", "-map_metadata", "-1", "-sn", "-dn", str(dest)],
-                     duration_s=info.duration_s, cancelled=cancelled)
+    keep_audio = audio_copyable(audio_details(src))
+    linked = keep_audio and reusable_as_is(src) and _link(src, dest)
+    if not linked:
+        audio = ["-c:a", "copy"] if keep_audio else ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
+        ffmpeg_tools.run([*SAFE_INPUT, "-i", str(src), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", *audio,
+                          "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", "-map_metadata", "-1",
+                          "-sn", "-dn", str(dest)],
+                         duration_s=info.duration_s, cancelled=cancelled)
+    if report is not None:
+        report.update(file="linked" if linked else "copied", audio="copied" if keep_audio else "encoded")
     out = ffmpeg_tools.probe(dest)
     if (not out.has_video or not out.has_audio or out.width != info.width or out.height != info.height
             or abs(out.duration_s - info.duration_s) > 0.5 or not out.fps or abs(out.fps - (info.fps or 0)) > 0.05):
@@ -197,10 +269,10 @@ def proxy_and_audio(src: Path, proxy: Path | None, asr: Path, duration_s: float,
 
 
 def prepare_copy(src: Path, mez: Path, proxy: Path | None, asr: Path, info: ProbeResult, *, on_progress=None,
-                 cancelled=None) -> ProbeResult:
+                 cancelled=None, report: dict | None = None) -> ProbeResult:
     """Copy-prepare ``src``: edit copy, proxy and speech audio. Raises :class:`MediaError` (the caller
     then prepares the classic way) if the copy or the checking decode fails."""
-    out = copy_mezzanine(src, mez, info, cancelled=cancelled)
+    out = copy_mezzanine(src, mez, info, cancelled=cancelled, report=report)
     if on_progress:
         on_progress(0.1)
     proxy_and_audio(src, proxy, asr, info.duration_s, cancelled=cancelled,

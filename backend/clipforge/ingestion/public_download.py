@@ -193,14 +193,23 @@ def refusal(info: dict, max_seconds: float) -> DownloadError | None:
     return None
 
 
+def expected_bytes(info: dict) -> int:
+    """The download's size as the site announces it (0: not announced)."""
+    formats = info.get("requested_formats") or [info]
+    return int(sum(float(f.get("filesize") or f.get("filesize_approx") or 0) for f in formats))
+
+
 def download(url: str, out_dir: Path, *, max_bytes: int, max_seconds: float, cache_dir: Path | None = None,
              on_progress: Callable[..., None] | None = None,
-             cancelled: Callable[[], bool] | None = None) -> Downloaded:
+             cancelled: Callable[[], bool] | None = None,
+             room: Callable[[int], str | None] | None = None) -> Downloaded:
     """Download one public video to ``out_dir`` (mp4 when possible). Raises :class:`DownloadError`.
 
     ``on_progress(fraction, label, detail)`` is called at most twice a second while it downloads;
     ``detail`` holds ``downloaded``/``total`` bytes, ``speed`` (bytes/s), ``eta`` (seconds), and
-    ``part``/``parts`` when video and audio come as separate files.
+    ``part``/``parts`` when video and audio come as separate files. ``room(expected_bytes)`` returns why a
+    video of that size can't be worked on here (not enough disk space), checked before any media is
+    fetched; the download is then refused with ``detail="disk_space"``.
     """
     import time
 
@@ -212,6 +221,10 @@ def download(url: str, out_dir: Path, *, max_bytes: int, max_seconds: float, cac
 
     def gate(info: dict, *, incomplete: bool) -> str | None:
         problem = refusal(info, max_seconds)
+        if problem is None and room is not None and not incomplete:
+            short = room(expected_bytes(info))
+            if short:
+                problem = DownloadError(short, state=r.SOURCE_UNAVAILABLE, detail="disk_space")
         if problem is None:
             return None
         if not incomplete:

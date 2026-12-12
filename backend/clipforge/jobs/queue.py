@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+import time
 import uuid
 from collections.abc import Collection
 from datetime import timedelta
@@ -29,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from ..db.base import session_scope, utcnow
 from ..db.models import Job, JobEvent, Project
+from ..security.redact import public_error
 from ..services import redis_client
 
 log = logging.getLogger(__name__)
@@ -170,11 +173,42 @@ def heartbeat(job_id: uuid.UUID, worker_id: str, lease_seconds: int) -> dict[str
 
 
 # --------------------------------------------------------------- progress
+#: Pure progress updates (a number and live figures, nothing else) are written at most once a second, or
+#: sooner when the number moved by 1% or more (0.8): FFmpeg reports about twice a second, downloads many
+#: times a second, and each write was a database transaction. A new label, a stage, a message, the start
+#: (0) and the end (100%) are always written; a download repeats its label with every update, and the
+#: same label again is no news.
+PROGRESS_MIN_INTERVAL_S = 1.0
+PROGRESS_MIN_STEP = 0.01
+_clock = time.monotonic
+_last_progress: dict[uuid.UUID, tuple[float, float, str | None]] = {}  # job -> (when, progress, label)
+_last_lock = threading.Lock()
+
+
+def _throttled(job_id: uuid.UUID, progress: float | None, label: str | None = None) -> bool:
+    """True when this progress update can be skipped: an earlier one was written moments ago and it
+    brings nothing new but a slightly larger number (and live figures)."""
+    now = _clock()
+    value = -1.0 if progress is None else max(0.0, min(1.0, float(progress)))
+    with _last_lock:
+        last = _last_progress.get(job_id)
+        if (last is not None and (label is None or label == last[2]) and 0.0 < value < 1.0
+                and now - last[0] < PROGRESS_MIN_INTERVAL_S and abs(value - last[1]) < PROGRESS_MIN_STEP):
+            return True
+        if len(_last_progress) > 2000:
+            _last_progress.clear()
+        _last_progress[job_id] = (now, value if value >= 0 else (last[1] if last else 0.0),
+                                  label if label is not None else (last[2] if last else None))
+    return False
+
+
 def set_progress(job_id: uuid.UUID, *, progress: float | None = None, label: str | None = None,
                  stage: str | None = None, message: str | None = None, data: dict | None = None,
                  detail: dict | None = None) -> None:
     """``detail``: live figures for the step that is running (for a download: bytes done and in
     total, speed, time left), shown on the job card and replaced by each update."""
+    if not (stage or message or data) and _throttled(job_id, progress, label):
+        return
     with session_scope() as db:
         job = db.get(Job, job_id)
         if job is None:
@@ -554,7 +588,7 @@ def job_summary(job: Job) -> dict[str, Any]:
         "progress": round(job.progress, 3),
         "attempts": job.attempts,
         "max_attempts": job.max_attempts,
-        "error": job.error,
+        "error": public_error(job.error),  # the message and code: never the traceback or a folder
         "project_id": str(job.project_id) if job.project_id else None,
         "parent_id": str(job.parent_id) if job.parent_id else None,
         "created_at": job.created_at,

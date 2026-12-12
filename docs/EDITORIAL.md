@@ -97,7 +97,8 @@ Noto Sans Devanagari / Noto Naskh Arabic fonts; Urdu lines are laid out right to
 | `CLIPFORGE_OLLAMA_KEEP_ALIVE` | `10m` | how long Ollama keeps the model loaded |
 
 **AI Connections → Local AI on this PC** lists Qwen 3.5 9B (about 10 GB free memory), Qwen 2.5 7B
-(about 8 GB), and two 3B models, and marks the ones probably too large for this PC. Invalid JSON from
+(about 8 GB), and two small models (Qwen 3 4B and Llama 3.2 3B) with each one's licence, and marks the
+ones probably too large for this PC. Invalid JSON from
 a model gets one repair attempt on the same model with the validation error before another provider
 (or the rule-based path) is used.
 

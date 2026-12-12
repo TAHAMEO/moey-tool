@@ -124,7 +124,7 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
                 {data.recommended.map((m) => (
                   <div key={m.name} className="flex flex-col rounded-xl border border-border p-3">
                     <p className="text-[13px] font-medium">{m.label}</p>
-                    <p className="text-[12px] text-faint">{m.download_gb} GB download · about {m.memory_gb} GB memory</p>
+                    <p className="text-[12px] text-faint">{m.download_gb} GB download · about {m.memory_gb} GB memory{m.licence ? ` · ${m.licence}` : ""}</p>
                     <p className="mt-1 flex-1 text-[12px] text-muted">{m.note}</p>
                     {m.fits === false && (
                       <p className="mt-1 text-[12px] text-warning">Probably too large for this PC{data.memory_gb ? ` (${data.memory_gb} GB memory)` : ""}.</p>
@@ -162,7 +162,7 @@ export function LocalAICard({ onChanged }: { onChanged?: () => void }) {
         </div>
       ) : null}
 
-      {ready && <LocalAIBehaviour admin={admin} fastModel={data?.fast_model ?? null} fastSuggestion={data?.fast_suggestion ?? "qwen2.5:3b"} />}
+      {ready && <LocalAIBehaviour admin={admin} fastModel={data?.fast_model ?? null} fastSuggestion={data?.fast_suggestion ?? "qwen3:4b"} />}
 
       {others.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-[13px]">

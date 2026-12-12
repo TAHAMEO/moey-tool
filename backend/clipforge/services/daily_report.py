@@ -38,6 +38,7 @@ from ..db.models import (
 )
 from ..ingestion.urls import display_name
 from ..jobs import queue
+from ..security.redact import scrub
 
 ACCOUNTS = "/settings#connections"
 #: Render states that mean a Short was made (it may have been re-made or cleaned up since).
@@ -212,7 +213,7 @@ def _failed(db: Session, start: datetime, end: datetime) -> list[dict[str, Any]]
             continue
         error = job.error or {}
         code = str(error.get("code") or "failed")
-        why = sentence(cut(error.get("message") or job.status_label or "It failed.", 400))
+        why = sentence(cut(scrub(error.get("message")) or job.status_label or "It failed.", 400))
         if job.type == "workflow.publish":
             package_id = str((job.payload or {}).get("package_id") or "")
             if package_id in seen_packages:  # the same post failed more than once today: show the latest
@@ -319,7 +320,7 @@ def _automation(db: Session, start: datetime, end: datetime) -> dict[str, Any]:
                        "rights": RIGHTS.get(pick.rights, "another creator's video (waits for your OK)"),
                        "project_id": str(pick.project_id) if pick.project_id else None})
     return {"enabled": enabled, "runs": len(runs), "picked": picked, "notes": notes[:6],
-            "failed": [{"at": r.started_at, "why": sentence(cut(r.error or "It failed.", 300))}
+            "failed": [{"at": r.started_at, "why": sentence(cut(scrub(r.error) or "It failed.", 300))}
                        for r in runs if r.status == "failed"]}
 
 

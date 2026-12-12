@@ -34,7 +34,7 @@ from ..ingestion import acquire as acq
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..media import analysis, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
 from ..services import app_settings
-from ..storage import asset_present, get_storage
+from ..storage import asset_present, get_storage, space
 
 log = logging.getLogger(__name__)
 
@@ -96,15 +96,21 @@ def download_job(ctx: JobContext) -> dict:
     work = settings.work_dir / "download" / str(source_id)
     shutil.rmtree(work, ignore_errors=True)
     ctx.progress(0.02, label="Downloading video", stage="acquire")
+    def room(expected: int) -> str | None:
+        short = space.problem(expected)
+        return str(short) if short else None
+
     try:
         result = public_download.download(
             url, work, max_bytes=settings.max_download_mb * 1024 * 1024,
             max_seconds=settings.max_source_duration_hours * 3600, cache_dir=settings.data_dir / "cache" / "yt-dlp",
             on_progress=lambda f, _label, detail=None: ctx.progress(0.02 + 0.93 * f, label="Downloading video",
                                                                     detail=detail),
-            cancelled=ctx.cancelled)
+            cancelled=ctx.cancelled, room=room)
     except public_download.DownloadError as exc:
         shutil.rmtree(work, ignore_errors=True)
+        if exc.detail == "disk_space":
+            raise PermanentError(str(exc), code="disk_space", label="Not enough disk space") from exc
         if exc.retryable:
             raise RetryableError(str(exc)) from exc
         raise PermanentError(str(exc), code="download", label="Source unavailable",
@@ -150,6 +156,10 @@ def prepare_job(ctx: JobContext) -> dict:
         original_id = original.id
     ctx.progress(0.05, label="Checking media", stage="prepare")
     src = _local(original_key)
+    try:
+        space.check(src.stat().st_size, stored=True)  # the edit copy, proxy, speech audio and Shorts
+    except space.NotEnoughSpace as exc:
+        raise PermanentError(str(exc), code="disk_space", label="Not enough disk space") from exc
     try:
         info = ffmpeg_tools.probe(src)
         ffmpeg_tools.validate_source(info)
@@ -225,17 +235,21 @@ def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: 
     if not check.ok:
         ctx.event(f"Preparing with a fresh encode: {check.reason}", stage="prepare")
         return None
+    report: dict = {}
     try:
         out = smart_source.prepare_copy(src, mez_path, proxy_path, asr_path, info, cancelled=ctx.cancelled,
-                                        on_progress=lambda f: ctx.progress(0.1 + 0.8 * f))
+                                        on_progress=lambda f: ctx.progress(0.1 + 0.8 * f), report=report)
     except ffmpeg_tools.MediaError as exc:
         log.info("Copy preparation failed, re-encoding instead: %s", exc)
         ctx.event("The original picture could not be kept as it is, so it is re-encoded", stage="prepare")
         for leftover in (mez_path, proxy_path, asr_path):
             if leftover is not None:
-                leftover.unlink(missing_ok=True)
+                leftover.unlink(missing_ok=True)  # a linked edit copy: only this name goes, the original stays
         return None
-    ctx.event("Original picture kept as it is (no re-encode): faster, and the Shorts are sharper", stage="prepare")
+    ctx.event("Original picture kept as it is (no re-encode): faster, and the Shorts are sharper"
+              + ("; the sound is kept as it is too" if report.get("audio") == "copied" else "")
+              + ("; the original file is the edit copy, so no second copy takes disk space"
+                 if report.get("file") == "linked" else ""), stage="prepare", data=report)
     return out
 
 
@@ -312,23 +326,24 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
     total = len(plan)
     ctx.progress(0.0, label="Transcribing", stage="transcribe",
                  message=f"Transcribing with {engine.name} ({total} chunk{'s' if total != 1 else ''})")
-    for n, (chunk_id, idx, start, end, status) in enumerate(plan):
-        if status == "done":
-            continue
-        ctx.check()
-        try:
-            words = engine.transcribe(wav, start, end, language)
-        except Exception as exc:
+    with engine.session():  # WhisperX: one process, its models loaded once for every chunk (0.8)
+        for n, (chunk_id, idx, start, end, status) in enumerate(plan):
+            if status == "done":
+                continue
+            ctx.check()
+            try:
+                words = engine.transcribe(wav, start, end, language)
+            except Exception as exc:
+                with session_scope() as db:
+                    chunk = db.get(TranscriptChunk, chunk_id)
+                    chunk.status, chunk.attempts, chunk.error = "failed", chunk.attempts + 1, str(exc)[:500]
+                raise RetryableError(f"Chunk {idx} failed: {exc}") from exc
             with session_scope() as db:
                 chunk = db.get(TranscriptChunk, chunk_id)
-                chunk.status, chunk.attempts, chunk.error = "failed", chunk.attempts + 1, str(exc)[:500]
-            raise RetryableError(f"Chunk {idx} failed: {exc}") from exc
-        with session_scope() as db:
-            chunk = db.get(TranscriptChunk, chunk_id)
-            chunk.words = [w.to_dict() for w in words]
-            chunk.status = "done"
-            chunk.attempts += 1
-        ctx.progress((n + 1) / total, message=f"Chunk {idx + 1}/{total} transcribed ({len(words)} words)")
+                chunk.words = [w.to_dict() for w in words]
+                chunk.status = "done"
+                chunk.attempts += 1
+            ctx.progress((n + 1) / total, message=f"Chunk {idx + 1}/{total} transcribed ({len(words)} words)")
     with session_scope() as db:
         chunks = db.execute(select(TranscriptChunk).where(TranscriptChunk.transcript_id == transcript_id)
                             .order_by(TranscriptChunk.idx)).scalars().all()
@@ -411,7 +426,9 @@ def _source_paths(source_id: uuid.UUID) -> dict:
             raise PermanentError("This clip's source video is no longer stored (storage clean-up removes source videos "
                                  "after the number of days set in Settings → Data). Process the video again to "
                                  "re-render it.", code="source_removed", label="Source removed")
-        return {"mezzanine": _local(mez.storage_key), "has_video": bool(mez.width), "duration": mez.duration_s or 0.0}
+        return {"mezzanine": _local(mez.storage_key), "has_video": bool(mez.width), "duration": mez.duration_s or 0.0,
+                # The probe saved when the edit copy was made: no ffprobe run per clip.
+                "probe": ffmpeg_tools.probe_from((mez.info or {}).get("probe"))}
 
 
 def load_words(source_id: uuid.UUID) -> list[dict]:
@@ -437,9 +454,61 @@ def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
     return speech.normalize_language(detected)
 
 
-def load_analysis(source_id: uuid.UUID) -> dict:
+#: Analyses kept per moment ("t") or per shot ("start"/"end"): a render reads only the part around
+#: its clip. The audio profile is read whole (its loudness levels are compared across the video).
+TIMED_ANALYSES = ("visual", "audio_events")
+SPAN_ANALYSES = ("scenes",)
+#: Around a clip this much is read: more than any look outside the clip (the hook's runway, other
+#: openings, the loop's ending) reaches.
+ANALYSIS_MARGIN_S = 300.0
+
+
+def load_analysis(source_id: uuid.UUID, window: tuple[float, float] | None = None) -> dict:
+    """The source's stored analyses; with ``window`` (source seconds), the timed ones only for that
+    stretch, cut out by the database (a 3-hour video's samples are not all read for one clip)."""
     with session_scope() as db:
-        return {a.kind: a.data for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
+        if window is None:
+            return {a.kind: a.data for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
+        from sqlalchemy import and_, case, cast, func, literal_column, type_coerce
+        from sqlalchemy.dialects.postgresql import JSONB
+
+        data = cast(Analysis.data, JSONB)
+        bounds = func.jsonb_build_object("a", float(window[0]), "b", float(window[1]))
+        sliced = type_coerce(case(
+            (and_(Analysis.kind.in_(TIMED_ANALYSES), func.jsonb_typeof(data) == "array"),
+             func.jsonb_path_query_array(data, literal_column("'$[*] ? (@.t >= $a && @.t <= $b)'::jsonpath"), bounds)),
+            (and_(Analysis.kind.in_(SPAN_ANALYSES), func.jsonb_typeof(data) == "array"),
+             func.jsonb_path_query_array(data, literal_column("'$[*] ? (@.end >= $a && @.start <= $b)'::jsonpath"),
+                                         bounds)),
+            else_=data), JSONB)
+        return {kind: value for kind, value in db.execute(select(Analysis.kind, sliced)
+                                                          .where(Analysis.source_id == source_id)).all()}
+
+
+def analysis_window(start: float, end: float, timeline: list[dict] | None) -> tuple[float, float]:
+    """The stretch of stored analysis a render of [start, end] (or of its timeline) reads."""
+    lo, hi = start, end
+    for seg in timeline or []:
+        lo, hi = min(lo, float(seg["start_s"])), max(hi, float(seg["end_s"]))
+    return max(0.0, lo - ANALYSIS_MARGIN_S), hi + ANALYSIS_MARGIN_S
+
+
+def clip_look(mezzanine: Path, plan, info, *, faces: bool, enabled: bool, cancelled=None):
+    """One read of the clip for faces, shot changes and the cover (media/clipscan.py), kept for its
+    other shapes and re-renders; None (read the 0.7 way) when switched off or when it fails."""
+    if not enabled or info is None or not info.has_video:
+        return None
+    from ..media import clipscan
+    from ..vendor.autoclip import ffmpeg as vff
+
+    try:
+        return clipscan.look(mezzanine, clip_start=plan.clip_start, clip_end=plan.clip_end, keep=plan.keep,
+                             probe=info, faces=faces, cancelled=cancelled)
+    except vff.Cancelled:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the 0.7 way still works; logged
+        log.warning("Reading the clip once failed (%s); reading it the 0.7 way", exc)
+        return None
 
 
 @handler("media.render", queue="media")
@@ -488,7 +557,7 @@ def render_job(ctx: JobContext) -> dict:
         options = {**library, **options}
     paths = _source_paths(source_id)
     words = load_words(source_id)
-    analyses = load_analysis(source_id)
+    analyses = load_analysis(source_id, window=analysis_window(start, end, timeline))
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
     settings = get_settings()
@@ -496,7 +565,8 @@ def render_job(ctx: JobContext) -> dict:
     # The speech audio lets every cut be checked on the waveform (no clipped words).
     asr_wav = _local(f"sources/{source_id}/asr.wav")
     asr_wav = asr_wav if clips_cfg.refine_cuts and asr_wav.exists() else None
-    src_fps = ffmpeg_tools.probe(paths["mezzanine"]).fps if paths["has_video"] else None
+    info = (paths["probe"] or ffmpeg_tools.probe(paths["mezzanine"])) if paths["has_video"] else None
+    src_fps = info.fps if info else None
     fps = render.output_fps(clips_cfg.output_fps, src_fps)
     if timeline:
         # The editor already chose the opening and the ending: the Shorts stages may score and
@@ -508,6 +578,9 @@ def render_job(ctx: JobContext) -> dict:
                                platforms=list(platforms), ab_arm=ab_arm, learned_band=learned_band)
     start, end = shorts_plan["start"], shorts_plan["end"]
     results = []
+    # Faces are looked for only when a shape needs them (a source already that shape is centre-cropped).
+    want_faces = info is not None and any(render.needs_faces(info, a) for a in aspects if a not in done)
+    best_src_t = None
     for n, aspect in enumerate(aspects):
         if aspect in done:
             continue
@@ -537,13 +610,21 @@ def render_job(ctx: JobContext) -> dict:
             visual = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
             shorts_plan["record"]["retention_plan"] = apply_rehook(plan, words, shorts_cfg, visual=visual, seed=str(clip_id))
         visual_plan = build_visual(plan, words, analyses, visual_cfg, timeline=timeline, mezzanine=paths["mezzanine"],
-                                   has_video=paths["has_video"], library=broll_library, request=visual_request)
+                                   has_video=paths["has_video"], library=broll_library, request=visual_request,
+                                   info=info)
+        look = clip_look(paths["mezzanine"], plan, info, faces=want_faces, enabled=clips_cfg.one_look,
+                         cancelled=ctx.cancelled)
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
         out_path = _writable(video_key)
-        # Thumbnail moment: best frame inside the clip, mapped onto the edited timeline.
-        best_src_t = thumbnails.best_frame_time(paths["mezzanine"], start, end, scene_cuts=scene_cuts) if paths["has_video"] else start
+        # Thumbnail moment: best frame inside the clip (once per clip: every shape shows the same moment),
+        # mapped onto the edited timeline.
+        if best_src_t is None:
+            best_src_t = look.cover_time(start, end, scene_cuts) if look is not None else None
+            if best_src_t is None:
+                best_src_t = thumbnails.best_frame_time(paths["mezzanine"], start, end, scene_cuts=scene_cuts,
+                                                        info=info) if paths["has_video"] else start
         out_t = 0.0
         offset = 0.0
         for a, b in plan.keep:
@@ -553,7 +634,9 @@ def render_job(ctx: JobContext) -> dict:
             offset += b - a
         decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
                                   has_audio=True, cancelled=ctx.cancelled,
-                                  still_at=out_t, still_path=work / f"{slug}_frame.jpg")
+                                  still_at=out_t, still_path=work / f"{slug}_frame.jpg", look=look, info=info)
+        if look is not None:
+            decisions["one_look"] = look.summary()
         if shorts_cfg.loop_seam and aspect == "9:16":
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)
         qc = render.quality_check(out_path, expected_duration=plan.output_duration, aspect=aspect,
@@ -647,7 +730,7 @@ def _broll_library(db) -> list:
 
 
 def build_visual(plan, words: list[dict], analyses: dict, cfg, *, timeline, mezzanine: Path, has_video: bool,
-                 library: list, request: dict):
+                 library: list, request: dict, info=None):
     """Stage 3 visual plan (motion, pacing, split-screen, B-roll) applied to the edit plan; None
     when every visual feature is off (the render is then exactly as before)."""
     wanted = cfg.motion_effects or cfg.pacing or cfg.split_screen != "off" or cfg.broll or any(request.values())
@@ -657,7 +740,7 @@ def build_visual(plan, words: list[dict], analyses: dict, cfg, *, timeline, mezz
 
     src_size = None
     if has_video:
-        info = ffmpeg_tools.probe(mezzanine)
+        info = info or ffmpeg_tools.probe(mezzanine)
         src_size = (info.width or 0, info.height or 0) if info.width and info.height else None
     try:
         visual = vplan.build(plan, words, analyses, cfg, segments=timeline, src_size=src_size, library=library,

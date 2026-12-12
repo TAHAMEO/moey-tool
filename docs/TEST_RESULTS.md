@@ -4,6 +4,98 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Speed and efficiency (2026-12-12, 0.8.0, part A)
+
+Quality first: nothing here was allowed to make a Short look or sound worse for the sake of speed.
+Each new behaviour is a setting in *Settings → Clips & editing*; off (or a number) gives back 0.7.0's
+way. Measured on this repository's 4 vCPU build machine, no GPU. The cloud machine was replaced twice during this
+work and the replacements run at different speeds, so each comparison below was measured in one sitting on
+one machine; numbers from different rows don't compare.
+
+| What | 0.7.0 | 0.8.0 | Difference |
+|---|---|---|---|
+| Render time per clip: 4 clips of 45 s from a 5-minute 1280×720 29.97 fps H.264 cooking video, 9:16, each rendered twice per mode, order swapped per round (`scripts/render_benchmark.py`) | 65.2 s mean, 66.2 s median | 54.8 s mean, 53.7 s median | **16% less (mean), 19% (median): the 20–40% target is not reached.** Per clip 18%, 19%, 20% and 8% less; clip 4 is framed differently (below) |
+| Framing decisions right, 13 hand-labelled shots of the same video | 12 of 13 | 13 of 13 | 0.7.0 cropped around a "face" in a cut-away of hands (104.1 s) |
+| API requests per minute, Brain Chat with 20 finished job cards (Playwright, same server and data; `GET /jobs/…` 600 a minute before) | 632 in the first minute, 609 in the second (2.5 MB each) | 53 in the first (each card loaded once), 9 in the second (20 KB), none of them from a job card | 98.5% fewer in the second minute; the 9 left are the sidebar's settings and guide |
+| Reading the stored analysis one clip needs, 3-hour video (median of 7) | 84 ms, 3.6 MB | 21 ms, 0.36 MB | 4× faster, a tenth of the data, for every render |
+| Speech recognition on 4 cores, English 8 min / Urdu 8 min | 290.8 s / 249.8–260.6 s (4 threads) | the same: *Automatic* keeps 4 threads here | 3 threads took 379.8 s / 325.8 s (30% longer) |
+| Word error rate, the same runs | 4.43% / 19.83% | 4.43% / 19.83% | unchanged (3 threads too) |
+
+**Read each clip once** (`media/clipscan.py`, `tests/test_clipscan.py`, 16 tests): one FFmpeg decode of
+the clip's stretch gives the face tracker its frames (every 7th frame of a 29.97 fps video, ~4.3 a
+second, 960 px), the shot-change detector a small copy of every frame, and the cover picker its
+candidates; the result is kept for the clip's other shapes and re-renders. Checked against the 0.7.0
+path frame by frame:
+- *Timing*: every frame read is given the exact time it is shown (checked with a video that writes its
+  own frame number, at 23.976, 25, 29.97, 30, 50 and 59.94 fps, in four windows; three of the rates are
+  a test). FFmpeg's `fps` filter, tried first, labelled frames about 0.12 s early.
+- *Shot changes*: the same cuts as PySceneDetect on the test video. On a 1080×1920 concert video it finds
+  three fewer: all three were camera pans that 0.7.0 counted as cuts, because its downscale aliased (mean
+  detector score 6.58 vs 5.33); checked by eye.
+- *Faces*: the same face model, tiles and threshold as 0.7.0; on the test video each face is found in at
+  least 80% of the frames read, at the place 0.7.0 finds it (within 3% of the width).
+- *Framing*: a face now decides a shot's framing only when it is seen at least 4 times in it (half the
+  frames of a shot too short for 4) and in at least 20% of its frames. Real people were seen in 40–100% of their
+  shots' frames; stray "faces" (a hand, food, the badge on a butter pack) in at most 16%, or in 3 frames
+  of a 2-second shot. And a face gone for under 2 s that comes back in the same place stays the same
+  person: on the cooking video 0.7.0 made "two people" of one speaker who looked away for 0.9 s, whose
+  boxes then spread 1 px wider than the rule allows, and showed the whole 16:9 frame small; in another
+  run of the same video the same shot came out cropped, so 0.7.0 was on a knife-edge there. The talk
+  test video (two speakers) and the concert video are framed exactly as by 0.7.0.
+- *Cover*: the face detector that picks the cover must now be 60% sure (was 35%): real faces scored
+  0.74–0.97, text on slides, logos and badges 0.20–0.43, and at 35% a slide's text won the cover of the
+  test video. This also applies when *Read each clip once* is off.
+- *Fallback*: if the read fails (a damaged file), the clip is made the 0.7.0 way; a cancel stops FFmpeg
+  at once and leaves no process behind (a test).
+Pictures of the two modes differ only where the framing differs: SSIM 0.965 and 0.985 for clips 1 and 3;
+0.920 for clip 2, whose cut-away of hands (from 104.1 s) 0.7.0 cropped around a "face" and 0.8.0 shows
+whole; 0.899 for clip 4, whose speaker 0.7.0 showed as the whole frame, small (the knife-edge above), and
+0.8.0 follows, which costs that clip most of its saving (73.4 s → 67.7 s). All 16 renders passed the
+quality check.
+
+**Where the rest of the time goes** (one render profiled, clip 1 with one read): the video encode is 31.4 s
+of 39.4 s (80%), the one read 4.7 s, the quality check 2.9 s (its black/frozen-frame scan of the finished
+clip is 2.6 s of it). The read replaced three passes that took about 10 s; what is left is mostly x264 at
+the quality the settings ask for, which this work was not allowed to lower.
+
+**Stored analysis** — a render reads only the part of the video's analysis around its clip (±5 minutes)
+instead of all of it. A test caught that the first version of this query failed on every render
+(`case()` with a type argument, which SQLAlchemy 2 refuses) before it shipped.
+
+**Speech threads** (`media/cpu.py`): *Automatic* is the physical cores less one, but never fewer than
+faster-whisper's own 4: on this 4-core machine 3 threads took 30% longer for the same words, so "cores less
+one" alone would have slowed every 4-core PC. PCs with 6 or more cores get more threads than before;
+that gain was not measured here. **Lower priority / one core free**: the media worker runs at below-normal
+priority (nice 10 on Linux) and, from 6 cores, on every core but the first; the programs it starts
+inherit both (tests).
+
+**Long videos** (`media/highlights.py`): the window budget is shared per 10 minutes of video; on a 3-hour
+test transcript candidates now come from every 10 minutes, the last 30 minutes too (a test); 0.7.0 scored
+windows in order until its budget of 8,000 ran out, 92.2 minutes in, and the selection notes when the cap was reached. Videos short enough to score every window are
+scored exactly as before (a test).
+
+**Job cards** (`frontend/lib/jobStream.ts`, `api/routes/jobs.py`, `tests/test_job_stream.py`): one live
+connection per tab (Server-Sent Events) carries every job change; a card asks the server itself only while
+that connection can't get through, never stacks requests, waits longer after each failure, refreshes when
+the tab is shown again and stops for good once its job has finished. The job log is read from a cursor
+(`?after=`), and cards that show no log don't download it. Progress is written to the database at most once
+a second or per 1% of progress (a download repeats its label with every update; that no longer counts as
+news).
+
+**Disk, data and safety**: the free space is checked before a download, an upload or preparation (about
+2.5× the video; the message says how much is missing, with no folder names); the database is backed up
+before an update changes it; WhisperX loads its models once per job instead of once per part; when the
+original picture is kept, the sound is kept too when it is already stereo AAC at 44.1 or 48 kHz, and an
+MP4 with one picture and one sound stream becomes the edit copy itself, as a second name for the file
+(no second copy on disk) where the drive allows it; on Windows the media worker,
+which runs yt-dlp on downloaded pages, no longer gets the master key or the database password in its
+environment; error messages shown in the app never carry a traceback or a folder name (the error report
+keeps them); `qwen2.5:3b` (Qwen Research licence, not for commercial use) is no longer offered or used by
+default — *Qwen 3 4B* (Apache-2.0) is recommended instead.
+
+Checks: backend suite 650 passed, 6 skipped (656 tests; one test that still expected the removed `qwen2.5:3b` was updated); frontend type check (`tsc --noEmit`) and Ruff passed. The Windows render check (`installer/windows/tests/render_check.py`, run here on Linux): every render passed (bold-pop and kinetic captions, motion, B-roll, split screen, 60 and 90 fps, square, live). Its console-window check only applies on Windows and reports "NOT hidden" on Linux, so the script exits 1 here.
+
+
 ## Sharper Shorts, smooth camera and the time bar (2026-12-11, 0.7.0)
 
 Quality first: nothing here was allowed to make the picture or the words worse. Every change is a
