@@ -162,18 +162,23 @@ def _filler_sentence_cuts(words: list[dict], clip_start: float, clip_end: float)
 
 
 def _hesitation_cuts(words: list[dict], clip_start: float, clip_end: float, *, min_s: float = 0.12,
-                     pad_s: float = 0.03) -> list[tuple[float, float]]:
+                     reach_s: float = 0.15, gap: bool = False) -> list[tuple[float, float]]:
     """Single hesitation words ("um", "uh", "ہمم" — tagged by media.speech.tag_fillers) inside the
-    clip. Never the first or last word, never shorter than ``min_s`` (a clipped "um" is worse than
-    a whole one), and the cut stays inside the gap to the neighbouring words."""
+    clip. Never the first or last word, and the cut stays inside the gap to the neighbouring words.
+    0.7.15: speech recognition often gives an "um" only 0.05-0.1 s although it lasts longer, and
+    puts it up to ~0.2 s off; the candidate is the whole gap between the neighbouring words and
+    the waveform check (cutpoints, kind "hesitation") finds the "um" in it, or keeps it. Before,
+    such short "um"s were never cut. Without the audio, the cut is the word plus ``reach_s``."""
     inside = [w for w in words if w["start"] >= clip_start - 0.01 and w["end"] <= clip_end + 0.01]
     cuts = []
     for i in range(1, len(inside) - 1):
         word = inside[i]
-        if word.get("filler") != "hesitation" or word["end"] - word["start"] < min_s:
+        if word.get("filler") != "hesitation":
             continue
-        a = max(inside[i - 1]["end"] + 0.01, word["start"] - pad_s)
-        b = min(inside[i + 1]["start"] - 0.01, word["end"] + pad_s)
+        # the whole gap between the neighbouring words: cutpoints.refine finds the "um" in it
+        a, b = inside[i - 1]["end"] + 0.01, inside[i + 1]["start"] - 0.01
+        if not gap:
+            a, b = max(a, word["start"] - reach_s), min(b, word["end"] + reach_s)
         if b - a >= min_s:
             cuts.append((round(a, 3), round(b, 3)))
     return cuts
@@ -194,7 +199,7 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
     removed = 0.0
     notes: list[str] = []
     filler_cuts = _filler_sentence_cuts(words, clip_start, clip_end) if remove_fillers else []
-    hesitation_cuts = _hesitation_cuts(words, clip_start, clip_end) if remove_hesitations else []
+    hesitation_cuts = _hesitation_cuts(words, clip_start, clip_end, gap=wav is not None) if remove_hesitations else []
     filler_cuts = filler_cuts + hesitation_cuts
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
@@ -203,20 +208,33 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
             a, b = max(a, clip_start + 0.3), min(b, clip_end - 0.3)
             if b - a < min_silence_s:
                 continue
-            ca, cb = a + keep_pad_s, b - keep_pad_s
-            # Never cut into a word (silence detection is energy based).
-            if any(ws < cb and we > ca for ws, we in speech):
-                continue
-            if cb - ca > 0.2:
-                cuts.append((ca, cb, "pause"))
-        cuts += [(a, b, "speech") for a, b in filler_cuts]
+            # Never cut into a word (silence detection is energy based, on a coarse grid). 0.7.15:
+            # a pause that a word's edge reaches into keeps its word-free part (before, the whole
+            # pause was skipped: a 2.5 s silence stayed in the clip because one word touched it).
+            free, cursor = [], a
+            for ws, we in sorted(speech):
+                if we <= cursor or ws >= b:
+                    continue
+                if ws > cursor:
+                    free.append((cursor, ws))
+                cursor = max(cursor, we)
+            if cursor < b:
+                free.append((cursor, b))
+            for fa, fb in free:
+                if fb - fa < min_silence_s:
+                    continue
+                ca, cb = fa + keep_pad_s, fb - keep_pad_s
+                if cb - ca > 0.2:
+                    cuts.append((ca, cb, "pause"))
+        cuts += [(a, b, "hesitation" if (a, b) in hesitation_cuts else "speech") for a, b in filler_cuts]
         # Merge overlapping cuts (a filler sentence usually sits between two pauses); a cut that
         # removes words is a "speech" cut.
         merged: list[tuple[float, float, str]] = []
         for ca, cb, kind in sorted(cuts):
             if merged and ca <= merged[-1][1] + 0.05:
                 pa, pb, pkind = merged[-1]
-                merged[-1] = (pa, max(pb, cb), "speech" if "speech" in (pkind, kind) else "pause")
+                rank = {"pause": 0, "hesitation": 1, "speech": 2}
+                merged[-1] = (pa, max(pb, cb), max(pkind, kind, key=rank.get))
             else:
                 merged.append((ca, cb, kind))
         spans = [(a, b) for a, b, _ in merged]

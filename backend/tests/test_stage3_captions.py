@@ -35,8 +35,11 @@ def test_word_pop_reveals_words_as_they_are_spoken():
     assert len(events) == len(WORDS)
     second = events[1].text  # "GREW" is being spoken
     assert "\\fscx70" in second and "\\t(0,90" in second  # pops in
-    assert second.count("\\alpha&HFF&") == 2  # the rest of the line is hidden, so it never reflows
-    fourth = events[3].text  # "IN" is spoken: the number said before it stays in the accent colour
+    # the rest of the line is hidden, so it never reflows (0.7.15: lines are one row, so "WE GREW 300%")
+    assert second.count("\\alpha&HFF&") == 1  # the rest of the line ("300%") is hidden, so it never reflows
+    short = [Word(text=t, start=i * 0.4, end=i * 0.4 + 0.35) for i, t in enumerate("we did 300% so".split())]
+    fourth = vc.build_ass(short, vc.get_style("word_pop"), width=1080, height=1920).events[3].text
+    # "SO" is spoken: the number said before it stays in the accent colour
     assert "{\\c&H00E5FF&}300%{\\r}" in fourth
 
 

@@ -101,12 +101,19 @@ def test_crop_ends_above_burned_in_subtitles():
 
 @pytest.mark.slow
 def test_burned_in_subtitles_are_detected(tmp_path):
+    from pathlib import Path
+
+    import clipforge
+
+    font = Path(clipforge.__file__).parent / "assets" / "fonts" / "Inter-Variable.ttf"
     video = tmp_path / "subs.mp4"
-    # a moving grey scene, and white "subtitle" boxes that change every 0.5 s near the bottom
-    boxes = ",".join(f"drawbox=x={300 + 40 * (i % 3)}:y=930:w={500 + 120 * (i % 4)}:h=50:color=white:t=fill:"
-                     f"enable='between(t,{i * 0.5},{i * 0.5 + 0.45})'" for i in range(12))
+    lines = ["We came out to Kansas", "nobody knew anything", "and they built a town", "it is still here today",
+             "my family is part of it", "that is the dream"]
+    # a moving grey scene, and a centred white subtitle line that changes every second near the bottom
+    text = ",".join(f"drawtext=fontfile={font}:text='{line}':fontsize=54:fontcolor=white:borderw=3:"
+                    f"x=(w-text_w)/2:y=940:enable='between(t,{i},{i + 0.95})'" for i, line in enumerate(lines))
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=25:d=6",
-                    "-vf", f"hue=s=0,eq=brightness=-0.2,{boxes}", "-g", "12", "-pix_fmt", "yuv420p",
+                    "-vf", f"hue=s=0,eq=brightness=-0.2,{text}", "-g", "12", "-pix_fmt", "yuv420p",
                     str(video)], check=True)
     band = source_subtitles.detect_band(video, 0, 6)
     assert band is not None and 0.8 < band < 0.87
@@ -124,3 +131,27 @@ def test_near_duplicates_use_shared_words_when_the_embedder_is_blind():
     same = highlights._near_duplicate_test(shortlist)
     assert same(shortlist[0], shortlist[1])
     assert not same(shortlist[0], shortlist[2])
+
+
+def test_a_long_pause_touched_by_a_word_edge_is_still_shortened():
+    words = [{"text": "family.", "start": 248.9, "end": 249.52}, {"text": "Wonderful.", "start": 250.7, "end": 250.94},
+             {"text": "What's", "start": 251.28, "end": 251.76}]
+    # energy-based silence on a 0.5 s grid: it starts before "family." ends
+    plan = render.plan_edits(248.0, 253.0, [(249.0, 251.5)], words, min_silence_s=0.5)
+    assert len(plan.keep) == 2
+    (_, cut_start), (cut_end, _) = plan.keep
+    assert 249.52 < cut_start < cut_end < 250.7  # only the quiet between the words goes
+
+
+def test_an_um_is_found_on_the_waveform_between_the_words():
+    from clipforge.media import cutpoints
+
+    def frames(pattern: str) -> np.ndarray:
+        return np.array([c == "S" for c in pattern])
+
+    # word before (runs past where speech recognition says it ends) | quiet | um | quiet | next word
+    speech = frames("S" * 30 + "." * 30 + "S" * 40 + "." * 20 + "S" * 30)
+    start, end = cutpoints._hesitation_span(speech, 25, 117, guard=6)
+    assert 30 <= start < 60 and 100 <= end < 120  # the cut sits in the two quiets, the um inside it
+    # an "uh" that runs straight into the next word has no clean cut: it stays
+    assert cutpoints._hesitation_span(frames("S" * 30 + "." * 30 + "S" * 70), 25, 117, guard=6) is None

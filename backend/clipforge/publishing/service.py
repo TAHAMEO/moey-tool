@@ -233,11 +233,7 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
             status["privacyStatus"] = "private"  # held: uploaded early, made public/unlisted at the exact minute
         srt_key = db.get(MediaAsset, package.subtitle_asset_id).storage_key if package.subtitle_asset_id else None
         thumb_key = db.get(MediaAsset, package.thumbnail_asset_id).storage_key if package.thumbnail_asset_id else None
-        # 0.7.15: a clip with captions burned into the picture gets no second caption track on
-        # YouTube: viewers with captions turned on saw two sets of words on top of each other.
-        render_row = db.get(Render, package.render_id) if package.render_id else None
-        burned = bool(render_row is not None and render_row.captions_burned)
-        captions_enabled = publishing.upload_youtube_captions and language != "auto" and not burned
+        captions_enabled = publishing.upload_youtube_captions and language != "auto"
         playlist = publishing.youtube_playlist_id
     auth = youtube.Auth(access_token=token)
     video_id = state.get("video_id")

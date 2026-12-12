@@ -58,11 +58,47 @@ def _snap(speech: np.ndarray, db: np.ndarray, i: int, guard: int) -> int:
     return min(window, key=lambda j: db[j]) if window else i
 
 
+#: A hesitation cut removes at most this much sound (an "um" is short; more is probably a word).
+MAX_HESITATION_SOUND_S = 1.2
+
+
+def _hesitation_span(speech: np.ndarray, ia: int, ib: int, guard: int) -> tuple[int, int] | None:
+    """0.7.15: the "um" itself, found on the waveform. ``ia``/``ib`` are the end of the word before
+    and the start of the word after, as speech recognition gives them - often ~0.2 s off, so
+    moving the cut's ends a little was not enough and the "um" stayed. Here the sound that reaches
+    the start of the gap is the word before, the sound that reaches its end is the word after,
+    and the sound in between is the hesitation; the cut runs from the middle of the quiet before
+    it to the middle of the quiet after it (half of each pause stays). None when there is no such
+    sound, it is too long, or the quiet around it is too short: better an "um" than a clipped word."""
+    edge = 2
+    blobs, start = [], None
+    for i in range(len(speech)):
+        if speech[i] and start is None:
+            start = i
+        if (not speech[i] or i == len(speech) - 1) and start is not None:
+            blobs.append((start, i if speech[i] else i - 1))
+            start = None
+    previous = [e for s, e in blobs if s <= ia + edge]
+    following = [s for s, e in blobs if e >= ib - edge]
+    before = max(previous) if previous else ia - 1  # the previous word's sound ends here
+    after = min(following) if following else ib + 1  # the next word's sound starts here
+    inner = [(s, e) for s, e in blobs if s > before and e < after]
+    if not inner or sum(e - s + 1 for s, e in inner) * FRAME_S > MAX_HESITATION_SOUND_S:
+        return None
+    first, last = inner[0][0], inner[-1][1]
+    # The cut sits in the MIDDLE of each quiet, so half the usual guard on each side is enough
+    # (a 0.08 s breath between "um" and the next word leaves 40 ms of quiet on both sides).
+    half = max(2, guard // 2)
+    if first - before - 1 < 2 * half + 1 or after - last - 1 < 2 * half + 1:
+        return None
+    return (before + first) // 2, (last + after) // 2
+
+
 def refine(wav: Path | None, cuts: list[tuple[float, float]], *, kinds: list[str] | None = None,
            guard_s: float = 0.06, max_shift_s: float = 0.15, min_pause_cut_s: float = 0.25,
            min_speech_cut_s: float = 0.1, context_s: float = 1.5) -> tuple[list[tuple[float, float]], dict]:
-    """Return (refined cuts, report). ``kinds[i]`` is "pause" (silence removed) or "speech" (a filler
-    word or aside removed). A pause cut shrinks to the real quiet inside it (``guard_s`` of quiet
+    """Return (refined cuts, report). ``kinds[i]`` is "pause" (silence removed), "speech" (a filler
+    aside removed) or "hesitation" (one "um"/"uh", see :func:`_hesitation_span`). A pause cut shrinks to the real quiet inside it (``guard_s`` of quiet
     kept next to the speech on both sides); a speech cut's ends move to the nearest quiet point
     within ``max_shift_s`` (the gaps around the words it removes). Ends then snap to the quietest
     10 ms frame nearby. A cut with no clean end, or that gets too short, is dropped (better a
@@ -87,7 +123,13 @@ def refine(wav: Path | None, cuts: list[tuple[float, float]], *, kinds: list[str
         guard = round(guard_s / FRAME_S)
         shift = round(max_shift_s / FRAME_S)
         ia, ib = int((a - lo) / FRAME_S), min(len(db) - 1, int((b - lo) / FRAME_S))
-        if kind == "speech":
+        if kind == "hesitation":
+            span = _hesitation_span(speech, ia, ib, guard)
+            if span is None:
+                report["dropped"] += 1
+                continue
+            start, end = span
+        elif kind == "speech":
             start, end = _nearest_quiet(speech, ia, guard, shift), _nearest_quiet(speech, ib, guard, shift)
         else:
             start = next((i for i in range(ia, ib + 1) if _quiet(speech, i, guard)), None)
