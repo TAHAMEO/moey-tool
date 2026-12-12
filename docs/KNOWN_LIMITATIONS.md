@@ -127,6 +127,15 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **0.7.15 production fixes have limits.** *Hide subtitles that are already in the video* finds
+  centred subtitles in the lower part of the picture; words shown in the middle of the screen (a
+  "text on black" interview card, a slide) are not recognised, so CLIPFORGE's captions then repeat
+  them: turn *Burn captions into the video* off for such videos. *Frame far-away speakers closer* enlarges at most
+  1.43x (the picture would get soft beyond that), so a speaker who sits very far away is shown from
+  the waist up rather than head and shoulders; it works on one tracked speaker, not on wide shots of
+  several people. An "um" that runs straight into the next word is kept rather than cut (cutting it
+  would clip the word).
+
 - **0.7.0 speed-ups apply only when they are safe.** *Keep the original picture* only works for H.264
   videos up to 1080p with a steady frame rate (most YouTube and phone videos); HEVC, VP9, AV1, 4K,
   10-bit and variable-frame-rate videos are encoded as before. *Smooth camera* applies to single-crop

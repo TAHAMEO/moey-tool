@@ -23,6 +23,7 @@ import statistics
 from dataclasses import dataclass
 
 from .tracker import FaceTrack
+import itertools
 
 log = logging.getLogger(__name__)
 
@@ -145,7 +146,7 @@ def _sequential_assignments(visible: list[FaceTrack], shot_start_s: float, shot_
     on screen was elsewhere."""
     spans = sorted(((max(t.start_s, shot_start_s), min(t.end_s, shot_end_s), t) for t in visible),
                    key=lambda s: s[0])
-    for (a0, a1, _), (b0, b1, _) in zip(spans, spans[1:]):
+    for (a0, a1, _), (b0, b1, _) in itertools.pairwise(spans):
         if a1 - b0 > SEQUENTIAL_OVERLAP_S:
             return []
     assignments = []

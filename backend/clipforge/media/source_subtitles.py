@@ -132,7 +132,7 @@ def crop_above(path, band_top: float) -> int:
         new_h = int(min(seg.height, limit)) // 2 * 2
         if new_h < seg.height * 0.6:
             continue  # the band covers too much of the window: leave the shot alone
-        new_w = max(2, int(round(seg.width * new_h / seg.height)) // 2 * 2)
+        new_w = max(2, round(seg.width * new_h / seg.height) // 2 * 2)
         dx = (seg.width - new_w) / 2
         old_h = seg.height
         shift = 0.0

@@ -24,22 +24,22 @@ def _face(t: float, cx: float, w: float = 100.0) -> FaceObservation:
 
 
 def test_one_person_keeps_one_track_through_a_detection_drop_out():
-    first = FaceTrack(id=1, observations=[_face(t / 10, 900) for t in range(0, 30)])
+    first = FaceTrack(id=1, observations=[_face(t / 10, 900) for t in range(30)])
     # 1.5 s without a detection, then the same face a little to the right
-    second = FaceTrack(id=2, observations=[_face(4.5 + t / 10, 960) for t in range(0, 30)])
+    second = FaceTrack(id=2, observations=[_face(4.5 + t / 10, 960) for t in range(30)])
     joined = stitch_tracks([first, second])
     assert len(joined) == 1 and len(joined[0].observations) == 60
 
 
 def test_two_people_are_never_stitched_together():
-    left = FaceTrack(id=1, observations=[_face(t / 10, 300) for t in range(0, 30)])
-    right = FaceTrack(id=2, observations=[_face(3.5 + t / 10, 1600) for t in range(0, 30)])
+    left = FaceTrack(id=1, observations=[_face(t / 10, 300) for t in range(30)])
+    right = FaceTrack(id=2, observations=[_face(3.5 + t / 10, 1600) for t in range(30)])
     assert len(stitch_tracks([left, right])) == 2
 
 
 def test_captions_stay_on_one_line():
     words = [Word(text=t, start=i * 0.3, end=i * 0.3 + 0.25)
-             for i, t in enumerate("unbelievable extraordinary communication responsibilities ok".split())]
+             for i, t in enumerate(["unbelievable", "extraordinary", "communication", "responsibilities", "ok"])]
     groups = vc.group_words(words, max_words=4, max_chars=24)
     assert all(len(" ".join(w.text for w in g.words)) <= 24 or len(g.words) == 1 for g in groups)
     subs = vc.build_ass(words, vc.get_style("signature"), width=1080, height=1920)
@@ -47,7 +47,7 @@ def test_captions_stay_on_one_line():
 
 
 def test_signature_style_marks_the_spoken_word_and_one_power_word():
-    words = [Word(text=t, start=i * 0.4, end=i * 0.4 + 0.35) for i, t in enumerate("we grew 300% fast".split())]
+    words = [Word(text=t, start=i * 0.4, end=i * 0.4 + 0.35) for i, t in enumerate(["we", "grew", "300%", "fast"])]
     style = vc.get_style("signature")
     events = vc.build_ass(words, style, width=1080, height=1920, emphasis=lambda toks: [2]).events
     assert len(events) == len(words)
