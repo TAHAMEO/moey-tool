@@ -446,14 +446,20 @@ def frame_closer(path: CropPath, plan: EditPlan) -> None:
         face_top = seg.subject_top * seg.height
         face_bottom = seg.subject_bottom * seg.height
         old_first_y = seg.keyframes[0].y if seg.keyframes else 0.0
+        first_face_x = None
         for k in seg.keyframes:
             centre_y = k.y + (face_top + face_bottom) / 2
-            k.x = max(0.0, min(path.source_width - new_w, k.x + (seg.width - new_w) / 2))
+            centre_x = k.x + (seg.subject_cx * seg.width if seg.subject_cx else seg.width / 2)
+            k.x = max(0.0, min(path.source_width - new_w, centre_x - new_w / 2))
+            if first_face_x is None:
+                first_face_x = (centre_x - k.x) / new_w
             k.y = max(0.0, min(path.source_height - new_h, centre_y - 0.40 * new_h))
         if seg.keyframes:  # the face band inside the new window (where captions must not go)
             shift = seg.keyframes[0].y - old_first_y
             seg.subject_top = round(max(0.0, (face_top - shift) / new_h), 3)
             seg.subject_bottom = round(min(1.0, (face_bottom - shift) / new_h), 3)
+            if seg.subject_cx:
+                seg.subject_cx = round(min(1.0, max(0.0, first_face_x)), 3)
         seg.width, seg.height = new_w, new_h
         tightened += 1
     if tightened:

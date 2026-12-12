@@ -326,6 +326,7 @@ def _track_segment(
         subject_width=round(mean_face_width, 1),
         subject_top=top,
         subject_bottom=bottom,
+        subject_cx=_face_centre_x(observations, keyframes, crop_w),
     )
 
 
@@ -348,6 +349,21 @@ def _face_band(observations: list[FaceObservation], keyframes: list[CropKeyframe
     top = float(np.clip(np.percentile(tops, 10), 0.0, 1.0))
     bottom = float(np.clip(np.percentile(bottoms, 90), 0.0, 1.0))
     return round(top, 3), round(bottom, 3)
+
+
+def _face_centre_x(observations: list[FaceObservation], keyframes: list[CropKeyframe], window_w: float) -> float:
+    """CLIPFORGE 0.7.15: where the face sits across the crop window (median, share of its width;
+    0.0 = unknown). When the window is as wide as the source (a phone video), the face is not in
+    its middle, and close framing must centre on the face, not on the window."""
+    if not observations or window_w <= 0 or not keyframes:
+        return 0.0
+    import numpy as np
+
+    ts = [k.t for k in keyframes]
+    xs = [k.x for k in keyframes]
+    shares = [(o.cx - (float(np.interp(o.t, ts, xs)) if len(keyframes) > 1 else keyframes[0].x)) / window_w
+              for o in observations]
+    return round(float(np.clip(np.median(shares), 0.0, 1.0)), 3)
 
 
 def _wide_segment(

@@ -80,6 +80,8 @@ class CropSegment:
     #: forehead, bottom of the chin; 0.7.15). 0/0 when unknown. Captions use it to stay off faces.
     subject_top: float = 0.0
     subject_bottom: float = 0.0
+    #: CLIPFORGE 0.7.15: the face's horizontal centre in the window (share of its width; 0 = unknown).
+    subject_cx: float = 0.0
 
     @property
     def duration_s(self) -> float:
@@ -134,6 +136,7 @@ class CropPath:
                     subject_width=raw.get("subject_width", 0.0),
                     subject_top=raw.get("subject_top", 0.0),
                     subject_bottom=raw.get("subject_bottom", 0.0),
+                    subject_cx=raw.get("subject_cx", 0.0),
                 )
             )
         return cls(

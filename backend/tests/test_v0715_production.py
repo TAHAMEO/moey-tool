@@ -167,3 +167,15 @@ def test_a_vertical_source_still_hides_its_subtitles(monkeypatch, tmp_path):
     seg = path.segments[0]
     assert seg.keyframes[0].y + seg.height <= 0.85 * 1920 + 1
     assert any("subtitles burned in" in note for note in plan.notes)
+
+
+def test_close_framing_centres_on_the_face_not_on_the_old_window():
+    plan = render.plan_edits(0, 10, [], [], aspect="9:16")
+    seg = CropSegment(start_s=0, end_s=10, width=1080, height=1920, strategy=Strategy.TRACK,
+                      keyframes=[CropKeyframe(t=0, x=0, y=0)])  # a phone video: the window is the whole frame
+    seg.subject_width, seg.subject_top, seg.subject_bottom, seg.subject_cx = 160.0, 0.15, 0.3, 0.62
+    path = CropPath(source_width=1080, source_height=1920, segments=[seg])
+    render.frame_closer(path, plan)
+    face_x = 0.62 * 1080
+    assert abs((seg.keyframes[0].x + seg.width / 2) - face_x) < 2  # the new window is centred on the face
+    assert abs(seg.subject_cx - 0.5) < 0.01
