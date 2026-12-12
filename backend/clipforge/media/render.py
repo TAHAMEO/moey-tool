@@ -379,9 +379,26 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
         # Split-screen crops each person itself; one plain segment only splits the pieces.
         return CropPath(source_width=info.width, source_height=info.height,
                         segments=[CropSegment(0.0, duration, info.width, info.height)])
-    if abs(src_ratio - out_w / out_h) < 0.02:
-        return centre_crop(info.width, info.height, duration, aspect_w=out_w, aspect_h=out_h)
     aw, ah = (9, 16) if plan.aspect == "9:16" else (1, 1) if plan.aspect == "1:1" else (16, 9)
+    if abs(src_ratio - out_w / out_h) < 0.02:
+        # Already the right shape (a phone video for a Short). 0.7.15: the source's own subtitles
+        # are still framed out and a far-away speaker still brought closer (before, the whole
+        # frame was always used: two sets of words on screen, a tiny speaker).
+        tracked = plan.close_framing and plan.aspect == "9:16"
+        path = None
+        if tracked:
+            try:
+                path = build_crop_path(mezzanine, start_s=plan.clip_start, end_s=plan.clip_end, transcript=transcript,
+                                       config=ReframeConfig(aspect_w=aw, aspect_h=ah, sample_fps=4.0))
+            except Exception as exc:  # noqa: BLE001 - reframing must never block a render
+                log.warning("Reframing failed (%s); using the whole frame", exc)
+        if path is None:
+            path = centre_crop(info.width, info.height, duration, aspect_w=out_w, aspect_h=out_h)
+        if tracked:
+            frame_closer(path, plan)
+        if plan.hide_source_subtitles and plan.burn_captions:
+            _hide_source_subtitles(mezzanine, path, plan)
+        return path
     try:
         path = build_crop_path(mezzanine, start_s=plan.clip_start, end_s=plan.clip_end, transcript=transcript,
                                config=ReframeConfig(aspect_w=aw, aspect_h=ah, sample_fps=4.0))

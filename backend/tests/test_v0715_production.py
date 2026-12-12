@@ -155,3 +155,15 @@ def test_an_um_is_found_on_the_waveform_between_the_words():
     assert 30 <= start < 60 and 100 <= end < 120  # the cut sits in the two quiets, the um inside it
     # an "uh" that runs straight into the next word has no clean cut: it stays
     assert cutpoints._hesitation_span(frames("S" * 30 + "." * 30 + "S" * 70), 25, 117, guard=6) is None
+
+
+def test_a_vertical_source_still_hides_its_subtitles(monkeypatch, tmp_path):
+    """A phone video that is already 9:16 used the whole frame, its own subtitles included."""
+    monkeypatch.setattr(render.ffmpeg_tools, "probe", lambda _p: SimpleNamespace(width=1080, height=1920, fps=30.0))
+    monkeypatch.setattr(source_subtitles, "detect_band", lambda *_a, **_k: 0.85)
+    plan = render.plan_edits(0, 10, [], [], aspect="9:16", burn_captions=True)
+    plan.close_framing = False
+    path = render.crop_path_for(tmp_path / "phone.mp4", plan, has_video=True)
+    seg = path.segments[0]
+    assert seg.keyframes[0].y + seg.height <= 0.85 * 1920 + 1
+    assert any("subtitles burned in" in note for note in plan.notes)
