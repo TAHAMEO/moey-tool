@@ -1,0 +1,6 @@
+{
+  "version": "0.8.0",
+  "installer": "ClipForge-Setup-0.8.0.exe",
+  "sha256": "be534857fe9222baaca5a81ec3a3841ddc9744d23d5d9df2f6ead8edce644d4b",
+  "notes": "Stop, pause and change a video while it is being made. Better clip choice, and a speech model made for Urdu. Ctrl+K, Settings search, Undo, What to do, a notification when work finishes, and an updater for the video downloader. A quicker app while videos are made."
+}

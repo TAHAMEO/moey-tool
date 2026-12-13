@@ -2,9 +2,10 @@
 # Builds the Windows installer (ClipForge-Setup-<version>.exe) with NSIS 3 — on Linux:
 #   sudo apt-get install -y nsis nodejs npm     then     installer/windows/build.sh [version]
 # (the version defaults to the VERSION file at the repository root).
-# The payload is CLIPFORGE's backend, the Windows scripts and docs (files tracked by git: no local
-# .env, data or build output), the web app built as a standalone Node.js server, plus
-# config/oauth-apps.json if you created one to build one-click Connect in (docs/ONE_CLICK_CONNECT.md).
+# The payload is CLIPFORGE's backend (without its tests and the clip evaluation set, which are for
+# development), the Windows scripts and docs (files tracked by git: no local .env, data or build
+# output), the web app built as a standalone Node.js server, plus config/oauth-apps.json if you
+# created one to build one-click Connect in (docs/ONE_CLICK_CONNECT.md).
 # Python, PostgreSQL, FFmpeg and Node.js are not packed in: setup downloads them, pinned by checksum.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,7 +16,7 @@ PAYLOAD="$BUILD/payload"
 rm -rf "$PAYLOAD"
 mkdir -p "$PAYLOAD"
 ( cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- backend installer/windows/scripts docs config deploy/oauth-relay \
-    README.md LICENSE* THIRD_PARTY_NOTICES* | grep -zv '^backend/tests/' | tar --null -T - -cf - ) | tar -xf - -C "$PAYLOAD"
+    README.md LICENSE* THIRD_PARTY_NOTICES* | grep -zvE '^backend/(tests|eval)/' | tar --null -T - -cf - ) | tar -xf - -C "$PAYLOAD"
 if [[ -f "$ROOT/config/oauth-apps.json" ]]; then
   echo "Including config/oauth-apps.json (one-click Connect for everyone using this build)"
   cp "$ROOT/config/oauth-apps.json" "$PAYLOAD/config/oauth-apps.json"

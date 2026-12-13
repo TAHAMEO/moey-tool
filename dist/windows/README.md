@@ -1,17 +1,41 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.7.0.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.8.0.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.7.0.exe.sha256`. The previous installer, `ClipForge-Setup-0.6.0.exe`, is
-  kept next to it (installing 0.7.0 over it keeps your videos and settings); older ones remain in the
-  git history.
+- SHA-256: see `ClipForge-Setup-0.8.0.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.0.exe` and
+  `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.8.0 over them keeps your videos and
+  settings); older ones remain in the git history.
+- `latest.json` names the newest installer and its SHA-256. CLIPFORGE's *new version* check reads it
+  from GitHub once a day (Settings → Advanced); it only shows a notice, and nothing is installed by itself.
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.8.0** was built with `installer/windows/build.sh 0.8.0` from the source in the commit that adds it (SHA-256
+be534857fe9222baaca5a81ec3a3841ddc9744d23d5d9df2f6ead8edce644d4b). Four parts; nothing that worked before
+was removed, and the new ways of making Shorts each have a setting that brings back the 0.7.0 way.
+**A quicker app while videos are made:** each clip's video is read once instead of three times, video work
+runs at a lower priority so clicks answer at once, job cards follow their videos over one live connection,
+the disk is checked for room before a download, and the database is backed up before an update changes it.
+**Stop, pause and change running work:** each video's card has × (Stop, within about 2 seconds, asks
+first), Pause and Resume, and *Change…* (clip count, lengths, captions, B-roll, language), which reuses
+what is already done; *Running work* in the menu lists the videos and jobs still going. **Choosing the clips:** the
+spoken language is found once per video; Urdu is recognised by *Urdu Whisper turbo* (13.6% of words wrong
+instead of 19.8% on our test, downloaded once, 3.2 GB, when an Urdu video first needs it); ask for the
+clips you want (*only the funny moments*); quick, one-minute and extended formats; *Why this clip*.
+**Small things that save time:** Ctrl+K, Settings search, *What to do* on errors, *Undo*, a notification
+when work finishes, *Clip this?* for a copied link, the new-version notice (this folder's `latest.json`)
+and *Update the downloader* (yt-dlp). Figures in `docs/TEST_RESULTS.md`. Checked on the web app packed in
+this installer, against the 0.8.0 API: all 13 menu pages open without an error, About and Settings →
+Advanced show 0.8.0, the time bar shows on a running video, Ctrl+K puts the matching page first and Enter
+opens it, the Settings search marks what matches, and a changed switch survives a reload. A database made
+and filled by 0.7.0 was backed up and then updated by 0.8.0's `clipforge migrate`, which the Windows app
+runs at every start, with every row kept (checked on Linux). The installer no longer carries the clip evaluation set, which is for development. Backend suite:
+780 passed, 6 skipped; frontend type check and production build pass.
 
 **0.7.0** was built with `installer/windows/build.sh 0.7.0` from commit 7e71579 (SHA-256
 c7a00dc36c53f9640c9cac5e03a23742d46509dc94b6dc95c7eee9c00745473c). Sharper and faster Shorts, nothing
