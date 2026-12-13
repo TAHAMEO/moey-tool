@@ -16,7 +16,8 @@ setting, so a creator can turn it off or choose another caption style.
 | New line = small motion | Each line pops in (88% → 100% in 90 ms) with a 60 ms fade | (part of the style) |
 | Never on a face | Captions sit at about 74% of the height; when a face is there they move below the chin, or above the head | Keep captions off faces |
 | Platform safe zone | Never in the bottom 20% (buttons, description) or the top 12% | (automatic) |
-| One set of captions | Subtitles already burned into the source are framed out | Hide subtitles that are already in the video |
+| One set of captions | Subtitles already burned into the source are framed out; on a "text on black" card that already shows the words, CLIPFORGE adds no captions | Hide subtitles that are already in the video |
+| Clean words | "um"/"uh" are never shown, even when they could not be cut from the audio. Everyday words ("take", "work", "well") are never coloured | Remove filler words |
 
 ## Framing and motion
 
@@ -25,6 +26,9 @@ setting, so a creator can turn it off or choose another caption style.
 - A far-away speaker (face less than 20% of the frame width) is brought closer, up to 1.43×,
   never past the point where the picture would get soft (the window keeps at least 70% of the
   source height). Setting: Frame far-away speakers closer.
+- A square source is widened to 4:5 over a blurred fill only when the speaker is large (face at
+  least 35% of the width); otherwise it is cropped to 9:16 around the face. A vertical source
+  keeps the face centred too.
 - Two people speaking one after another: the camera holds each person while they talk.
 - Jump cuts: pauses over 0.5 s and single "um"/"uh" words are removed; every cut changes the
   zoom a little (punch-in), so the picture changes every few seconds.
@@ -33,6 +37,9 @@ setting, so a creator can turn it off or choose another caption style.
 
 - The clip starts on a complete thought: openers like "however", "so", "لیکن", "तो" pull in
   the previous sentence.
+- Optional text hook (Settings > Clips > "Fix weak openings", off by default): a 2–5 word phrase taken from the clip
+  itself ("BORN IN 1978", "WHY DO 90% OF STARTUPS FAIL?"), shown just under the chin for the first
+  seconds. Small words never start or end it, and a stumble ("you you") is removed.
 - Clips are 20–59 s; the selector spreads its search over the whole video and never returns two
   clips that overlap more than 5%.
 

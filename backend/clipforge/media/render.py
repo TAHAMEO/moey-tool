@@ -79,6 +79,9 @@ class EditPlan:
     close_framing: bool = True
     #: 0.7.15: even out the voice before loudnorm, so clips reach the loudness target (VOICE_LEVELER).
     voice_leveling: bool = True
+    #: 0.7.15: leave "um"/"uh" out of the captions (they are often too short to cut cleanly from the
+    #: audio); set with clips.remove_filler_words.
+    caption_hide_hesitations: bool = False
     #: 0.7.15: the source's picture already shows the spoken words (a text card); set by the reframing step.
     source_shows_words: bool = False
     music: str | None = None
@@ -300,6 +303,14 @@ def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], wor
     return EditPlan(clip_start=min(float(s["start_s"]) for s in segments),
                     clip_end=max(float(s["end_s"]) for s in segments), keep=keep,
                     removed_silence_s=round(removed, 2), notes=notes, **options)
+
+
+#: Spoken hesitations, left out of captions when ``EditPlan.caption_hide_hesitations`` is on.
+HESITATIONS = {"um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "hmm", "mm"}
+
+
+def _norm_word(text: str) -> str:
+    return text.lower().strip(".,!?;:\"'…-— ")
 
 
 def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word]:
@@ -1010,12 +1021,14 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if has_video:
         snap_to_frames(plan, ffmpeg_tools.probe(mezzanine))
     out_words = remap_words(words, plan.keep)
+    cap_words = ([w for w in out_words if _norm_word(w.text) not in HESITATIONS]
+                 if plan.caption_hide_hesitations else out_words)
     subtitle_name = None
     cwd = None
     ass_path = None
     power_words: list[str] = []
-    if plan.burn_captions and out_words:
-        style = caption_style_for(plan, " ".join(w.text for w in out_words))
+    if plan.burn_captions and cap_words:
+        style = caption_style_for(plan, " ".join(w.text for w in cap_words))
         if split_layout(plan) is not None:
             # Split-screen: captions sit on the divider, never on either person's face.
             style = dataclasses.replace(style, margin_v_ratio=0.47)
@@ -1023,13 +1036,13 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         if style.animation in ("kinetic", "highlight", "signature"):
             from ..shorts import captions as scaptions
 
-            scores = plan.caption_power or scaptions.power_scores(" ".join(w.text for w in out_words))
+            scores = plan.caption_power or scaptions.power_scores(" ".join(w.text for w in cap_words))
             emphasis = scaptions.emphasis(scores, strict=style.animation == "signature")
-            for group in vcaptions.group_words(out_words, max_words=style.max_words):
+            for group in vcaptions.group_words(cap_words, max_words=style.max_words):
                 power_words += [group.words[i].text.strip(".,!?;:\"'") for i in emphasis([w.text for w in group.words])]
         placement = (caption_placement(plan, path, style.margin_v_ratio)
                      if has_video and split_layout(plan) is None and plan.caption_face_aware else None)
-        ass_path = vcaptions.write_ass(workspace / "captions.ass", out_words, style, width=out_w, height=out_h,
+        ass_path = vcaptions.write_ass(workspace / "captions.ass", cap_words, style, width=out_w, height=out_h,
                                        emphasis=emphasis, placement=placement)
         if style.font in ("Noto Naskh Arabic",):
             set_rtl(ass_path)

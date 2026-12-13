@@ -211,3 +211,11 @@ def test_frame_one_text_is_a_phrase_that_was_said_in_one_go():
     assert shook.shorten("Why do 90% of startups fail?") == "WHY DO 90% OF STARTUPS FAIL?"
     text = shook.shorten("One of the questions I always get from anybody is are you related?")
     assert text in "ONE OF THE QUESTIONS I ALWAYS GET FROM ANYBODY IS ARE YOU RELATED?"  # consecutive words
+
+
+def test_um_and_uh_are_left_out_of_the_captions_when_fillers_are_removed():
+    words = [{"text": t, "start": i * 0.4, "end": i * 0.4 + 0.3} for i, t in enumerate(["Uh,", "would", "you", "tell", "us"])]
+    kept = render.remap_words(words, [(0.0, 3.0)])
+    shown = [w.text for w in kept if render._norm_word(w.text) not in render.HESITATIONS]
+    assert shown == ["would", "you", "tell", "us"]
+    assert render.EditPlan.__dataclass_fields__["caption_hide_hesitations"].default is False

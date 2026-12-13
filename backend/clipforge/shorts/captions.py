@@ -23,6 +23,13 @@ WEAK_HOOK_WORDS = {"one", "first", "last", "number", "only", "how", "why", "best
 #: Never highlighted: channel talk and small verbs the stopword list doesn't cover.
 NEVER = {"will", "can", "could", "would", "shall", "may", "might", "must", "get", "got", "thing", "things", "video",
          "videos", "channel", "subscribe", "comment", "follow", "like", "link", "bell", "description", "today"}
+#: Everyday words that are only "rare" in a short source by chance: they get no rarity score.
+PLAIN = {"take", "make", "made", "tell", "told", "work", "part", "know", "knew", "think", "thought", "want", "need",
+         "said", "says", "come", "came", "give", "gave", "look", "looks", "seen", "keep", "kind", "sort", "much",
+         "many", "back", "still", "even", "every", "time", "times", "year", "years", "people", "person", "place",
+         "sure", "maybe", "always", "something", "anything", "everything", "someone", "anybody", "somebody", "little",
+         "pretty", "good", "great", "right", "there", "where", "about", "would", "could", "sitting", "talk", "talking",
+         "doing", "being", "having", "using", "used", "called", "different", "whole", "able", "around", "first"}
 
 
 def _norm(text: str) -> str:
@@ -47,7 +54,7 @@ def power_scores(text: str, *, keywords: list[str] | None = None, idf: dict[str,
         lo, hi = (min(known), max(known)) if known else (0.0, 1.0)
     scores: dict[str, float] = {}
     for tok in toks:
-        if tok in tu.STOPWORDS or tok in tu.FILLERS or tok in NEVER:
+        if tok in tu.STOPWORDS or tok in tu.FILLERS or tok in NEVER or tok in tu.DISCOURSE:
             scores[tok] = 0.0
             continue
         score = 0.0
@@ -59,7 +66,7 @@ def power_scores(text: str, *, keywords: list[str] | None = None, idf: dict[str,
             score = max(score, 0.85)
         if tok in tu.HOOK_WORDS:
             score = max(score, 0.45 if tok in WEAK_HOOK_WORDS else 0.7)
-        if len(tok) > 3:
+        if len(tok) > 3 and tok not in PLAIN:
             if idf and tok in idf and hi > lo:
                 rarity = (idf[tok] - lo) / (hi - lo)
             else:
