@@ -35,7 +35,10 @@ Advanced show 0.8.0, the time bar shows on a running video, Ctrl+K puts the matc
 opens it, the Settings search marks what matches, and a changed switch survives a reload. A database made
 and filled by 0.7.0 was backed up and then updated by 0.8.0's `clipforge migrate`, which the Windows app
 runs at every start, with every row kept (checked on Linux). The installer no longer carries the clip evaluation set, which is for development. Backend suite:
-780 passed, 6 skipped; frontend type check and production build pass.
+780 passed, 6 skipped; frontend type check and production build pass. The *Windows installer* workflow on
+real Windows Server 2022 and 2025 ([run 49078971983](https://github.com/TAHAMEO/moey-tool/actions/runs/49078971983))
+passed every check: install, start, update, uninstall, the Edge click-through, the real-platform check and
+the spoken-video pipeline.
 
 **0.7.0** was built with `installer/windows/build.sh 0.7.0` from commit 7e71579 (SHA-256
 c7a00dc36c53f9640c9cac5e03a23742d46509dc94b6dc95c7eee9c00745473c). Sharper and faster Shorts, nothing
