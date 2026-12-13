@@ -36,6 +36,7 @@ from ..vendor.autoclip.reframe.croppath import (
     segment_crop_filter,
 )
 from ..vendor.autoclip.transcript import Word
+from . import colour as colourlib
 from . import cutpoints, ffmpeg_tools, hardware
 
 log = logging.getLogger(__name__)
@@ -100,6 +101,9 @@ class EditPlan:
     smooth_camera: bool = False
     #: Encoding on the processor (clips.render_quality): "best" (x264 medium, CRF 18) or "balanced".
     render_quality: str = "balanced"
+    #: Standard BT.709 colour (clips.standard_colour, media/colour.py): the Short is tagged BT.709, and an
+    #: edit copy or B-roll file in other colours (an HDR video prepared by 0.8.0) is converted on the way.
+    standard_colour: bool = False
     #: Framing for a source whose shape is far from the output's (clips.framing): "fill" crops to
     #: fill the frame, "fit" shows the whole frame over a blurred fill, "auto" gives square and
     #: close-up shots a wider (4:5) window over a blurred fill so the person is not over-zoomed.
@@ -546,12 +550,15 @@ def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int
 
 
 def broll_chain(parts: list[str], current: str, placements: list[dict], indices: list[int], out_w: int,
-                out_h: int, *, fps: str | float = FPS) -> str:
+                out_h: int, *, fps: str | float = FPS, filters: list[str] | None = None) -> str:
     """B-roll cutaways over the edit (the dialogue audio is untouched): each library clip is
-    scaled to cover the frame, retimed to its slot and shown only during it."""
+    scaled to cover the frame, retimed to its slot and shown only during it. ``filters``: each clip's
+    conversion to standard colour ("" when it needs none)."""
     for n, (raw, index) in enumerate(zip(placements, indices, strict=True)):
         a, b = float(raw["start"]), float(raw["end"])
-        parts.append(f"[{index}:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+        convert = filters[n] if filters and n < len(filters) and filters[n] else ""
+        parts.append(f"[{index}:v]{convert + ',' if convert else ''}"
+                     f"scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,"
                      f"crop={out_w}:{out_h},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
         parts.append(f"{current}[br{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bo{n}]")
         current = f"[bo{n}]"
@@ -576,10 +583,12 @@ def _smooth_crop(plan: EditPlan, segment: CropSegment, path: CropPath, interpola
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
-                      source_fps: float | None = None) -> tuple[str, str]:
+                      source_fps: float | None = None, colour_filter: str | None = None,
+                      broll_filters: list[str] | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
-    mezzanine's frame rate (motion interpolation only applies above it)."""
+    mezzanine's frame rate (motion interpolation only applies above it). ``colour_filter`` converts the
+    mezzanine's picture to standard colour, ``broll_filters`` each B-roll file's (media/colour.py)."""
     out_w, out_h = RATIOS[plan.aspect]
     fps = _rate(plan.fps)
     pieces = _pieces(plan, path)
@@ -594,7 +603,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     total = sum(pb - pa for pa, pb, _ in pieces)
     for n, (pa, pb, seg) in enumerate(pieces):
         if has_video:
-            trim = f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-STARTPTS"
+            trim = f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-STARTPTS" + (f",{colour_filter}" if colour_filter else "")
             if split_layout(plan) is not None:  # the layout replaces single-subject framing
                 parts += split_piece_chain(f"{trim},{rate}", n, split_layout(plan), out_w, out_h, fps)
             elif seg.fit:
@@ -664,7 +673,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         parts.append(f"[vstill]trim=start={t0:.3f}:duration=0.2,setpts=PTS-STARTPTS[still]")
         current = "[vmain]"
     if has_video and broll_indices:
-        current = broll_chain(parts, current, plan.broll, broll_indices, out_w, out_h, fps=fps)
+        current = broll_chain(parts, current, plan.broll, broll_indices, out_w, out_h, fps=fps, filters=broll_filters)
     fade_out_at = max(0.0, total - plan.fade_s - 0.05)
     fades = ([f"fade=t=in:st=0:d={plan.fade_s}"] if plan.fade_in else []) + \
         ([f"fade=t=out:st={fade_out_at:.3f}:d={plan.fade_s}"] if plan.fade_out else [])
@@ -865,10 +874,20 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             broll_indices.append(next_index)
             next_index += 1
     source_fps = (info or ffmpeg_tools.probe(mezzanine)).fps if has_video and plan.interpolate else None
+    colour_filter, colour_tags, broll_filters, converted = None, [], [], None
+    if has_video and plan.standard_colour:
+        colour_filter, standard, converted = colourlib.to_standard(info or ffmpeg_tools.probe(mezzanine), mezzanine)
+        colour_tags = colourlib.BT709_TAGS if standard else []
+        if converted:
+            plan.notes.append(f"Colours converted to standard BT.709 while rendering ({converted})")
+        elif not standard:
+            plan.notes.append("The video's colours could not be converted to standard BT.709 (FFmpeg lacks zscale)")
+        broll_filters = [colourlib.to_standard(None, Path(b["path"]))[0] or "" for b in plan.broll]
     graph, audio_label = build_filtergraph(plan, path, has_video=has_video, has_audio=has_audio,
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
                                            music_index=music_index, still_at=still_at if want_still else None,
-                                           broll_indices=broll_indices, source_fps=source_fps)
+                                           broll_indices=broll_indices, source_fps=source_fps,
+                                           colour_filter=colour_filter, broll_filters=broll_filters)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
     if audio_label:
@@ -876,7 +895,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     # No metadata from the source (a phone's location, its software, chapters): the edit copy can be
     # the original file itself since 0.8.0 (smart_source.py), and a Short must not carry them.
     tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
-            "-map_metadata", "-1", "-map_chapters", "-1",
+            "-map_metadata", "-1", "-map_chapters", "-1", *colour_tags,
             "-t", f"{plan.output_duration + 0.05:.3f}", str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)
@@ -911,6 +930,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "music": bool(music_index is not None),
         "watermark": bool(watermark_index is not None),
         "loudness_target": plan.loudness_lufs,
+        "colour": {"standard": bool(colour_tags), "converted": converted} if has_video and plan.standard_colour else None,
         "encoder": encoder.label if encoder else ("Processor (x264, best quality)" if plan.render_quality == "best"
                                                   else "Processor (x264)"),
         "smooth_camera": bool(plan.smooth_camera and has_video and split_layout(plan) is None and any(

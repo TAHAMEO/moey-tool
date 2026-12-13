@@ -107,8 +107,10 @@ def frame_rate_is_constant(src: Path, fps: float, *, packets: int = CFR_SAMPLE_P
     return all(abs(gap - step) <= CFR_TOLERANCE * step for gap in gaps)
 
 
-def can_copy(src: Path, info: ProbeResult) -> CopyCheck:
-    """Whether the original video stream can be the edit copy as it is (and why not)."""
+def can_copy(src: Path, info: ProbeResult, *, standard_colour: bool = False) -> CopyCheck:
+    """Whether the original video stream can be the edit copy as it is (and why not). With
+    ``standard_colour`` (Settings → Clips, 0.8.1) a picture whose colours must be converted to standard
+    BT.709 (HDR, wide colour, BT.601, full range: media/colour.py) is re-encoded instead."""
     if not info.has_video:
         return CopyCheck(False, "no video")
     if not info.has_audio:
@@ -130,6 +132,11 @@ def can_copy(src: Path, info: ProbeResult) -> CopyCheck:
         return CopyCheck(False, f"H.264 profile {stream.get('profile')}")
     if stream.get("field_order") not in (None, "", "progressive", "unknown"):
         return CopyCheck(False, "interlaced")
+    if standard_colour:
+        from .colour import describe_stream
+
+        if (colours := describe_stream(stream)) is not None:
+            return CopyCheck(False, f"{colours}, converted to standard colour")
     sar = stream.get("sample_aspect_ratio") or "1:1"
     if sar not in ("1:1", "0:1", "N/A"):
         return CopyCheck(False, f"non-square pixels ({sar})")

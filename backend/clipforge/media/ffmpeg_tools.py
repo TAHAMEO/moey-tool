@@ -51,6 +51,12 @@ class ProbeResult:
     rotation: int
     format_name: str
     bit_rate: int | None
+    #: The picture's colour (ffprobe's names; None when the file does not say): media/colour.py.
+    pix_fmt: str | None
+    color_range: str | None
+    color_space: str | None
+    color_transfer: str | None
+    color_primaries: str | None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -58,7 +64,7 @@ class ProbeResult:
 
 def probe_from(saved: dict | None) -> ProbeResult | None:
     """A probe saved with a stored file (``MediaAsset.info["probe"]``), or None when there is none or
-    it is from an older version (the caller then probes the file)."""
+    it is from an older version (the caller then probes the file; 0.8.0 and older saved no colour)."""
     if not isinstance(saved, dict):
         return None
     try:
@@ -103,6 +109,11 @@ def probe(path: Path) -> ProbeResult:
         rotation=rotation,
         format_name=fmt.get("format_name", ""),
         bit_rate=int(fmt["bit_rate"]) if fmt.get("bit_rate", "").isdigit() else None,
+        pix_fmt=video.get("pix_fmt") if video else None,
+        color_range=video.get("color_range") if video else None,
+        color_space=video.get("color_space") if video else None,
+        color_transfer=video.get("color_transfer") if video else None,
+        color_primaries=video.get("color_primaries") if video else None,
     )
 
 
@@ -131,28 +142,59 @@ def validate_source(info: ProbeResult) -> None:
         raise MediaError("Video resolution is above 8K and not supported.", code="too_large")
 
 
-def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None, cancelled=None) -> ProbeResult:
-    """Normalise untrusted media into a safe, edit-friendly MP4 (or M4A)."""
+def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None, cancelled=None,
+                   standard_colour: bool = False, report: dict | None = None) -> ProbeResult:
+    """Normalise untrusted media into a safe, edit-friendly MP4 (or M4A). With ``standard_colour`` the
+    picture is also made standard BT.709 (HDR tone-mapped, media/colour.py); ``report`` then gets
+    ``colour`` (what was converted) or ``colour_failed`` (the conversion failed: made the 0.8.0 way)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     if info.has_video:
         # The source's own frame rate, up to 60 (above that, every other frame is dropped): a 25 or
         # 60 fps video keeps its motion instead of being forced to 30 (which made it judder).
         fps = min(MAX_MEZZANINE_FPS, info.fps or 30.0) if (info.fps or 0) > 1 else 30.0
-        # At most 1080 on the SHORT side: 4K -> 1920x1080 and a vertical 1080x1920 stays Full HD (capping
-        # the height made it 608x1080, then blown back up for the Short). Even sizes for yuv420p.
-        vf = ("scale='if(gt(min(iw,ih),1080),if(gt(iw,ih),-2,1080),trunc(iw/2)*2)'"
-              ":'if(gt(min(iw,ih),1080),if(gt(iw,ih),1080,-2),trunc(ih/2)*2)':flags=lanczos,"
-              f"fps={fps:.3f},format=yuv420p,setsar=1")
-        from . import hardware
+        from . import colour, hardware
 
-        def build(video: list[str]) -> list[str]:
-            return [*SAFE_INPUT, "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf, *video,
-                    "-g", str(round(fps * 2)), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-                    "-movflags", "+faststart", "-map_metadata", "-1", "-sn", "-dn", str(dest)]
+        needed = None
+        if standard_colour:
+            needed = colour.conversion(info, peak_nits=colour.hdr_peak_nits(src) if colour.hdr_kind(info) == "PQ" else None)
+        convert = needed if needed is None or not needed.filters or colour.can_convert() else None
+        if report is not None and needed is not None and convert is None:
+            report["colour_failed"] = needed.reason
 
-        # On the graphics card when it works (redone on the processor if it fails there).
-        hardware.run_encode(build, run=run, kind="mezzanine", duration_s=info.duration_s, on_progress=on_progress,
-                            cancelled=cancelled)
+        def vf(conv) -> str:
+            # At most 1080 on the SHORT side: 4K -> 1920x1080 and a vertical 1080x1920 stays Full HD (capping
+            # the height made it 608x1080, then blown back up for the Short). Even sizes for yuv420p. The
+            # colours are converted after resizing (less to convert).
+            return ("scale='if(gt(min(iw,ih),1080),if(gt(iw,ih),-2,1080),trunc(iw/2)*2)'"
+                    ":'if(gt(min(iw,ih),1080),if(gt(iw,ih),1080,-2),trunc(ih/2)*2)':flags=lanczos"
+                    f"{conv.scale_options if conv else ''},fps={fps:.3f},"
+                    f"{conv.filters if conv and conv.filters else 'format=yuv420p'},setsar=1")
+
+        def encode(conv, tags: list[str]) -> None:
+            def build(video: list[str]) -> list[str]:
+                return [*SAFE_INPUT, "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf(conv), *video, *tags,
+                        "-g", str(round(fps * 2)), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                        "-movflags", "+faststart", "-map_metadata", "-1", "-sn", "-dn", str(dest)]
+
+            # On the graphics card when it works (redone on the processor if it fails there).
+            hardware.run_encode(build, run=run, kind="mezzanine", duration_s=info.duration_s, on_progress=on_progress,
+                                cancelled=cancelled)
+
+        # Tagged BT.709 when it is: standard already, or converted (a video that could not be converted
+        # keeps its own tags, as before 0.8.1).
+        standard = standard_colour and (needed is None or convert is not None)
+        try:
+            encode(convert, colour.BT709_TAGS if standard else [])
+        except MediaError as exc:
+            if convert is None:
+                raise
+            log.warning("Converting the colours of %s (%s) failed; preparing it without: %s", src.name, convert.reason, exc)
+            if report is not None:
+                report["colour_failed"] = convert.reason
+            convert = None
+            encode(None, [])  # the 0.8.0 way
+        if report is not None and convert is not None:
+            report["colour"] = convert.reason
         return probe(dest)
     args = [*SAFE_INPUT, "-i", str(src), "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
             "-ac", "2", "-map_metadata", "-1", str(dest)]

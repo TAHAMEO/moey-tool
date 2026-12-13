@@ -74,10 +74,11 @@ def best_frame_time(video: Path, start_s: float, end_s: float, *, scene_cuts: li
     return round(best_t, 3)
 
 
-def extract_frame(video: Path, t: float, dest: Path) -> Path:
+def extract_frame(video: Path, t: float, dest: Path, *, vf: str | None = None) -> Path:
+    """One frame of ``video`` at ``t`` as a JPEG (``vf``: filters for it, such as a colour conversion)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{t:.3f}", "-i", str(video),
-                    "-frames:v", "1", "-q:v", "2", str(dest)], check=True, timeout=120)
+                    *(["-vf", vf] if vf else []), "-frames:v", "1", "-q:v", "2", str(dest)], check=True, timeout=120)
     return dest
 
 

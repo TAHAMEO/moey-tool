@@ -71,6 +71,7 @@ def main() -> int:
             traceback.print_exc(limit=3)
     failed += stage3_check(work, mez, words, silences)
     failed += quality_check_q1(work, src, mez, words, silences)
+    failed += colour_check(work)
     print("live:", live_check(work, src))
     return 1 if failed or hardware_failed else 0
 
@@ -160,6 +161,66 @@ def quality_check_q1(work: Path, src: Path, mez: Path, words: list[dict], silenc
     except Exception:  # noqa: BLE001 - report everything
         failed += 1
         print("render square: FAILED")
+        traceback.print_exc(limit=3)
+    return failed
+
+
+def colour_check(work: Path) -> int:
+    """0.8.1 standard colour with the shipped FFmpeg: an HLG video (made here from a standard one, mastered
+    as ITU-R BT.2408 asks) becomes a BT.709 edit copy that looks like the standard original (SSIM, against
+    the 0.8.0 way), and a 90 fps Short made from it is tagged BT.709, as is its 60 fps upload copy.
+    Returns the number of failures."""
+    import re
+
+    from clipforge.media import colour, ffmpeg_tools, render
+
+    if not colour.can_convert():
+        print("colour: FAILED - this FFmpeg lacks zscale or tonemap")
+        return 1
+    ref, hlg = work / "colour_ref.mp4", work / "colour_hlg.mp4"
+    tags_hlg = ["-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc", "-color_range", "tv"]
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=4",
+                    "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=48000:duration=4",
+                    "-vf", "lutyuv=y=16+(val-16)*0.55", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10",
+                    "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+                    "-color_range", "tv", "-c:a", "aac", "-shortest", str(ref)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(ref), "-vf",
+                    ("zscale=tin=bt709:min=bt709:pin=bt709:rin=tv:t=linear,format=gbrpf32le,"
+                     "zscale=p=bt2020:t=arib-std-b67:m=bt2020nc:r=tv:npl=203,format=yuv420p10le"),
+                    "-c:v", "libx265", "-preset", "ultrafast", "-crf", "10", "-x265-params", "log-level=error",
+                    *tags_hlg, "-c:a", "copy", str(hlg)], check=True)
+
+    def ssim(a: Path) -> float:
+        out = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(a), "-i", str(ref), "-lavfi",
+                              "[0:v][1:v]ssim", "-f", "null", "-"], capture_output=True, text=True, check=True).stderr
+        return float(re.search(r"All:([0-9.]+)", out).group(1))
+
+    def tags(info) -> tuple:
+        return info.color_primaries, info.color_transfer, info.color_space, info.color_range
+
+    failed = 0
+    report: dict = {}
+    try:
+        new = ffmpeg_tools.make_mezzanine(hlg, work / "colour_new.mp4", ffmpeg_tools.probe(hlg), standard_colour=True,
+                                          report=report)
+        ffmpeg_tools.make_mezzanine(hlg, work / "colour_old.mp4", ffmpeg_tools.probe(hlg))  # the 0.8.0 way
+        s_new, s_old = ssim(work / "colour_new.mp4"), ssim(work / "colour_old.mp4")
+        ok = report == {"colour": "HDR (HLG)"} and tags(new) == ("bt709", "bt709", "bt709", "tv") and s_new > s_old + 0.04
+        print(f"colour hlg edit copy: {'OK' if ok else 'FAILED'} {report} SSIM vs the standard original "
+              f"{s_new:.4f} (0.8.0 way {s_old:.4f}) tags={tags(new)}")
+        failed += 0 if ok else 1
+        plan = render.plan_edits(0.5, 3.5, [], [], remove_silences=False, aspect="9:16", burn_captions=False, fps=90.0)
+        plan.standard_colour = True
+        out = work / "colour_short.mp4"
+        decisions = render.render(work / "colour_new.mp4", plan, [], out, work / "wc", has_video=True, has_audio=True)
+        short = ffmpeg_tools.probe(out)
+        copy = ffmpeg_tools.probe(ffmpeg_tools.limit_frame_rate(out, work / "colour_short_60.mp4", 60.0))
+        ok = tags(short) == tags(copy) == ("bt709", "bt709", "bt709", "tv") and decisions["colour"]["standard"]
+        print(f"colour short: {'OK' if ok else 'FAILED'} tags={tags(short)} 60 fps upload copy={tags(copy)}")
+        failed += 0 if ok else 1
+    except Exception:  # noqa: BLE001 - report everything
+        failed += 1
+        print("colour: FAILED")
         traceback.print_exc(limit=3)
     return failed
 

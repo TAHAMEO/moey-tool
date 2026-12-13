@@ -264,7 +264,10 @@ def test_shapes_that_need_faces_and_saved_probes():
     assert not render.needs_faces(SimpleNamespace(width=None, height=None), "9:16")
     saved = {"duration_s": 10.0, "has_video": True, "has_audio": True, "width": 1280, "height": 720, "fps": 30.0,
              "video_codec": "h264", "audio_codec": "aac", "rotation": 0, "format_name": "mp4", "bit_rate": 1}
-    assert ffmpeg_tools.probe_from(saved) == ffmpeg_tools.ProbeResult(**saved)
+    colours = {"pix_fmt": "yuv420p", "color_range": "tv", "color_space": "bt709", "color_transfer": "bt709",
+               "color_primaries": "bt709"}
+    assert ffmpeg_tools.probe_from({**saved, **colours}) == ffmpeg_tools.ProbeResult(**saved, **colours)
+    assert ffmpeg_tools.probe_from(saved) is None  # saved by 0.8.0, without the colours: probed again
     assert ffmpeg_tools.probe_from({"duration_s": 1.0}) is None  # saved by an older version
     assert ffmpeg_tools.probe_from(None) is None
 

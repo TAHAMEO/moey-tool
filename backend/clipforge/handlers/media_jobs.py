@@ -34,7 +34,7 @@ from ..db.models import (
 )
 from ..ingestion import acquire as acq
 from ..jobs.registry import Cancelled, JobContext, PermanentError, RetryableError, handler
-from ..media import analysis, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
+from ..media import analysis, colour, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
 from ..services import app_settings
 from ..storage import asset_present, get_storage, space
 from ..vendor.autoclip import ffmpeg as vff
@@ -214,12 +214,22 @@ def prepare_job(ctx: JobContext) -> dict:
     proxy_path = _writable(proxy_key) if proxy_key else None
     asr_key = f"{base}/asr.wav"
     asr_path = _writable(asr_key)
+    standard_colour = bool(_clips_setting("standard_colour", True))
+    colour_report: dict = {}
     try:
-        mez_info, prepared_by = _prepare_copy(ctx, src, info, mez_path, proxy_path, asr_path), "copy"
+        mez_info, prepared_by = _prepare_copy(ctx, src, info, mez_path, proxy_path, asr_path,
+                                              standard_colour=standard_colour), "copy"
         if mez_info is None:  # the classic way: re-encode the edit copy, then proxy and speech audio from it
             prepared_by = "encode"
             mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.stopping,
-                                                   on_progress=lambda f: ctx.progress(0.1 + 0.6 * f))
+                                                   on_progress=lambda f: ctx.progress(0.1 + 0.6 * f),
+                                                   standard_colour=standard_colour, report=colour_report)
+            if colour_report.get("colour"):
+                ctx.event(f"Colours converted to standard BT.709: {colour_report['colour']}", stage="prepare",
+                          data=colour_report)
+            elif colour_report.get("colour_failed"):
+                ctx.event(f"The colours ({colour_report['colour_failed']}) could not be converted, so they are kept "
+                          "as they are (the 0.8.0 way)", stage="prepare", data=colour_report)
             if mez_info.has_video and proxy_path:
                 ffmpeg_tools.make_proxy(mez_path, proxy_path, mez_info.duration_s, cancelled=ctx.stopping)
             ffmpeg_tools.extract_asr_audio(mez_path, asr_path, mez_info.duration_s, cancelled=ctx.stopping)
@@ -244,7 +254,8 @@ def prepare_job(ctx: JobContext) -> dict:
         db.flush()
         _asset(db, kind="mezzanine", key=mez_key, source_id=source_id, mime="video/mp4" if mez_info.has_video else "audio/mp4",
                path=mez_path, duration_s=mez_info.duration_s, width=mez_info.width, height=mez_info.height,
-               info={"probe": mez_info.to_dict(), "original_probe": info.to_dict(), "prepared_by": prepared_by})
+               info={"probe": mez_info.to_dict(), "original_probe": info.to_dict(), "prepared_by": prepared_by,
+                     **({"colour": colour_report} if colour_report else {})})
         if proxy_key:
             _asset(db, kind="proxy", key=proxy_key, source_id=source_id, mime="video/mp4", path=_local(proxy_key))
         _asset(db, kind="asr_audio", key=asr_key, source_id=source_id, mime="audio/wav", path=asr_path,
@@ -262,7 +273,7 @@ def prepare_job(ctx: JobContext) -> dict:
 
 
 def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: Path | None,
-                  asr_path: Path):
+                  asr_path: Path, *, standard_colour: bool = True):
     """Settings → Clips → "Keep the original picture": copy an edit-ready original instead of
     re-encoding it (media/smart_source.py). ``None`` when the classic way must be used."""
     from ..media import smart_source
@@ -272,7 +283,7 @@ def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: 
     if mode != "smart":
         return None
     try:
-        check = smart_source.can_copy(src, info)
+        check = smart_source.can_copy(src, info, standard_colour=standard_colour)
     except Exception as exc:  # noqa: BLE001 - a stalled or failing ffprobe: the classic way still works
         log.info("Could not check the original for copying, re-encoding instead: %s", exc)
         ctx.event("Preparing with a fresh encode: the video could not be checked for copying", stage="prepare")
@@ -853,6 +864,7 @@ def render_job(ctx: JobContext) -> dict:
         else:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
+        plan.standard_colour = clips_cfg.standard_colour
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:
@@ -923,7 +935,10 @@ def render_job(ctx: JobContext) -> dict:
         _commit(thumb_key, thumb_path)
         landscape_key = None
         if paths["has_video"] and aspect != "16:9":
-            src_frame = thumbnails.extract_frame(paths["mezzanine"], best_src_t, work / f"{slug}_src.jpg")
+            # An edit copy made by 0.8.0 from an HDR video is converted to standard colour here too.
+            src_frame = thumbnails.extract_frame(paths["mezzanine"], best_src_t, work / f"{slug}_src.jpg",
+                                                 vf=colour.to_standard(info, paths["mezzanine"])[0]
+                                                 if clips_cfg.standard_colour and info is not None else None)
             landscape_key = f"{base_key}/{slug}_yt_thumb.jpg"
             thumbnails.compose(src_frame, _writable(landscape_key), size=(1280, 720),
                                text=options.get("thumbnail_text") or hook, accent=brand.accent_color)
