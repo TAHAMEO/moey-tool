@@ -72,6 +72,7 @@ def main() -> int:
     failed += stage3_check(work, mez, words, silences)
     failed += quality_check_q1(work, src, mez, words, silences)
     failed += colour_check(work)
+    failed += stabilize_check(work)
     print("live:", live_check(work, src))
     return 1 if failed or hardware_failed else 0
 
@@ -221,6 +222,69 @@ def colour_check(work: Path) -> int:
     except Exception:  # noqa: BLE001 - report everything
         failed += 1
         print("colour: FAILED")
+        traceback.print_exc(limit=3)
+    return failed
+
+
+def stabilize_check(work: Path) -> int:
+    """0.8.1 steady picture with the shipped FFmpeg: it has vid.stab, a still picture shaken by hand-like
+    movement is measured as shaky, and its 9:16 Short is stabilized (shake measured again on the Short,
+    against the same Short unstabilized) with no black edge; a steady one is left alone. Returns the
+    number of failures."""
+    import numpy as np
+
+    from clipforge.media import clipscan, ffmpeg_tools, render, stabilize
+
+    if not stabilize.available():
+        print("stabilize: FAILED - this FFmpeg lacks vid.stab (vidstabdetect, vidstabtransform)")
+        return 1
+    picture = "color=c=gray:s=960x540:r=30:d=4,noise=alls=100:allf=u,gblur=sigma=2,eq=contrast=8"
+    windows = {"shaky": "crop=640:360:x='160+7*sin(2*PI*t*2.3)+3*sin(2*PI*t*5.1+0.5)'"
+                        ":y='90+5*sin(2*PI*t*1.9+1)+3*sin(2*PI*t*4.3)'",
+               "steady": "crop=640:360:160:90"}
+
+    def shake(path: Path) -> float:
+        info = ffmpeg_tools.probe(path)
+        return stabilize.measure(path, start=0.0, end=info.duration_s, info=info).level
+
+    def darkest_edge(path: Path) -> float:
+        info = ffmpeg_tools.probe(path)
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", "format=gray", "-f", "rawvideo", "-"],
+                             capture_output=True, check=True).stdout
+        frames = np.frombuffer(raw, np.uint8).reshape(-1, info.height, info.width).astype(float)[15:-15]  # no fades
+        return min(float(s.mean(axis=(1, 2)).min()) for s in (frames[:, :, :3], frames[:, :, -3:], frames[:, :3, :],
+                                                              frames[:, -3:, :]))
+
+    failed = 0
+    try:
+        results = {}
+        for name, window in windows.items():
+            src = work / f"stab_{name}.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i",
+                            "sine=frequency=220:sample_rate=48000:duration=4", "-vf", f"{window},format=yuv420p",
+                            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-c:a", "aac", "-shortest",
+                            str(src)], check=True)
+            for on in (False, True):
+                clipscan.clear_cache()
+                plan = render.plan_edits(0.0, 4.0, [], [], remove_silences=False, aspect="9:16", burn_captions=False,
+                                         fade_in=False)
+                plan.stabilize = on
+                out = work / f"stab_{name}_{'on' if on else 'off'}.mp4"
+                decisions = render.render(src, plan, [], out, work / "ws", has_video=True, has_audio=True)
+                results[name, on] = (decisions["stabilize"], shake(out), darkest_edge(out))
+        steady_on, shaky_on = results["steady", True][0], results["shaky", True][0]
+        before, after, edge = results["shaky", False][1], results["shaky", True][1], results["shaky", True][2]
+        ok = bool(shaky_on["stabilized"]) and after < 0.35 * before and edge > 60
+        print(f"stabilize shaky: {'OK' if ok else 'FAILED'} shake of the Short {before:.3f}% -> {after:.3f}% "
+              f"(measured {shaky_on['shake']}%, margin {shaky_on['margin_px']} px, zoom {shaky_on['zoom']}) "
+              f"darkest edge {edge:.0f}")
+        failed += 0 if ok else 1
+        ok = steady_on["stabilized"] is False and steady_on["reason"] == "steady"
+        print(f"stabilize steady: {'OK' if ok else 'FAILED'} shake {steady_on['shake']}% left as it is")
+        failed += 0 if ok else 1
+    except Exception:  # noqa: BLE001 - report everything
+        failed += 1
+        print("stabilize: FAILED")
         traceback.print_exc(limit=3)
     return failed
 

@@ -493,6 +493,25 @@ Also new, with nothing to set:
 - Long videos: the search for clips covers the whole video, every 10 minutes of it alike (before, on a
   3-hour talk it could stop around the 90-minute mark).
 
+### Better picture (0.8.1)
+
+Two switches in *Settings → Clips & editing*, both on; turning one off brings back the way 0.8.0 worked.
+Measured figures are in [TEST_RESULTS.md](TEST_RESULTS.md).
+
+- **Standard colour for every Short** — videos from phones that film in HDR (HLG or HDR10) no longer make
+  grey, washed-out Shorts: their colours and brightness are converted to the standard every app and
+  phone shows (BT.709), and so are wide-colour, older TV-standard and full-range videos. Every Short
+  says it is BT.709, so phones and players show it as it was made. Only videos that need converting
+  take longer to prepare. If a conversion fails, the video is prepared as in 0.8.0 and the job log
+  says so.
+- **Steady shaky video** — each clip's camera shake is measured first. A shaky handheld clip is
+  stabilized, and its picture comes a little closer (5–12% in our tests): it is cropped once, never
+  twice, so it loses no more detail than that. Steady clips, fast pans and walks are left exactly as
+  they are (stabilizing a pan would fight it and still leave most of it). Only shaky clips take longer
+  to render (12 seconds of video: about 5 seconds more). The job's details say what was measured and
+  done (*Stabilized: shake 2.10% of the picture, about 0.11% left*); a clip that can't be stabilized is
+  rendered without it.
+
 ### Stop, pause and change running work (0.8.0)
 
 Every video's card in Brain Chat has its own buttons, and the chat box is never blocked by running

@@ -4,6 +4,84 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Picture quality (2026-12-13, 0.8.1, part D)
+
+Measured on the same 4 vCPU build machine, no GPU, with the FFmpeg 6.1 of Ubuntu 24.04. The Windows app's
+FFmpeg (gyan.dev 6.0 *essentials*, from `ffmpeg-binaries` 1.1.0) was checked for the same filters: it has
+`zscale`, `tonemap` and vid.stab; the Windows render check (`installer/windows/tests/render_check.py`) now
+runs both checks below with it.
+
+**Standard colour (D1).** HDR phone videos used to make grey, washed-out Shorts: the edit copy kept HLG or PQ
+pixel values in 8 bits under HDR tags. Two SDR phone videos (a 1080×1920 concert and a 1280×720 kitchen video,
+6 s each) were turned into HLG and PQ (white at 203 cd/m², as ITU-R BT.2408 asks), then made into edit copies
+the 0.8.0 way and the 0.8.1 way, and compared with the SDR original:
+
+| Video | 0.8.0: SSIM, brightness, colour | 0.8.1: SSIM, brightness, colour | The original |
+|---|---|---|---|
+| Concert, HLG | 0.984, 76.1, 14.2 | **0.990, 82.9, 20.6** | 83.4, 20.7 |
+| Concert, PQ | 0.963, 78.9, 8.8 | **0.989, 82.9, 20.7** | |
+| Kitchen, HLG | 0.988, 126.7, 6.8 | **0.994, 141.8, 10.6** | 141.8, 10.7 |
+| Kitchen, PQ | 0.962, 112.9, 3.7 | **0.993, 141.8, 10.6** | |
+
+Brightness is the mean of Y in 8-bit steps, colour the mean saturation (FFmpeg `signalstats`). Every Short is
+now tagged BT.709 (also its 60 fps upload copy); an HDR edit copy made by 0.8.0 is converted while rendering,
+and so are HDR B-roll files. The conversion costs time only for videos that need it: the concert's edit copy
+took 17–19 s instead of 10–13 s, the kitchen video's 3.3–4.0 s instead of 1.8–2.4 s (each twice, while the
+test suite used the machine). `tests/test_colour.py`: 8 passed (an HLG test video's edit copy against its SDR
+original, a failing conversion falling back to the 0.8.0 edit copy, the tags of every Short).
+
+**Steady picture (D2).** The shake is measured first, on the small frames the one read of the clip already
+decodes: the move from frame to frame (phase correlation in 9 squares, the median of those that agree), added
+up into the camera path; the path minus its own half-second average is the shake, given as RMS in % of the
+picture's short side. Measured:
+
+| Video | Shake | Stabilizing would leave | Stabilized? |
+|---|---|---|---|
+| Tripod shot (a presenter at a desk); a presenter moving their arms; tripod shots with a hard cut | 0.02–0.04% | | no (steady) |
+| Hand-held phone video, 640×360 | 0.11–0.13% | as much: its jitter is under a pixel (vid.stab: 0.131% → 0.130%) | no |
+| Hand-held concert video, 1080×1920 at 60 fps, steady parts | 0.10–0.14% | | no |
+| The same, its two fast pans | 1.26% and 1.60% | vid.stab took away only 18% and 13%, zooming 10.7% | no (a pan is not shake) |
+| A tripod shot shaken by hand-like movement (12 s, 1200×660) | 2.10% | 0.11% | **yes** |
+| The same, mildly shaken | 0.65% | 0.11% | **yes** |
+| Two shaken shots with a hard cut | 1.84% | 0.19% | **yes**, not across the cut |
+
+A clip is stabilized when its shake is at least 0.25% and stabilizing is predicted to take away at least half
+of it; the prediction smooths the measured path the way vid.stab does, within the margin it may use. vid.stab's
+real result, measured on the same crop: 2.39% → 0.10% and 0.68% → 0.11% (SSIM against the unshaken shot 0.920
+→ 0.989 and 0.948 → 0.989), 2.05% → 0.19% with the cut. FFmpeg's `deshake` was measured too (2.41% → 2.09%,
+0.75% → 0.79%) and is not used.
+
+Rendered as Shorts (12 s, smooth camera on, balanced quality, standard colour), shake measured again on the
+Short:
+
+| Short | Stabilizing off | On | Render time off / on |
+|---|---|---|---|
+| Shaken tripod shot, 9:16 | 0.764% | **0.041%** | 14.2 s / 19.4 s |
+| Tripod shot (not shaken) | 0.034% | 0.034% (left as it is) | 14.2 s / 13.0 s |
+| Two shaken shots with a cut, 9:16 | 2.425% | **0.505%** | |
+
+In the last one, the first shot went from 0.973% to 0.089%. The second follows a face: 3.53% → 0.65–0.81%, of
+which 0.45% is the presenter's own movement (the same Short made from the unshaken video measures 0.451%).
+The picture comes 5–12% closer (one crop: the Short's window is made that much smaller, never cropped twice), and
+the edges were checked for black on every frame between the fades.
+
+- **Cost.** Measuring adds 0.2–1.1 s to the one read of a clip (a 36 s concert clip 7.3 → 7.6 s, a 50 s
+  kitchen clip 4.5 → 5.6 s, a 12 s clip 1.1 → 1.3 s). Only a shaky clip pays more: vid.stab's first pass read
+  20 s of 1080×1920 at 60 fps in 19.1 s.
+- **Cuts.** vid.stab reads a hard cut as a huge camera move: on a tripod clip with a cut it slid the picture up
+  to 17 pixels for a second either side. With the frames at the cut emptied in its motion data, at most 4
+  pixels, on the cut frames themselves.
+- **Found while testing.** (1) Low-contrast video (fog, a dark room): vid.stab found nothing to follow, and the
+  clip was still marked as stabilized, with a crop for nothing. Now a clip whose motion vid.stab found in under
+  90% of its frames is not stabilized (real videos: 99.3–99.9%, every frame but the first). (2) On a frame
+  whose squares are 45 rows high, OpenCV's phase correlation read a still picture as half a pixel's move every
+  frame (0.11% "shake"). Real videos' small frames (256×144 and the like) were not affected; the meter now
+  picks sizes that can't be.
+- `tests/test_stabilize.py`: 16 passed (the meter on a steady, shaky, panning and cut picture; vid.stab's motion
+  data; one crop; renders of a shaken test video: 16:9 Short 1.931% → 0.080%, 9:16 3.120% → 0.124%, a steady one
+  left alone, a failing stabilization rendered without it). The render check: shaken 9:16 Short 3.120% →
+  0.124%, darkest edge 99 (black: 16).
+
 ## Small things that save time (2026-12-13, 0.8.0, part L)
 
 Measured on the same 4 vCPU build machine, no GPU: the web app built for production (`next build`, `next

@@ -38,6 +38,7 @@ from ..vendor.autoclip.reframe.croppath import (
 from ..vendor.autoclip.transcript import Word
 from . import colour as colourlib
 from . import cutpoints, ffmpeg_tools, hardware
+from . import stabilize as stabilizelib
 
 log = logging.getLogger(__name__)
 
@@ -104,6 +105,9 @@ class EditPlan:
     #: Standard BT.709 colour (clips.standard_colour, media/colour.py): the Short is tagged BT.709, and an
     #: edit copy or B-roll file in other colours (an HDR video prepared by 0.8.0) is converted on the way.
     standard_colour: bool = False
+    #: Steady picture (clips.stabilize, media/stabilize.py): a shaky clip is stabilized (vid.stab) and its
+    #: crop made a little smaller, so the picture is still cropped once.
+    stabilize: bool = False
     #: Framing for a source whose shape is far from the output's (clips.framing): "fill" crops to
     #: fill the frame, "fit" shows the whole frame over a blurred fill, "auto" gives square and
     #: close-up shots a wider (4:5) window over a blurred fill so the person is not over-zoomed.
@@ -331,9 +335,10 @@ def needs_faces(info, aspect: str) -> bool:
 
 
 def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcript=None, look=None,
-                  info=None) -> CropPath:
+                  info=None, steady=None) -> CropPath:
     """``look``: what one read of the clip found (clipscan.Look), used instead of reading the video
-    again; ``info``: the video's probe, when the caller has it."""
+    again; ``info``: the video's probe, when the caller has it; ``steady``: the clip's stabilization
+    (stabilize.Stabilization): the faces the read found are moved as their frames will be."""
     out_w, out_h = RATIOS[plan.aspect]
     info = info or ffmpeg_tools.probe(mezzanine)
     duration = plan.clip_end - plan.clip_start
@@ -349,6 +354,8 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
         return centre_crop(info.width, info.height, duration, aspect_w=out_w, aspect_h=out_h)
     aw, ah = (9, 16) if plan.aspect == "9:16" else (1, 1) if plan.aspect == "1:1" else (16, 9)
     found = look.observations() if look is not None else None
+    if found is not None and steady is not None:
+        found = steady.steady_faces(found, plan.clip_start)
     try:
         path = build_crop_path(mezzanine, start_s=plan.clip_start, end_s=plan.clip_end, transcript=transcript,
                                config=ReframeConfig(aspect_w=aw, aspect_h=ah,
@@ -584,11 +591,13 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
                       source_fps: float | None = None, colour_filter: str | None = None,
-                      broll_filters: list[str] | None = None) -> tuple[str, str]:
+                      broll_filters: list[str] | None = None, stabilize: str | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it). ``colour_filter`` converts the
-    mezzanine's picture to standard colour, ``broll_filters`` each B-roll file's (media/colour.py)."""
+    mezzanine's picture to standard colour, ``broll_filters`` each B-roll file's (media/colour.py).
+    ``stabilize``: the vidstabtransform filter (media/stabilize.py), run once on every frame of the clip
+    before it is cut into pieces (vid.stab counts the frames it gets)."""
     out_w, out_h = RATIOS[plan.aspect]
     fps = _rate(plan.fps)
     pieces = _pieces(plan, path)
@@ -601,9 +610,16 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     parts: list[str] = []
     vlabels, alabels = [], []
     total = sum(pb - pa for pa, pb, _ in pieces)
+    steady = bool(has_video and stabilize and pieces)
+    if steady:
+        head = f"[0:v]{colour_filter + ',' if colour_filter else ''}{stabilize}"
+        parts.append(f"{head}[sv0]" if len(pieces) == 1
+                     else f"{head},split={len(pieces)}" + "".join(f"[sv{n}]" for n in range(len(pieces))))
+        colour_filter = None  # converted once, before stabilizing
     for n, (pa, pb, seg) in enumerate(pieces):
         if has_video:
-            trim = f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-STARTPTS" + (f",{colour_filter}" if colour_filter else "")
+            trim = (f"[{f'sv{n}' if steady else '0:v'}]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-STARTPTS"
+                    + (f",{colour_filter}" if colour_filter else ""))
             if split_layout(plan) is not None:  # the layout replaces single-subject framing
                 parts += split_piece_chain(f"{trim},{rate}", n, split_layout(plan), out_w, out_h, fps)
             elif seg.fit:
@@ -816,8 +832,14 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     out_w, out_h = RATIOS[plan.aspect]
     workspace = work_dir / out_path.stem
     workspace.mkdir(parents=True, exist_ok=True)
+    stab = None
+    if has_video and plan.stabilize:
+        # Measured first (from the one read when there is one); stabilized only when it helps.
+        stab = stabilizelib.prepare(mezzanine, clip_start=plan.clip_start, clip_end=plan.clip_end, keep=plan.keep,
+                                    info=info or ffmpeg_tools.probe(mezzanine), look=look, work_dir=work_dir,
+                                    cancelled=cancelled)
     path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript, look=look,
-                                      info=info)
+                                      info=info, steady=stab if stab is not None and stab.stabilized else None)
     out_words = remap_words(words, plan.keep)
     subtitle_name = None
     cwd = None
@@ -851,7 +873,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                     fade_in_ms=120)
     if ass_path is not None:
         cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass_path, vcaptions.FONT_DIR)
-    inputs = ["-ss", f"{plan.clip_start:.4f}", "-t", f"{plan.clip_end - plan.clip_start:.4f}", "-i", str(mezzanine)]
+    # The same frames vid.stab measured (stabilize.input_args), whether or not it is used.
+    inputs = stabilizelib.input_args(mezzanine, plan.clip_start, plan.clip_end)
     next_index = 1
     watermark_index = music_index = None
     if plan.watermark and Path(plan.watermark).exists():
@@ -883,27 +906,57 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         elif not standard:
             plan.notes.append("The video's colours could not be converted to standard BT.709 (FFmpeg lacks zscale)")
         broll_filters = [colourlib.to_standard(None, Path(b["path"]))[0] or "" for b in plan.broll]
-    graph, audio_label = build_filtergraph(plan, path, has_video=has_video, has_audio=has_audio,
-                                           subtitle_name=subtitle_name, watermark_index=watermark_index,
-                                           music_index=music_index, still_at=still_at if want_still else None,
-                                           broll_indices=broll_indices, source_fps=source_fps,
-                                           colour_filter=colour_filter, broll_filters=broll_filters)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
-    if audio_label:
-        head += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
-    # No metadata from the source (a phone's location, its software, chapters): the edit copy can be
-    # the original file itself since 0.8.0 (smart_source.py), and a Short must not carry them.
-    tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
-            "-map_metadata", "-1", "-map_chapters", "-1", *colour_tags,
-            "-t", f"{plan.output_duration + 0.05:.3f}", str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)
-        tail += ["-map", "[still]", "-frames:v", "1", "-q:v", "2", "-update", "1", str(still_path)]
-    # On the graphics card when it works (redone on the processor if it fails there).
-    encoder = hardware.run_encode(lambda video: [*head, *video, *tail], run=ffmpeg_tools.run,
-                                  kind="short_best" if plan.render_quality == "best" else "short",
-                                  duration_s=plan.output_duration, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
+
+    def encode(crop: CropPath, steady: str | None):
+        graph, audio_label = build_filtergraph(plan, crop, has_video=has_video, has_audio=has_audio,
+                                               subtitle_name=subtitle_name, watermark_index=watermark_index,
+                                               music_index=music_index, still_at=still_at if want_still else None,
+                                               broll_indices=broll_indices, source_fps=source_fps,
+                                               colour_filter=colour_filter, broll_filters=broll_filters,
+                                               stabilize=steady)
+        head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
+        if audio_label:
+            head += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
+        # No metadata from the source (a phone's location, its software, chapters): the edit copy can be
+        # the original file itself since 0.8.0 (smart_source.py), and a Short must not carry them.
+        tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
+                "-map_metadata", "-1", "-map_chapters", "-1", *colour_tags,
+                "-t", f"{plan.output_duration + 0.05:.3f}", str(out_path)]
+        if want_still:
+            tail += ["-map", "[still]", "-frames:v", "1", "-q:v", "2", "-update", "1", str(still_path)]
+        # On the graphics card when it works (redone on the processor if it fails there).
+        return hardware.run_encode(lambda video: [*head, *video, *tail], run=ffmpeg_tools.run,
+                                   kind="short_best" if plan.render_quality == "best" else "short",
+                                   duration_s=plan.output_duration, on_progress=on_progress, cancelled=cancelled,
+                                   cwd=cwd)
+
+    if stab is not None and stab.stabilized:
+        # One crop: every window (and the split screen's two) kept clear of the edge vid.stab may leave.
+        inset = stab.margin + stabilizelib.SAFETY_PX
+        steady_path, stab.zoom = stabilizelib.inset_path(path, inset)
+        layout = plan.layout
+        if split_layout(plan) is not None:
+            plan.layout = stabilizelib.inset_layout(layout, path.source_width, path.source_height, inset)
+        cwd = cwd or workspace
+        try:
+            encoder = encode(steady_path, stabilizelib.stage(stab, cwd))
+            plan.notes.append(f"Stabilized: shake {stab.shake.level:.2f}% of the picture, about "
+                              f"{stab.shake.predicted:.2f}% left; the picture comes {(stab.zoom - 1) * 100:.1f}% closer")
+        except ffmpeg_tools.MediaError as exc:
+            log.warning("Rendering %s stabilized failed (%s); rendering it without", out_path.name, exc)
+            stab.stabilized, stab.reason = False, "failed while rendering"
+            plan.layout = layout
+            plan.notes.append("Stabilizing failed while rendering; the clip was rendered without it")
+            path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript, look=look,
+                                              info=info)
+            encoder = encode(path, None)
+    else:
+        if stab is not None and stab.reason == "this FFmpeg lacks vid.stab":
+            plan.notes.append(f"Not stabilized (shake {stab.shake.level:.2f}%): this FFmpeg lacks vid.stab")
+        encoder = encode(path, None)
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
     return {
@@ -931,6 +984,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "watermark": bool(watermark_index is not None),
         "loudness_target": plan.loudness_lufs,
         "colour": {"standard": bool(colour_tags), "converted": converted} if has_video and plan.standard_colour else None,
+        "stabilize": stab.to_dict() if stab is not None else None,
         "encoder": encoder.label if encoder else ("Processor (x264, best quality)" if plan.render_quality == "best"
                                                   else "Processor (x264)"),
         "smooth_camera": bool(plan.smooth_camera and has_video and split_layout(plan) is None and any(

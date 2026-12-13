@@ -16,7 +16,7 @@ the span once and gives two streams of it:
   - text and graphics at the edges: Canny edges counted per column, for shots with no face;
 - every frame, 256 px on the long side (the size PySceneDetect shrinks frames to), which feeds
   PySceneDetect's own content detector, so shot changes are found on exactly the frames they
-  were found on before.
+  were found on before, and (0.8.1, when stabilizing is on) the shake meter (stabilize.py).
 
 What one look found is kept in memory per clip, so every shape of a clip and a re-render with
 other captions use it without decoding the video again. Anything that goes wrong here only means
@@ -49,6 +49,7 @@ from ..vendor.autoclip.reframe.faces import (
     _to_observation_offset,
 )
 from ..vendor.autoclip.reframe.scenes import DEFAULT_THRESHOLD, MIN_SHOT_S, Shot, _merge_short_shots
+from .stabilize import Shake, ShakeMeter
 
 log = logging.getLogger(__name__)
 
@@ -104,6 +105,8 @@ class Look:
     cover_scored: bool = False
     #: (source second, edge pixels per column of an EDGE_WIDTH-wide frame).
     edges: list[tuple[float, np.ndarray]] = field(default_factory=list)
+    #: The camera shake (stabilize.Shake); None when it was not measured or could not be.
+    shake: Shake | None = None
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -159,7 +162,8 @@ class Look:
         return {"seconds": round(self.seconds, 2), "frames": self.frames, "rate": round(self.sample_fps, 2),
                 "faces": None if self.faces is None
                 else len(self.faces), "cuts": None if self.cuts is None else len(self.cuts),
-                "parts": len(self.ranges), "problems": self.problems}
+                "parts": len(self.ranges), "problems": self.problems,
+                **({"shake": round(self.shake.level, 3)} if self.shake is not None else {})}
 
 
 # ------------------------------------------------------------------------------- the cache
@@ -196,8 +200,9 @@ def scan_ranges(clip_start: float, clip_end: float, keep: list[tuple[float, floa
 
 
 def look(video: Path, *, clip_start: float, clip_end: float, keep: list[tuple[float, float]] | None = None,
-         probe=None, faces: bool = True, cancelled: Callable[[], bool] | None = None) -> Look:
+         probe=None, faces: bool = True, shake: bool = False, cancelled: Callable[[], bool] | None = None) -> Look:
     """What one read of [clip_start, clip_end] finds, from memory when this clip was read before.
+    ``shake``: also measure the camera shake (stabilize.py).
 
     Raises ScanFailed (do it the old way) or vff.Cancelled.
     """
@@ -208,10 +213,12 @@ def look(video: Path, *, clip_start: float, clip_end: float, keep: list[tuple[fl
         raise ScanFailed(f"the clip's video can't be read: {exc}") from exc
     with _cache_lock:
         found = _cache.get(key)
-        if found is not None and (found.faces is not None or not faces):
+        if found is not None and (found.faces is not None or not faces) and \
+                (found.shake is not None or not shake or any(p.startswith("shake") for p in found.problems)):
             _cache.move_to_end(key)
             return found
-    result = _scan(video, clip_start, clip_end, ranges, probe=probe, want_faces=faces, cancelled=cancelled)
+    result = _scan(video, clip_start, clip_end, ranges, probe=probe, want_faces=faces, want_shake=shake,
+                   cancelled=cancelled)
     with _cache_lock:
         _cache[key] = result
         _cache.move_to_end(key)
@@ -398,6 +405,22 @@ class _Shots(_Reader):
             self.cut_frames += [c.frame_num for c in self.detector.post_process(self.last)]
 
 
+class _Shake(_Reader):
+    """The shake meter (stabilize.ShakeMeter), fed every frame of the small stream (frame numbers)."""
+
+    def __init__(self, fps: float, stop: threading.Event):
+        super().__init__("shake", stop)
+        self.meter = ShakeMeter(fps)
+
+    def open(self) -> None:
+        import cv2
+
+        self.cv2 = cv2
+
+    def take(self, frame_number: float, frame: np.ndarray) -> None:
+        self.meter.add(round(frame_number), self.cv2.cvtColor(frame, self.cv2.COLOR_BGR2GRAY))
+
+
 def _pump(pipe, size: tuple[int, int], items: Callable[[int], float], sinks: list[_Reader],
           stop: threading.Event, counts: dict, name: str) -> None:
     """Read raw frames from ``pipe`` and hand each to every sink; counts what was read."""
@@ -424,7 +447,7 @@ def _pump(pipe, size: tuple[int, int], items: Callable[[int], float], sinks: lis
 
 
 def _scan(video: Path, clip_start: float, clip_end: float, ranges: list[tuple[float, float]], *, probe,
-          want_faces: bool, cancelled: Callable[[], bool] | None) -> Look:
+          want_faces: bool, cancelled: Callable[[], bool] | None, want_shake: bool = False) -> Look:
     from . import ffmpeg_tools
 
     started = time.perf_counter()
@@ -447,7 +470,8 @@ def _scan(video: Path, clip_start: float, clip_end: float, ranges: list[tuple[fl
     tiles = [_FaceTile(tile, clip_start, stop) for tile in _tiles(*big)] if want_faces else []
     cover = _CoverAndEdges(big, first_frames, fps, step, stop)
     shots = _Shots(fps, stop)
-    readers = [r.start() for r in (*tiles, cover, shots)]
+    shaker = _Shake(fps, stop) if want_shake else None
+    readers = [r.start() for r in (*tiles, cover, shots, *([shaker] if shaker else []))]
     frames = 0
     try:
         for (_a, b), first_frame in zip(ranges, first_frames, strict=True):
@@ -472,7 +496,8 @@ def _scan(video: Path, clip_start: float, clip_end: float, ranges: list[tuple[fl
                                                      lambda i, f=first_frame: (f + i * step) / fps,
                                                      [*tiles, cover], stop, counts, "big"), daemon=True),
                 threading.Thread(target=_pump, args=(proc.stderr, small, lambda i, f=first_frame: f + i,
-                                                     [shots], stop, counts, "small"), daemon=True),
+                                                     [shots, *([shaker] if shaker else [])], stop, counts, "small"),
+                                 daemon=True),
             ]
             for pump in pumps:
                 pump.start()
@@ -531,6 +556,13 @@ def _scan(video: Path, clip_start: float, clip_end: float, ranges: list[tuple[fl
         log.warning("Shot changes in one read failed (%s); they are found the old way", shots.error)
     else:
         result.cuts = [round(n / fps, 4) for n in sorted(set(shots.cut_frames))]
+    if shaker is not None:
+        if shaker.error is not None:
+            result.problems.append(f"shake: {shaker.error}")
+            log.warning("Measuring the shake in one read failed (%s); it is measured on its own", shaker.error)
+        else:
+            cut_frames = [round(c * fps) for c in result.cuts or []]
+            result.shake = shaker.meter.result(src_w, src_h, cuts=cut_frames)
     if cover.error is not None:
         result.problems.append(f"cover: {cover.error}")
         log.warning("Cover scoring in one read failed (%s); the cover is chosen the old way", cover.error)

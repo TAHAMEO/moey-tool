@@ -127,6 +127,21 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **Standard colour (0.8.1)** was measured on HLG and PQ videos made from SDR phone videos (so there was a
+  reference to compare with), not on footage filmed in HDR by a phone, and Dolby Vision video was not
+  tested. An HDR video is re-encoded when it is prepared, so *Keep the original
+  picture* does not apply to it, and preparing it takes about 1.5–2 times as long.
+- **Steady shaky video (0.8.1) moves the picture, it does not turn it.** Shake is corrected left-right and
+  up-down; a camera that rolls (tilts side to side) is not straightened (vid.stab's rotation made no
+  measurable difference on our samples and costs a resample of every pixel). Not stabilized: a clip whose
+  kept parts lie far apart in the video (an editor's timeline that jumps), a clip with too little contrast
+  for vid.stab to follow (fog, a dark room), fast pans and walks (on purpose), and a clip whose shake is
+  under 0.25% of the picture. Without vid.stab in the FFmpeg (both builds the app ships have it) nothing is
+  stabilized: FFmpeg's `deshake` was measured and did not help. With *Read each clip once* off, the faces the
+  crop follows are found on the shaky frames, so a face-following crop can bring back some of the shake;
+  with it on (the default) they are moved as the frames are. Stabilizing on the graphics card was not
+  measured (vid.stab runs on the processor; only the encode moves to the card). The shake meter was tuned on
+  8 videos (2 real hand-held, 3 tripod, 3 made shaky by hand-like movement), not on a large set.
 - **Stop, Pause and Change… (0.8.0) act at the next check.** Downloads, FFmpeg, speech recognition and
   scene/frame/sound analysis check for Stop and Pause as they go (measured: a running download stopped
   in under 2 seconds, a render paused in 1.3 seconds). A download from a server that has stopped sending

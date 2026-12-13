@@ -121,6 +121,8 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           label="Smooth camera" description="When the frame follows a speaker, it glides smoothly instead of moving in small steps." />
         <Toggle checked={c.standard_colour ?? true} disabled={!editable} onChange={(v) => set({ standard_colour: v })}
           label="Standard colour for every Short" description="HDR videos from phones (HLG and HDR10, as iPhones and many Android phones film) are converted to normal colour instead of coming out grey and washed out, and every Short is marked as standard colour so it looks the same in every app. Off: colours are kept as they are, as before 0.8.1." />
+        <Toggle checked={c.stabilize ?? true} disabled={!editable} onChange={(v) => set({ stabilize: v })}
+          label="Steady shaky video" description="Each clip's camera shake is measured first. Shaky handheld clips are stabilized and the picture comes a little closer (cropped once, never twice); steady clips, pans and walks are left exactly as they are. Takes a little longer for shaky clips only." />
         <Toggle checked={(c.render_quality ?? "best") === "best"} disabled={!editable} onChange={(v) => set({ render_quality: v ? "best" : "balanced" })}
           label="Best picture quality for Shorts" description="Encodes Shorts more carefully on the processor: a clearly sharper picture for a little more time. Turn off to finish Shorts faster. Has no effect when the graphics card encodes." />
         <Field label="Speech threads" hint="processor cores used to recognise speech">

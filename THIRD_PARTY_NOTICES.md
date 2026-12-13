@@ -44,6 +44,7 @@ libass caption builder.
 | Caddy 2 (`caddy:2-alpine`) | Apache-2.0 | HTTPS front door |
 | Ubuntu 24.04 base, Python 3.12 | various (Debian/Ubuntu package licences), PSF-2.0 | Backend image |
 | FFmpeg 6.1, x264, libass | GPL-2.0-or-later / LGPL | Media processing (separate process) |
+| vid.stab and zimg, inside both FFmpeg builds (this one and Windows') | GPL-2.0-or-later; WTFPL-2 (read from Ubuntu's `copyright` files) | Since 0.8.1: steady picture (`vidstabdetect`, `vidstabtransform`) and standard colour (`zscale`), run in FFmpeg as a separate process; nothing extra is shipped |
 | Node.js 22 (`node:22-bookworm-slim`) | MIT | Web app image |
 | Ollama (optional, `local-ai` profile) | MIT | Local language-model server |
 | Deno 2.9 (PyPI `deno` wheel, inside the backend image) | MIT | Sandboxed JavaScript runtime for yt-dlp's YouTube challenge scripts |

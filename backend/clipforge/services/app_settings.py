@@ -166,6 +166,9 @@ class ClipSettings(_Section):
     #: coming out grey and washed out, wide-colour, BT.601 and full-range videos are converted, and every Short
     #: is tagged BT.709 (media/colour.py). Off: colours are kept as they are, as in 0.8.0.
     standard_colour: bool = True
+    #: (0.8.1) Measure each clip's camera shake and stabilize the shaky ones (vid.stab), cropping the picture
+    #: once (media/stabilize.py). Steady clips, pans and walks are left as they are. Off: as in 0.8.0.
+    stabilize: bool = True
     #: Encoding of Shorts on the processor: "best" (x264 medium, CRF 18: sharper, a little slower) or
     #: "balanced" (x264 faster, CRF 20, as before 0.7.0). The graphics card keeps its own settings.
     render_quality: Literal["best", "balanced"] = "best"

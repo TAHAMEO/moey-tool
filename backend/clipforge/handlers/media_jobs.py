@@ -742,16 +742,17 @@ def analysis_window(start: float, end: float, timeline: list[dict] | None) -> tu
     return max(0.0, lo - ANALYSIS_MARGIN_S), hi + ANALYSIS_MARGIN_S
 
 
-def clip_look(mezzanine: Path, plan, info, *, faces: bool, enabled: bool, cancelled=None):
-    """One read of the clip for faces, shot changes and the cover (media/clipscan.py), kept for its
-    other shapes and re-renders; None (read the 0.7 way) when switched off or when it fails."""
+def clip_look(mezzanine: Path, plan, info, *, faces: bool, enabled: bool, cancelled=None, shake: bool = False):
+    """One read of the clip for faces, shot changes and the cover (media/clipscan.py) — and its camera
+    shake when ``shake`` — kept for its other shapes and re-renders; None (read the 0.7 way) when
+    switched off or when it fails."""
     if not enabled or info is None or not info.has_video:
         return None
     from ..media import clipscan
 
     try:
         return clipscan.look(mezzanine, clip_start=plan.clip_start, clip_end=plan.clip_end, keep=plan.keep,
-                             probe=info, faces=faces, cancelled=cancelled)
+                             probe=info, faces=faces, shake=shake, cancelled=cancelled)
     except vff.Cancelled:
         raise
     except Exception as exc:  # noqa: BLE001 - the 0.7 way still works; logged
@@ -864,7 +865,7 @@ def render_job(ctx: JobContext) -> dict:
         else:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
-        plan.standard_colour = clips_cfg.standard_colour
+        plan.standard_colour, plan.stabilize = clips_cfg.standard_colour, clips_cfg.stabilize
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:
@@ -874,7 +875,7 @@ def render_job(ctx: JobContext) -> dict:
                                    has_video=paths["has_video"], library=broll_library, request=visual_request,
                                    info=info)
         look = clip_look(paths["mezzanine"], plan, info, faces=want_faces, enabled=clips_cfg.one_look,
-                         cancelled=ctx.stopping)
+                         cancelled=ctx.stopping, shake=clips_cfg.stabilize)
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
