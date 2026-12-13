@@ -73,6 +73,7 @@ def main() -> int:
     failed += quality_check_q1(work, src, mez, words, silences)
     failed += colour_check(work)
     failed += stabilize_check(work)
+    failed += finishing_check(work)
     print("live:", live_check(work, src))
     return 1 if failed or hardware_failed else 0
 
@@ -285,6 +286,108 @@ def stabilize_check(work: Path) -> int:
     except Exception:  # noqa: BLE001 - report everything
         failed += 1
         print("stabilize: FAILED")
+        traceback.print_exc(limit=3)
+    return failed
+
+
+def _vowels(seconds: float, rate: int, rng):
+    """Made-up speech for a check (this FFmpeg has no text-to-speech): a voice's pulses through vowel
+    resonances that change every syllable, four syllables a second with pauses, after one second of nothing."""
+    import numpy as np
+
+    n = int(seconds * rate)
+    t = np.arange(n) / rate
+    pulses = np.diff(np.floor(np.cumsum((125 + 20 * np.sin(2 * np.pi * 0.7 * t)) / rate)), prepend=0.0)
+    freqs = np.fft.rfftfreq(n, 1 / rate)
+    source = np.fft.irfft(np.fft.rfft(pulses) / (1 + freqs / 300.0), n)
+    voice, step = np.zeros(n), int(0.18 * rate)
+    vowels = [(730, 1090, 2440), (270, 2290, 3010), (300, 870, 2240), (530, 1840, 2480), (570, 840, 2410)]
+    for start in range(0, n, step):
+        piece = source[start: start + step + 2000]
+        f = np.fft.rfftfreq(len(piece), 1 / rate)
+        shape = sum(gain / (1 + ((f - fc) / (bw / 2)) ** 2)
+                    for fc, bw, gain in zip(vowels[rng.integers(len(vowels))], (80, 100, 150), (1.0, 0.6, 0.3)))
+        voice[start: start + len(piece)] += np.fft.irfft(np.fft.rfft(piece) * shape, len(piece)) * np.hanning(len(piece))
+    voice *= 0.5 * (1 - np.cos(2 * np.pi * 4.0 * t)) * ((t % 1.6) < 1.25) * (t >= 1.0)
+    return (0.3 * voice / np.abs(voice).max()).astype(np.float32)
+
+
+def finishing_check(work: Path) -> int:
+    """0.8.1 sound and picture finishing with the shipped FFmpeg and the noise model the installer downloads:
+    a dark 720p clip with hiss under its "speech" is rendered with clean speech, exact loudness and picture
+    finishing on, and again with them off. On: the noise model runs and the hiss comes down against the speech
+    by 10 dB or more, the de-esser and both loudness passes are used, the Short ends at the loudness target
+    (within 0.5 LU, true peak at most -1 dB), and its dark, enlarged picture is brightened and sharpened.
+    Returns the number of failures."""
+    import wave
+
+    import numpy as np
+
+    from clipforge.media import ffmpeg_tools, render
+
+    missing = sorted({"deesser", "loudnorm", "hqdn3d", "lutyuv", "unsharp"} - ffmpeg_tools.filter_names())
+    if missing:
+        print(f"finishing: FAILED - this FFmpeg lacks {', '.join(missing)}")
+        return 1
+    rate, rng = 48000, np.random.default_rng(5)
+    sound = _vowels(6.0, rate, rng) + rng.normal(0, 0.02, int(6.0 * rate)).astype(np.float32)
+    wav, src = work / "finish.wav", work / "finish_dark.mp4"
+    with wave.open(str(wav), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes((np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
+    # The detail in the middle (a person's place), so the 9:16 Short crops it and enlarges it 2.7 times.
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=1280x720:r=30:d=6", "-f",
+                    "lavfi", "-i", "testsrc2=s=360x640:r=30:d=6", "-i", str(wav), "-filter_complex",
+                    "[0:v][1:v]overlay=(W-w)/2:(H-h)/2,lutyuv=y=16+(val-16)*0.5:u=128+(val-128)*0.5:v=128+(val-128)*0.5[v]",
+                    "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", "-pix_fmt",
+                    "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", str(src)], check=True)
+
+    def separation(path: Path) -> float:
+        """The speech's level over the hiss alone (its first second), in dB."""
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(rate), "-f", "f32le",
+                              "-"], capture_output=True, check=True).stdout
+        audio = np.frombuffer(raw, np.float32)
+        speech, hiss = audio[int(1.2 * rate): int(5.8 * rate)], audio[int(0.1 * rate): int(0.9 * rate)]
+        return float(10 * np.log10(np.mean(speech ** 2) / (np.mean(hiss ** 2) + 1e-12)))
+
+    def luma(path: Path) -> float:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "3", "-i", str(path), "-frames:v", "1", "-vf", "format=gray",
+                              "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+        return float(np.frombuffer(raw, np.uint8).mean())
+
+    failed = 0
+    try:
+        results = {}
+        for on in (False, True):
+            plan = render.plan_edits(0.0, 6.0, [], [], remove_silences=False, aspect="9:16", burn_captions=False,
+                                     fade_in=False)
+            plan.fade_out = False
+            plan.clean_speech = plan.exact_loudness = plan.finish_picture = on
+            out = work / f"finish_{'on' if on else 'off'}.mp4"
+            decisions = render.render(src, plan, [], out, work / "wf", has_video=True, has_audio=True)
+            measured = ffmpeg_tools.measure_loudness(out)
+            results[on] = (decisions, separation(out), (measured["integrated_lufs"], measured["true_peak_dbtp"]),
+                           luma(out))
+        decisions, apart, (lufs, peak), bright = results[True]
+        sound, picture = decisions["sound"], decisions["picture"]
+        cleaned = sound["clean_speech"]
+        ok = (cleaned["applied"] and apart >= results[False][1] + 10 and sound["de_ess"]
+              and sound["loudness"]["passes"] == 2 and abs(lufs - plan.loudness_lufs) <= 0.5 and peak <= -1.0)
+        print(f"finishing sound: {'OK' if ok else 'FAILED'} speech over hiss {results[False][1]:.1f} -> {apart:.1f} dB "
+              f"(noise {cleaned['snr_db']} dB under the speech, cleaned in {cleaned['seconds']} s); de-esser "
+              f"{sound['de_ess']}; loudness {sound['loudness']} -> {lufs:.1f} LUFS, true peak {peak:.1f} dBFS "
+              f"(off: {results[False][2][0]:.1f} LUFS)")
+        failed += 0 if ok else 1
+        ok = bool(picture["brightened"] and picture["sharpened"]) and bright >= results[False][3] + 20
+        print(f"finishing picture: {'OK' if ok else 'FAILED'} brightened {picture['brightened']}x, sharpened "
+              f"{picture['sharpened']}, grain {picture['grain']}; mean level {results[False][3]:.0f} -> {bright:.0f} "
+              f"(measured in {picture['seconds']} s)")
+        failed += 0 if ok else 1
+    except Exception:  # noqa: BLE001 - report everything
+        failed += 1
+        print("finishing: FAILED")
         traceback.print_exc(limit=3)
     return failed
 

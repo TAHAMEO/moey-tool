@@ -493,10 +493,11 @@ Also new, with nothing to set:
 - Long videos: the search for clips covers the whole video, every 10 minutes of it alike (before, on a
   3-hour talk it could stop around the 90-minute mark).
 
-### Better picture (0.8.1)
+### Better picture and sound (0.8.1)
 
-Two switches in *Settings → Clips & editing*, both on; turning one off brings back the way 0.8.0 worked.
-Measured figures are in [TEST_RESULTS.md](TEST_RESULTS.md).
+Five switches in *Settings → Clips & editing*, all on; turning one off brings back the way 0.8.0 worked.
+Each one measures the clip first and does nothing to a clip that doesn't need it. Measured figures are in
+[TEST_RESULTS.md](TEST_RESULTS.md).
 
 - **Standard colour for every Short** — videos from phones that film in HDR (HLG or HDR10) no longer make
   grey, washed-out Shorts: their colours and brightness are converted to the standard every app and
@@ -511,6 +512,24 @@ Measured figures are in [TEST_RESULTS.md](TEST_RESULTS.md).
   to render (12 seconds of video: about 5 seconds more). The job's details say what was measured and
   done (*Stabilized: shake 2.10% of the picture, about 0.11% left*); a clip that can't be stabilized is
   rendered without it.
+- **Clean up speech** — background noise under the speech (hiss, hum, fans, traffic, a room's rumble) is
+  taken out on this computer, by a small noise-removal model (DeepFilterNet3), and harsh "s" sounds are
+  softened. Each clip is measured first: a recording that is already clean (the noise 20 dB or more under
+  the speech) keeps its own sound, and so does a clip with music, laughter or applause, which the noise
+  remover would take for noise. It takes about a second per clip. The job's details say what was done
+  (*Speech cleaned: background noise 13 dB under it, lowered by up to 20 dB*). Speech recognition still
+  listens to the original sound.
+- **Exact loudness** — each Short's finished sound is measured first and then set to the loudness target
+  in a second pass (−14 LUFS unless you changed it: what YouTube, TikTok and Instagram play at), so every
+  Short ends within a few tenths of a decibel of it and loud and quiet moments keep their balance. Adds a
+  second or two per Short.
+- **Finish the picture** — a dark clip (dark overall and with nothing bright in it) is brightened, as a
+  longer exposure would, by up to 2 times; a night scene or a stage with bright lights is dark on purpose
+  and is left as it is. A grainy clip is cleaned of its grain, and a picture that is enlarged for the Short
+  (a vertical crop of a 1080p or smaller landscape video is) is sharpened a little. Measuring takes 1–4
+  seconds per clip (longer for a very high-bitrate camera file); the finishing adds about 5 seconds to a
+  10-second Short, 15 when grain is cleaned. The job's details say what was done (*Picture: brightened
+  1.70x (it was dark)*).
 
 ### Stop, pause and change running work (0.8.0)
 

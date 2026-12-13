@@ -351,3 +351,20 @@ def capabilities() -> dict:
         "libx264": "--enable-libx264" in out,
         "gpl": "--enable-gpl" in out,
     }
+
+
+@lru_cache(maxsize=1)
+def filter_names() -> frozenset[str]:
+    """The filters this FFmpeg has (empty if it can't be asked). A finishing step whose filter is missing (an
+    older or trimmed FFmpeg) is left out, so the clip is still made."""
+    try:
+        out = subprocess.run([vff.ffmpeg_path(), "-hide_banner", "-filters"], check=False, capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=30).stdout
+    except (OSError, subprocess.SubprocessError, vff.FFmpegError):
+        return frozenset()
+    return frozenset(line.split()[1] for line in out.splitlines() if len(line.split()) > 2)
+
+
+def has_filters(*names: str) -> bool:
+    """True when this FFmpeg has every one of ``names``."""
+    return set(names) <= filter_names()

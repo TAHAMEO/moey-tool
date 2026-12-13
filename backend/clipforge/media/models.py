@@ -2,7 +2,8 @@
 
 Models are fetched only from their publishers' official hosts and verified by
 size and SHA-256 before use. Hashes were recorded from the official files on
-first retrieval (Google does not publish digests for these bundles), so any
+first retrieval (Google does not publish digests for these bundles; DeepFilterNet's
+archive is fetched at a fixed commit of its publisher's repository), so any
 later substitution is detected.
 """
 
@@ -35,6 +36,8 @@ class ModelSpec:
     size: int
     description: str
     license: str = "Apache-2.0"
+    #: The folder under the models directory it is kept in.
+    folder: str = "mediapipe"
 
 
 MODELS: dict[str, ModelSpec] = {
@@ -62,6 +65,16 @@ MODELS: dict[str, ModelSpec] = {
         "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf", 4126810,
         "YAMNet audio events (laughter, applause, music) for highlight scoring",
     ),
+    # 0.8.1: the publisher's ONNX export of DeepFilterNet3 at a fixed commit (code and weights MIT or
+    # Apache-2.0, README "License"), for cleaning noise from under speech (media/denoise.py).
+    "deepfilternet3": ModelSpec(
+        "deepfilternet3", "DeepFilterNet3_onnx.tar.gz",
+        ("https://raw.githubusercontent.com/Rikorose/DeepFilterNet/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b/"
+         "models/DeepFilterNet3_onnx.tar.gz"),
+        "c94d91f70911001c946e0fabb4aa9adc37045f45a03b56008cb0c8244cb63616", 7983136,
+        "DeepFilterNet3 noise removal under speech (Shorts' sound)",
+        license="MIT OR Apache-2.0", folder="deepfilternet",
+    ),
 }
 
 _lock = threading.Lock()
@@ -73,7 +86,7 @@ class ModelUnavailable(RuntimeError):
 
 def model_path(key: str) -> Path:
     spec = MODELS[key]
-    return get_settings().models_dir / "mediapipe" / spec.filename
+    return get_settings().models_dir / spec.folder / spec.filename
 
 
 def _verify(path: Path, spec: ModelSpec) -> bool:

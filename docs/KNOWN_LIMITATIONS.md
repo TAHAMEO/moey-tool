@@ -142,6 +142,34 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   with it on (the default) they are moved as the frames are. Stabilizing on the graphics card was not
   measured (vid.stab runs on the processor; only the encode moves to the card). The shake meter was tuned on
   8 videos (2 real hand-held, 3 tripod, 3 made shaky by hand-like movement), not on a large set.
+- **Clean up speech (0.8.1) takes out noise, not other voices.** People talking in the background gain
+  little (10 dB of babble: +1.4 to +4.5 dB in our tests) and a robotic, synthetic voice can lose quality
+  (−2 dB under babble or faint noise), because the model was trained on human speech. That is why a
+  recording with its noise 20 dB or more under the speech is left alone: below that, the human voices gained
+  in every test, and the synthetic one from hiss and hum. A clip with music,
+  laughter or applause keeps its own sound as a whole (the model would take music for noise), and so does
+  every clip of a video whose sound analysis failed. The de-esser also touches clean speech a little: on a
+  clean English talk the "s" sounds became 2–4 dB softer, as intended, and the speech measured 24.5 → 20.2 dB
+  SI-SDR against the original. Speech recognition does slightly worse on cleaned speech (English word error
+  rate 3.91% → 4.00% clean, 7.74% → 8.78% with loud pink noise; Urdu 18.99% → 19.67% clean), so CLIPFORGE
+  transcribes the original sound and cleans only what is heard in the Short. The model runs on the processor
+  (30 s of sound in under a second on 4 cores); the graphics card is not used for it.
+- **Finish the picture (0.8.1) brightens, cleans and sharpens; it does not grade.** A dark clip gets one gain
+  for the whole clip, at most 2× (a clip darkened to 40% comes back to about 80% of its brightness: SSIM 0.96–0.98
+  against the original in our tests); its colours are not balanced and its shadows are not lifted on their own.
+  The brightness, grain and sharpness are measured on 6 frames of the whole picture, so a clip that is dark
+  only in one part, or that changes from dark to bright, gets the gain its frames add up to. Grain is only
+  found when it survives the camera's compression (the threshold was set on grain added to 3 videos, not on
+  footage from many cameras), and the same standard strength is used for all of it. Sharpening gives back part
+  of the detail an enlarged crop loses (a 720p video in 9:16: about 0.54–0.82 of the original's detail instead
+  of 0.41–0.65), not all of it, and a split-screen layout is not sharpened. Finishing adds time to every render
+  that needs it: about 5–6 s for a 10 s Short sharpened and brightened, 15 s with grain cleaned, measured on 4
+  cores; measuring a very high-bitrate file (78 Mbit/s) took 11 s. An FFmpeg without one of the filters leaves
+  that step out (both builds the app ships have them all).
+- **Exact loudness (0.8.1) changes the level gently over most clips.** FFmpeg's loudness filter keeps one
+  fixed gain only when the clip's peaks leave room for it (true peak under −1.5 dB after the gain); most
+  clips we measured did not, and are set in its "dynamic" mode, which follows the level slowly. Every Short
+  still ended within 0.2 LU of the target in our 9-clip test, within 0.3 LU in the render tests.
 - **Stop, Pause and Change… (0.8.0) act at the next check.** Downloads, FFmpeg, speech recognition and
   scene/frame/sound analysis check for Stop and Pause as they go (measured: a running download stopped
   in under 2 seconds, a render paused in 1.3 seconds). A download from a server that has stopped sending

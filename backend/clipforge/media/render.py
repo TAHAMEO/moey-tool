@@ -22,6 +22,7 @@ import dataclasses
 import logging
 import re
 import shutil
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -37,7 +38,9 @@ from ..vendor.autoclip.reframe.croppath import (
 )
 from ..vendor.autoclip.transcript import Word
 from . import colour as colourlib
-from . import cutpoints, ffmpeg_tools, hardware
+from . import cutpoints, denoise, ffmpeg_tools, hardware
+from . import finish as finishlib
+from . import loudness as loudnesslib
 from . import stabilize as stabilizelib
 
 log = logging.getLogger(__name__)
@@ -108,6 +111,16 @@ class EditPlan:
     #: Steady picture (clips.stabilize, media/stabilize.py): a shaky clip is stabilized (vid.stab) and its
     #: crop made a little smaller, so the picture is still cropped once.
     stabilize: bool = False
+    #: Clean speech (clips.clean_speech, media/denoise.py): noise taken out from under the speech when it has
+    #: some, and harsh "s" sounds softened; ``audio_events`` (the video's sound analysis, YAMNet) keeps a
+    #: clip with music, laughter or applause as it is (None: not analysed, so every clip keeps its sound).
+    clean_speech: bool = False
+    audio_events: list[dict] | None = field(default_factory=list)
+    #: Exact loudness (clips.exact_loudness, media/loudness.py): measured first, normalised in a second pass.
+    exact_loudness: bool = False
+    #: Picture finishing (clips.finish_picture, media/finish.py): a dark clip brightened and a grainy one
+    #: cleaned (each measured first), and an enlarged picture sharpened.
+    finish_picture: bool = False
     #: Framing for a source whose shape is far from the output's (clips.framing): "fill" crops to
     #: fill the frame, "fit" shows the whole frame over a blurred fill, "auto" gives square and
     #: close-up shots a wider (4:5) window over a blurred fill so the person is not over-zoomed.
@@ -591,13 +604,16 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
                       source_fps: float | None = None, colour_filter: str | None = None,
-                      broll_filters: list[str] | None = None, stabilize: str | None = None) -> tuple[str, str]:
+                      broll_filters: list[str] | None = None, stabilize: str | None = None,
+                      audio_index: int = 0, voice: str | None = None, loudness: str | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it). ``colour_filter`` converts the
     mezzanine's picture to standard colour, ``broll_filters`` each B-roll file's (media/colour.py).
     ``stabilize``: the vidstabtransform filter (media/stabilize.py), run once on every frame of the clip
-    before it is cut into pieces (vid.stab counts the frames it gets)."""
+    before it is cut into pieces (vid.stab counts the frames it gets). The sound: from input
+    ``audio_index`` (the cleaned speech, media/denoise.py, timed like input 0), through ``voice`` (the
+    de-esser) and the loudness filter ``loudness`` (media/loudness.py; default: one pass), see finish_audio."""
     out_w, out_h = RATIOS[plan.aspect]
     fps = _rate(plan.fps)
     pieces = _pieces(plan, path)
@@ -631,10 +647,11 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                                             keyframes=seg.keyframes, strategy=seg.strategy)
                     window = f",{segment_crop_filter(piece_seg, relative=True)}"
                 parts.append(f"{trim},{rate}{window}[s{n}]")
+                sharp = _sharpen(plan, min(out_w / seg.width, out_h / seg.height))
                 parts += [
                     f"[s{n}]split=2[fb{n}][ff{n}]",
                     f"[fb{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{n}]",
-                    f"[ff{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos[fg{n}]",
+                    f"[ff{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos{sharp}[fg{n}]",
                     f"[bg{n}][fg{n}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v{n}]",
                 ]
             else:
@@ -644,14 +661,12 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                 chain = [rate, *chain] if not interpolate else [*chain, rate]
                 if punched[n]:
                     chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
-                chain += [f"scale={out_w}:{out_h}:flags=lanczos", "setsar=1", "format=yuv420p"]
+                enlarged = out_h / max(1, seg.height) * (JUMP_PUNCH_IN if punched[n] else 1.0)
+                chain += [f"scale={out_w}:{out_h}:flags=lanczos{_sharpen(plan, enlarged)}", "setsar=1", "format=yuv420p"]
                 parts.append(f"{trim},{','.join(chain)}[v{n}]")
             vlabels.append(f"[v{n}]")
         if has_audio:
-            dur = pb - pa
-            fade = min(0.02, dur / 4)
-            parts.append(f"[0:a]atrim=start={pa:.4f}:end={pb:.4f},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,"
-                         f"afade=t=in:d={fade:.3f},afade=t=out:st={max(0.0, dur - fade):.3f}:d={fade:.3f}[a{n}]")
+            parts.append(audio_piece(n, pa, pb, audio_index))
             alabels.append(f"[a{n}]")
     if not has_video:
         # Audiogram for audio-only sources: brand background + waveform.
@@ -708,21 +723,59 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         parts.append(f"{current}null[vout]")
     audio_out = ""
     if has_audio:
-        speech = "[acat]"
-        if music_index is not None:
-            parts.append(f"{speech}asplit=2[sp1][sp2]")
-            parts.append(f"[{music_index}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={plan.music_db}dB,"
-                         f"atrim=0:{total:.3f}[mus]")
-            parts.append("[mus][sp1]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[duck]")
-            parts.append("[sp2][duck]amix=inputs=2:normalize=0:duration=first[mix]")
-            speech = "[mix]"
-        # loudnorm leaves the channel layout open; FFmpeg 6.0 (the Windows build) then can't pick one
-        # for the AAC encoder when it re-initialises the graph mid-render ("Cannot select channel
-        # layout … format_out"). Naming the output format makes every FFmpeg version agree.
-        parts.append(f"{speech}loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,aresample=48000,"
-                     f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]")
-        audio_out = "[aout]"
+        audio_out = finish_audio(parts, plan, "[acat]", music_index=music_index, total=total, voice=voice,
+                                 loudness=loudness)
     return ";".join(parts), audio_out
+
+
+def _sharpen(plan: EditPlan, enlarged: float) -> str:
+    """",<sharpening>" after a picture enlarged ``enlarged`` times, when picture finishing is on (media/finish.py)."""
+    sharp = finishlib.sharpen_filter(enlarged) if plan.finish_picture else None
+    return f",{sharp}" if sharp else ""
+
+
+def audio_piece(n: int, pa: float, pb: float, audio_index: int = 0) -> str:
+    """One kept piece of the sound (``[a{n}]``), with 20 ms fades so cuts don't click."""
+    dur = pb - pa
+    fade = min(0.02, dur / 4)
+    return (f"[{audio_index}:a]atrim=start={pa:.4f}:end={pb:.4f},asetpts=PTS-STARTPTS,"
+            f"aformat=sample_rates=48000:channel_layouts=stereo,"
+            f"afade=t=in:d={fade:.3f},afade=t=out:st={max(0.0, dur - fade):.3f}:d={fade:.3f}[a{n}]")
+
+
+def finish_audio(parts: list[str], plan: EditPlan, speech: str, *, music_index: int | None, total: float,
+                 voice: str | None = None, loudness: str | None = None, label: str = "aout") -> str:
+    """The speech's chain after the pieces are joined: ``voice`` (the de-esser), music ducked under the
+    speech, then loudness (``loudness``, default one pass) and the output format. Returns ``[label]``."""
+    if voice:
+        parts.append(f"{speech}{voice}[avoice]")
+        speech = "[avoice]"
+    if music_index is not None:
+        parts.append(f"{speech}asplit=2[sp1][sp2]")
+        parts.append(f"[{music_index}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={plan.music_db}dB,"
+                     f"atrim=0:{total:.3f}[mus]")
+        parts.append("[mus][sp1]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[duck]")
+        parts.append("[sp2][duck]amix=inputs=2:normalize=0:duration=first[mix]")
+        speech = "[mix]"
+    # loudnorm leaves the channel layout open; FFmpeg 6.0 (the Windows build) then can't pick one
+    # for the AAC encoder when it re-initialises the graph mid-render ("Cannot select channel
+    # layout … format_out"). Naming the output format makes every FFmpeg version agree.
+    parts.append(f"{speech}{loudness or loudnesslib.one_pass(plan.loudness_lufs)},aresample=48000,"
+                 f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[{label}]")
+    return f"[{label}]"
+
+
+def audio_graph(plan: EditPlan, pieces: list, *, audio_index: int = 0, music_index: int | None = None,
+                voice: str | None = None, loudness: str | None = None) -> str:
+    """The render's sound alone (the same pieces, de-esser and music), for measuring it: output ``[aout]``."""
+    parts = [audio_piece(n, pa, pb, audio_index) for n, (pa, pb, _seg) in enumerate(pieces)]
+    if len(parts) == 1:
+        parts.append("[a0]anull[acat]")
+    else:
+        parts.append("".join(f"[a{n}]" for n in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1[acat]")
+    finish_audio(parts, plan, "[acat]", music_index=music_index, total=sum(pb - pa for pa, pb, _ in pieces),
+                 voice=voice, loudness=loudness)
+    return ";".join(parts)
 
 
 HOOK_STYLE = "TextHook"
@@ -876,6 +929,21 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     # The same frames vid.stab measured (stabilize.input_args), whether or not it is used.
     inputs = stabilizelib.input_args(mezzanine, plan.clip_start, plan.clip_end)
     next_index = 1
+    # Clean speech (media/denoise.py): measured first; music, laughter and applause keep the clip's own sound.
+    cleaning, held_back, audio_index = None, None, 0
+    if has_audio and plan.clean_speech:
+        held_back = denoise.held_back_by(plan.audio_events, plan.clip_start, plan.clip_end)
+        cleaning = (denoise.Cleaning(False, reason=held_back) if held_back else
+                    denoise.prepare(mezzanine, clip_start=plan.clip_start, clip_end=plan.clip_end,
+                                    events=plan.audio_events, work_dir=work_dir, cancelled=cancelled))
+        if cleaning.applied:
+            inputs += ["-i", str(cleaning.path)]
+            audio_index = next_index
+            next_index += 1
+            plan.notes.append(f"Speech cleaned: background noise {cleaning.snr_db:.0f} dB under it, lowered by up to "
+                              f"{denoise.ATTEN_LIM_DB:.0f} dB")
+        elif cleaning.reason and cleaning.reason.startswith("failed"):
+            plan.notes.append("Cleaning the speech failed; the clip keeps its own sound")
     watermark_index = music_index = None
     if plan.watermark and Path(plan.watermark).exists():
         inputs += ["-i", plan.watermark]
@@ -906,9 +974,31 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         elif not standard:
             plan.notes.append("The video's colours could not be converted to standard BT.709 (FFmpeg lacks zscale)")
         broll_filters = [colourlib.to_standard(None, Path(b["path"]))[0] or "" for b in plan.broll]
+    picture = None
+    if has_video and plan.finish_picture:
+        # Measured on the picture as it will look (after the colour conversion); applied with it.
+        probe = info or ffmpeg_tools.probe(mezzanine)
+        full = not colour_tags and finishlib.full_range(probe.color_range, probe.pix_fmt)
+        picture = finishlib.measure(mezzanine, plan.keep, colour_filter=colour_filter, full_range=full,
+                                    cancelled=cancelled)
+        extra = picture.filters()
+        if extra:
+            colour_filter = f"{colour_filter},{extra}" if colour_filter else extra
+            done = ([f"brightened {picture.gain:.2f}x (it was dark)"] if picture.gain else []) + \
+                   (["grain cleaned"] if picture.denoise else [])
+            plan.notes.append("Picture: " + " and ".join(done))
+        if picture.reason:
+            plan.notes.append(f"Picture: {picture.reason}, so that step was left out" if picture.measured else
+                              f"The picture could not be measured ({picture.reason}); it was left as it is")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)
+    voice, loudness, sound = None, None, {}
+    if has_audio and (plan.exact_loudness or (cleaning is not None and not held_back)):
+        voice, loudness, sound = _measure_sound(mezzanine, plan, _pieces(plan, path), cleaning=cleaning,
+                                                held_back=held_back, music=music_index is not None,
+                                                cancelled=cancelled)
+    sound["clean_speech"] = cleaning.to_dict() if cleaning is not None else None
 
     def encode(crop: CropPath, steady: str | None):
         graph, audio_label = build_filtergraph(plan, crop, has_video=has_video, has_audio=has_audio,
@@ -916,7 +1006,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                                music_index=music_index, still_at=still_at if want_still else None,
                                                broll_indices=broll_indices, source_fps=source_fps,
                                                colour_filter=colour_filter, broll_filters=broll_filters,
-                                               stabilize=steady)
+                                               stabilize=steady, audio_index=audio_index, voice=voice,
+                                               loudness=loudness)
         head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
         if audio_label:
             head += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
@@ -983,8 +1074,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "music": bool(music_index is not None),
         "watermark": bool(watermark_index is not None),
         "loudness_target": plan.loudness_lufs,
+        "sound": sound if has_audio else None,
         "colour": {"standard": bool(colour_tags), "converted": converted} if has_video and plan.standard_colour else None,
         "stabilize": stab.to_dict() if stab is not None else None,
+        "picture": {**picture.to_dict(), "sharpened": _sharpened(plan, path, out_w, out_h)} if picture is not None else None,
         "encoder": encoder.label if encoder else ("Processor (x264, best quality)" if plan.render_quality == "best"
                                                   else "Processor (x264)"),
         "smooth_camera": bool(plan.smooth_camera and has_video and split_layout(plan) is None and any(
@@ -992,6 +1085,63 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "notes": plan.notes,
         "words": [{"text": w.text, "start": w.start, "end": w.end} for w in out_words],
     }
+
+
+def _sharpened(plan: EditPlan, path: CropPath, out_w: int, out_h: int) -> bool:
+    """Whether any piece of the Short was enlarged enough to be sharpened (media/finish.py)."""
+    if not plan.finish_picture or split_layout(plan) is not None:
+        return False
+    return any(finishlib.sharpen_filter(min(out_w / s.width, out_h / s.height) if s.fit else out_h / max(1, s.height))
+               for s in path.segments)
+
+
+def _measure_sound(mezzanine: Path, plan: EditPlan, pieces: list, *, cleaning, held_back: str | None, music: bool,
+                   cancelled=None) -> tuple[str | None, str | None, dict]:
+    """The measuring passes before the render (audio only, a second or two): the speech's loudness, so the
+    de-esser gets it at the target level, and then the finished sound's, for exact loudness. Returns the
+    de-esser chain, the loudness filter and what was done; anything that fails falls back (no de-esser,
+    one pass) and says so in the clip's notes."""
+    sources = stabilizelib.input_args(mezzanine, plan.clip_start, plan.clip_end)
+    audio_index = music_index = None
+    if cleaning is not None and cleaning.applied:
+        sources += ["-i", str(cleaning.path)]
+        audio_index = 1
+    if music:
+        sources += ["-stream_loop", "-1", "-i", str(plan.music)]
+        music_index = 2 if audio_index else 1
+    measuring = loudnesslib.first_pass(plan.loudness_lufs)
+    voice, loudness = None, None
+    report: dict = {"de_ess": False, "loudness": {"passes": 1}}
+    started = time.perf_counter()
+    if cleaning is not None and not held_back and not ffmpeg_tools.has_filters("deesser"):
+        plan.notes.append("This FFmpeg has no de-esser; it was left out")
+    elif cleaning is not None and not held_back:
+        try:
+            speech = loudnesslib.measure(sources, audio_graph(plan, pieces, audio_index=audio_index or 0,
+                                                              loudness=measuring), "[aout]", cancelled=cancelled)
+            if speech is not None:
+                voice = denoise.voice_filter(speech["input_i"], plan.loudness_lufs)
+                report["de_ess"] = True
+        except loudnesslib.MeasureFailed as exc:
+            log.warning("Measuring the speech of %s failed (%s); no de-esser", mezzanine.name, exc)
+            plan.notes.append("Measuring the speech failed; the de-esser was left out")
+    if plan.exact_loudness:
+        try:
+            measured = loudnesslib.measure(sources, audio_graph(plan, pieces, audio_index=audio_index or 0,
+                                                                music_index=music_index, voice=voice,
+                                                                loudness=measuring), "[aout]", cancelled=cancelled)
+        except loudnesslib.MeasureFailed as exc:
+            log.warning("Measuring the loudness of %s failed (%s); one pass", mezzanine.name, exc)
+            plan.notes.append("Measuring the loudness failed; it was set in one pass, as before")
+            measured = None
+        if measured is not None:
+            loudness = loudnesslib.second_pass(plan.loudness_lufs, measured)
+            report["loudness"] = {"passes": 2, "measured_lufs": round(measured["input_i"], 1),
+                                  "measured_true_peak": round(measured["input_tp"], 1),
+                                  "measured_range": round(measured["input_lra"], 1),
+                                  "mode": loudnesslib.mode(plan.loudness_lufs, measured)}
+    report["measuring_s"] = round(time.perf_counter() - started, 2)
+    return voice, loudness, report
 
 
 def quality_check(path: Path, *, expected_duration: float, aspect: str, loudness_target: float,

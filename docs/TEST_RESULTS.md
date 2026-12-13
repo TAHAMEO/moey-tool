@@ -4,12 +4,14 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
-## Picture quality (2026-12-13, 0.8.1, part D)
+## Picture and sound quality (2026-12-13, 0.8.1, part D)
 
 Measured on the same 4 vCPU build machine, no GPU, with the FFmpeg 6.1 of Ubuntu 24.04. The Windows app's
 FFmpeg (gyan.dev 6.0 *essentials*, from `ffmpeg-binaries` 1.1.0) was checked for the same filters: it has
-`zscale`, `tonemap` and vid.stab; the Windows render check (`installer/windows/tests/render_check.py`) now
-runs both checks below with it.
+`zscale`, `tonemap`, vid.stab, `deesser`, `loudnorm`, `hqdn3d`, `lutyuv` and `unsharp` (not `flite`,
+FFmpeg's text-to-speech, which only the tests use); the Windows render check
+(`installer/windows/tests/render_check.py`) now runs the checks below with it. An FFmpeg without one of the
+finishing filters leaves that step out and says so; the clip is still made.
 
 **Standard colour (D1).** HDR phone videos used to make grey, washed-out Shorts: the edit copy kept HLG or PQ
 pixel values in 8 bits under HDR tags. Two SDR phone videos (a 1080×1920 concert and a 1280×720 kitchen video,
@@ -81,6 +83,154 @@ the edges were checked for black on every frame between the fades.
   data; one crop; renders of a shaken test video: 16:9 Short 1.931% → 0.080%, 9:16 3.120% → 0.124%, a steady one
   left alone, a failing stabilization rendered without it). The render check: shaken 9:16 Short 3.120% →
   0.124%, darkest edge 99 (black: 16).
+
+**Cleaner speech (D3).** Noise is taken out from under the speech by DeepFilterNet3 (MIT or Apache-2.0; the
+publisher's ONNX export, 8 MB, downloaded with the other models), run on onnxruntime with CLIPFORGE's own
+numpy version of its signal processing (libDF), checked against the original: the analysis and synthesis
+give the sound back to 1.2·10⁻⁷, and 30 s of speech is cleaned in 0.83 s on the 4 vCPUs (0.03× real time).
+A long clip is cleaned in 30 s pieces that overlap by 3 s (75 s: 15.69 dB against 15.67 dB in one piece).
+Speech quality is SI-SDR against the clean speech, in dB (higher is better), before → after cleaning, with
+the noise lowered by at most 20 dB:
+
+| Noise added | English (LibriSpeech) | Urdu (FLEURS) | A robotic voice (flite) |
+|---|---|---|---|
+| None | 41.6 after (noise measured 33.0 dB under) | 24.4 after (23.4 dB under) | 32.5 after (30.7 dB under) |
+| White, 5 dB under | 5.0 → 15.8 | 5.0 → 15.2 | 5.0 → 15.0 |
+| Pink, 10 dB under | 10.6 → 13.9 | 10.0 → 12.6 | 10.2 → 15.1 |
+| Pink, 20 dB under | 20.1 → 21.3 | 20.0 → 20.3 | **20.3 → 18.1** |
+| Hum and a fan, 10 dB under | 10 → 18.3 | 10 → 17.3 | 10 → 19.4 |
+| Other people talking, 10 dB under | 10 → 11.4 | 10 → 14.5 | **10 → 8.0** |
+
+So a clip is cleaned only when the noise the model finds is less than 20 dB under the speech (a clean
+English talk measured 30.5 dB and was left alone; a phone video 1.2 dB, the speech of a kitchen video 15.3
+and 22.1 dB). Music is not noise: a clip keeps its own sound when the video's sound analysis (YAMNet) heard
+music in at least 10% of it, or laughter, applause, cheering or a crowd (the kitchen video's music: 48% of a
+clip); the model would take them away.
+
+**De-esser and exact loudness (D3).** FFmpeg's `deesser` reacts to the level of the sound, so on quiet speech
+it did nothing; CLIPFORGE now brings the speech to the target level for it and back. Set at intensity 0.35,
+the "s" sounds became 3.8 dB (English), 2.7 dB (Urdu) and 2.1 dB (a phone video) softer, voiced sounds at the
+same pitch 0.1–0.6 dB, and the rest of the voice at most 0.24 dB (0.5 took 6–11 dB off the "s" sounds:
+lisping). Loudness used to be set in one pass while the sound plays; now the finished sound is measured first
+and set in a second pass (`loudnorm` with the measured values). Nine clips (speech, cooking with music, a
+concert, loud and quiet copies), target −14 LUFS:
+
+| | Ended at (LUFS) | Loudness range of a cooking clip (it was 7.7 LU) |
+|---|---|---|
+| One pass (0.8.0) | −15.1 to −13.5 | 17.1 LU: quiet moments pumped up |
+| Two passes (0.8.1) | −14.2 to −13.8 | 7.6 LU (one fixed gain: its peaks left room) |
+
+The real render, a 9:16 Short of 30 s, sound measured on the Short (off → on):
+
+| Clip | Loudness (LUFS) | Speech (SI-SDR, dB) | What was done |
+|---|---|---|---|
+| English talk with pink noise and hum, 10 dB under | −14.5 → −14.1 | 9.7 → **14.0** | cleaned (noise 12.6 dB under) |
+| The same talk, clean | −14.5 → −14.0 | 24.5 → 20.2 | left alone (30.5 dB); de-esser only |
+| Urdu talk with white noise, 10 dB under | −15.1 → −14.2 | 10.4 → **14.1** | cleaned (10.7 dB) |
+| Phone video | −13.5 → −14.0 | | cleaned (1.2 dB) |
+| Kitchen video with music | −15.4 → −13.7 | | kept its own sound (music in 48% of it), no de-esser |
+
+Cleaning took 1.1–2.1 s per clip, the measuring passes a second or two (render times on this busy machine
+moved by −11 to +4 s, within the noise). **Speech recognition** was also run on cleaned speech (CLIPFORGE's
+own Whisper decoding), word error rate as it is → cleaned:
+
+| Speech | English (8 minutes of LibriSpeech) | Urdu (4 minutes of FLEURS, 24 sentences) |
+|---|---|---|
+| Clean | 3.91% → 4.00% | 18.99% → 19.67% |
+| Pink noise 5 dB under | 7.74% → 8.78% | 23.91% → 23.77% |
+| White noise 10 dB under | not measured (the run reached its time limit) | 21.31% → 21.31% |
+
+Cleaning never helped recognition and sometimes hurt it, so the app transcribes the original sound and cleans
+only what the Short plays; the ASR benchmarks below are unchanged by this. `tests/test_denoise.py`: 12 passed
+(the libDF settings and transforms; noisy speech cleaned by more than 15 dB in its pauses and clean speech left
+alone; music and laughter keeping their sound, and a clip whose sound was not analysed or whose analysis is
+damaged keeping it too; a failure, a failed measurement and an FFmpeg without `deesser` falling back to the
+0.8.0 sound; *Stop* ending an hour-long loudness measurement within 2 s; a render with all of it on: −14 LUFS
+within 0.5 LU, true peak under −1 dB). The render check, with made-up vowels (the Windows FFmpeg has no
+text-to-speech): speech over the hiss 7.0 → 23.1 dB, −14.3 LUFS, true peak −1.4 dB.
+
+**Picture finishing (D3).** Six frames of the clip are measured after its colour is set (0.65 s for the render
+check's clip, 1.0–4.0 s for the test videos below): brightness, the white point (the 99.5th
+percentile of Y) and the grain (Immerkær's estimate on the flatter half of each frame). Then:
+
+- **Dark** (mean under 85 and white under 170, in 8-bit steps): brightened with one gain that brings the white
+  point to 220, at most 2×, only when it is at least 1.1×. The three test videos made darker (×0.55 and ×0.4) and
+  brightened back, compared with the original (SSIM, PSNR in dB):
+
+| Video (left alone as it is) | Made ×0.55 darker → brightened | ×0.4 darker → brightened (the gain stops at 2×) |
+|---|---|---|
+| Kitchen, 1280×720 (mean 133, white 235) | 0.898 → **0.987**, 14.6 → 30.2 dB (gain 1.70) | 0.813 → 0.971, 12.1 → 21.4 dB |
+| Concert, 1080×1920 at 60 fps (mean 84, white 234) | 0.925 → **0.989**, 18.3 → 34.0 dB (1.71) | 0.863 → 0.977, 15.9 → 25.1 dB |
+| Phone, 640×360 (mean 110, white 223) | 0.878 → **0.986**, 16.3 → 40.3 dB (1.81) | 0.780 → 0.964, 13.8 → 23.1 dB |
+
+- **Grain** (estimate 2.5 or more): cleaned with FFmpeg's `hqdn3d` at its standard strengths (`4:3:6:4.5`).
+  Grain was added to the same videos (σ 6 and 12) and kept by a high-quality copy (CRF 10), the way a
+  camera file keeps it; then the Short's own encode (CRF 18). SSIM and PSNR against the clean original, and
+  the size, for the clip as it is, and cleaned lightly, medium and at the standard strength:
+
+| Video, grain (estimate) | As it is | Light | Medium | Standard (used) |
+|---|---|---|---|---|
+| Kitchen, σ 6 (3.02) | 0.943, 41.2 dB, 23.3 MB | 0.959, 42.5, 16.7 MB | 0.973, 44.0, 10.3 MB | **0.981, 45.2, 6.4 MB** |
+| Kitchen, σ 12 (6.52) | 0.761, 33.5, 68.1 MB | 0.770, 33.6, 65.5 MB | 0.789, 34.1, 58.8 MB | **0.811, 34.7, 53.7 MB** |
+| Concert, σ 6 (2.96) | 0.965, 43.3, 46.9 MB | 0.980, 44.9, 29.8 MB | 0.987, 45.9, 19.7 MB | **0.989**, 45.8, 15.7 MB |
+| Concert, σ 12 (6.45) | 0.755, 33.8, 211.5 MB | 0.762, 34.0, 205.7 MB | 0.775, 34.3, 195.6 MB | **0.798, 34.9, 176.2 MB** |
+| Phone, σ 6 (2.96) | 0.962, 41.0, 4.2 MB | 0.969, 41.7, 3.4 MB | 0.977, 42.4, 2.6 MB | **0.982, 42.8, 2.1 MB** |
+| Phone, σ 12 (6.44) | 0.835, 33.7, 12.2 MB | 0.843, 33.9, 11.8 MB | 0.855, 34.2, 11.1 MB | **0.871, 34.7, 10.1 MB** |
+
+  The clean originals measure 0.06–0.43, so they are left alone. The Short came out a sixth to three quarters
+  smaller.
+- **Sharpening** when the picture is enlarged 1.3× or more (a 9:16 crop of a 1080p video is enlarged 1.78×,
+  of a 720p one 2.67×): an unsharp mask on the brightness only, after the enlargement, 3×3 at 0.6 below 1.7×
+  and 5×5 at 0.7 from it. Single frames of the three videos (5 each, lossless) were made smaller and enlarged
+  back as the render does (lanczos). SSIM (Y) to the original frame, and detail (the mean Laplacian) as a share
+  of the original's, for concert, kitchen and phone:
+
+| Enlarged | Not sharpened | Sharpened (used) | Sharpened before enlarging (3×3 at 0.5) | FFmpeg's CAS at 0.2 |
+|---|---|---|---|---|
+| 1.3× | 0.9967, 0.9942, 0.9890; detail 0.81, 0.78, 0.72 | 0.9959, 0.9937, **0.9912**; **0.99, 0.97, 0.91** | 0.9960, 0.9940, 0.9915; 0.98, 0.97, 0.92 | 0.9917, 0.9902, 0.9882; 1.46, 1.22, 0.93 |
+| 1.78× | 0.9946, 0.9883, 0.9762; 0.74, 0.68, 0.60 | 0.9934, 0.9879, **0.9802**; **0.97, 0.93, 0.84** | 0.9937, 0.9885, 0.9806; 0.90, 0.86, 0.79 | 0.9890, 0.9842, 0.9757; 1.38, 1.11, 0.79 |
+| 2.67× | 0.9894, 0.9705, 0.9325; 0.65, 0.53, 0.41 | 0.9894, 0.9716, **0.9386**; **0.82, 0.70, 0.54** | 0.9886, 0.9703, 0.9385; 0.80, 0.68, 0.55 | 0.9836, 0.9662, 0.9315; 1.33, 0.96, 0.59 |
+
+  Stronger masks were measured too (5×5 at 0.9 and 1.2): at 1.3× they gave more than the original's detail
+  (1.10–1.50: halos), and at 1.2 the SSIM was lower than with the mask used at every size. Sharpening before
+  the enlargement would cost less (fewer pixels), and at 1.3× it is as good; at 1.78× and 2.67× it gave back
+  less detail at about the same SSIM (3×3 at 0.5), or more detail only at a lower SSIM (3×3 at 0.8: 0.9928,
+  0.9863, 0.9772 at 1.78×), so it is done after. FFmpeg's `cas` (Contrast Adaptive Sharpen) gave about the
+  same strong effect at every strength from 0.05 to 0.6 (measured on one frame; 1.0 broke the picture: SSIM
+  0.40), went past the original's detail on the concert video at every size, had the lowest SSIM in the
+  table, and was the slowest. Filter time for 300 frames of 1080×1920: nothing 0.53 s; the 3×3 mask +1.75 s,
+  the 5×5 +3.2 s, CAS +7.1 s.
+- **fps.** The output frame rate was already a setting: *Same as the video* (24–60 fps, so a 25 fps video
+  stays at 25), 30, 60 (with *Create in-between frames* as an option) or 90 fps with a 60 fps copy for
+  uploads; the render check makes 60 and 90 fps Shorts. Nothing was changed.
+
+Render time of a 10 s 9:16 Short (balanced quality) from the kitchen video (so the crop is enlarged 2.67×),
+twice each, while other tests used the machine:
+
+| Clip | Picture finishing off | On | What was done | Size off → on |
+|---|---|---|---|---|
+| As it is | 17.4 / 15.9 s | 21.2 / 22.2 s | sharpened | 4.7 → 4.8 MB |
+| Made ×0.55 darker | 15.9 / 14.7 s | 20.8 / 21.8 s | brightened 1.7×, sharpened | 3.6 → 5.2 MB |
+| Grain σ 6, at 78 Mbit/s | 35.1 / 38.1 s | 52.2 / 51.6 s | grain cleaned, sharpened | 29.4 → 19.2 MB |
+
+Measuring took 1.7–2.0 s for the clip as it is and 11 s for the grainy one: there each frame takes 2 s to
+decode (0.4 s for the same frame of the normal file) and the grain estimate itself 0.1–0.2 s; seeking to the
+nearest key frame instead did not help (2.09 → 1.92 s). That file is the grainy copy above (CRF 10, so that
+its grain survived).
+
+- **Found while testing.** (1) A full-range video in `yuvj420p` or 10 bits is turned to the standard range
+  on its way into the render (an 8-bit `yuv420p` one is not), but the brightening counted its black at 0
+  instead of 16, and would have lifted it. It now reads the range the picture has at that point (tested with
+  a full-range video in each of the three). (2) The grain estimate found no flat parts in a
+  picture that is mostly one colour (a wall); it now takes every part up to the median, and such a picture
+  measures about 0 (tested). (3) The render check's test picture has detail at its edges, so the render showed
+  it whole (fit) instead of cropping, and nothing was enlarged; the check (and the test) now use a dark box in
+  the middle of a frame.
+- `tests/test_finish.py`: 12 passed (frames spread over the kept parts; a dark clip brightened and a normal one
+  left alone; a grainy one cleaned; the full-range cases; a flat picture; an FFmpeg without `lutyuv` and
+  `unsharp` leaving those steps out; a picture that cannot be read left as it is; a render of a dark, cropped
+  clip: brightened by more than 20 steps, sharpened, 4.0 s long). The render check: brightened 2.0×,
+  sharpened, mean level 55 → 110, measured in 0.65 s.
 
 ## Small things that save time (2026-12-13, 0.8.0, part L)
 

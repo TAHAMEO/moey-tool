@@ -169,6 +169,17 @@ class ClipSettings(_Section):
     #: (0.8.1) Measure each clip's camera shake and stabilize the shaky ones (vid.stab), cropping the picture
     #: once (media/stabilize.py). Steady clips, pans and walks are left as they are. Off: as in 0.8.0.
     stabilize: bool = True
+    #: (0.8.1) Clean up speech: background noise is taken out from under the speech (DeepFilterNet3, on this
+    #: computer) when a clip has some, and harsh "s" sounds are softened (de-esser). Clips with music,
+    #: laughter or applause keep their own sound (media/denoise.py). Off: as in 0.8.0.
+    clean_speech: bool = True
+    #: (0.8.1) Exact loudness: each Short's sound is measured first, then brought to the loudness target in a
+    #: second pass, instead of being adjusted while it plays (media/loudness.py). Off: one pass, as in 0.8.0.
+    exact_loudness: bool = True
+    #: (0.8.1) Finish the picture: a dark clip is brightened and a grainy one cleaned of its grain (each measured
+    #: first; others are left as they are), and a picture enlarged for the Short is sharpened (media/finish.py).
+    #: Off: as in 0.8.0.
+    finish_picture: bool = True
     #: Encoding of Shorts on the processor: "best" (x264 medium, CRF 18: sharper, a little slower) or
     #: "balanced" (x264 faster, CRF 20, as before 0.7.0). The graphics card keeps its own settings.
     render_quality: Literal["best", "balanced"] = "best"

@@ -866,6 +866,12 @@ def render_job(ctx: JobContext) -> dict:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         plan.standard_colour, plan.stabilize = clips_cfg.standard_colour, clips_cfg.stabilize
+        plan.clean_speech, plan.exact_loudness = clips_cfg.clean_speech, clips_cfg.exact_loudness
+        plan.finish_picture = clips_cfg.finish_picture
+        if plan.clean_speech:  # the sound analysis's windows inside the clip (music, laughter, applause)
+            events = analyses.get("audio_events")  # not a list: the analysis failed, so the clip keeps its sound
+            plan.audio_events = ([e for e in events if isinstance(e, dict) and isinstance(e.get("t"), (int, float))
+                                  and start - 1.0 <= e["t"] <= end] if isinstance(events, list) else None)
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:
