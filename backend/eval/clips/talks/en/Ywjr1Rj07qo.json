@@ -1,0 +1,484 @@
+{
+"id": "Ywjr1Rj07qo",
+"language": "en",
+"shard": "en000/00000000",
+"duration": 824.19,
+"source": "https://www.youtube.com/watch?v=Ywjr1Rj07qo",
+"segments": [
+{
+"start": 5.0,
+"end": 11.0,
+"text": "How to build a simple function generator will be treated in this video."
+},
+{
+"start": 11.0,
+"end": 22.0,
+"text": "A function generator is very useful to test electronic circuits by generating different types of electrical waveforms over a wide range of frequencies."
+},
+{
+"start": 22.0,
+"end": 29.0,
+"text": "The most common waveforms are square, sawtooth, triangular or sine wave shapes."
+},
+{
+"start": 29.0,
+"end": 34.0,
+"text": "The central element of the function generator used here is an active integrator."
+},
+{
+"start": 34.0,
+"end": 48.0,
+"text": "There is negative feedback provided by the capacitor, hence the potentials at the inverting and non-inverting inputs are held equal by the operational amplifier, as demonstrated in the video about those devices."
+},
+{
+"start": 48.0,
+"end": 57.0,
+"text": "The non-inverting input is connected to ground, while the inverting input is connected to the input terminal of the circuit through resistor number one."
+},
+{
+"start": 57.0,
+"end": 71.0,
+"text": "If the input clamp is connected to ground, the difference in potential between the inverting and the non-inverting input is zero volts, hence the resulting output voltage of the operational amplifier is zero volts, too."
+},
+{
+"start": 71.0,
+"end": 75.0,
+"text": "Both plates of the capacitor are at the same potential."
+},
+{
+"start": 75.0,
+"end": 84.0,
+"text": "Furthermore both sides of the resistor are at the same potential, hence no current is running through the device and the state of the circuit is stable."
+},
+{
+"start": 84.0,
+"end": 92.0,
+"text": "If the input clamp of the circuit is connected to the positive supply voltage, the capacitor gets charged via resistor 1."
+},
+{
+"start": 92.0,
+"end": 112.0,
+"text": "Now, the potential at the inverting input would increase, but due to the negative feedback, the voltage at the output clamp of the operational amplifier is decreasing in such a way, that the potential at the inverting input is kept at the same potential as that of the non-inverting input, which is the ground level."
+},
+{
+"start": 112.0,
+"end": 128.0,
+"text": "While the left side of resistor 1 is connected to the positive supply voltage and the right side is kept at ground potential by the operational amplifier, the voltage drop across the device and so the current through Resistor 1 and the capacitor is constant."
+},
+{
+"start": 128.0,
+"end": 135.0,
+"text": "This results in a linear relationship between the voltage across the capacitor and the time passing by."
+},
+{
+"start": 135.0,
+"end": 140.0,
+"text": "Remember that the current and the capacitance are constant values."
+},
+{
+"start": 140.0,
+"end": 144.0,
+"text": "The circuit performs the mathematical operation of integration."
+},
+{
+"start": 144.0,
+"end": 149.0,
+"text": "The correlations are explained in more detail on the project page."
+},
+{
+"start": 149.0,
+"end": 166.0,
+"text": "To keep the inverting input at ground level, the output voltage of the operational amplifier is counterbalancing the increasing potential across the capacitor, which is why the output voltage equals the voltage across the capacitor except the sign."
+},
+{
+"start": 166.0,
+"end": 172.0,
+"text": "Like expected, the oscilloscope plot shows a falling straight line."
+},
+{
+"start": 172.0,
+"end": 181.0,
+"text": "When doubling the resistance, the slope of the straight line gets halved, whereas tripling the resistance results in a slope of just one third."
+},
+{
+"start": 181.0,
+"end": 185.0,
+"text": "Same goes for the capacitance of the coupling capacitor."
+},
+{
+"start": 185.0,
+"end": 195.0,
+"text": "The output voltage of the operational amplifier can't exceed the input voltage, hence, after a fixed span of time the negative supply voltage is reached."
+},
+{
+"start": 195.0,
+"end": 203.0,
+"text": "If the input clamp of the circuit is connected to the negative supply voltage, the capacitor gets charged with reverse polarity."
+},
+{
+"start": 203.0,
+"end": 212.0,
+"text": "Now, the voltage at the output of the operational amplifier increases to keep the potential at the inverting input at ground level."
+},
+{
+"start": 212.0,
+"end": 216.0,
+"text": "The process stops, when the positive supply voltage is reached."
+},
+{
+"start": 216.0,
+"end": 227.0,
+"text": "If the input voltage changes back to the positive supply voltage, the output voltage decreases until the negative supply voltage is reached again."
+},
+{
+"start": 227.0,
+"end": 237.0,
+"text": "The current through the resistor depends on the voltage drop across the device, hence on the difference in potential at the input terminals of the circuit."
+},
+{
+"start": 237.0,
+"end": 246.0,
+"text": "If the input voltage is half of the positive supply voltage, the slope of the straight line is halved, because the current running through the resistor is halved, too."
+},
+{
+"start": 246.0,
+"end": 254.0,
+"text": "One third of the input voltage results in a slope of just one third of the primary slope and so on."
+},
+{
+"start": 254.0,
+"end": 273.0,
+"text": "The input offset voltage of a non-ideal operational amplifier is different from zero, so even while the input clamp of the integrator circuit is connected to ground, the output voltage will decrease or increase veeery slightly, depending on the specifications of the real device."
+},
+{
+"start": 273.0,
+"end": 298.0,
+"text": "The intention is to get a triangular curve progression, so all we have to do is change the input voltage of the circuit from the positive to the negative supply voltage whenever the output voltage is close to the negative supply voltage, and conversely change the input voltage from the negative to the positive supply voltage whenever the output voltage is close to the positive supply voltage."
+},
+{
+"start": 298.0,
+"end": 301.0,
+"text": "A circuit suitable for that is a Schmitt trigger:"
+},
+{
+"start": 301.0,
+"end": 308.0,
+"text": "The output signal of the integrator is connected to the input terminal of the non-inverting Schmitt trigger."
+},
+{
+"start": 308.0,
+"end": 316.0,
+"text": "The output of the Schmitt trigger jumps to the positive supply voltage, whenever the output of the integrator reaches the upper threshold."
+},
+{
+"start": 316.0,
+"end": 325.0,
+"text": "Now, the capacitor gets charged with reverse polarity, until the output of the integrator reaches the lower threshold."
+},
+{
+"start": 325.0,
+"end": 333.0,
+"text": "The Schmitt trigger jumps to the negative supply voltage, which is why the output voltage of the integrator is increasing again."
+},
+{
+"start": 333.0,
+"end": 338.0,
+"text": "The potential of the two thresholds can be read at the oscilloscope plot."
+},
+{
+"start": 338.0,
+"end": 352.0,
+"text": "The yellow curve displays the curve progression at the output of the Schmitt trigger, while the green curve displays that at the input, which is identical to the output of the integrator."
+},
+{
+"start": 352.0,
+"end": 358.0,
+"text": "The next step is to insert four potentiometers, enabling the adjustment of some parameters."
+},
+{
+"start": 358.0,
+"end": 368.0,
+"text": "Potentiometer number one sets the lower and upper threshold of the Schmitt trigger, hence the level of the output curve can be adjusted by this device."
+},
+{
+"start": 368.0,
+"end": 374.0,
+"text": "The curve moves up and down when turning the potentiometer."
+},
+{
+"start": 374.0,
+"end": 384.0,
+"text": "By turning potentiometer number two, the resistance ratio of the coupling network at the Schmitt trigger and so the amplitude of the signal is varied."
+},
+{
+"start": 384.0,
+"end": 389.0,
+"text": "Potentiometer number three enables the adjustment of the frequency."
+},
+{
+"start": 389.0,
+"end": 402.0,
+"text": "As explained beforehand, the charging and discharging currents are higher the lower the resistance of potentiometer 3, hence the slope of the curve and so the frequency is increasing."
+},
+{
+"start": 402.0,
+"end": 407.0,
+"text": "The reference potential of the integrator is varied by potentiometer number four."
+},
+{
+"start": 407.0,
+"end": 414.0,
+"text": "The output voltage of the Schmitt trigger is either the positive or the negative supply voltage."
+},
+{
+"start": 414.0,
+"end": 432.0,
+"text": "If the reference potential of the integrator is close to the positive supply voltage while the output voltage of the Schmitt trigger is on high level, there is a low difference in potential between the input and the reference voltage, hence the current through the capacitor and so the slope of the output curve is low."
+},
+{
+"start": 432.0,
+"end": 452.0,
+"text": "In contrast, if the signal of the Schmitt trigger jumps to the negative supply voltage, there is a high difference in potential between the input and the reference potential at the integrator, hence the slope of the curve is high while the capacitor gets charged with reverse polarity."
+},
+{
+"start": 452.0,
+"end": 465.0,
+"text": "If the reference potential is adjusted to half the value of the difference between positive and negative supply voltage (which is ground in the previous examples), the curve progression is symmetrical."
+},
+{
+"start": 465.0,
+"end": 472.0,
+"text": "The frequency of the signal is also varied when turning the potentiometer."
+},
+{
+"start": 472.0,
+"end": 479.0,
+"text": "If the potentiometer is turned to the maximum position, the output signal is close to a sawtooth curve."
+},
+{
+"start": 479.0,
+"end": 487.0,
+"text": "A sawtooth signal is in principle a triangular signal with a relatively slow linear ramp and a rapid fall at its end."
+},
+{
+"start": 487.0,
+"end": 492.0,
+"text": "By inserting another resistor and a diode, the fall time can be minimized."
+},
+{
+"start": 492.0,
+"end": 496.0,
+"text": "Resistor 1 and 6 are switched in parallel."
+},
+{
+"start": 496.0,
+"end": 504.0,
+"text": "By inserting a diode in series to resistor number 6, the total resistance of the combination depends on the polarity of the voltage."
+},
+{
+"start": 504.0,
+"end": 515.0,
+"text": "While the output voltage of the Schmitt trigger equals the negative supply voltage, the diode is reverse biased, hence the charging current of the capacitor runs through resistor 1."
+},
+{
+"start": 515.0,
+"end": 530.0,
+"text": "If the output voltage of the Schmitt trigger jumps to the positive supply voltage, the diode becomes forward biased, by which the current running through the capacitor is clearly higher while the device is charged with reverse polarity."
+},
+{
+"start": 530.0,
+"end": 534.0,
+"text": "The fall time of the signal is clearly lower than the rise time."
+},
+{
+"start": 534.0,
+"end": 542.0,
+"text": "R6 should be as low as possible - consider the maximum current of the operational amplifier."
+},
+{
+"start": 542.0,
+"end": 548.0,
+"text": "You remember the pulse-width modulation circuit discussed in one of the previous videos?"
+},
+{
+"start": 548.0,
+"end": 557.0,
+"text": "With the knowledge about the integrator discussed before, the working principle of this circuit should be easy to understand."
+},
+{
+"start": 557.0,
+"end": 563.0,
+"text": "Integrating a constant voltage with respect to time results in a straight line."
+},
+{
+"start": 563.0,
+"end": 568.0,
+"text": "Integrating a straight line with respect to time results in a quadratic function."
+},
+{
+"start": 568.0,
+"end": 574.0,
+"text": "A quadratic function is close to a sine wave when using appropriate parameters."
+},
+{
+"start": 574.0,
+"end": 580.0,
+"text": "The plot shows two quadratic functions that are as close as possible to the sine curve painted in blue."
+},
+{
+"start": 580.0,
+"end": 591.0,
+"text": "When switching two integrator circuits in series while the input of the first one is a square wave signal, we get an output voltage which is very similar to a sine wave:"
+},
+{
+"start": 591.0,
+"end": 596.0,
+"text": "For many applications, this approximation is close enough."
+},
+{
+"start": 596.0,
+"end": 606.0,
+"text": "While switched in series, the sine wave signal at the output of the second integrator drifts to either the positive or negative supply voltage."
+},
+{
+"start": 606.0,
+"end": 616.0,
+"text": "There is feedback between the output of the first integrator and its input signal via the Schmitt trigger, but this feedback is missing at the second integrator."
+},
+{
+"start": 616.0,
+"end": 625.0,
+"text": "The small offset voltage and so the bias current running through the input of real operational amplifiers causes a drift of the signal."
+},
+{
+"start": 625.0,
+"end": 633.0,
+"text": "Furthermore the triangular input signal is not perfect and any DC offset will cummulate in the capacitor over time."
+},
+{
+"start": 633.0,
+"end": 641.0,
+"text": "Trying to adjust the level of the triangular input signal to get a stable output signal won't succeed."
+},
+{
+"start": 641.0,
+"end": 649.0,
+"text": "A resistor can be added in parallel to the capacitor, hence there is a path for the DC current to flow."
+},
+{
+"start": 649.0,
+"end": 656.0,
+"text": "The resistance value should be as high as possible to minimize distortions caused by this device."
+},
+{
+"start": 656.0,
+"end": 664.0,
+"text": "Now the level of the output signal can be adjusted by turning the potentiometer at the Schmitt trigger."
+},
+{
+"start": 664.0,
+"end": 672.0,
+"text": "By using a quad operational amplifier on a single chip, the whole circuit fits on a small board."
+},
+{
+"start": 672.0,
+"end": 681.0,
+"text": "While inserting several potentiometers, the shape of the signal, the level, the amplitude and the frequency of the output signal can be varied."
+},
+{
+"start": 681.0,
+"end": 685.0,
+"text": "The function generator is definitely not perfect:"
+},
+{
+"start": 685.0,
+"end": 694.0,
+"text": "For example, whenever the amplitude of the triangular signal is varied, the frequency of the output signal alters, too."
+},
+{
+"start": 694.0,
+"end": 700.0,
+"text": "Whenever one parameter is varied, the other parameters have to be readjusted."
+},
+{
+"start": 700.0,
+"end": 705.0,
+"text": "Nevertheless the board is suitable for demonstration purposes."
+},
+{
+"start": 705.0,
+"end": 709.0,
+"text": "You can get the layout at the project page."
+},
+{
+"start": 709.0,
+"end": 718.0,
+"text": "The resistor and the capacitor of the integrator form a low-pass filter, hence the amplitude of the signal varies with frequency."
+},
+{
+"start": 718.0,
+"end": 724.0,
+"text": "These effects can be observed at the sinusoidal signal at the output of the second integrator:"
+},
+{
+"start": 724.0,
+"end": 730.0,
+"text": "The higher the frequency, the lower the amplitude."
+},
+{
+"start": 730.0,
+"end": 737.0,
+"text": "When swapping the capacitor and the resistor of the integrator, the resulting circuit is called active differentiator."
+},
+{
+"start": 737.0,
+"end": 744.0,
+"text": "The negative feedback loop is now provided by the resistor, while the capacitor is used at the input side."
+},
+{
+"start": 744.0,
+"end": 761.0,
+"text": "Caused by the negative feedback, the potential at the inverting input of the operational amplifier is kept at virtual ground, hence the input voltage equals the voltage across the capacitor, while the voltage across the resistor equals the output voltage - except the sign."
+},
+{
+"start": 761.0,
+"end": 769.0,
+"text": "The output voltage is proportional to the time derivative of the input, hence the circuit acts as a differentiator."
+},
+{
+"start": 769.0,
+"end": 776.0,
+"text": "The mathematical operation of differentiation is the opposite operation of integration."
+},
+{
+"start": 776.0,
+"end": 786.0,
+"text": "When using the triangular voltage as the input of the differentiator, the resulting curve is the square wave signal, which is the input at the integrator at the board."
+},
+{
+"start": 786.0,
+"end": 794.0,
+"text": "Using the sinus like curve of the board as input of the differentiator, the resulting curve is triangular."
+},
+{
+"start": 794.0,
+"end": 802.0,
+"text": "You can see clear distortions, indicating that real circuits always add noise to a signal."
+},
+{
+"start": 802.0,
+"end": 805.0,
+"text": "That's all about function generators for today."
+},
+{
+"start": 805.0,
+"end": 809.0,
+"text": "Some more information is provided on the project page."
+},
+{
+"start": 809.0,
+"end": 812.0,
+"text": "Thanks for watching and: \"I'll be back!\"."
+}
+]
+}

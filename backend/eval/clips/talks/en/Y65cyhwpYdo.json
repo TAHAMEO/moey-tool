@@ -1,0 +1,1439 @@
+{
+"id": "Y65cyhwpYdo",
+"language": "en",
+"shard": "en000/00000000",
+"duration": 1027.62,
+"source": "https://www.youtube.com/watch?v=Y65cyhwpYdo",
+"segments": [
+{
+"start": 0.64,
+"end": 4.48,
+"text": "It’s crazy when you think about all of the different kinds of food we eat."
+},
+{
+"start": 4.48,
+"end": 7.76,
+"text": "We just swallow and hope it all works out for the best."
+},
+{
+"start": 8.4,
+"end": 10.72,
+"text": "Well, it turns out there are better ways"
+},
+{
+"start": 10.72,
+"end": 13.52,
+"text": "to think about keeping our bodies humming healthfully along."
+},
+{
+"start": 14.08,
+"end": 16.07,
+"text": "Welcome to Nutrition Facts."
+},
+{
+"start": 16.07,
+"end": 18.48,
+"text": "I’m your host Dr. Michael Greger."
+},
+{
+"start": 19.12,
+"end": 23.12,
+"text": "Today, we try to help our bodies fight cancer that’s metastasized."
+},
+{
+"start": 23.12,
+"end": 26.56,
+"text": "And we start with research about the perils of palmitic acid."
+},
+{
+"start": 27.12,
+"end": 32.4,
+"text": "Metastasis formation is the leading cause of death in cancer patients."
+},
+{
+"start": 32.4,
+"end": 34.79,
+"text": "That’s how most people die of cancer."
+},
+{
+"start": 34.79,
+"end": 39.84,
+"text": "It’s not the primary tumor, but the cancer spreading through the body."
+},
+{
+"start": 40.56,
+"end": 44.8,
+"text": "“[It’s] estimated that metastasis is responsible for [90 percent]"
+},
+{
+"start": 44.8,
+"end": 48.32,
+"text": "of cancer deaths”, with little progress made in stopping the spread"
+},
+{
+"start": 48.32,
+"end": 51.52,
+"text": "despite our modern medical armamentarium."
+},
+{
+"start": 51.52,
+"end": 58.32,
+"text": "In fact, we can sometimes make it worse: Therapy-Induced Metastasis."
+},
+{
+"start": 58.32,
+"end": 63.52,
+"text": "All the typical cancer treatments, radiation, chemotherapy, surgery—"
+},
+{
+"start": 63.52,
+"end": 66.64,
+"text": "even just poking the tumors with fine needle biopsies—"
+},
+{
+"start": 66.64,
+"end": 69.84,
+"text": "have the potential to contribute to the problem."
+},
+{
+"start": 70.48,
+"end": 72.95,
+"text": "I mean, you can imagine how cutting around a tumor,"
+},
+{
+"start": 72.95,
+"end": 75.2,
+"text": "severing the blood vessels, might lead to the"
+},
+{
+"start": 75.2,
+"end": 79.44,
+"text": "migration of residual tumor cells. But why chemotherapy?"
+},
+{
+"start": 80.31,
+"end": 83.36,
+"text": "How might chemo exacerbate metastases?"
+},
+{
+"start": 84.16,
+"end": 87.84,
+"text": "Despite reducing the size of primary tumors, chemotherapy"
+},
+{
+"start": 87.84,
+"end": 91.12,
+"text": "can change the surrounding tissues, resulting in an increased"
+},
+{
+"start": 91.12,
+"end": 94.4,
+"text": "escape of cancer cells into the blood stream."
+},
+{
+"start": 94.96,
+"end": 98.88,
+"text": "Sometimes chemo/surgery/ radiation are entirely justified,"
+},
+{
+"start": 98.88,
+"end": 102.08,
+"text": "but sometimes these treatments can make things worse."
+},
+{
+"start": 102.08,
+"end": 106.56,
+"text": "If only we had a way to treat the cause of the cancer spreading."
+},
+{
+"start": 107.28,
+"end": 110.64,
+"text": "The development of antimetastatic therapies has been hampered"
+},
+{
+"start": 110.64,
+"end": 112.8,
+"text": "by the fact that we haven’t been able to identity"
+},
+{
+"start": 112.8,
+"end": 115.04,
+"text": "the cells that initiate metastasis."
+},
+{
+"start": 115.68,
+"end": 119.44,
+"text": "But then, this landmark study was published."
+},
+{
+"start": 120.32,
+"end": 123.44,
+"text": "Researchers found a subpopulation of human cancer cells"
+},
+{
+"start": 123.44,
+"end": 126.72,
+"text": "“unique in their ability to initiate metastasis”,"
+},
+{
+"start": 126.72,
+"end": 131.84,
+"text": "all expressing high levels of a fat receptor known as CD36,"
+},
+{
+"start": 131.84,
+"end": 134.0,
+"text": "dubbed “the fat controller.”"
+},
+{
+"start": 134.0,
+"end": 138.24,
+"text": "It turns out palmitic acid or a high-fat diet specifically"
+},
+{
+"start": 138.24,
+"end": 141.91,
+"text": "boosts the metastatic potential of these cancer cells."
+},
+{
+"start": 141.91,
+"end": 144.0,
+"text": "Where do you find palmitic acid?"
+},
+{
+"start": 144.0,
+"end": 146.47,
+"text": "Although originally discovered in palm oil,"
+},
+{
+"start": 146.47,
+"end": 149.36,
+"text": "it’s most concentrated in meat and dairy."
+},
+{
+"start": 149.91,
+"end": 152.24,
+"text": "“Emerging evidence shows that palmitic acid . . ."
+},
+{
+"start": 152.24,
+"end": 156.0,
+"text": "serves as a signaling molecule regulating the progression"
+},
+{
+"start": 156.0,
+"end": 160.16,
+"text": "and development of many diseases at the molecular level”,"
+},
+{
+"start": 160.16,
+"end": 162.96,
+"text": "and that’s the saturated fat that is recognized by the"
+},
+{
+"start": 162.96,
+"end": 165.92,
+"text": "CD36 receptor on the cancer cells."
+},
+{
+"start": 166.48,
+"end": 170.4,
+"text": "And we know that’s to blame, because if you block the CD36 receptor,"
+},
+{
+"start": 170.4,
+"end": 172.4,
+"text": "you block the metastases."
+},
+{
+"start": 173.36,
+"end": 177.76,
+"text": "Now this was for a human cancer, however it was a human cancer"
+},
+{
+"start": 177.76,
+"end": 183.36,
+"text": "implanted into mice, but clinically (meaning in cancer patients)"
+},
+{
+"start": 183.36,
+"end": 187.84,
+"text": "the presence of these CD36-studded metastasis-initiating cells"
+},
+{
+"start": 187.84,
+"end": 191.28,
+"text": "does indeed correlate with a poor prognosis."
+},
+{
+"start": 191.28,
+"end": 195.44,
+"text": "For example, CD36 appears to drive the progression of brain tumors."
+},
+{
+"start": 195.44,
+"end": 198.88,
+"text": "If you look at the survival curves, those with tumors with less"
+},
+{
+"start": 198.88,
+"end": 202.16,
+"text": "CD36 expression lived significantly longer."
+},
+{
+"start": 202.96,
+"end": 205.44,
+"text": "The same with breast cancer mortality."
+},
+{
+"start": 206.0,
+"end": 209.84,
+"text": "No surprise, since “CD36 [appears to play] a critical role in"
+},
+{
+"start": 209.84,
+"end": 213.68,
+"text": "[the] proliferation, migration, and… growth of…breast cancer cells”."
+},
+{
+"start": 214.56,
+"end": 217.12,
+"text": "Inhibit CD36, and you can inhibit"
+},
+{
+"start": 217.12,
+"end": 219.84,
+"text": "“the migration and invasion of the breast cancer cells.”"
+},
+{
+"start": 220.4,
+"end": 226.96,
+"text": "Cancer cell migration and invasion before and after CD36 inhibition."
+},
+{
+"start": 228.48,
+"end": 233.52,
+"text": "And not just in “human melanoma- and breast cancer-derived tumors.”"
+},
+{
+"start": 233.52,
+"end": 237.36,
+"text": "Now we suspect that “…CD36…drives ovarian cancer progression"
+},
+{
+"start": 237.36,
+"end": 241.44,
+"text": "and metastasis” too, since we can inhibit ovarian cancer cell invasion"
+},
+{
+"start": 241.44,
+"end": 244.24,
+"text": "and migration and block both lymph node and"
+},
+{
+"start": 244.24,
+"end": 248.0,
+"text": "blood-borne metastasis by blocking CD36."
+},
+{
+"start": 248.56,
+"end": 251.6,
+"text": "We see the same kind of effect with prostate cancer."
+},
+{
+"start": 251.6,
+"end": 254.48,
+"text": "Suppress the uptake of fat by prostate cancer cells,"
+},
+{
+"start": 254.48,
+"end": 256.39,
+"text": "and you can suppress the tumor."
+},
+{
+"start": 257.27,
+"end": 260.39,
+"text": "This was all studied with receptor-blocking drugs and"
+},
+{
+"start": 260.39,
+"end": 263.12,
+"text": "antibodies in a laboratory setting, though."
+},
+{
+"start": 263.12,
+"end": 266.95,
+"text": "If these metastasis-initiating cancer cells particularly rely"
+},
+{
+"start": 266.95,
+"end": 270.88,
+"text": "on dietary fat to promote the spread of cancer, why not just"
+},
+{
+"start": 270.88,
+"end": 274.0,
+"text": "block the dietary fat in the first place?"
+},
+{
+"start": 274.0,
+"end": 277.36,
+"text": "Cancer cells love fat and cholesterol."
+},
+{
+"start": 277.36,
+"end": 281.44,
+"text": "The reason why fat metabolism may fuel cancer’s spread is because"
+},
+{
+"start": 281.44,
+"end": 283.68,
+"text": "there is so much energy stored in fat."
+},
+{
+"start": 283.68,
+"end": 286.95,
+"text": "“Hence, … metastatic cells might take advantage of this feature"
+},
+{
+"start": 286.95,
+"end": 290.16,
+"text": "to obtain the high amount of energy that is likely to be required"
+},
+{
+"start": 290.16,
+"end": 293.52,
+"text": "for them to anchor and [set up shop throughout the body].”"
+},
+{
+"start": 294.72,
+"end": 298.48,
+"text": "“The time when sugar was considered as the major, if not only,"
+},
+{
+"start": 298.48,
+"end": 302.32,
+"text": "fuel to support cancer cell proliferation is over.”"
+},
+{
+"start": 302.32,
+"end": 305.83,
+"text": "There appears to be” a fatter way to metastasize”."
+},
+{
+"start": 305.83,
+"end": 309.44,
+"text": "No wonder “…high-fat [diets may] …play a crucial role in increasing the risk"
+},
+{
+"start": 309.44,
+"end": 313.2,
+"text": "of different cancer types, …[including] several advanced cancers.”"
+},
+{
+"start": 314.08,
+"end": 318.64,
+"text": "Okay, if dietary fat may be “greasing the wheels of the cancer machine”"
+},
+{
+"start": 318.64,
+"end": 321.83,
+"text": "might there be speciﬁc dietary regimens we could use"
+},
+{
+"start": 321.83,
+"end": 323.83,
+"text": "to starve cancers of dietary fat?"
+},
+{
+"start": 324.24,
+"end": 327.44,
+"text": "In our next story, we look at how randomized controlled trials"
+},
+{
+"start": 327.44,
+"end": 332.96,
+"text": "show lowering saturated fat intake can lead to improved breast cancer survival."
+},
+{
+"start": 333.6,
+"end": 338.0,
+"text": "“Metastasis is the leading cause of cancer-[related death].”"
+},
+{
+"start": 338.0,
+"end": 341.36,
+"text": "Cancer kills, because cancer spreads."
+},
+{
+"start": 342.0,
+"end": 344.08,
+"text": "For example, the five-year survival rate for women"
+},
+{
+"start": 344.08,
+"end": 347.2,
+"text": "with localized breast cancer is nearly 99 percent,"
+},
+{
+"start": 347.2,
+"end": 352.8,
+"text": "but that drops to just 27 percent in those with metastasized cancer."
+},
+{
+"start": 352.8,
+"end": 355.92,
+"text": "Yet “our ability to eﬀectively treat metastatic disease"
+},
+{
+"start": 355.92,
+"end": 358.8,
+"text": "has not changed signiﬁcantly in the past few decades”."
+},
+{
+"start": 360.0,
+"end": 363.76,
+"text": "You know things are getting desperate when there are papers like this:"
+},
+{
+"start": 364.48,
+"end": 368.32,
+"text": "“Targeting Metastasis with Snake Toxins . . .”"
+},
+{
+"start": 368.32,
+"end": 372.08,
+"text": "Now we do have built-in defenses, natural killer cells"
+},
+{
+"start": 372.08,
+"end": 374.96,
+"text": "that roam the body killing off budding tumors,"
+},
+{
+"start": 374.96,
+"end": 378.32,
+"text": "and I have videos on boosting natural killer cell activity."
+},
+{
+"start": 378.32,
+"end": 382.72,
+"text": "But as I explained in the last video, there’s a fat receptor"
+},
+{
+"start": 382.72,
+"end": 386.8,
+"text": "called CD36 that appears to be essential for cancer cells to spread,"
+},
+{
+"start": 386.8,
+"end": 389.92,
+"text": "and these cancer cells respond to dietary fat intake."
+},
+{
+"start": 390.56,
+"end": 392.4,
+"text": "But not all fat."
+},
+{
+"start": 392.96,
+"end": 396.32,
+"text": "CD36 is upregulated by palmitic acid,"
+},
+{
+"start": 396.32,
+"end": 400.32,
+"text": "as much as a 50-fold increase within 12 hours."
+},
+{
+"start": 400.32,
+"end": 403.12,
+"text": "Palmitic acid is a saturated fat found in junk food"
+},
+{
+"start": 403.12,
+"end": 407.68,
+"text": "made from palm oil, but it is most concentrated in meat and dairy."
+},
+{
+"start": 407.68,
+"end": 409.68,
+"text": "This may explain why if you look at"
+},
+{
+"start": 409.68,
+"end": 412.16,
+"text": "“dietary fat and breast cancer mortality”,"
+},
+{
+"start": 412.16,
+"end": 415.2,
+"text": "there was no difference in risk of breast-cancer-speciﬁc death"
+},
+{
+"start": 415.2,
+"end": 419.44,
+"text": "for women in the highest versus lowest category of total fat intake,"
+},
+{
+"start": 419.44,
+"end": 422.32,
+"text": "but you’re about 50 percent more likely to die of breast cancer"
+},
+{
+"start": 422.32,
+"end": 424.48,
+"text": "if you eat a lot of saturated fat."
+},
+{
+"start": 425.44,
+"end": 428.16,
+"text": "The systematic review and “…meta-analyses [conclude]… that"
+},
+{
+"start": 428.16,
+"end": 432.32,
+"text": "saturated fat intake negatively impacts upon breast cancer survival.”"
+},
+{
+"start": 433.52,
+"end": 436.16,
+"text": "This may explain why “intake of high-fat dairy,"
+},
+{
+"start": 436.16,
+"end": 439.76,
+"text": "but not low-fat dairy, was related to a higher risk"
+},
+{
+"start": 439.76,
+"end": 442.56,
+"text": "of mortality after breast cancer diagnosis.”"
+},
+{
+"start": 442.56,
+"end": 446.0,
+"text": "If it was the dairy protein, like casein that was a problem,"
+},
+{
+"start": 446.0,
+"end": 448.24,
+"text": "the skim milk might be even worse;"
+},
+{
+"start": 448.24,
+"end": 451.92,
+"text": "but no, it was the saturated butterfat, maybe because it triggered"
+},
+{
+"start": 451.92,
+"end": 454.8,
+"text": "that CD36-induced cancer spreading mechanism."
+},
+{
+"start": 455.92,
+"end": 458.32,
+"text": "“…Women who consumed one or more servings per day"
+},
+{
+"start": 458.32,
+"end": 461.44,
+"text": "of high-fat dairy had … [about a 50] percent higher risk"
+},
+{
+"start": 461.44,
+"end": 463.84,
+"text": "of dying from breast cancer.”"
+},
+{
+"start": 464.64,
+"end": 467.12,
+"text": "We see the same thing with “dairy intake in relation"
+},
+{
+"start": 467.12,
+"end": 470.4,
+"text": "to prostate cancer survival”. “…Drinking high-fat milk"
+},
+{
+"start": 470.4,
+"end": 473.12,
+"text": "[appeared to increase] the risk of dying from prostate cancer"
+},
+{
+"start": 473.12,
+"end": 477.84,
+"text": "by as much as 600 percent in patients with localized prostate cancer”,"
+},
+{
+"start": 478.72,
+"end": 482.24,
+"text": "but “low-fat milk was not associated with such an increase in risk.”"
+},
+{
+"start": 482.24,
+"end": 486.4,
+"text": "So, it seemed to be the animal fat, rather than the animal protein,"
+},
+{
+"start": 486.4,
+"end": 488.96,
+"text": "and this is consistent with what Harvard researchers"
+},
+{
+"start": 488.96,
+"end": 490.72,
+"text": "found in the United States."
+},
+{
+"start": 491.68,
+"end": 495.28,
+"text": "More evidence that the fat receptor CD36 is involved is"
+},
+{
+"start": 495.28,
+"end": 498.4,
+"text": "“…that the risk of colorectal cancer for meat consumption"
+},
+{
+"start": 498.4,
+"end": 502.0,
+"text": "increased from [just doubling risk to octupling risk]”—"
+},
+{
+"start": 502.0,
+"end": 504.56,
+"text": "multiplying the odds of getting cancer eight-fold"
+},
+{
+"start": 504.56,
+"end": 508.08,
+"text": "for those who carry a specific type of CD36 gene."
+},
+{
+"start": 509.68,
+"end": 513.04,
+"text": "So, “Is It Time to Give Breast Cancer Patients"
+},
+{
+"start": 513.04,
+"end": 515.52,
+"text": "a Prescription for a Low-Fat Diet?”"
+},
+{
+"start": 516.16,
+"end": 520.96,
+"text": "A cancer diagnosis is a “teachable moment” if there ever was one"
+},
+{
+"start": 520.96,
+"end": 523.91,
+"text": "to motivate people to make changes to their lifestyle,"
+},
+{
+"start": 523.91,
+"end": 527.91,
+"text": "but provision of evidence-based guidelines is essential"
+},
+{
+"start": 527.91,
+"end": 532.64,
+"text": "and you don’t know... until you put it to the test."
+},
+{
+"start": 532.64,
+"end": 535.52,
+"text": "“A randomized, prospective, multicenter clinical trial"
+},
+{
+"start": 535.52,
+"end": 538.72,
+"text": "to test the effect of a dietary intervention designed"
+},
+{
+"start": 538.72,
+"end": 542.55,
+"text": "to reduce fat intake in women with resected,"
+},
+{
+"start": 542.55,
+"end": 545.28,
+"text": "early-stage breast cancer…\" (meaning the women had their"
+},
+{
+"start": 545.28,
+"end": 549.36,
+"text": "breast cancer surgically removed and were praying it doesn’t come back.)"
+},
+{
+"start": 550.24,
+"end": 552.64,
+"text": "The dietary intervention group dropped their fat intake"
+},
+{
+"start": 552.64,
+"end": 556.32,
+"text": "from about 30 percent of calories down to 20 percent of calories,"
+},
+{
+"start": 556.32,
+"end": 560.24,
+"text": "dropped saturated fat intake about 40 percent"
+},
+{
+"start": 560.24,
+"end": 563.44,
+"text": "and maintained that 40 percent lower intake after one year,"
+},
+{
+"start": 564.16,
+"end": 569.36,
+"text": "three years, five years. And… “after approximately five years"
+},
+{
+"start": 569.36,
+"end": 571.76,
+"text": "of follow-up, [the] women in the dietary intervention group"
+},
+{
+"start": 571.76,
+"end": 574.79,
+"text": "had a 24 percent lower risk of relapse…”,"
+},
+{
+"start": 574.79,
+"end": 578.88,
+"text": "a 24-percent lower risk of the cancer coming back."
+},
+{
+"start": 580.08,
+"end": 584.55,
+"text": "That was the WINS study, the Women’s Intervention Nutrition Study."
+},
+{
+"start": 584.55,
+"end": 587.91,
+"text": "Then there was the Women’s Health Initiative study, where again,"
+},
+{
+"start": 587.91,
+"end": 590.4,
+"text": "women were randomized to drop their fat intake down"
+},
+{
+"start": 590.4,
+"end": 592.32,
+"text": "to about 20 percent of calories, and again,"
+},
+{
+"start": 592.96,
+"end": 595.84,
+"text": "those in the dietary intervention group experienced increased"
+},
+{
+"start": 595.84,
+"end": 599.28,
+"text": "breast cancer survival, meaning “a dietary change may be able"
+},
+{
+"start": 599.28,
+"end": 601.67,
+"text": "to influence breast cancer outcome[s].”"
+},
+{
+"start": 601.67,
+"end": 605.04,
+"text": "And not only was breast cancer survival significantly greater;"
+},
+{
+"start": 605.67,
+"end": 608.64,
+"text": "the women also experienced a reduction in heart disease"
+},
+{
+"start": 608.64,
+"end": 612.24,
+"text": "and a reduction in diabetes as a little side bonus."
+},
+{
+"start": 613.12,
+"end": 617.28,
+"text": "Finally today, the mighty power of cruciferous vegetables"
+},
+{
+"start": 617.28,
+"end": 618.79,
+"text": "– in fighting cancer."
+},
+{
+"start": 619.67,
+"end": 622.96,
+"text": "Both the Women’s Intervention Nutrition Study and the Women’s Health"
+},
+{
+"start": 622.96,
+"end": 626.88,
+"text": "Initiative study showed that women randomized to a lower-fat diet"
+},
+{
+"start": 626.88,
+"end": 629.67,
+"text": "enjoyed improved breast- cancer-free survival."
+},
+{
+"start": 630.79,
+"end": 633.04,
+"text": "But wait a second. What about the Women’s Healthy"
+},
+{
+"start": 633.04,
+"end": 635.76,
+"text": "Eating and Living Study, where women with breast cancer"
+},
+{
+"start": 635.76,
+"end": 638.55,
+"text": "were also randomized to drop their fat intake down"
+},
+{
+"start": 638.55,
+"end": 642.0,
+"text": "to 15 to 20 percent of calories, yet after seven years"
+},
+{
+"start": 642.0,
+"end": 645.84,
+"text": "there was no difference in breast cancer relapse or death?"
+},
+{
+"start": 646.55,
+"end": 649.91,
+"text": "Any time you get an unexpected result you always have to question"
+},
+{
+"start": 649.91,
+"end": 652.64,
+"text": "whether people actually followed through with the instructions."
+},
+{
+"start": 653.28,
+"end": 656.16,
+"text": "Like if you randomized people to a stop-smoking group"
+},
+{
+"start": 656.16,
+"end": 658.4,
+"text": "and they ended up with the same lung cancer rates"
+},
+{
+"start": 658.4,
+"end": 662.56,
+"text": "as the group not instructed to stop smoking, one likely explanation"
+},
+{
+"start": 662.56,
+"end": 666.24,
+"text": "is that the group told to stop smoking didn’t actually stop."
+},
+{
+"start": 666.8,
+"end": 668.88,
+"text": "In the Women’s Healthy Eating and Living Study"
+},
+{
+"start": 668.88,
+"end": 672.0,
+"text": "both the dietary intervention group and the control group"
+},
+{
+"start": 672.0,
+"end": 675.12,
+"text": "started out at about 30 percent of calories from fat."
+},
+{
+"start": 675.12,
+"end": 679.36,
+"text": "Then, the diet group was told to drop down to 15 to 20 percent."
+},
+{
+"start": 679.36,
+"end": 682.8,
+"text": "And by the end of the study they dropped from 28.5 percent fat"
+},
+{
+"start": 682.8,
+"end": 688.72,
+"text": "all the way down to 28.9 percent fat! They didn’t change at all."
+},
+{
+"start": 688.72,
+"end": 692.16,
+"text": "No wonder they didn’t experience any breast cancer benefit."
+},
+{
+"start": 692.16,
+"end": 696.24,
+"text": "But even if you include that flawed study and put all the trials together"
+},
+{
+"start": 696.24,
+"end": 698.88,
+"text": "on the effect of lower-fat diets on breast cancer survival,"
+},
+{
+"start": 698.88,
+"end": 704.8,
+"text": "you see a reduced risk of breast cancer relapse and a reduced risk of death."
+},
+{
+"start": 705.44,
+"end": 709.84,
+"text": "Conclusion: Going on a low-fat diet after a breast cancer diagnosis"
+},
+{
+"start": 709.84,
+"end": 714.16,
+"text": "can improve breast cancer survival by reducing risk of cancer recurrence."
+},
+{
+"start": 714.16,
+"end": 719.04,
+"text": "And now, perhaps, we know why: by targeting metastasis-initiating"
+},
+{
+"start": 719.04,
+"end": 722.48,
+"text": "cancer cells through the fat receptor CD36,"
+},
+{
+"start": 722.48,
+"end": 724.48,
+"text": "which I covered in my last two videos."
+},
+{
+"start": 725.76,
+"end": 730.32,
+"text": "We know that the cancer-spreading receptor is upregulated by saturated fat."
+},
+{
+"start": 730.32,
+"end": 734.64,
+"text": "Is there anything in our diet that can down regulate it?"
+},
+{
+"start": 735.84,
+"end": 740.72,
+"text": "Broccoli. Broccoli appeared to decrease CD36 expression by as much"
+},
+{
+"start": 740.72,
+"end": 745.28,
+"text": "as 35 percent, but that was in mice."
+},
+{
+"start": 745.28,
+"end": 748.96,
+"text": "But of all fruits and vegetables, cruciferous vegetables like broccoli"
+},
+{
+"start": 748.96,
+"end": 753.76,
+"text": "were the only ones associated with significantly less total cancer risk,"
+},
+{
+"start": 753.76,
+"end": 756.56,
+"text": "and not just getting cancer in the first place."
+},
+{
+"start": 756.56,
+"end": 758.88,
+"text": "Those with bladder cancer who eat broccoli"
+},
+{
+"start": 758.88,
+"end": 760.96,
+"text": "appear to live longer than those who don’t."
+},
+{
+"start": 760.96,
+"end": 764.24,
+"text": "Those with lung cancer who eat more cruciferous veggies"
+},
+{
+"start": 764.24,
+"end": 766.24,
+"text": "appear to survive longer as well."
+},
+{
+"start": 766.8,
+"end": 770.32,
+"text": "For example, one year out, about 75 percent of lung cancer patients"
+},
+{
+"start": 770.32,
+"end": 773.44,
+"text": "eating more than one serving of cruciferous vegetables a day"
+},
+{
+"start": 773.44,
+"end": 778.64,
+"text": "were still alive whereas, by then, most who had been getting less"
+},
+{
+"start": 778.64,
+"end": 783.76,
+"text": "than a half serving a day were already dead, killed off by their cancer."
+},
+{
+"start": 784.88,
+"end": 789.04,
+"text": "Ovarian cancer. “Cruciferous vegetable… [intake] signiﬁcantly favor[ed]"
+},
+{
+"start": 789.04,
+"end": 792.96,
+"text": "survival”, whereas “a survival disadvantage was shown for meats”."
+},
+{
+"start": 793.76,
+"end": 796.32,
+"text": "Milk also appeared to double the risk of dying."
+},
+{
+"start": 796.88,
+"end": 800.8,
+"text": "Here are the survival graphs. Eight years out, for example,"
+},
+{
+"start": 800.8,
+"end": 804.24,
+"text": "about 40 percent of ovarian cancer patients who averaged meat"
+},
+{
+"start": 804.24,
+"end": 808.64,
+"text": "or milk every day were dead, compared to only about 20 percent"
+},
+{
+"start": 808.64,
+"end": 811.68,
+"text": "who just had meat or milk a few times a week at most."
+},
+{
+"start": 812.64,
+"end": 815.68,
+"text": "Now, it could just be that the fat and cholesterol in the meat"
+},
+{
+"start": 815.68,
+"end": 819.2,
+"text": "increased circulating estrogen levels, or because of meat’s"
+},
+{
+"start": 819.2,
+"end": 821.28,
+"text": "growth hormones, or all the carcinogens."
+},
+{
+"start": 821.28,
+"end": 825.36,
+"text": "And galactose, the sugar naturally found in milk, may also be"
+},
+{
+"start": 825.36,
+"end": 829.44,
+"text": "directly toxic to the ovary, and dairy has got all the hormones too;"
+},
+{
+"start": 830.0,
+"end": 833.84,
+"text": "however, the lowering of risk with broccoli and the increasing of risk"
+},
+{
+"start": 833.84,
+"end": 837.28,
+"text": "with meat and dairy are also consistent with the CD36 mechanism"
+},
+{
+"start": 837.28,
+"end": 839.36,
+"text": "of cancer spread we’ve been talking about."
+},
+{
+"start": 839.92,
+"end": 843.84,
+"text": "So, how about putting it to the test–patients with advanced"
+},
+{
+"start": 843.84,
+"end": 848.32,
+"text": "pancreatic cancer, given pulverized broccoli sprouts or a placebo."
+},
+{
+"start": 849.28,
+"end": 852.88,
+"text": "“Compared to those [in] the placebo group, the [average] death rate"
+},
+{
+"start": 852.88,
+"end": 855.12,
+"text": "was lower in the [broccoli] group…”."
+},
+{
+"start": 855.12,
+"end": 858.4,
+"text": "After a month, 18 percent of the placebo group was dead,"
+},
+{
+"start": 858.4,
+"end": 860.72,
+"text": "but none in the broccoli group."
+},
+{
+"start": 861.36,
+"end": 864.96,
+"text": "By three months another quarter of the placebo group had died,"
+},
+{
+"start": 864.96,
+"end": 868.0,
+"text": "but still not a single death in the broccoli group."
+},
+{
+"start": 868.8,
+"end": 871.84,
+"text": "And by six months, 43 percent of the remaining patients"
+},
+{
+"start": 871.84,
+"end": 873.68,
+"text": "in the placebo group were dead"
+},
+{
+"start": 873.68,
+"end": 876.8,
+"text": "along with the first 25 percent of the broccoli group."
+},
+{
+"start": 877.36,
+"end": 880.32,
+"text": "Unfortunately, the patients knew which group they were in"
+},
+{
+"start": 880.32,
+"end": 884.0,
+"text": "because they were evidently getting broccoli burps which gave it away,"
+},
+{
+"start": 884.0,
+"end": 887.04,
+"text": "so you can’t discount the placebo effect."
+},
+{
+"start": 887.04,
+"end": 890.16,
+"text": "And they weren’t even properly randomized, since many of the patients"
+},
+{
+"start": 890.16,
+"end": 892.16,
+"text": "refused to participate unless they were placed"
+},
+{
+"start": 892.16,
+"end": 895.92,
+"text": "in the active treatment group, which is understandable,"
+},
+{
+"start": 895.92,
+"end": 897.84,
+"text": "but it makes for a less rigorous result."
+},
+{
+"start": 898.48,
+"end": 903.04,
+"text": "But hey, a little broccoli can’t hurt. And it’s the no-downsides"
+},
+{
+"start": 903.04,
+"end": 906.0,
+"text": "that leads to “Advising Women Undergoing Treatment"
+},
+{
+"start": 906.0,
+"end": 908.48,
+"text": "for Breast Cancer”, for example, to include the"
+},
+{
+"start": 908.48,
+"end": 911.6,
+"text": "“liberal culinary use of cruciferous vegetables…”."
+},
+{
+"start": 911.6,
+"end": 914.48,
+"text": "And the same for reducing saturated fat."
+},
+{
+"start": 915.6,
+"end": 917.84,
+"text": "“Is it time to give breast cancer patients"
+},
+{
+"start": 917.84,
+"end": 919.52,
+"text": "a prescription for a low-fat diet?”"
+},
+{
+"start": 920.16,
+"end": 923.28,
+"text": "“Although counseling women to consume a healthy diet after"
+},
+{
+"start": 923.28,
+"end": 927.2,
+"text": "breast cancer diagnosis is certainly warranted for general health,”"
+},
+{
+"start": 927.2,
+"end": 930.4,
+"text": "read an editorial in a journal of the National Cancer Institute,"
+},
+{
+"start": 930.4,
+"end": 934.64,
+"text": "“the existing data still fall a bit short of proving this will help"
+},
+{
+"start": 934.64,
+"end": 937.44,
+"text": "reduce the risk of breast cancer recurrence and mortality.”"
+},
+{
+"start": 937.44,
+"end": 939.76,
+"text": "But what do you have to lose?"
+},
+{
+"start": 939.76,
+"end": 943.52,
+"text": "After all, it’s still certainly warranted for general health."
+},
+{
+"start": 944.72,
+"end": 947.52,
+"text": "We would love it if you could share with us your stories"
+},
+{
+"start": 947.52,
+"end": 950.72,
+"text": "about reinventing your health through evidence-based nutrition."
+},
+{
+"start": 950.72,
+"end": 953.2,
+"text": "Go to nutritionfacts.org/testimonials."
+},
+{
+"start": 953.2,
+"end": 956.72,
+"text": "We may share it on our social media to help inspire others."
+},
+{
+"start": 957.44,
+"end": 961.76,
+"text": "To see any graphs, charts, graphics, images, or studies mentioned here,"
+},
+{
+"start": 961.76,
+"end": 965.36,
+"text": "please go to the Nutrition Facts Podcast landing page."
+},
+{
+"start": 965.36,
+"end": 967.76,
+"text": "There you’ll find all the detailed information you need –"
+},
+{
+"start": 967.76,
+"end": 972.24,
+"text": "plus links to all of the sources we cite for each of these topics."
+},
+{
+"start": 972.24,
+"end": 975.68,
+"text": "For a timely text on the pathogens that cause pandemics –"
+},
+{
+"start": 975.68,
+"end": 977.28,
+"text": "you can order the e-book, audio book,"
+},
+{
+"start": 977.28,
+"end": 982.24,
+"text": "or hard copy of my latest book “How to Survive a Pandemic.”"
+},
+{
+"start": 982.24,
+"end": 985.6,
+"text": "For recipes, check out my new “How Not to Diet Cookbook”."
+},
+{
+"start": 985.6,
+"end": 991.2,
+"text": "It’s beautifully designed, with more than 100 recipes for delicious and nutritious meals."
+},
+{
+"start": 991.2,
+"end": 995.84,
+"text": "And all proceeds I receive from the sales of all my books goes to charity."
+},
+{
+"start": 996.56,
+"end": 1000.96,
+"text": "NutritionFacts.org itself is a nonprofit, science-based public service,"
+},
+{
+"start": 1000.96,
+"end": 1003.28,
+"text": "where you can sign up for free daily updates"
+},
+{
+"start": 1003.28,
+"end": 1007.36,
+"text": "on the latest in nutrition research via bite-sized videos and articles."
+},
+{
+"start": 1007.36,
+"end": 1009.44,
+"text": "Everything on the website is free."
+},
+{
+"start": 1009.44,
+"end": 1012.0,
+"text": "There’s no ads, no corporate sponsorship."
+},
+{
+"start": 1012.0,
+"end": 1015.12,
+"text": "It’s strictly non-commercial. I’m not selling anything."
+},
+{
+"start": 1015.12,
+"end": 1018.76,
+"text": "I just put it up as a public service, as a labor of love –"
+},
+{
+"start": 1018.76,
+"end": 1021.36,
+"text": "as a tribute to my grandmother –"
+},
+{
+"start": 1021.36,
+"end": 1027.35,
+"text": "whose own life was saved with evidence-based nutrition."
+}
+]
+}

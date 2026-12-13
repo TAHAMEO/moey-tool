@@ -18,6 +18,11 @@ from ..db.models import AppSetting
 from ..media.caption_styles import CaptionStyleName
 from ..security.audit import audit
 
+#: (0.8) The speech model for Urdu by default. The one made for Urdu, because it beat 0.7.0's 24.3% word errors on
+#: our Urdu benchmark (scripts/speech_benchmark.py --set ur, docs/TEST_RESULTS.md): 13.55% against 19.83% for the
+#: standard model, at the same speed.
+URDU_SPEECH_DEFAULT: Literal["standard", "urdu-whisper-turbo"] = "urdu-whisper-turbo"
+
 
 class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -71,6 +76,9 @@ class PublishingSettings(_Section):
     #: Pinterest: link each Pin to the full video (the source link) when there is one.
     pinterest_link_source: bool = True
     upload_youtube_captions: bool = True
+    #: 0.8: tell YouTube the title's own language (an English title on an Urdu talk says English);
+    #: off: the spoken language, as in 0.7.
+    title_language_from_text: bool = True
     instagram_share_to_feed: bool = True
     youtube_category_id: str = "22"
     youtube_playlist_id: str | None = None
@@ -117,11 +125,16 @@ class ClipSettings(_Section):
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
     caption_style: CaptionStyleName = "bold_pop"
     burn_captions: bool = True
-    languages: list[str] = Field(default_factory=lambda: ["en"])
+    #: Spoken language(s) of the videos, first one used for speech recognition: "auto" (0.8 default)
+    #: detects it from the audio; or a code such as "ur" or "en".
+    languages: list[str] = Field(default_factory=lambda: ["auto"])
     remove_silences: bool = True
     min_silence_to_cut_s: float = Field(0.7, ge=0.2, le=5)
     #: Cut single hesitation words ("um", "uh", Hindi/Urdu equivalents) found by speech recognition.
     remove_filler_words: bool = False
+    #: With filler cutting on: also cut "matlab", "yaani", "acha", "like", "you know" when they are said on their
+    #: own, between pauses (0.8). Off: hesitation sounds only, as in 0.7.
+    cut_discourse_fillers: bool = True
     punch_in_zoom: bool = True
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)
@@ -156,6 +169,17 @@ class ClipSettings(_Section):
     #: Urdu it made about 45% more word mistakes (English: the same, and only ~4% faster), so CLIPFORGE
     #: recognises one part after another unless you turn this on (docs/TEST_RESULTS.md, 0.7.0).
     batched_speech: bool = False
+    #: With the language on "auto": detect it once per video from 5 stretches spread over it, and recognise
+    #: every part in that language (0.8). Off: each part detects its own language (0.7), which can switch
+    #: a whole Urdu part to English because of one English sentence.
+    detect_language_once: bool = True
+    #: Reuse a saved transcript only when it was made in the same language by the same speech engine and
+    #: model (0.8), so a better model or another language really transcribes again. Off: reuse any saved
+    #: transcript in that language (0.7).
+    reuse_same_speech_model: bool = True
+    #: (0.8) Urdu speech: "standard" (the general model) or the model made for Urdu (downloaded once, converted
+    #: on this PC; docs/TEST_RESULTS.md has the benchmark that chose the default).
+    urdu_speech_model: Literal["standard", "urdu-whisper-turbo"] = URDU_SPEECH_DEFAULT
     #: Processor threads for speech recognition: "auto" = the physical cores less one, but never fewer than
     #: the 4 faster-whisper itself would use whatever the PC has; or a number (media/cpu.py, 0.8).
     speech_threads: Literal["auto"] | int = "auto"
@@ -169,6 +193,14 @@ class ClipSettings(_Section):
     #: clip's other shapes and re-renders (media/clipscan.py, 0.8). Off: the 0.7 way, which reads it
     #: three times per shape.
     one_look: bool = True
+    #: Choose clips with the 0.8 clip finder: each sentence is read with its own language's word lists (Urdu,
+    #: Hindi and Roman Urdu as well as English), a story counts as a hook, words that need the screen and
+    #: greetings or housekeeping count against a clip, and the AI review (Settings → AI) rates the best
+    #: candidates by a written rubric. Off: the 0.7 clip finder (media/highlights.py).
+    smarter_clip_finder: bool = True
+    #: How many of the best candidates the AI review rates by the rubric (0.8; 0.7 rated 12). Fewer is
+    #: quicker with a model on a PC without a graphics card.
+    ai_review_candidates: int = Field(30, ge=5, le=60)
 
     @field_validator("speech_threads")
     @classmethod
@@ -191,6 +223,8 @@ class ShortsSettings(_Section):
     text_hook: bool = True             # (with hook_reconstruct) bold 1-5 word text on frame one, middle third
     text_hook_seconds: float = Field(1.5, ge=0.5, le=4)
     tension_first: bool = False        # open on the clip's own question when the answer comes first
+    cold_open: bool = False            # (0.8) play a strong 1-3 s line from later in the clip first, then the clip
+    cold_open_max_s: float = Field(3.0, ge=1, le=5)
     loop_seam: bool = False            # score/adjust the end so the replay flows; bridge when it can't
     loop_threshold: float = Field(0.6, ge=0, le=1)
     loop_search_s: float = Field(3.0, ge=0.5, le=10)

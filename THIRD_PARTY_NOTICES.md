@@ -13,7 +13,9 @@ anywhere in CLIPFORGE.
 | FFmpeg (system package in the Docker image) | GPL-2.0-or-later (Ubuntu builds with `--enable-gpl`, libx264) | Run as a separate program, not linked. If you **distribute** the Docker image, you must also offer the corresponding source of the GPL packages it contains — Ubuntu publishes them (`apt-get source ffmpeg x264`) |
 | psycopg 3 | LGPL-3.0 | Used unmodified as a separately installed, replaceable library |
 | sharp / libvips (Next.js image optimisation) | Apache-2.0 / LGPL-3.0-or-later | Prebuilt, dynamically loaded library, unmodified |
-| Fonts Anton and Inter (`backend/clipforge/assets/fonts/`) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
+| Fonts Anton, Inter, Noto Naskh Arabic and Noto Sans Devanagari (`backend/clipforge/assets/fonts/`) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
+| Urdu Whisper turbo speech model (`umairmukati/urdu-whisper-turbo`, the default for Urdu speech) | CC BY-SA 4.0 | Not bundled: downloaded from its publisher on the user's PC the first time Urdu speech uses it, converted there for faster-whisper and not redistributed by CLIPFORGE. Anyone who shares the converted model must share it under CC BY-SA 4.0 with credit to its author. Commercial use is allowed; the text it writes belongs to the user |
+| Clip-selection evaluation set (`backend/eval/clips/`, developer test data) | CC BY 4.0 (YODAS2.1); the videos CC BY 3.0 | Subtitle lines from YODAS2.1 (ESPnet, Li et al. 2023); each talk names its original video; credit and changes in `backend/eval/clips/README.md`. Not part of the installed app |
 | caniuse-lite (browser data used by Next.js) | CC-BY-4.0 | Attribution: Alexis Deveria and contributors, caniuse.com |
 | Test image `backend/tests/fixtures/astronaut.jpg` | Public domain (NASA) | See `backend/tests/fixtures/NOTICE.md` |
 
@@ -29,6 +31,9 @@ libass caption builder.
 - Anton — Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont), OFL-1.1
 - Inter — Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter), OFL-1.1
   (also used in the web app via `@fontsource-variable/inter`)
+- Noto Naskh Arabic (version 2.004) — Copyright 2019-2020 Google LLC; Noto Sans Devanagari (version 2.001) —
+  Copyright 2015 Google Inc. (https://github.com/notofonts), OFL-1.1: captions in Urdu (Arabic script)
+  and Hindi (Devanagari)
 
 ## Services and programs used at runtime
 
@@ -58,6 +63,7 @@ libass caption builder.
 | Vosk `vosk-model-en-us-0.22` | Apache-2.0 | Downloaded at install time from alphacephei.com, verified file by file |
 | MediaPipe face landmarker, BlazeFace, Universal Sentence Encoder, YAMNet | Apache-2.0 | Downloaded at install time from Google, SHA-256 pinned |
 | faster-whisper / WhisperX models (optional) | MIT (Whisper), model-specific for alignment/diarisation models | Downloaded by you from Hugging Face |
+| Urdu Whisper turbo, `umairmukati/urdu-whisper-turbo` (0.8.0, the default for Urdu speech) | CC BY-SA 4.0 (starting weights: OpenAI Whisper large-v3-turbo, MIT) | Whisper large-v3-turbo fine-tuned for Urdu by Umair Mukati (https://github.com/umairmukati/urdu-asr). Downloaded from Hugging Face on your PC (3.2 GB; revision `ece8c4584a97390e737898af264a4385978d1564`, each file checked against its SHA-256) the first time Urdu speech uses it (Settings → Clips → Speech model for Urdu), converted there by `media/whisper_convert.py`, and used only for Urdu. Its training data and their licences are listed on its model card; a *rights-clear* variant trained without broadcast-derived audio is published in its `rights-clear/` folder |
 | Recommended local language models (optional): Qwen 3.5 9B, Qwen 2.5 7B, Qwen 3 4B; Llama 3.2 3B | Apache-2.0 (the three Qwen models); Llama 3.2 Community License | Downloaded by you through Ollama; never bundled. Licences read from each Hugging Face model card (December 2026) |
 | Local language models you add (optional) | each model's own licence | Check the upstream model card before commercial use. Qwen2.5-3B's card lists the Qwen Research License (no commercial use) even though some repackaged copies ship an Apache-2.0 text, so since 0.8.0 CLIPFORGE never recommends it or picks it by itself |
 

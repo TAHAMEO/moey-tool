@@ -191,12 +191,27 @@ def prepare(package_id: uuid.UUID) -> Prepared:
 
 
 def _package_language(db, package, configured: str) -> str:
-    """ISO code for YouTube's language fields: the configured caption language, or (when it is
-    "auto") the language the speech engine detected for this clip's source."""
+    """ISO code of the clip's spoken language, for YouTube's ``defaultAudioLanguage`` and the caption
+    track (captions are made from the transcript, so they are in it too): the video's own language
+    (as Change… may have set it), else the configured one; for "auto", the language the speech engine
+    detected for this clip's source. 0.7 used the configured language even when the video's differed."""
     from ..handlers.media_jobs import spoken_language
 
     clip = db.get(Clip, package.clip_id)
-    return spoken_language(clip.source_id, configured) if clip is not None else "auto"
+    if clip is None:
+        return "auto"
+    project = db.get(Project, clip.project_id) if clip.project_id else None
+    asked = ((project.request or {}).get("languages") if project is not None else None) or [configured]
+    return spoken_language(clip.source_id, asked[0])
+
+
+def _title_language(package, spoken: str) -> str | None:
+    """ISO code of the language the title and description are written in, for YouTube's
+    ``defaultLanguage`` (0.8): an Urdu talk with an English title says English, Roman Urdu says Urdu.
+    None when it can't be told (YouTube is then not told one)."""
+    from ..media.lang_markers import text_language
+
+    return text_language(f"{package.title or ''}\n{(package.description or '')[:600]}", spoken)
 
 
 def _update(publication_id: uuid.UUID, **fields: Any) -> None:
@@ -223,7 +238,10 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
         snippet = {"title": package.title[:100] or "Untitled", "description": package.description[:5000],
                    "tags": package.tags[:30], "categoryId": publishing.youtube_category_id}
         if language != "auto":
-            snippet.update(defaultLanguage=language, defaultAudioLanguage=language)
+            snippet["defaultAudioLanguage"] = language
+        written = _title_language(package, language) if publishing.title_language_from_text else None
+        if written or language != "auto":
+            snippet["defaultLanguage"] = written or language
         status: dict[str, Any] = {"privacyStatus": package.privacy or publishing.default_privacy,
                                   "selfDeclaredMadeForKids": publishing.made_for_kids, "embeddable": True}
         if prep.youtube_scheduler and prep.publish_at:

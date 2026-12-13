@@ -1,0 +1,17 @@
+{
+  "id": "YMqpjf4ZyQc",
+  "language": "en",
+  "talk_type": "tutorial",
+  "usable": true,
+  "note": "Korean-learning tips video from a YouTuber; the English subtitles are a loose translation with small slips and leave gaps where Korean examples are spoken or shown on screen.",
+  "moments": [
+    {"start": 111.0, "end": 141.7, "strength": 3, "kind": "fact", "reason": "Simple core grammar rule for beginners: unlike English, Korean puts the verb at the end (subject, object, verb)."},
+    {"start": 141.7, "end": 172.6, "strength": 3, "kind": "advice", "reason": "Two must-know learner phrases plus an easy trick: make a question just by changing the tone."},
+    {"start": 191.4, "end": 234.7, "strength": 5, "kind": "insight", "reason": "Surprising cultural insight: Koreans rarely ask 'how are you?' (jal jinae) unless weeks or months have passed since they last talked."},
+    {"start": 238.9, "end": 271.6, "strength": 3, "kind": "advice", "reason": "How to answer 'jal jinae?': it literally means 'have you been living well?', so a plain 'yes' works."},
+    {"start": 307.2, "end": 370.9, "strength": 3, "kind": "advice", "reason": "How to react in a Korean conversation, with 'heol' for shocking news, illustrated by a real story about a boss's too-late snow-day message."},
+    {"start": 384.1, "end": 442.9, "strength": 5, "kind": "advice", "reason": "Best practical tip: when a native speaks too fast, catch the last words and echo them back as a question to keep the conversation going."},
+    {"start": 460.6, "end": 520.5, "strength": 3, "kind": "fact", "reason": "Why Korea's respect culture gives it three speech levels (informal, formal, honorific) and the endings that mark each."},
+    {"start": 528.3, "end": 550.4, "strength": 4, "kind": "fact", "reason": "Striking cultural rule: someone even one year older, or any stranger who looks younger, must be addressed formally."}
+  ]
+}

@@ -19,6 +19,7 @@ function describe(key: string, value: unknown): string {
   if (key === "burn_captions") return value ? "captions on" : "captions off";
   if (key === "broll") return value ? "B-roll on" : "B-roll off";
   if (key === "language") return `language ${String(value).toUpperCase()}`;
+  if (key === "retranscribe") return "transcribe again";
   return `${key.replace(/_/g, " ")} ${String(value)}`;
 }
 

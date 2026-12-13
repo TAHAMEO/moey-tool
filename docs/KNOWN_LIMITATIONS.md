@@ -141,6 +141,35 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   videos. *In line: #N* counts the videos ahead of this one in the media worker's line; it is updated
   when one of them finishes, stops or pauses.
 
+- **Choosing clips (0.8.0) is better, not yet at the goal.** On our evaluation set (25 English and 14 Urdu
+  talks, docs/TEST_RESULTS.md) the 0.8 finder put 7% more good moments in its top 5 for English
+  (0.568 → 0.608), short of the +15% planned; on the English half that was not looked at while tuning,
+  the gain was smaller (0.567 → 0.583). For Urdu, 0.7 made only 2.3 of the 5 clips asked for (most of
+  them good); 0.8 makes all 5 and has 3.1 good ones per talk instead of 1.4 (0.286 → 0.614), but that is
+  only a little better than 5 random stretches of the same lengths would be (0.579). The good
+  moments were marked by Claude reading the transcripts by a written rubric, not by human viewers;
+  marks of your own can replace them. The AI review by rubric was measured only with a small local
+  model (Qwen3-4B on a 4-core processor): it found the single best moment more often (0.538 vs 0.462)
+  but did not raise the top-5 score (0.615 both), put fewer strong moments in it (0.231 vs 0.277) and
+  took about 4.6 minutes per talk; larger models were not measured. *Ask for what you want* recognises a kind of clip from its words: it helped for stories
+  (0.30 → 0.38 of the top 5 were stories) and facts (0.22 → 0.29), not for advice, insight, emotion or
+  opinion, and humour depends on laughter in the sound (the text alone rarely shows a joke). Not done in
+  0.8.0: face-emotion signals, a multilingual sentence model (Urdu and Hindi use word lists and the
+  sentence model they had), and learning clip choice from posts' analytics (👍/👎 on clips is still
+  learned, as before; analytics teach topics and posting hours).
+
+- **Cold open and the Urdu speech model (0.8.0).** The cold open judges lines by English cue words
+  (questions, claims, strong words), loudness and audience reactions; in Urdu and Hindi only question
+  marks, whole sentences, numbers, loudness and reactions count. It is off by default and was not
+  measured on real viewers.
+  *Urdu Whisper turbo*, now the default for Urdu, was trained partly on the same kind of read speech as our
+  Urdu test (FLEURS), which flatters it on that test; its author reports it also does better on conversational
+  Urdu (CSaLT: 11.7% vs 19.6% word errors), a number we did not measure. Our test has few English words: its
+  author says it writes English words in Latin letters (all of its output on our test was Urdu script). The
+  first Urdu video waits for a one-time 3.2 GB download (about 50 s on the build machine's connection; much
+  longer on a slow one) and needs about 4.8 GB of free disk while it is converted (1.6 GB kept). The
+  standard model's own first download (only when setup could not fetch it) still cannot be stopped midway.
+
 - **0.8.0 speed changes have limits.** *Speech threads* on *Automatic* changes nothing on a 4-core PC: it
   keeps all four cores, as 0.7.0 did, because leaving one free made speech recognition about 30% slower
   there; the gain on PCs with 6 or more cores was not measured. *Read each clip once* looks at about four

@@ -524,6 +524,47 @@ a time, so the new card shows **In line: #2** until the one before it is done.
   the same question as the buttons first. Asking (*should I stop this video?*) or saying *don't stop
   the video* changes nothing.
 
+### Choosing the clips (0.8.0)
+
+- **Spoken language** — *Auto* is the default. CLIPFORGE listens to 5 short parts spread over the video,
+  decides its language once and recognises all of it in that language (Settings → Clips → *Detect the
+  spoken language once per video*). A saved transcript is reused only when it was made in the same
+  language with the same speech model. **Change… → Transcribe again** (or *transcribe this video
+  again* in chat) makes a new one. YouTube posts get the real language: title and description
+  language, audio language and the caption track.
+- **Speech model for Urdu** (Settings → Clips) — Urdu speech is recognised by *Urdu Whisper turbo*, a
+  Whisper model trained for Urdu: on our Urdu test it got 13.6% of words wrong where the standard model
+  got 19.8% (0.7.0: 24.3%), at the same speed (details in [TEST_RESULTS.md](TEST_RESULTS.md)). It is
+  downloaded once (3.2 GB) the first time an Urdu video needs it, and the video's card shows the download.
+  **Stop** and **Pause** work during it. A download that stops carries on from where it was next time,
+  unless you stop the video without keeping what was downloaded. Each file is checked, then converted on
+  your PC (4.6 s on our build machine, using about 1.7 GB of memory), and 1.6 GB is kept. It is used only
+  for Urdu. If the download fails, the standard model is used and the card says so. To download it ahead
+  of time: `clipforge download-models --whisper-model urdu-whisper-turbo`. Choose *Standard* to never
+  download it.
+- **Ask for what you want** — say it in chat with the link: *only the money clips*, *funny moments*,
+  *the stories*, *advice*, *only the best*. CLIPFORGE favours clips of that kind (*Looking for what you
+  asked: funny moments* in the card). With *only*, it makes only the clips that fit, and says so when
+  nothing in the video does (*Nothing in this video clearly fits “funny moments”, so these are the
+  closest clips*). *Only the best* keeps just the strongest few.
+- **Formats** — *quick clips* means 15–30 s, *one-minute clips* 60–90 s, *an extended cut* 3–5 minutes
+  (over 3 minutes is posted as a regular YouTube video, not a Short). The same three are the *Lengths*
+  buttons under the length fields in Change… and in Settings → Clips.
+- **Smarter clip finder** (on) — scores every stretch of the talk on its own words in English, Urdu,
+  Hindi and Roman Urdu (stories, advice, opinions, facts, humour, screen talk that makes no sense
+  without the screen). With an AI model connected, the best **30** (*Candidates the AI reviews*,
+  5–60) are rated by a written rubric: hook, makes sense on its own, payoff, emotion, novelty,
+  quotable. The rating also moves a clip's start or end to a whole sentence when needed. Off: the
+  0.7 finder.
+- **Why this clip** — on each clip in My Videos, the button under the video shows the score bars, the
+  AI's rubric scores with its one-line reason, how well the clip fits what you asked for, its
+  length, speaking pace and audience reactions.
+- **Trim fillers** — with *Cut um and uh* on, *Also cut “matlab”, “yaani”, “acha”, “you know”* removes
+  those words too, but only where they stand alone between pauses or commas (*matlab* inside a
+  sentence, where it means something, stays).
+- **Clean starts and ends** — clips start where a thought starts and end at the end of a sentence; with
+  *Make clips loop* (Shorts) the ending also flows back into the opening.
+
 ### Clean cuts, smooth motion, frame rate and framing
 
 - **Check every cut on the audio** (on) — every cut is moved off words into real silence, so no word
@@ -574,6 +615,12 @@ Details: [RENDER_QUALITY.md](RENDER_QUALITY.md).
 - **Find other openings for weak clips** — lists better starting points (a stronger line a little
   later, or a setup line just before); press **Use** on the clip to re-render from there, or let the
   best one be used automatically.
+- **Cold open** (0.8.0) — a strong 1–3 second line from later in the clip plays first, then the clip
+  runs from its start (that line is heard again in its place). Used only when it makes the first
+  seconds stronger than the clip's own opening, never the clip's last sentence (the payoff stays at the
+  end), never a line that gives the answer away. Each clip lists three options: **Use** re-renders with
+  another, **No cold open** without one, **Automatic** lets CLIPFORGE choose again. Clips made by the
+  editor (*Perfect 30 s*) follow the editor's own *Cold opens* switch instead.
 - **A/B test** — titles, first-frame text, or text on frame one vs none. New clips alternate between
   the two; after enough clips with retention numbers on each side (5 by default), the Learning Center
   shows which kept viewers better — or that there's no clear difference yet.

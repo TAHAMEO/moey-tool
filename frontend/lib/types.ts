@@ -229,6 +229,19 @@ export type Clip = {
   /** The owner's verdict: 1 = 👍, -1 = 👎, null = not rated. */
   rating?: number | null;
   rating_reason?: string | null;
+  /** 0.8 "Why this clip": the AI review's ratings (0–10), the fit to the owner's request (0–1), pace and length. */
+  why?: ClipWhy;
+};
+
+export type ClipWhy = {
+  ai_review?: Record<string, number | string | null>;
+  prompt_kind?: string;
+  prompt_fit?: number;
+  duration?: number;
+  wps?: number;
+  energy_z?: number;
+  reactions?: number;
+  original_sentences?: [number, number];
 };
 
 export type EditorialSegment = {
@@ -272,9 +285,16 @@ export type ClipShorts = {
                                age_hours: number | null; missing: string[] }>;
   length_plan?: { content_type: string; prefer_max_s: number; max_s: number; reasons: string[] };
   alternate_hooks?: { kind: "later" | "earlier"; start: number; end: number; score: number; delta: number; first_line: string; change: string }[];
+  cold_open?: ColdOpen;
+  cold_open_choice?: "off" | { start: number; end: number };
   ab?: { test_id: string; dimension: string; arm: "A" | "B"; means: string };
 };
 
+/** (0.8) A strong line from later in the clip that plays first; up to three options. */
+export type ColdOpenOption = { start: number; end: number; text: string; score: number; line_score: number;
+                               opening_score: number; reasons: string[] };
+export type ColdOpen = { options: ColdOpenOption[]; applied: { start: number; end: number; text: string } | null;
+                         choice: "auto" | "off" | "picked"; note?: string; own_opening_score?: number; opening_score?: number };
 export type ClipCost = { ai_usd: number; ai_calls_own: number; ai_calls_shared: number; processing_s: number; estimated: boolean };
 export type ABTestResult = {
   id: string; dimension: string; status: "running" | "concluded" | "stopped"; arms: Record<string, string>; min_per_arm: number;
@@ -386,7 +406,7 @@ export type LocalAIActivity = {
 };
 export type PublishingSettings = {
   policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram" | "tiktok" | "facebook" | "pinterest")[]; default_privacy: "private" | "unlisted" | "public";
-  max_per_day_youtube: number; max_per_day_instagram: number; upload_youtube_captions: boolean; instagram_share_to_feed: boolean;
+  max_per_day_youtube: number; max_per_day_instagram: number; upload_youtube_captions: boolean; title_language_from_text?: boolean; instagram_share_to_feed: boolean;
   youtube_category_id: string; youtube_playlist_id: string | null; made_for_kids: boolean;
   timezone: string; late_grace_minutes: number;
   max_per_day_tiktok: number; max_per_day_facebook: number; max_per_day_pinterest: number;
@@ -398,15 +418,15 @@ export type SourceSettings = { public_downloads: boolean };
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
   caption_style: "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
-  min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
+  min_silence_to_cut_s: number; remove_filler_words: boolean; cut_discourse_fillers?: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
-  prepare_mode: "smart" | "full"; smooth_camera: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
+  prepare_mode: "smart" | "full"; smooth_camera: boolean; render_quality: "best" | "balanced"; batched_speech: boolean; detect_language_once?: boolean; reuse_same_speech_model?: boolean; urdu_speech_model?: "standard" | "urdu-whisper-turbo"; smarter_clip_finder?: boolean; ai_review_candidates?: number;
   speech_threads?: "auto" | number; lower_priority?: boolean; leave_one_core?: boolean; one_look?: boolean;
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
-  runway_search_s: number; text_hook: boolean; text_hook_seconds: number; tension_first: boolean; loop_seam: boolean;
+  runway_search_s: number; text_hook: boolean; text_hook_seconds: number; tension_first: boolean; cold_open?: boolean; cold_open_max_s?: number; loop_seam: boolean;
   loop_threshold: number; loop_search_s: number; prefer_max_s: number; max_s: number; min_s: number;
   rehook: boolean; rehook_from_s: number; rehook_to_s: number; rehook_min_clip_s: number; rehook_zoom: boolean; rehook_text: boolean;
   rehook_framing: boolean; kinetic_captions: boolean; seo_transcript: boolean; packaging_variants: boolean;

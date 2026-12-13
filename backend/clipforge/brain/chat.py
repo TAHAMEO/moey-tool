@@ -179,6 +179,7 @@ def _request_params(parsed: dict, clips) -> dict[str, Any]:
         "max_seconds": parsed.get("max_seconds") or clips.max_seconds,
         "publish_requested": bool(parsed.get("publish")),
         "focus": parsed.get("focus"),
+        **({"prompt": parsed["prompt"]} if parsed.get("prompt") else {}),
         "caption_style": parsed.get("caption_style") or clips.caption_style,
         "burn_captions": clips.burn_captions if parsed.get("burn_captions") is None else parsed["burn_captions"],
         "languages": parsed.get("languages") or clips.languages,
@@ -639,7 +640,8 @@ def _act_job_control(state: ChatState) -> ChatState:
                     card = {"type": "job_action", "action": "stop", "job_id": str(job.id),
                             "project_id": str(job.project_id) if job.project_id else None, "title": title}
             else:  # change
-                changes = {k: parsed[k] for k in ("count", "min_seconds", "max_seconds") if parsed.get(k)}
+                changes = {k: parsed[k] for k in ("count", "min_seconds", "max_seconds", "retranscribe")
+                           if parsed.get(k)}
                 clips = list(db.execute(select(Clip).where(Clip.project_id == job.project_id)).scalars()) \
                     if job.project_id else []
                 if project is None:
@@ -816,6 +818,13 @@ _ACTIONS = {
 
 
 # ------------------------------------------------------------------ replies
+def _asked(prompt: str) -> str:
+    """What the owner asked the clips to be, in their terms ("funny moments, only those")."""
+    from ..media import clip_prompt
+
+    return clip_prompt.parse(prompt).describe()
+
+
 def _reply_process(state: ChatState) -> str:
     facts = state["facts"]
     lines: list[str] = []
@@ -827,7 +836,9 @@ def _reply_process(state: ChatState) -> str:
             f"On it. I've started {'a project' if n == 1 else f'{n} projects'} and I'm checking the link and what access is "
             f"available. Target: {params.get('count')} clip(s) in {', '.join(params.get('aspects', []))} for "
             f"{' and '.join(display_name(p) for p in params.get('platforms', []))}"
-            + (f", focused on “{params['focus']}”" if params.get("focus") else "") + "."
+            + (f", focused on “{params['focus']}”" if params.get("focus") else "")
+            + (f", looking for {_asked(params['prompt'])}" if params.get("prompt") and _asked(params["prompt"]) else "")
+            + "."
         )
         if any(s["reused_source"] for s in started):
             lines.append("I've seen this source before, so I'll reuse its saved transcript and analysis where valid.")

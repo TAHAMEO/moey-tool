@@ -34,10 +34,33 @@ _LEX_WEIGHT = 0.6
 
 _STOP = {"the", "a", "an", "is", "are", "was", "were", "be", "been", "to", "of", "and", "or", "for", "on", "in", "with", "what", "how", "should", "my", "i", "me", "can", "which", "who", "where", "when", "does", "do", "it", "this", "that", "these", "those", "you", "your", "we", "our", "they", "their", "as", "at", "by", "from", "about", "into"}
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
+#: 0.8: words in Arabic script (Urdu, Arabic, Persian) and Devanagari (Hindi) count as well. Before, such
+#: text had no lexical part at all, and the semantic part (an English model) sees any two Urdu passages
+#: as 99.8% alike, so the clip finder took every Urdu clip after the first for a duplicate. Latin-script
+#: text tokenises exactly as before, so stored English vectors stay valid.
+_TOKEN_ANY_RE = re.compile(r"[a-z0-9]+|[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff\u0900-\u097f]+")
+
+
+def _native_stopwords() -> frozenset[str]:
+    global _NATIVE_STOP
+    if _NATIVE_STOP is None:
+        from ..media import lang_markers
+
+        _NATIVE_STOP = frozenset((lang_markers.URDU.stopwords | lang_markers.HINDI.stopwords) - lang_markers.ENGLISH.stopwords)
+    return _NATIVE_STOP
+
+
+_NATIVE_STOP: frozenset[str] | None = None
 
 
 def _tokens(text: str) -> list[str]:
-    words = [w[:6] for w in _TOKEN_RE.findall(text.lower()) if w not in _STOP]
+    lower = text.lower()
+    if lower.isascii():
+        words = [w[:6] for w in _TOKEN_RE.findall(lower) if w not in _STOP]
+    else:
+        native = _native_stopwords()
+        words = [w[:6] if w.isascii() else w for w in _TOKEN_ANY_RE.findall(lower)
+                 if w not in _STOP and w not in native]
     return words + [f"{a}_{b}" for a, b in itertools.pairwise(words)]
 
 

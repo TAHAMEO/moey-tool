@@ -97,6 +97,9 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
         </div>
         <Toggle checked={p.upload_youtube_captions} disabled={!editable} onChange={(v) => set({ upload_youtube_captions: v })}
           label="Upload a caption track to YouTube" description="Adds the SRT file as closed captions alongside the burned-in captions." />
+        <Toggle checked={p.title_language_from_text ?? true} disabled={!editable} onChange={(v) => set({ title_language_from_text: v })}
+          label="Tell YouTube the title's own language"
+          description="An English title on an Urdu video is marked English; the audio and captions stay Urdu. Off: everything is marked with the spoken language." />
         <Toggle checked={p.instagram_share_to_feed} disabled={!editable} onChange={(v) => set({ instagram_share_to_feed: v })}
           label="Also show Reels in the Instagram feed" />
         <Toggle checked={p.made_for_kids} disabled={!editable} onChange={(v) => set({ made_for_kids: v })}

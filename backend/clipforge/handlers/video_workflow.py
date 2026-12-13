@@ -35,6 +35,7 @@ from ..ingestion import acquire as acq
 from ..ingestion import resolver as rs
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..media import highlights, metadata
+from ..media.speech import request_language as speech_language
 from ..services import app_settings
 from ..storage import asset_present, get_storage
 from .media_jobs import load_analysis, load_words
@@ -217,14 +218,14 @@ def transcribe_analyze_node(state: VideoState, config) -> VideoState:
     _progress(config, 0.25, "Transcribing", "transcribe")
     _set_project(state["project_id"], label="Transcribing")
     with session_scope() as db:
-        from ..media.speech import normalize_language
-
-        language = normalize_language((db.get(Project, uuid.UUID(state["project_id"])).request.get("languages") or ["en"])[0])
-    # After Change… to another language, only a transcript in that language is reused.
-    relanguage = bool((state.get("change") or {}).get("transcribe"))
+        language = speech_language(db.get(Project, uuid.UUID(state["project_id"])).request)
+    # Change… to another language: only a transcript in that language is reused; Transcribe again: none.
+    change = state.get("change") or {}
+    relanguage = bool(change.get("transcribe"))
+    extra = {**({"language_changed": True} if relanguage else {}),
+             **({"force_new": True} if change.get("force_transcribe") else {})}
     outcomes = await_children(config, "understand", [
-        ChildSpec("transcribe", "media.transcribe", {"source_id": state["source_id"], "language": language,
-                                                     **({"language_changed": True} if relanguage else {})},
+        ChildSpec("transcribe", "media.transcribe", {"source_id": state["source_id"], "language": language, **extra},
                   queue="media", max_attempts=4, label="Transcribing"),
         ChildSpec("analyze", "media.analyze", {"source_id": state["source_id"],
                                                "has_video": state["prepared"].get("has_video", True)},
@@ -244,8 +245,9 @@ def select_node(state: VideoState, config) -> VideoState:
     ctx: JobContext = job_context(config)
     source_id = uuid.UUID(state["source_id"])
     with session_scope() as db:
-        spoken = (db.get(Project, uuid.UUID(state["project_id"])).request.get("languages") or ["en"])[0]
-    words = load_words(source_id, language=spoken)
+        spoken = speech_language(db.get(Project, uuid.UUID(state["project_id"])).request)
+    words = load_words(source_id, language=spoken,
+                       transcript_id=(state.get("transcript") or {}).get("transcript_id"))
     analyses = load_analysis(source_id)
     profile = analyses.get("audio_profile") or {}
     prepared = state.get("prepared") or {}
@@ -264,6 +266,7 @@ def select_node(state: VideoState, config) -> VideoState:
         request = dict(project.request)
         strategy, variant = assign_strategy(db, project.id)  # randomized while an experiment runs
         ai = app_settings.get_section(db, "ai")
+        clips_cfg = app_settings.get_section(db, "clips")
         params = strategy.params or {}
         strategy_id = strategy.id
         project.strategy_id = strategy_id
@@ -281,6 +284,11 @@ def select_node(state: VideoState, config) -> VideoState:
         max_s=float(request.get("max_seconds", 59)), focus=request.get("focus"), interests=interests,
         weights={**highlights.DEFAULT_WEIGHTS, **params.get("weights", {})}, target_s=params.get("target_seconds"),
         llm_rerank=ai.llm_rerank_clips, job_id=ctx.job_id, project_id=uuid.UUID(state["project_id"]),
+        # 0.8: the spoken language the transcript was made in, so each sentence is read with its own word
+        # lists (Roman Urdu is written in Latin letters); the 0.7 finder when Smarter clip finder is off.
+        language=(state.get("transcript") or {}).get("language"),
+        rules="0.8" if clips_cfg.smarter_clip_finder else "0.7", review_top=clips_cfg.ai_review_candidates,
+        prompt=request.get("prompt"),
     )
     with session_scope() as db:
         from ..learning import taste
@@ -317,6 +325,11 @@ def select_node(state: VideoState, config) -> VideoState:
     chosen, stats = highlights.select(words, sigs, req)
     if not chosen:
         _fail(state, "I couldn't find complete, self-contained moments in this source.", code="no_highlights")
+    if stats.get("prompt"):
+        ctx.event(f"Looking for what you asked: {stats['prompt']}.", stage="select")
+    if stats.get("prompt_note"):
+        ctx.event(stats["prompt_note"], stage="select")
+
     if editorial_cfg.chapters and not existing_ids:
         try:  # chapters for the project page and search (standard selection is unchanged; keyword
             # titles only, so standard mode makes no extra model call)
@@ -343,7 +356,10 @@ def select_node(state: VideoState, config) -> VideoState:
                 clip = Clip(project_id=uuid.UUID(state["project_id"]), source_id=source_id, rank=rank, start_s=start,
                             end_s=end, title=(cand.llm or {}).get("title") or "", hook=cand.hook,
                             transcript_text=cand.text, scores=cand.scores, total_score=cand.total,
-                            reasons=cand.reasons + cand.adjusted, features=cand.features, scoring_method=cand.method,
+                            reasons=cand.reasons + cand.adjusted,
+                            # 0.8 "Why this clip": the AI review's ratings are kept with the clip's other features.
+                            features={**cand.features, **({"ai_review": cand.llm} if cand.llm else {})},
+                            scoring_method=cand.method,
                             status="selected", strategy_id=strategy_id, experiment_variant=variant)
                 db.add(clip)
                 db.flush()
@@ -354,7 +370,9 @@ def select_node(state: VideoState, config) -> VideoState:
                 ctx.event(f"Kept {len(kept)} clip(s) with their videos, added {len(clip_ids) - len(kept)}, "
                           f"removed {len(dropped)}", stage="select")
     ctx.event(f"Selected {len(clip_ids)} clip(s) from {stats['candidates']} candidate windows"
-              + (f"; re-ranked with {stats['llm_model']}" if stats.get("llm_model") else " (local scoring)")
+              + ((f"; the AI ({stats['llm_model']}) rated the best {stats['reviewed']} by the clip rubric"
+                  if stats.get("reviewed") else f"; re-ranked with {stats['llm_model']}")
+                 if stats.get("llm_model") else " (local scoring)")
               + (f"; AI second look moved {stats['boundaries_moved']} clip boundary(ies)"
                  if stats.get("boundaries_moved") else ""), stage="select")
     return {"clip_ids": clip_ids}

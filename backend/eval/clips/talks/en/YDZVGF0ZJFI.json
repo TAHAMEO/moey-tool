@@ -1,0 +1,2064 @@
+{
+"id": "YDZVGF0ZJFI",
+"language": "en",
+"shard": "en000/00000001",
+"duration": 1700.49,
+"source": "https://www.youtube.com/watch?v=YDZVGF0ZJFI",
+"segments": [
+{
+"start": 0.7,
+"end": 4.76,
+"text": "Hi and welcome to today's webinar, where we'll show you"
+},
+{
+"start": 4.76,
+"end": 7.5,
+"text": "how to get started with the new advanced dashboards."
+},
+{
+"start": 8.76,
+"end": 12.26,
+"text": "And as you know, there's a lot of valuable data in the CRM system"
+},
+{
+"start": 12.53,
+"end": 16.56,
+"text": "that users record every single day, whether it's sales,"
+},
+{
+"start": 16.93,
+"end": 20.36,
+"text": "meetings or requests."
+},
+{
+"start": 20.36,
+"end": 23.4,
+"text": "But are you taking full advantage of the data?"
+},
+{
+"start": 23.4,
+"end": 29.13,
+"text": "With SuperOffice 10, you can make smarter fact-based business decisions by creating"
+},
+{
+"start": 29.13,
+"end": 33.03,
+"text": "customizable charts and detailed reports with advanced dashboards."
+},
+{
+"start": 34.16,
+"end": 37.83,
+"text": "And in this webinar, we show you an in-depth demo, what's new"
+},
+{
+"start": 38.4,
+"end": 40.5,
+"text": "and how to get started."
+},
+{
+"start": 41.6,
+"end": 42.66,
+"text": "My name is Jeanette,"
+},
+{
+"start": 42.66,
+"end": 45.6,
+"text": "and I work with the customer experience team here at SuperOffice,"
+},
+{
+"start": 46.2,
+"end": 49.76,
+"text": "and my goal is to show you how you can use CRM to build relationships"
+},
+{
+"start": 49.76,
+"end": 53.73,
+"text": "across the entire customer journey and deliver great customer experiences."
+},
+{
+"start": 55.26,
+"end": 58.66,
+"text": "And if you have any questions on how to get started with your processes"
+},
+{
+"start": 59.1,
+"end": 64.43,
+"text": "or CRM strategy, you can send us a message directly by email on social media"
+},
+{
+"start": 64.8,
+"end": 68.03,
+"text": "or you can also reach out on our website."
+},
+{
+"start": 68.03,
+"end": 71.59,
+"text": "If you want to see the presentation again, it will be uploaded to our YouTube"
+},
+{
+"start": 71.59,
+"end": 74.5,
+"text": "channel, where you can also find more tips and inspiration."
+},
+{
+"start": 76.86,
+"end": 78.96,
+"text": "Let's take a look at the agenda for today."
+},
+{
+"start": 80.83,
+"end": 84.46,
+"text": "So we'll start with an introduction to SuperOffice 10,"
+},
+{
+"start": 85.46,
+"end": 89.33,
+"text": "and then we'll move on to what's new with advanced dashboards."
+},
+{
+"start": 90.53,
+"end": 93.6,
+"text": "We will look at how we can configure tiles and dashboards,"
+},
+{
+"start": 94.03,
+"end": 96.83,
+"text": "how we can work with templates and default dashboards,"
+},
+{
+"start": 97.26,
+"end": 100.2,
+"text": "and also look at some charts on new entities."
+},
+{
+"start": 101.8,
+"end": 103.5,
+"text": "And then we will give you some tips"
+},
+{
+"start": 103.5,
+"end": 106.7,
+"text": "and information on how to get started with your solution."
+},
+{
+"start": 110.33,
+"end": 114.06,
+"text": "And as you might have heard, the brand new SuperOffice version 10"
+},
+{
+"start": 114.4,
+"end": 118.3,
+"text": "was just released, packed with new and improved features."
+},
+{
+"start": 118.7,
+"end": 121.56,
+"text": "Our new version will help you to turn relationships into revenue."
+},
+{
+"start": 123.3,
+"end": 126.73,
+"text": "Now, we'll take a quick look at what's new before we jump in"
+},
+{
+"start": 127.03,
+"end": 129.93,
+"text": "and show you how to get started with advanced dashboards."
+},
+{
+"start": 132.6,
+"end": 136.13,
+"text": "And the first, which you also will look at today is the advanced dashboards."
+},
+{
+"start": 137.5,
+"end": 139.3,
+"text": "Another important new feature"
+},
+{
+"start": 139.3,
+"end": 143.33,
+"text": "is the ability to configure the layout of your main screens and define"
+},
+{
+"start": 143.33,
+"end": 146.5,
+"text": "what information different user groups can access"
+},
+{
+"start": 147.1,
+"end": 149.19,
+"text": "and see on the company or contact card."
+},
+{
+"start": 150.56,
+"end": 153.76,
+"text": "And you can save time and reduce manual work by automating various"
+},
+{
+"start": 153.76,
+"end": 157.8,
+"text": "business processes without extensive knowledge of AI technology."
+},
+{
+"start": 159.03,
+"end": 164.3,
+"text": "Available services include text analyzer for automatic sentiment and language"
+},
+{
+"start": 164.3,
+"end": 170.06,
+"text": "detection, text translation, automatic categorization and a chat bot connector."
+},
+{
+"start": 171.46,
+"end": 175.56,
+"text": "You can also handle your customers service requests directly on your mobile device"
+},
+{
+"start": 175.86,
+"end": 179.53,
+"text": "when you're on the go to improve your customer satisfaction rates"
+},
+{
+"start": 179.93,
+"end": 182.66,
+"text": "and exceed customer expectations."
+},
+{
+"start": 182.66,
+"end": 186.1,
+"text": "And with Databridge, you can exchange information between cloud"
+},
+{
+"start": 186.1,
+"end": 191.03,
+"text": "solutions seamlessly by setting up automatic data transfers that save time."
+},
+{
+"start": 191.66,
+"end": 194.93,
+"text": "Remove manual work and ensure data quality."
+},
+{
+"start": 196.43,
+"end": 199.0,
+"text": "We've also done some improvements to our Web forms,"
+},
+{
+"start": 199.66,
+"end": 203.4,
+"text": "and additional features for Web forms include more fields to choose from,"
+},
+{
+"start": 203.96,
+"end": 208.23,
+"text": "the possibility to use sections or multiple pages on a form."
+},
+{
+"start": 208.5,
+"end": 211.5,
+"text": "Present fields in two columns, And we will soon"
+},
+{
+"start": 211.5,
+"end": 213.96,
+"text": "introduce new ways of publishing the web form."
+},
+{
+"start": 215.5,
+"end": 219.1,
+"text": "A new seamless integration with Microsoft SharePoint will make collaborating"
+},
+{
+"start": 219.1,
+"end": 223.13,
+"text": "on documents even easier with this new cloud-only feature."
+},
+{
+"start": 223.73,
+"end": 226.16,
+"text": "And first, this is available in Pilot."
+},
+{
+"start": 226.7,
+"end": 228.0,
+"text": "But the feature will"
+},
+{
+"start": 228.0,
+"end": 231.76,
+"text": "be generally available to all cloud customers later via the App Store."
+},
+{
+"start": 233.06,
+"end": 236.1,
+"text": "Another upcoming feature is sales targets."
+},
+{
+"start": 236.86,
+"end": 239.8,
+"text": "You can get a good overview of your important KPIs"
+},
+{
+"start": 240.3,
+"end": 245.4,
+"text": "and set targets like activity level, sales and average deal size,"
+},
+{
+"start": 245.4,
+"end": 248.06,
+"text": "so that you can proactively improve your sales efforts."
+},
+{
+"start": 249.5,
+"end": 252.16,
+"text": "That was a short overview of some of the new features"
+},
+{
+"start": 252.16,
+"end": 254.3,
+"text": "and improvements in SuperOffice 10."
+},
+{
+"start": 255.66,
+"end": 259.43,
+"text": "Now let's get to know the new advanced dashboards."
+},
+{
+"start": 259.43,
+"end": 263.03,
+"text": "Advanced dashboards will let you access key information,"
+},
+{
+"start": 263.5,
+"end": 267.83,
+"text": "customize reports faster and use data to make smarter decisions."
+},
+{
+"start": 268.83,
+"end": 271.26,
+"text": "And dashboards of course, have been around for a while."
+},
+{
+"start": 271.83,
+"end": 275.56,
+"text": "And to improve this feature, we've asked our users and they told us"
+},
+{
+"start": 275.56,
+"end": 279.3,
+"text": "that you wanted more advanced features and more flexibility than today."
+},
+{
+"start": 280.0,
+"end": 281.3,
+"text": "So that's what we've done."
+},
+{
+"start": 281.3,
+"end": 284.53,
+"text": "With the old dashboards, you've got standard"
+},
+{
+"start": 284.53,
+"end": 287.66,
+"text": "dashboards and reports that are available for every user."
+},
+{
+"start": 288.6,
+"end": 292.39,
+"text": "It was a out-of-the-box solution with individual setup,"
+},
+{
+"start": 293.03,
+"end": 295.3,
+"text": "but with a large number of tiles included."
+},
+{
+"start": 295.3,
+"end": 297.83,
+"text": "But there weren't any possibility to adjust the layouts."
+},
+{
+"start": 299.16,
+"end": 302.0,
+"text": "And you told us you wanted more flexibility,"
+},
+{
+"start": 302.56,
+"end": 305.83,
+"text": "more ready-made templates to make it possible"
+},
+{
+"start": 305.83,
+"end": 311.5,
+"text": "to use any-field for filter, grouping and aggregation in tiles."
+},
+{
+"start": 311.5,
+"end": 313.96,
+"text": "To have dashboard administrators"
+},
+{
+"start": 314.3,
+"end": 318.13,
+"text": "to define and push dashboards to user and user groups."
+},
+{
+"start": 318.13,
+"end": 322.63,
+"text": "And capabilities on mailings, forms and chats,"
+},
+{
+"start": 323.03,
+"end": 326.1,
+"text": "and also dashboards that show performance against sales targets."
+},
+{
+"start": 327.2,
+"end": 329.43,
+"text": "And because we know KPIs and monitoring"
+},
+{
+"start": 329.43,
+"end": 333.36,
+"text": "results of effort is so important for the growth of your business,"
+},
+{
+"start": 333.96,
+"end": 339.46,
+"text": "but also for maximizing the value of your CRM activities - It's now possible"
+},
+{
+"start": 339.46,
+"end": 344.03,
+"text": "to create new dashboard reports for different user groups and individuals."
+},
+{
+"start": 344.03,
+"end": 349.13,
+"text": "Report for sales or just for service teams, for example."
+},
+{
+"start": 350.23,
+"end": 353.16,
+"text": "And you could also share your dashboard setup with others."
+},
+{
+"start": 354.73,
+"end": 357.0,
+"text": "And in addition, this version allows you to draw"
+},
+{
+"start": 357.0,
+"end": 359.73,
+"text": "on more data fields when creating your reports."
+},
+{
+"start": 360.4,
+"end": 363.63,
+"text": "For example, you can create reports on service request fields"
+},
+{
+"start": 364.06,
+"end": 367.46,
+"text": "and you get a greater number of charts and report templates to use"
+},
+{
+"start": 367.46,
+"end": 368.46,
+"text": "from an online library."
+},
+{
+"start": 369.96,
+"end": 372.46,
+"text": "There are more options available to create different charts"
+},
+{
+"start": 372.46,
+"end": 375.53,
+"text": "and reports, either from a template or from scratch."
+},
+{
+"start": 376.2,
+"end": 380.03,
+"text": "And there's greater flexibility for how many tiles you want to show in"
+},
+{
+"start": 380.03,
+"end": 385.96,
+"text": "each report. And reports can be defined as favorites, so they're faster to find"
+},
+{
+"start": 385.96,
+"end": 389.26,
+"text": "and you can drill down and see the details behind each report"
+},
+{
+"start": 389.63,
+"end": 392.26,
+"text": "where you can sort and filter to fit your needs."
+},
+{
+"start": 393.76,
+"end": 397.63,
+"text": "Now, let's take a look at the new features of advanced dashboards"
+},
+{
+"start": 397.76,
+"end": 401.13,
+"text": "in SuperOffice 10 and how you can start customizing your own."
+},
+{
+"start": 404.4,
+"end": 405.83,
+"text": "In SuperOffice version 10,"
+},
+{
+"start": 405.83,
+"end": 410.06,
+"text": "we introduced a new, more flexible and powerful dashboard solution."
+},
+{
+"start": 411.33,
+"end": 413.5,
+"text": "However, all old dashboards"
+},
+{
+"start": 413.5,
+"end": 417.16,
+"text": "can still be accessed in your system during the transition period."
+},
+{
+"start": 417.93,
+"end": 421.73,
+"text": "And to access your old dashboards, you can click on the dashboard button once."
+},
+{
+"start": 422.53,
+"end": 425.5,
+"text": "Then a quick menu will pop up and at the bottom you will see the"
+},
+{
+"start": 425.5,
+"end": 427.13,
+"text": "option old dashboards."
+},
+{
+"start": 428.83,
+"end": 431.6,
+"text": "Click on it and the old dashboard solution will be loaded."
+},
+{
+"start": 435.13,
+"end": 437.66,
+"text": "But there are some important things to note."
+},
+{
+"start": 437.66,
+"end": 440.96,
+"text": "Your old dashboards will be available in read-only mode."
+},
+{
+"start": 441.86,
+"end": 446.96,
+"text": "In other words, edit, create new and delete commands are disabled"
+},
+{
+"start": 446.96,
+"end": 449.13,
+"text": "when you click on the task button in a tile."
+},
+{
+"start": 450.73,
+"end": 453.86,
+"text": "And there's no automatic way to move or import dashboards"
+},
+{
+"start": 453.86,
+"end": 457.76,
+"text": "or tiles created in the old into the new dashboard solution."
+},
+{
+"start": 458.7,
+"end": 462.26,
+"text": "But this can easily be recreated in the new advanced dashboards."
+},
+{
+"start": 462.7,
+"end": 465.36,
+"text": "And most of them are also accessible as templates."
+},
+{
+"start": 467.33,
+"end": 472.16,
+"text": "And by default, only one dashboard tab called status is set up,"
+},
+{
+"start": 473.26,
+"end": 476.26,
+"text": "and it contains different tiles with pre-defined charts."
+},
+{
+"start": 477.9,
+"end": 480.2,
+"text": "You can edit this tab,"
+},
+{
+"start": 480.2,
+"end": 483.03,
+"text": "or you can create new dashboard tabs where you can present"
+},
+{
+"start": 483.03,
+"end": 485.03,
+"text": "all the tiles and charts of your choice."
+},
+{
+"start": 486.86,
+"end": 489.73,
+"text": "You can search from the Navigator to change the current view"
+},
+{
+"start": 490.1,
+"end": 492.26,
+"text": "to another dashboard."
+},
+{
+"start": 492.4,
+"end": 495.76,
+"text": "And if you fetch another, the current view will change."
+},
+{
+"start": 497.53,
+"end": 501.66,
+"text": "And if you want to view more dashboards than status and current view,"
+},
+{
+"start": 502.33,
+"end": 504.8,
+"text": "you can also use favorites to add to tabs."
+},
+{
+"start": 508.16,
+"end": 511.63,
+"text": "And pinned tabs are pushed to all users,"
+},
+{
+"start": 512.1,
+"end": 515.03,
+"text": "specific user groups or individuals."
+},
+{
+"start": 515.86,
+"end": 518.76,
+"text": "We'll take a look at this when we create a new dashboard later on."
+},
+{
+"start": 520.53,
+"end": 525.36,
+"text": "And like before, access rights and confidentiality apply to the tile data,"
+},
+{
+"start": 525.76,
+"end": 528.56,
+"text": "so tiles will only display information you have access to."
+},
+{
+"start": 530.79,
+"end": 534.7,
+"text": "And dashboards are ideal for all users and managers alike."
+},
+{
+"start": 535.63,
+"end": 540.13,
+"text": "You can get an overview of your individual work or your team performance."
+},
+{
+"start": 543.29,
+"end": 545.7,
+"text": "Let's see how to easily set up SuperOffice"
+},
+{
+"start": 546.46,
+"end": 549.33,
+"text": "dashboards and use predefined tiles, such as charts,"
+},
+{
+"start": 549.56,
+"end": 554.4,
+"text": "reports and lists to get an instant data overview and measure your work."
+},
+{
+"start": 555.96,
+"end": 557.86,
+"text": "And by customizing your dashboard tiles,"
+},
+{
+"start": 557.86,
+"end": 562.66,
+"text": "you get to show the graphs and overviews that are most valuable for you personally."
+},
+{
+"start": 563.7,
+"end": 566.76,
+"text": "And from task, you can create new dashboard."
+},
+{
+"start": 567.7,
+"end": 570.66,
+"text": "Duplicate. Edit current dashboard"
+},
+{
+"start": 571.26,
+"end": 574.56,
+"text": "or edit tiles or layouts."
+},
+{
+"start": 575.2,
+"end": 576.76,
+"text": "You can also delete the dashboard."
+},
+{
+"start": 576.76,
+"end": 578.83,
+"text": "But let's edit this one."
+},
+{
+"start": 580.56,
+"end": 584.0,
+"text": "A dashboard can contain almost as many times as you like."
+},
+{
+"start": 584.36,
+"end": 588.43,
+"text": "You can choose how many columns you need, what size your tiles should be."
+},
+{
+"start": 590.1,
+"end": 592.26,
+"text": "And you can change position."
+},
+{
+"start": 596.53,
+"end": 597.86,
+"text": "And you could set up your dashboards"
+},
+{
+"start": 597.86,
+"end": 600.93,
+"text": "to show specific tiles with the information that matters to you."
+},
+{
+"start": 601.76,
+"end": 603.26,
+"text": "So in SuperOffice Dashboards,"
+},
+{
+"start": 603.26,
+"end": 606.2,
+"text": "you have many pre-defined standard tiles to choose from."
+},
+{
+"start": 607.2,
+"end": 609.4,
+"text": "And the tiles fall into eight different categories."
+},
+{
+"start": 610.36,
+"end": 614.76,
+"text": "Company, contact, follow up, sale,"
+},
+{
+"start": 615.79,
+"end": 619.56,
+"text": "project, document, product and requests."
+},
+{
+"start": 620.33,
+"end": 624.56,
+"text": "So choose a predefined selection of tiles by navigating through the dropdown menu"
+},
+{
+"start": 625.03,
+"end": 627.96,
+"text": "and then drag and drop the tile in the grid view."
+},
+{
+"start": 629.1,
+"end": 632.56,
+"text": "You can also use the add button."
+},
+{
+"start": 632.56,
+"end": 634.83,
+"text": "And every tile has a default size."
+},
+{
+"start": 637.06,
+"end": 639.13,
+"text": "And it's also easy to adjust"
+},
+{
+"start": 639.13,
+"end": 642.76,
+"text": "and snaps to grid automatically."
+},
+{
+"start": 642.96,
+"end": 646.86,
+"text": "Now, let's edit an existing tile in the dashboard."
+},
+{
+"start": 647.0,
+"end": 650.9,
+"text": "Click the Edit Tile icon."
+},
+{
+"start": 650.96,
+"end": 652.16,
+"text": "And in the dataset tab,"
+},
+{
+"start": 652.16,
+"end": 655.33,
+"text": "you can edit the criteria for the data displayed in the tile."
+},
+{
+"start": 656.33,
+"end": 660.76,
+"text": "And this is the same search criteria used in find and selections."
+},
+{
+"start": 661.63,
+"end": 662.8,
+"text": "And this is dynamic data."
+},
+{
+"start": 662.8,
+"end": 667.13,
+"text": "So dates or sales or activities for a specific user"
+},
+{
+"start": 667.13,
+"end": 669.5,
+"text": "group, for example, will always be updated."
+},
+{
+"start": 671.5,
+"end": 676.96,
+"text": "Now, let's change biggest sales sold this month"
+},
+{
+"start": 676.96,
+"end": 681.06,
+"text": "to biggest upcoming sales this quarter."
+},
+{
+"start": 681.06,
+"end": 685.86,
+"text": "And remember to change the tile name."
+},
+{
+"start": 685.86,
+"end": 689.96,
+"text": "Change the status to open."
+},
+{
+"start": 689.96,
+"end": 693.36,
+"text": "Set owned by user group."
+},
+{
+"start": 693.36,
+"end": 698.13,
+"text": "And set the period to this quarter."
+},
+{
+"start": 698.13,
+"end": 704.3,
+"text": "And just remove any criteria you don't need."
+},
+{
+"start": 707.6,
+"end": 708.83,
+"text": "And here's a tip."
+},
+{
+"start": 708.83,
+"end": 711.06,
+"text": "If you've used SuperOffice for a while,"
+},
+{
+"start": 711.06,
+"end": 714.0,
+"text": "you may have accumulated a lot of data over the years."
+},
+{
+"start": 715.0,
+"end": 717.8,
+"text": "So adding filters like dates or specific owners"
+},
+{
+"start": 718.06,
+"end": 720.53,
+"text": "will help with loading time and performance."
+},
+{
+"start": 724.86,
+"end": 728.76,
+"text": "Now, let's go to the Layout tab."
+},
+{
+"start": 728.93,
+"end": 731.03,
+"text": "Here you can edit various settings,"
+},
+{
+"start": 731.73,
+"end": 735.06,
+"text": "values and formatting of the tile."
+},
+{
+"start": 735.06,
+"end": 738.93,
+"text": "And the preview on the right will also update with the selected settings."
+},
+{
+"start": 740.46,
+"end": 743.1,
+"text": "We will take a closer look at these options when we're creating"
+},
+{
+"start": 743.1,
+"end": 747.36,
+"text": "a new dashboard. Click Save."
+},
+{
+"start": 748.43,
+"end": 751.5,
+"text": "And now you can see the changes here in the new tile,"
+},
+{
+"start": 751.8,
+"end": 754.83,
+"text": "biggest upcoming sales this quarter."
+},
+{
+"start": 754.83,
+"end": 757.0,
+"text": "And now press done."
+},
+{
+"start": 759.36,
+"end": 763.6,
+"text": "So now we've seen how to customize your dashboard and edit existing tiles,"
+},
+{
+"start": 764.33,
+"end": 769.16,
+"text": "but you can also create a new dashboard and tiles, which can include various"
+},
+{
+"start": 769.16,
+"end": 773.66,
+"text": "datasets, layout options and be grouped in certain ways."
+},
+{
+"start": 776.96,
+"end": 780.03,
+"text": "Go to task. And create a new dashboard."
+},
+{
+"start": 782.3,
+"end": 785.63,
+"text": "And here you enter the name of the dashboard."
+},
+{
+"start": 785.63,
+"end": 787.2,
+"text": "The description."
+},
+{
+"start": 788.86,
+"end": 791.3,
+"text": "You can choose a theme, and the default"
+},
+{
+"start": 791.3,
+"end": 794.5,
+"text": "is the one you see in the status dashboard behind this window."
+},
+{
+"start": 795.33,
+"end": 800.16,
+"text": "But you can also choose the theme with calmer or darker colors or dark mode."
+},
+{
+"start": 802.4,
+"end": 805.96,
+"text": "You can choose how many columns you want to add."
+},
+{
+"start": 806.16,
+"end": 810.93,
+"text": "And in the visible for-field, specify who will be able to see this tile."
+},
+{
+"start": 811.96,
+"end": 815.1,
+"text": "And by default, the dashboard will only be visible for yourself."
+},
+{
+"start": 815.8,
+"end": 819.23,
+"text": "And if you have additional functional rights, you can also make the dashboard"
+},
+{
+"start": 819.23,
+"end": 822.83,
+"text": "visible or accessible for one or more user groups"
+},
+{
+"start": 823.23,
+"end": 825.8,
+"text": "or individual users."
+},
+{
+"start": 827.5,
+"end": 829.5,
+"text": "And you can use Pin to-function"
+},
+{
+"start": 830.06,
+"end": 833.4,
+"text": "to always show this dashboard for selected users."
+},
+{
+"start": 834.43,
+"end": 836.73,
+"text": "You can use this function for all users"
+},
+{
+"start": 837.23,
+"end": 839.66,
+"text": "or for selected user groups or users."
+},
+{
+"start": 840.63,
+"end": 843.36,
+"text": "And using this function requires functional rights"
+},
+{
+"start": 843.73,
+"end": 847.1,
+"text": "as a dashboard administrator."
+},
+{
+"start": 847.1,
+"end": 849.93,
+"text": "And a small tip here, if you choose the checkbox,"
+},
+{
+"start": 850.5,
+"end": 853.76,
+"text": "you add all current users in the user group."
+},
+{
+"start": 855.33,
+"end": 857.56,
+"text": "If you press the sales name,"
+},
+{
+"start": 858.16,
+"end": 861.53,
+"text": "any new user added to the group will also be added."
+},
+{
+"start": 863.76,
+"end": 866.63,
+"text": "Click Save to create the dashboard."
+},
+{
+"start": 866.63,
+"end": 869.8,
+"text": "And the new dashboard opens, containing no tiles."
+},
+{
+"start": 870.7,
+"end": 874.66,
+"text": "So now let's start adding tiles."
+},
+{
+"start": 875.63,
+"end": 878.0,
+"text": "You can add from the template library like we did before."
+},
+{
+"start": 881.4,
+"end": 883.53,
+"text": "You can adjust and position"
+},
+{
+"start": 883.53,
+"end": 886.1,
+"text": "and you can change the datasets."
+},
+{
+"start": 888.03,
+"end": 890.16,
+"text": "You can also add an empty tile"
+},
+{
+"start": 890.5,
+"end": 892.6,
+"text": "and start from scratch."
+},
+{
+"start": 894.96,
+"end": 898.36,
+"text": "And here we can add a name."
+},
+{
+"start": 899.1,
+"end": 904.16,
+"text": "You can also click to add a translation to the tile."
+},
+{
+"start": 904.16,
+"end": 907.3,
+"text": "And now we can start adding criteria."
+},
+{
+"start": 909.6,
+"end": 911.6,
+"text": "Let's add sales this year,"
+},
+{
+"start": 911.6,
+"end": 914.03,
+"text": "so we have some data and different layouts to work with."
+},
+{
+"start": 916.96,
+"end": 919.76,
+"text": "Then go to layout."
+},
+{
+"start": 921.23,
+"end": 924.1,
+"text": "And first, you get the different chart type options."
+},
+{
+"start": 925.56,
+"end": 928.03,
+"text": "And the first option is big number."
+},
+{
+"start": 929.23,
+"end": 932.26,
+"text": "And we will take a look at the rest later."
+},
+{
+"start": 932.76,
+"end": 934.86,
+"text": "Then we need to decide what to measure."
+},
+{
+"start": 936.06,
+"end": 938.53,
+"text": "Here we see count."
+},
+{
+"start": 938.56,
+"end": 941.83,
+"text": "You can change to sum. Or average."
+},
+{
+"start": 942.9,
+"end": 945.1,
+"text": "It all depends on the data you're working with."
+},
+{
+"start": 946.66,
+"end": 948.63,
+"text": "Let's change to sum."
+},
+{
+"start": 949.43,
+"end": 952.3,
+"text": "And sum doesn't make sense for sales ID,"
+},
+{
+"start": 952.66,
+"end": 956.43,
+"text": "so we will change to amount."
+},
+{
+"start": 957.3,
+"end": 960.0,
+"text": "And weighted amount is also another good alternative here."
+},
+{
+"start": 963.66,
+"end": 965.43,
+"text": "And then we have currency -"
+},
+{
+"start": 965.43,
+"end": 970.93,
+"text": "you can select base, own currency or none."
+},
+{
+"start": 970.93,
+"end": 974.43,
+"text": "Or you could choose to hide it."
+},
+{
+"start": 974.43,
+"end": 977.86,
+"text": "And in the footer, we can compare it to value."
+},
+{
+"start": 978.6,
+"end": 982.06,
+"text": "And this is a fixed number you can decide, like a goal for example."
+},
+{
+"start": 984.26,
+"end": 988.7,
+"text": "Add a label. And"
+},
+{
+"start": 988.96,
+"end": 991.46,
+"text": "translation, if you like."
+},
+{
+"start": 993.26,
+"end": 996.33,
+"text": "We could also compare it to period."
+},
+{
+"start": 997.56,
+"end": 1000.5,
+"text": "You get preset periods in the drop-down menu"
+},
+{
+"start": 1000.73,
+"end": 1003.3,
+"text": "based on what's defined in the dataset."
+},
+{
+"start": 1004.53,
+"end": 1007.8,
+"text": "And because we chose this year, we can select previous"
+},
+{
+"start": 1008.5,
+"end": 1012.4,
+"text": "or next year in this drop down."
+},
+{
+"start": 1013.93,
+"end": 1017.7,
+"text": "And then we could take a look at the formatting."
+},
+{
+"start": 1017.7,
+"end": 1020.9,
+"text": "Add a title. In the format,"
+},
+{
+"start": 1021.63,
+"end": 1025.26,
+"text": "we can select integer, decimal or short."
+},
+{
+"start": 1028.03,
+"end": 1032.36,
+"text": "If you like the tile to be more visible, you can also change the style"
+},
+{
+"start": 1032.66,
+"end": 1035.46,
+"text": "to inverted color."
+},
+{
+"start": 1036.43,
+"end": 1039.33,
+"text": "And you have the option to change the colors of positive,"
+},
+{
+"start": 1039.83,
+"end": 1042.9,
+"text": "negative and neutral."
+},
+{
+"start": 1044.09,
+"end": 1046.06,
+"text": "Let's take a look at the other chart types."
+},
+{
+"start": 1046.06,
+"end": 1048.4,
+"text": "And we will start with the pie chart."
+},
+{
+"start": 1050.06,
+"end": 1052.03,
+"text": "And note that any change"
+},
+{
+"start": 1052.03,
+"end": 1055.16,
+"text": "will keep the dataset so you can preview the different views"
+},
+{
+"start": 1055.66,
+"end": 1058.86,
+"text": "and find the chart types that suits you best without losing anything."
+},
+{
+"start": 1061.26,
+"end": 1066.66,
+"text": "And the pie chart type is almost the same as big number, but"
+},
+{
+"start": 1066.66,
+"end": 1069.96,
+"text": "you can use the by-field to group"
+},
+{
+"start": 1069.96,
+"end": 1073.3,
+"text": "data, which you can see in the legend."
+},
+{
+"start": 1073.3,
+"end": 1074.93,
+"text": "For example, by owner."
+},
+{
+"start": 1074.93,
+"end": 1078.66,
+"text": "You could also change the position of the legend."
+},
+{
+"start": 1080.26,
+"end": 1085.06,
+"text": "And if you want the labels to show number, percent or both."
+},
+{
+"start": 1087.2,
+"end": 1090.59,
+"text": "You can sort by value, rank or label"
+},
+{
+"start": 1091.73,
+"end": 1093.73,
+"text": "and in which direction."
+},
+{
+"start": 1094.66,
+"end": 1099.5,
+"text": "And finally, you can change the layout to donut. Or semi-circle."
+},
+{
+"start": 1101.7,
+"end": 1104.26,
+"text": "Now, let's take a look at the column chart type."
+},
+{
+"start": 1105.63,
+"end": 1108.26,
+"text": "Here, we'll get some more options on grouping."
+},
+{
+"start": 1110.06,
+"end": 1113.06,
+"text": "You can choose stack by."
+},
+{
+"start": 1114.76,
+"end": 1117.43,
+"text": "And pick sales type, for example."
+},
+{
+"start": 1118.83,
+"end": 1122.26,
+"text": "And when you select group aII, you get multiple columns."
+},
+{
+"start": 1123.36,
+"end": 1125.9,
+"text": "You get the same when comparing to period."
+},
+{
+"start": 1127.76,
+"end": 1130.0,
+"text": "And you can also add labels to the axis."
+},
+{
+"start": 1133.5,
+"end": 1137.06,
+"text": "And the bar chart is similar to the column chart."
+},
+{
+"start": 1138.13,
+"end": 1140.63,
+"text": "The only difference is that you will get a horizontal view."
+},
+{
+"start": 1143.73,
+"end": 1147.33,
+"text": "Let's move on to the line chart."
+},
+{
+"start": 1147.33,
+"end": 1150.63,
+"text": "Here we'll get the same options as the ones we've looked at so far."
+},
+{
+"start": 1151.43,
+"end": 1156.23,
+"text": "You can stack, group by, use compare to period."
+},
+{
+"start": 1157.16,
+"end": 1159.3,
+"text": "Or you could add value."
+},
+{
+"start": 1160.0,
+"end": 1163.46,
+"text": "And this chart type is often used when measuring progress in time."
+},
+{
+"start": 1166.13,
+"end": 1167.86,
+"text": "And the area chart"
+},
+{
+"start": 1167.86,
+"end": 1171.56,
+"text": "is similar to the line chart, but you will get a full area."
+},
+{
+"start": 1172.46,
+"end": 1174.56,
+"text": "And this is more useful when you're stacking."
+},
+{
+"start": 1177.06,
+"end": 1181.56,
+"text": "Let's pick another one - column and line chart."
+},
+{
+"start": 1181.56,
+"end": 1185.4,
+"text": "So you can use the left axis for amount."
+},
+{
+"start": 1187.43,
+"end": 1190.43,
+"text": "And the right access for sale date"
+},
+{
+"start": 1190.43,
+"end": 1193.86,
+"text": "and you can mix two datasets in the same chart."
+},
+{
+"start": 1198.33,
+"end": 1199.63,
+"text": "And then you can measure by"
+},
+{
+"start": 1199.63,
+"end": 1203.16,
+"text": "number of sales, for example."
+},
+{
+"start": 1214.16,
+"end": 1218.2,
+"text": "And Bar + line is the same, only horizontally."
+},
+{
+"start": 1221.23,
+"end": 1223.73,
+"text": "Then we have the list chart,"
+},
+{
+"start": 1223.73,
+"end": 1227.9,
+"text": "and this is great for top performing lists or last number of sales."
+},
+{
+"start": 1229.53,
+"end": 1231.8,
+"text": "Here we can change to sale ID."
+},
+{
+"start": 1233.46,
+"end": 1236.83,
+"text": "And instead of ID, let's choose"
+},
+{
+"start": 1236.83,
+"end": 1240.7,
+"text": "to see the name of the sale."
+},
+{
+"start": 1240.7,
+"end": 1245.7,
+"text": "And the owner. And we can sort by value."
+},
+{
+"start": 1245.7,
+"end": 1252.93,
+"text": "And then we can change to only see five sales instead of ten."
+},
+{
+"start": 1252.93,
+"end": 1257.36,
+"text": "Click Save. And adjust the tile to fit."
+},
+{
+"start": 1259.2,
+"end": 1262.3,
+"text": "Click done when you have completed that the dashboard."
+},
+{
+"start": 1262.3,
+"end": 1265.76,
+"text": "And if you can't find the right tile for you,"
+},
+{
+"start": 1265.76,
+"end": 1269.56,
+"text": "you can also create your own tiles based on your selections."
+},
+{
+"start": 1269.56,
+"end": 1272.66,
+"text": "You can visualize all dynamic selections in graphs"
+},
+{
+"start": 1272.66,
+"end": 1277.86,
+"text": "to give you the information you need in a quick and easy-to-understand way."
+},
+{
+"start": 1279.73,
+"end": 1282.2,
+"text": "Let's find a selection."
+},
+{
+"start": 1283.73,
+"end": 1287.16,
+"text": "Let's choose closed requests."
+},
+{
+"start": 1287.7,
+"end": 1289.9,
+"text": "And on the Charts tab,"
+},
+{
+"start": 1289.9,
+"end": 1291.93,
+"text": "you can select from different templates."
+},
+{
+"start": 1293.8,
+"end": 1295.9,
+"text": "Requests by customer category, for example."
+},
+{
+"start": 1297.43,
+"end": 1300.0,
+"text": "And you can also edit the layout directly in this view."
+},
+{
+"start": 1302.2,
+"end": 1306.0,
+"text": "And now let's go back to dashboard."
+},
+{
+"start": 1307.86,
+"end": 1312.46,
+"text": "And edits. And you also find a tab"
+},
+{
+"start": 1312.73,
+"end": 1316.96,
+"text": "that contains dynamic selections with charts, and it will only show"
+},
+{
+"start": 1316.96,
+"end": 1320.93,
+"text": "selections of the same record or entity type selected in the view lists,"
+},
+{
+"start": 1321.33,
+"end": 1324.93,
+"text": "for example, company sales or requests."
+},
+{
+"start": 1325.86,
+"end": 1329.1,
+"text": "And you will not get all of your selections in this dropdown -"
+},
+{
+"start": 1329.4,
+"end": 1332.13,
+"text": "Just the ones you've added a chart to like"
+},
+{
+"start": 1332.13,
+"end": 1334.3,
+"text": "we just did in the selection view."
+},
+{
+"start": 1336.76,
+"end": 1341.1,
+"text": "And please note that when using a selection chart, the dataset is copied"
+},
+{
+"start": 1341.6,
+"end": 1345.16,
+"text": "and any changes to the selection will not be reflected in the tile."
+},
+{
+"start": 1348.43,
+"end": 1350.9,
+"text": "Click done when you've completed the dashboard."
+},
+{
+"start": 1353.66,
+"end": 1355.7,
+"text": "We have now shown you how to use templates,"
+},
+{
+"start": 1356.6,
+"end": 1359.63,
+"text": "edit tiles, how to create a new dashboard"
+},
+{
+"start": 1360.4,
+"end": 1363.03,
+"text": "and a new tile from scratch."
+},
+{
+"start": 1366.8,
+"end": 1369.9,
+"text": "So when you've configured and customized your new dashboards,"
+},
+{
+"start": 1370.4,
+"end": 1373.9,
+"text": "remember that they're also available on the Mobile CRM app as well,"
+},
+{
+"start": 1375.06,
+"end": 1378.6,
+"text": "so you can view your new advanced dashboards and reports on the go."
+},
+{
+"start": 1381.63,
+"end": 1384.5,
+"text": "Now to the question on how to get started."
+},
+{
+"start": 1384.5,
+"end": 1389.5,
+"text": "If you are an online user, a lot of you have already been upgraded"
+},
+{
+"start": 1390.36,
+"end": 1393.9,
+"text": "or will be very, very shortly as we update in waves."
+},
+{
+"start": 1395.3,
+"end": 1398.46,
+"text": "And the splash screen links to more information about version 10"
+},
+{
+"start": 1399.13,
+"end": 1401.4,
+"text": "and how to get started with your new dashboards."
+},
+{
+"start": 1404.06,
+"end": 1407.63,
+"text": "And for those of you who are on-site with SuperOffice installed locally,"
+},
+{
+"start": 1408.13,
+"end": 1411.66,
+"text": "you'll get access to download SuperOffice 10 and upgrade your installation"
+},
+{
+"start": 1411.66,
+"end": 1413.3,
+"text": "later this year."
+},
+{
+"start": 1413.3,
+"end": 1416.53,
+"text": "An estimated release is November, but there's no reason"
+},
+{
+"start": 1416.53,
+"end": 1419.43,
+"text": "not to plan your upgrade to the latest version already now."
+},
+{
+"start": 1419.83,
+"end": 1422.5,
+"text": "So please get in touch with your SuperOffice representative"
+},
+{
+"start": 1422.93,
+"end": 1427.03,
+"text": "to plan and book a date with a consultant to update to SuperOffice 10."
+},
+{
+"start": 1429.06,
+"end": 1431.43,
+"text": "So for those of you who have access,"
+},
+{
+"start": 1431.43,
+"end": 1433.8,
+"text": "please note that this is not your typical update"
+},
+{
+"start": 1433.8,
+"end": 1438.33,
+"text": "with lots of new visible changes like you saw with SuperOffice 9."
+},
+{
+"start": 1438.33,
+"end": 1440.36,
+"text": "Like you saw in the demo,"
+},
+{
+"start": 1440.36,
+"end": 1443.93,
+"text": "your old dashboards are, of course, still there like before."
+},
+{
+"start": 1443.93,
+"end": 1448.56,
+"text": "And the ability to create new dashboards is an user-specific access right"
+},
+{
+"start": 1448.86,
+"end": 1453.26,
+"text": "that your company need to assign you and your CRM administrator does that."
+},
+{
+"start": 1455.76,
+"end": 1458.73,
+"text": "Then, of course, you're able to create new dashboards from scratch"
+},
+{
+"start": 1459.3,
+"end": 1463.0,
+"text": "or use templates like we showed you."
+},
+{
+"start": 1463.0,
+"end": 1466.53,
+"text": "It's also worth saying a little bit about the new Super Office 10 packaging,"
+},
+{
+"start": 1467.06,
+"end": 1471.7,
+"text": "as some of the features you saw in the demo are based on the new user plans"
+},
+{
+"start": 1471.7,
+"end": 1476.46,
+"text": "and what's new is within each solution in Sales and Service;"
+},
+{
+"start": 1476.96,
+"end": 1480.66,
+"text": "there are different tiers - the Essential and the Premium plan."
+},
+{
+"start": 1481.9,
+"end": 1485.63,
+"text": "And the user plans contain CRM functionality, which is user-role"
+},
+{
+"start": 1485.7,
+"end": 1489.53,
+"text": "oriented and configurable and consists of different sets of features"
+},
+{
+"start": 1489.86,
+"end": 1493.83,
+"text": "based on what tier you as a customer have."
+},
+{
+"start": 1494.26,
+"end": 1498.83,
+"text": "And dashboards, for example, are available for all users, but the ability"
+},
+{
+"start": 1498.83,
+"end": 1502.9,
+"text": "to customize the layout requires a subscription to the Premium plan."
+},
+{
+"start": 1504.03,
+"end": 1508.73,
+"text": "The ability to start with empty titles is also linked to Premium."
+},
+{
+"start": 1510.06,
+"end": 1513.53,
+"text": "And the Essential plan has read-only access to the layout tab,"
+},
+{
+"start": 1513.96,
+"end": 1516.96,
+"text": "but you can still use templates to edit and customize dashboards."
+},
+{
+"start": 1518.5,
+"end": 1521.6,
+"text": "And if you do not see this feature available, then contact"
+},
+{
+"start": 1521.6,
+"end": 1525.0,
+"text": "your sales rep in SuperOffice and learn more on how you can get access."
+},
+{
+"start": 1527.43,
+"end": 1530.6,
+"text": "Another thing to consider when you're getting started"
+},
+{
+"start": 1530.6,
+"end": 1534.8,
+"text": "- is to have defined your KPIs."
+},
+{
+"start": 1534.8,
+"end": 1537.2,
+"text": "Key performance indicators"
+},
+{
+"start": 1537.2,
+"end": 1540.16,
+"text": "are the most important business metrics for your organization."
+},
+{
+"start": 1541.0,
+"end": 1543.9,
+"text": "And with the new dashboards, you can customize them to measure"
+},
+{
+"start": 1543.9,
+"end": 1545.03,
+"text": "and track your progress."
+},
+{
+"start": 1546.13,
+"end": 1548.2,
+"text": "So before you start building at your dashboards,"
+},
+{
+"start": 1548.8,
+"end": 1552.53,
+"text": "you should have mapped out what ensures success in your team."
+},
+{
+"start": 1554.2,
+"end": 1556.56,
+"text": "And what do you need to measure to succeed?"
+},
+{
+"start": 1559.66,
+"end": 1563.06,
+"text": "And when you have these indicators in place and you know what to measure,"
+},
+{
+"start": 1563.8,
+"end": 1565.8,
+"text": "it'll be easier to design your dashboards."
+},
+{
+"start": 1566.96,
+"end": 1570.3,
+"text": "And when you're focusing on important targets like activity level,"
+},
+{
+"start": 1570.6,
+"end": 1572.83,
+"text": "sales and average response time,"
+},
+{
+"start": 1573.36,
+"end": 1576.46,
+"text": "you'll also see better performance and higher user adoption."
+},
+{
+"start": 1578.1,
+"end": 1582.86,
+"text": "And in our 30 plus years of experience, we found that all CRM successes"
+},
+{
+"start": 1583.0,
+"end": 1586.1,
+"text": "start with a clear ambition and a strategy."
+},
+{
+"start": 1587.46,
+"end": 1589.93,
+"text": "So you need to have defined business processes,"
+},
+{
+"start": 1590.73,
+"end": 1593.46,
+"text": "the right people onboard to help you succeed."
+},
+{
+"start": 1593.46,
+"end": 1595.63,
+"text": "And the technology to support your growth journey."
+},
+{
+"start": 1598.16,
+"end": 1600.26,
+"text": "And remember, when you buy into SuperOffice,"
+},
+{
+"start": 1600.26,
+"end": 1603.7,
+"text": "you buy into a partnership with people who truly understand your business"
+},
+{
+"start": 1604.4,
+"end": 1607.2,
+"text": "and are there to help you maximize the value of your CRM solution."
+},
+{
+"start": 1608.43,
+"end": 1611.16,
+"text": "And that's what we love to help you do."
+},
+{
+"start": 1611.16,
+"end": 1614.76,
+"text": "In addition to our webinars, we have a great team of consultants"
+},
+{
+"start": 1615.0,
+"end": 1617.6,
+"text": "that can help you to get started with advanced dashboards."
+},
+{
+"start": 1619.4,
+"end": 1622.86,
+"text": "And of course, if you have any questions, your contact person"
+},
+{
+"start": 1622.86,
+"end": 1626.3,
+"text": "in SuperOffice is looking forward to show you a personalized demo"
+},
+{
+"start": 1626.83,
+"end": 1628.9,
+"text": "and how you can get started with the new version"
+},
+{
+"start": 1629.3,
+"end": 1632.9,
+"text": "and understand the packaging so you get maximum value of SuperOffice 10."
+},
+{
+"start": 1634.8,
+"end": 1636.86,
+"text": "In addition, you can also read more on"
+},
+{
+"start": 1636.86,
+"end": 1640.56,
+"text": "our customer community about the new features in SuperOffice 10,"
+},
+{
+"start": 1641.4,
+"end": 1646.4,
+"text": "and you will also find a guide to get started with advanced dashboards"
+},
+{
+"start": 1646.7,
+"end": 1649.7,
+"text": "in the Learn the Essentials section."
+},
+{
+"start": 1650.0,
+"end": 1652.3,
+"text": "And here you'll find a ton of great tips"
+},
+{
+"start": 1652.3,
+"end": 1656.03,
+"text": "and how to's on all the features of SuperOffice."
+},
+{
+"start": 1658.0,
+"end": 1660.03,
+"text": "And of course, we have more webinars coming"
+},
+{
+"start": 1660.03,
+"end": 1663.26,
+"text": "so that you learn about the possibilities with SuperOffice 10"
+},
+{
+"start": 1663.26,
+"end": 1666.73,
+"text": "and improving your sales, marketing and service processes."
+},
+{
+"start": 1667.66,
+"end": 1671.43,
+"text": "And all of our previous webcasts are also available on our YouTube channel."
+},
+{
+"start": 1673.6,
+"end": 1675.26,
+"text": "And that's all we have for now."
+},
+{
+"start": 1675.26,
+"end": 1677.46,
+"text": "Thank you for following along."
+},
+{
+"start": 1677.46,
+"end": 1681.16,
+"text": "And we hope that you are as excited as us to get started"
+},
+{
+"start": 1681.16,
+"end": 1684.36,
+"text": "with SuperOffice 10, and especially the advanced dashboards."
+},
+{
+"start": 1686.16,
+"end": 1687.5,
+"text": "I wish you all a Super Day."
+}
+]
+}

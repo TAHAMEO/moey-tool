@@ -1,0 +1,20 @@
+{
+  "id": "Y65cyhwpYdo",
+  "language": "en",
+  "talk_type": "podcast",
+  "usable": true,
+  "note": "Nutrition Facts podcast episode in which Dr. Michael Greger narrates three scripted segments (dietary fat and the CD36 receptor in cancer spread, low-fat diet trials, broccoli) and ends with promos; the subtitles are clean and accurate.",
+  "moments": [
+    {"start": 27.1, "end": 102.1, "strength": 4, "kind": "fact", "reason": "Metastasis causes about 90% of cancer deaths, and surgery, chemo, radiation and even needle biopsies can sometimes help a cancer spread."},
+    {"start": 102.1, "end": 172.4, "strength": 4, "kind": "fact", "reason": "The cells that start metastasis carry a fat receptor dubbed 'the fat controller'; palmitic acid from meat and dairy fuels them, and blocking the receptor blocks the spread."},
+    {"start": 263.1, "end": 313.2, "strength": 4, "kind": "insight", "reason": "Why not just cut the dietary fat? 'Cancer cells love fat', and 'the time when sugar was considered the only fuel for cancer is over'."},
+    {"start": 333.6, "end": 368.3, "strength": 3, "kind": "fact", "reason": "'Cancer kills because cancer spreads': 99% vs 27% five-year breast cancer survival, and things are so desperate that scientists are trying snake toxins."},
+    {"start": 400.3, "end": 432.3, "strength": 3, "kind": "fact", "reason": "Total fat made no difference, but women eating a lot of saturated fat were about 50% more likely to die of breast cancer."},
+    {"start": 433.5, "end": 490.7, "strength": 4, "kind": "fact", "reason": "High-fat dairy, but not low-fat, was linked to about 50% more breast cancer deaths and up to 600% more prostate cancer deaths: the fat, not the protein."},
+    {"start": 509.7, "end": 578.9, "strength": 5, "kind": "fact", "reason": "'Should breast cancer patients get a prescription for a low-fat diet?' A randomized trial found a 24% lower risk of the cancer coming back."},
+    {"start": 619.7, "end": 692.2, "strength": 5, "kind": "insight", "reason": "Why one low-fat trial failed: like quitters who never quit smoking, the diet group 'dropped' from 28.5% to 28.9% fat; they didn't change at all."},
+    {"start": 725.8, "end": 783.8, "strength": 4, "kind": "fact", "reason": "Broccoli lowers the cancer-spreading receptor; lung cancer patients eating crucifers daily were mostly alive a year later, while most low eaters had died."},
+    {"start": 784.9, "end": 811.7, "strength": 3, "kind": "fact", "reason": "Ovarian cancer patients who had meat or milk every day: about 40% dead at eight years, against about 20% of those who rarely did."},
+    {"start": 839.9, "end": 903.0, "strength": 5, "kind": "fact", "reason": "Broccoli sprouts vs placebo in advanced pancreatic cancer: no deaths in the broccoli group for three months, 'broccoli burps' giving it away, and an honest caveat."}
+  ]
+}

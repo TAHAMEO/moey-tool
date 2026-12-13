@@ -1,0 +1,579 @@
+{
+"id": "YNZleyMCG7Q",
+"language": "en",
+"shard": "en000/00000002",
+"duration": 542.17,
+"source": "https://www.youtube.com/watch?v=YNZleyMCG7Q",
+"segments": [
+{
+"start": 0.22,
+"end": 2.23,
+"text": "Best 5 minutes scalping strategy?."
+},
+{
+"start": 2.23,
+"end": 7.81,
+"text": "Well, in this video, I will be back testing the most powerful 5 minutes scalping strategy"
+},
+{
+"start": 7.81,
+"end": 12.97,
+"text": "which has a high win rate, and this strategy was created by max trade Academy."
+},
+{
+"start": 12.97,
+"end": 18.16,
+"text": "I will be back testing it with an account size of $1000, and I will be going over 200"
+},
+{
+"start": 18.16,
+"end": 22.03,
+"text": "trades, to know how profitable this strategy is."
+},
+{
+"start": 22.03,
+"end": 25.92,
+"text": "Please don’t forget to smash the like button, as it motivates us on the hunt for the holy"
+},
+{
+"start": 25.92,
+"end": 27.43,
+"text": "grail."
+},
+{
+"start": 27.43,
+"end": 34.21,
+"text": "Now with out further ado, let’s dive into it."
+},
+{
+"start": 34.21,
+"end": 47.8,
+"text": "Okay guys, for this strategy, we will be using the euro united states dollar, and we are"
+},
+{
+"start": 47.8,
+"end": 54.42,
+"text": "on the 5 minutes time frame, as this indicator works well on smaller timeframes."
+},
+{
+"start": 54.42,
+"end": 59.53,
+"text": "For this strategy, we will be using 2 main indicator to enter trades, so make sure you"
+},
+{
+"start": 59.53,
+"end": 65.09,
+"text": "watch till the end, as we will be back testing the strategy, and ranking it on our spreadsheet"
+},
+{
+"start": 65.09,
+"end": 67.58,
+"text": "for better comparison."
+},
+{
+"start": 67.58,
+"end": 72.75,
+"text": "So now, let’s quickly add the indicators for the strategy on our chart."
+},
+{
+"start": 72.75,
+"end": 78.81,
+"text": "For the first indicator, go ahead and bring up the indicator panel, now go ahead and search"
+},
+{
+"start": 78.81,
+"end": 81.13,
+"text": "for the horns pattern identifier."
+},
+{
+"start": 81.13,
+"end": 84.4,
+"text": "This one right here by lux algo."
+},
+{
+"start": 84.4,
+"end": 89.38,
+"text": "This Trading Indicator brings you a buy or sell signal, as when the market is on a bullish"
+},
+{
+"start": 89.38,
+"end": 92.4,
+"text": "run, it gives a buy signal."
+},
+{
+"start": 92.4,
+"end": 96.49,
+"text": "And when on a bearish run, it gives a sell signal."
+},
+{
+"start": 96.49,
+"end": 101.34,
+"text": "Now for the second indicator, search for the G channel trend detection, this one right"
+},
+{
+"start": 101.34,
+"end": 104.24,
+"text": "here by jagged soft."
+},
+{
+"start": 104.24,
+"end": 108.84,
+"text": "This Trading Indicator is good at identifying the general trend direction in the market,"
+},
+{
+"start": 108.84,
+"end": 112.45,
+"text": "as it makes it easy to know the overall trend in the market."
+},
+{
+"start": 112.45,
+"end": 117.97,
+"text": "Now let’s go ahead and make some adjustment on this indicators, as they would be determining"
+},
+{
+"start": 117.97,
+"end": 121.31,
+"text": "the entry rules for this strategy."
+},
+{
+"start": 121.31,
+"end": 126.56,
+"text": "Now for the first indicator, go ahead and double click on the horns pattern identifier,"
+},
+{
+"start": 126.56,
+"end": 131.97,
+"text": "we will only untick this lines, when you are done, go ahead and click on the OK button"
+},
+{
+"start": 131.97,
+"end": 134.34,
+"text": "to fully apply the settings on the chart."
+},
+{
+"start": 134.34,
+"end": 139.79,
+"text": "Now let’s go ahead and adjust the settings for the second indicator."
+},
+{
+"start": 139.79,
+"end": 144.38,
+"text": "Now double click on the indicator, on the style, I want you to untick these shapes,"
+},
+{
+"start": 144.38,
+"end": 148.25,
+"text": "now go ahead and click on the OK button."
+},
+{
+"start": 148.25,
+"end": 151.44,
+"text": "And we would have our chart looking like this."
+},
+{
+"start": 151.44,
+"end": 156.53,
+"text": "Now let’s quickly go over the rules of a valid buy and sell signal."
+},
+{
+"start": 156.53,
+"end": 161.62,
+"text": "But before we move on, please like and subscribe if you want us to back test more strategies"
+},
+{
+"start": 161.62,
+"end": 163.65,
+"text": "like this."
+},
+{
+"start": 163.65,
+"end": 166.71,
+"text": "Moving on."
+},
+{
+"start": 166.71,
+"end": 171.06,
+"text": "Now for a valid short position to be valid, we need to see the red coloured background"
+},
+{
+"start": 171.06,
+"end": 177.03,
+"text": "on our chart as first confirmation, then we would have to wait, till we see a sell signal"
+},
+{
+"start": 177.03,
+"end": 182.21,
+"text": "from our horn pattern identifier, before we go ahead to place a sell order, at the bottom"
+},
+{
+"start": 182.21,
+"end": 184.87,
+"text": "of the trigger candlestick."
+},
+{
+"start": 184.87,
+"end": 190.06,
+"text": "So here, we see we met all our conditions, as we can see we have the background on red"
+},
+{
+"start": 190.06,
+"end": 196.1,
+"text": "as our first confirmation, and we see we also got our sell signal at this point."
+},
+{
+"start": 196.1,
+"end": 202.06,
+"text": "So we will go ahead and place a sell stop order at the bottom of this trigger candlestick."
+},
+{
+"start": 202.06,
+"end": 207.59,
+"text": "Our stop loss is at the recent swing high, while take profit levels are at 1 point 5"
+},
+{
+"start": 207.59,
+"end": 209.4,
+"text": "times the risk."
+},
+{
+"start": 209.4,
+"end": 212.26,
+"text": "And we can see it was successful."
+},
+{
+"start": 212.26,
+"end": 217.12,
+"text": "Now let’s quickly go over the rules of a long position, before we move over to back"
+},
+{
+"start": 217.12,
+"end": 219.68,
+"text": "testing our strategy."
+},
+{
+"start": 219.68,
+"end": 225.52,
+"text": "Now, exactly the opposite is true for a buy entry."
+},
+{
+"start": 225.52,
+"end": 230.34,
+"text": "For a long position to be valid, we need to see the green coloured background on our chart"
+},
+{
+"start": 230.34,
+"end": 235.76,
+"text": "as first confirmation, then we would have to wait till we see a buy signal from our"
+},
+{
+"start": 235.76,
+"end": 240.95,
+"text": "horn pattern identifier, before we go ahead to place a buy order at the peak of the trigger"
+},
+{
+"start": 240.95,
+"end": 242.97,
+"text": "candlestick."
+},
+{
+"start": 242.97,
+"end": 248.26,
+"text": "So here, we see we met all our conditions, as we can see we have the background on green"
+},
+{
+"start": 248.26,
+"end": 253.76,
+"text": "as our first confirmation, and we see we got our buy signal at this point."
+},
+{
+"start": 253.76,
+"end": 259.7,
+"text": "So we will go ahead and place a buy stop order, at the peak of this trigger candlestick."
+},
+{
+"start": 259.7,
+"end": 264.94,
+"text": "Our stop loss is at the recent swing low, while take profit levels are at 1 point 5"
+},
+{
+"start": 264.94,
+"end": 267.08,
+"text": "times the risk."
+},
+{
+"start": 267.08,
+"end": 270.08,
+"text": "And we can see it was successful."
+},
+{
+"start": 270.08,
+"end": 274.54,
+"text": "Please note that we only take trades when we see a buy entry signal, as we don’t take"
+},
+{
+"start": 274.54,
+"end": 276.93,
+"text": "short trades on bullish trend."
+},
+{
+"start": 276.93,
+"end": 285.91,
+"text": "Let’s now go over some few more examples, to make you better understand this strategy."
+},
+{
+"start": 285.91,
+"end": 289.36,
+"text": "Now here is a sell trade we would have taken."
+},
+{
+"start": 289.36,
+"end": 293.94,
+"text": "we can see we met all our conditions here, as the background is coloured in red, and"
+},
+{
+"start": 293.94,
+"end": 297.86,
+"text": "we have our sell signal on this candlestick."
+},
+{
+"start": 297.86,
+"end": 301.45,
+"text": "Notice how this strategy gives good entry points."
+},
+{
+"start": 301.45,
+"end": 307.56,
+"text": "So we would go ahead and place a sell stop order, at the bottom of this trigger candlestick."
+},
+{
+"start": 307.56,
+"end": 312.2,
+"text": "Our stop loss and take profit level still remains the same."
+},
+{
+"start": 312.2,
+"end": 316.92,
+"text": "And we see it was successful."
+},
+{
+"start": 316.92,
+"end": 320.56,
+"text": "Also here is a buy signal we would have taken."
+},
+{
+"start": 320.56,
+"end": 325.99,
+"text": "So we see that at this first point, we had our buy signal from the horn pattern identifier,"
+},
+{
+"start": 325.99,
+"end": 333.41,
+"text": "and as we can see, our g trend is also confirming the trade, as it has the background on green."
+},
+{
+"start": 333.41,
+"end": 339.44,
+"text": "So we would go ahead and place a buy stop order, at the peak of this trigger candlestick."
+},
+{
+"start": 339.44,
+"end": 344.34,
+"text": "But before we do that, notice we also got another entry here, as we can see we still"
+},
+{
+"start": 344.34,
+"end": 350.57,
+"text": "had our background in green, and also we had the buy signal at this candlestick."
+},
+{
+"start": 350.57,
+"end": 355.73,
+"text": "Let us now plot our trade entries, as we would be maintaining the 1 point 5 times the risk"
+},
+{
+"start": 355.73,
+"end": 377.82,
+"text": "profit level, as the stop loss remains at the recent swing low."
+},
+{
+"start": 377.82,
+"end": 380.79,
+"text": "Notice how we easily made 2 winning trades."
+},
+{
+"start": 380.79,
+"end": 382.62,
+"text": "Okay traders."
+},
+{
+"start": 382.62,
+"end": 388.85,
+"text": "Let’s now quickly back test our strategy, as we would be going over 200 back tests,"
+},
+{
+"start": 388.85,
+"end": 395.35,
+"text": "with an account size of $1000, and as well as risking 1% of our account size on each"
+},
+{
+"start": 395.35,
+"end": 396.35,
+"text": "trade."
+},
+{
+"start": 396.35,
+"end": 409.0,
+"text": "Let’s dive into it."
+},
+{
+"start": 409.0,
+"end": 435.21,
+"text": "Okay guys, so we just finished the back testing for this strategy."
+},
+{
+"start": 435.21,
+"end": 438.97,
+"text": "This strategy would have had higher win rate if proper trend filter indicator was added"
+},
+{
+"start": 438.97,
+"end": 443.6,
+"text": "to the chart, but all the same, the strategy is fair enough, as it is better than most"
+},
+{
+"start": 443.6,
+"end": 446.28,
+"text": "strategy you would see online."
+},
+{
+"start": 446.28,
+"end": 449.58,
+"text": "We see we had a win rate of 52%."
+},
+{
+"start": 449.58,
+"end": 456.56,
+"text": "Having won 105 trades and lost 95 trades, which made us 62% return on investment."
+},
+{
+"start": 456.56,
+"end": 459.91,
+"text": "And I found those trade set ups within 10 weeks."
+},
+{
+"start": 459.91,
+"end": 463.79,
+"text": "Although commissions and spread fees would eat up some of the profit in real trading,"
+},
+{
+"start": 463.79,
+"end": 466.72,
+"text": "because it was not included in the back test."
+},
+{
+"start": 466.72,
+"end": 471.13,
+"text": "So you definitely want to expect that number to be lower when trading life."
+},
+{
+"start": 471.13,
+"end": 476.13,
+"text": "The profit factor for this strategy is looking good though, as we had 5 wins in a row against"
+},
+{
+"start": 476.13,
+"end": 477.58,
+"text": "4 losses in a row."
+},
+{
+"start": 477.58,
+"end": 482.56,
+"text": "Okay guys, let's now compare the strategy to some other strategies I've already tested"
+},
+{
+"start": 482.56,
+"end": 484.69,
+"text": "on this channel."
+},
+{
+"start": 484.69,
+"end": 489.58,
+"text": "In terms of return on investment, this strategy is not the most accurate one, this is pretty"
+},
+{
+"start": 489.58,
+"end": 490.72,
+"text": "obvious."
+},
+{
+"start": 490.72,
+"end": 494.74,
+"text": "66% return on investment is fair though."
+},
+{
+"start": 494.74,
+"end": 498.94,
+"text": "Like I said earlier, good filter trend indicator would increase probability of having more"
+},
+{
+"start": 498.94,
+"end": 500.78,
+"text": "gains in the market."
+},
+{
+"start": 500.78,
+"end": 505.0,
+"text": "if we take a look at the win rate, which is probably one of the most important metrics,"
+},
+{
+"start": 505.0,
+"end": 510.09,
+"text": "we can see that the strategy is actually looking fair, as it is above the half win rate percentage,"
+},
+{
+"start": 510.09,
+"end": 513.13,
+"text": "for 1 point 5 RR ratio."
+},
+{
+"start": 513.13,
+"end": 518.18,
+"text": "So yeah, traders, definitely give this strategy a try, and make sure you do the proper back"
+},
+{
+"start": 518.18,
+"end": 521.63,
+"text": "testing and forward testing before trading live."
+},
+{
+"start": 521.63,
+"end": 525.63,
+"text": "By the way if you have any suggestions on how to improve the strategy, please let us"
+},
+{
+"start": 525.63,
+"end": 527.54,
+"text": "know on the comment section."
+},
+{
+"start": 527.54,
+"end": 531.37,
+"text": "Also, feel free to check out my other videos on our channel."
+},
+{
+"start": 531.37,
+"end": 535.82,
+"text": "I have playlists with different strategies and indicators that will definitely make you"
+},
+{
+"start": 535.82,
+"end": 537.41,
+"text": "a profitable trader."
+},
+{
+"start": 537.41,
+"end": 541.22,
+"text": "Thanks for watching, and see you in the next one."
+}
+]
+}

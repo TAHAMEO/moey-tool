@@ -1,0 +1,7 @@
+{"id": "YMtdU_sjuLA", "language": "en", "talk_type": "election candidate Q&A compilation", "usable": true, "note": "Wikimedia Foundation board-election video in which six candidates answer one question on technical prioritization (the question itself is not in the transcript); clean, accurate captions.", "moments": [
+{"start": 10.6, "end": 71.8, "strength": 3, "kind": "opinion", "reason": "Candidate names a big gap between the Foundation's tech work and editors' needs, with concrete fixes: wishlist staff, a decade-old backlog, mobile editing."},
+{"start": 76.2, "end": 128.6, "strength": 3, "kind": "opinion", "reason": "Contrarian take: tech priorities shouldn't simply follow editors' wishes, because tech debt, scalability and readers matter too."},
+{"start": 130.6, "end": 197.8, "strength": 4, "kind": "opinion", "reason": "'We are spending too little on tech': Wikipedia's budget is nowhere near the internet giants and only a fraction goes to actual development."},
+{"start": 490.4, "end": 530.3, "strength": 5, "kind": "opinion", "reason": "Punchy pitch: how can a board oversee complex tech it doesn't understand? Prioritization should come bottom-up from editors and staff."},
+{"start": 622.6, "end": 655.7, "strength": 4, "kind": "insight", "reason": "'The loudest voices don't always have the most important requests': people with disabilities and small language communities lose out."}
+]}

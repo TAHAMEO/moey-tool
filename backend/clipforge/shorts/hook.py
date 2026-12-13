@@ -363,3 +363,151 @@ def alternates(words: list[dict], start: float, end: float, *, visual: list[dict
                     "reasons": assessment.reasons, "change": f"start {cut - start:+.1f} s, at “{sent.text[:50]}”"})
     out.sort(key=lambda a: -a["score"])
     return out[:max_n]
+
+
+#: Sounds right after a line that say it landed (stored by media/analysis.py as audio events).
+REACTION_EVENTS = ("laughter", "applause", "cheering", "gasp", "shout")
+#: Where a line may be split into clauses: after a comma/colon/dash, or at a pause this long.
+CLAUSE_END_RE = re.compile(r"[,;:–—]['\"”’»)]*$|[.!?…۔؟।॥！？]['\"”’»)]*$")
+CLAUSE_PAUSE_S = 0.3
+
+
+def _clauses(span: list[dict], first: int, last: int) -> list[tuple[int, int]]:
+    """The clauses of one sentence (word indexes into ``span``): cut after punctuation or a pause."""
+    out, a = [], first
+    for i in range(first, last + 1):
+        pause = span[i + 1]["start"] - span[i]["end"] if i < last else 0.0
+        if i == last or CLAUSE_END_RE.search(span[i]["text"]) or pause >= CLAUSE_PAUSE_S:
+            out.append((a, i))
+            a = i + 1
+    return out
+
+
+def _line_strength(text: str, *, energy: float = 0.0, reaction: float = 0.0) -> tuple[float, list[str]]:
+    """How well one short line works as the very first thing a viewer hears (0-1), and why."""
+    core = tu.strip_discourse(text)
+    toks = tu.tokens(core)
+    if not toks:
+        return 0.0, []
+    reasons: list[str] = []
+    curiosity = bool(CURIOSITY_RE.search(core) or tu.HOOK_OPENERS.search(core))
+    question = "?" in text or "؟" in text
+    power = min(1.0, (sum(1 for t in toks if t in tu.HOOK_WORDS) + sum(tu.EMOTION.get(t, 0.0) for t in toks)) / 2)
+    number = bool(tu.NUMBER_RE.search(core))
+    complete = bool(tu.SENTENCE_END_RE.search(text.strip()))
+    answered = bool(ANSWER_RE.search(text))
+    dangling = toks[0] in tu.DANGLING_START
+    if question:
+        reasons.append("asks a question")
+    elif curiosity:
+        reasons.append("makes a claim that raises a question")
+    if power >= 0.5:
+        reasons.append("strong words")
+    if number:
+        reasons.append("a number")
+    if energy >= 0.5:
+        reasons.append("said with energy")
+    if reaction >= 0.3:
+        reasons.append("the audience reacts")
+    if answered:
+        reasons.append("gives the answer away")
+    if dangling:
+        reasons.append(f"starts mid-thought (\"{toks[0]}…\")")
+    score = (0.25 * curiosity + 0.15 * question + 0.2 * power + 0.08 * number + 0.12 * complete + 0.1 * energy
+             + 0.1 * reaction - 0.3 * answered - 0.25 * dangling)
+    return _clip01(score), reasons
+
+
+def splice(words: list[dict], pieces: list[tuple[float, float]]) -> list[dict]:
+    """The words as heard when ``pieces`` (source seconds) play one after another, on that new timeline."""
+    out: list[dict] = []
+    offset = 0.0
+    for a, b in pieces:
+        for w in words:
+            if w["start"] >= a - 0.05 and w["end"] <= b + 0.05:
+                out.append({**w, "start": round(offset + max(0.0, w["start"] - a), 3),
+                            "end": round(offset + min(b, w["end"]) - a, 3)})
+        offset += b - a
+    return out
+
+
+def score_cold_open(words: list[dict], line: tuple[float, float], start: float, end: float, *,
+                    visual: list[dict] | None = None, scenes: list[dict] | None = None, has_video: bool = True,
+                    cfg: HookConfig | None = None) -> HookAssessment:
+    """Score the first 0-3 s a viewer gets when ``line`` plays first and the clip then runs from ``start``."""
+    a, b = line
+    pieces = [(a, b), (start, end)]
+    shifted = [{**v, "t": round(v["t"] - a, 3)} for v in (visual or []) if a - 0.01 <= v["t"] <= b]
+    cuts = [{**s, "start": round(s["start"] - a, 3)} for s in (scenes or []) if a < s.get("start", -1) <= b]
+    # The jump back to the clip's start is a cut too: it counts when it lands in the first 0.3 s.
+    cuts.append({"start": round(b - a, 3)})
+    return score_opening(splice(words, pieces), 0.0, (b - a) + (end - start), visual=shifted, scenes=cuts,
+                         has_video=has_video, cfg=cfg)
+
+
+def cold_open_options(words: list[dict], start: float, end: float, *, visual: list[dict] | None = None,
+                      scenes: list[dict] | None = None, events: list[dict] | None = None,
+                      levels_db: list[float] | None = None, level_step_s: float = 0.5, has_video: bool = True,
+                      cfg: HookConfig | None = None, min_s: float = 0.8, max_s: float = 3.0, skip_first_s: float = 5.0,
+                      max_n: int = 3) -> list[dict]:
+    """Short lines from later in the clip that could play first as a cold open (a 1-3 s flash-forward,
+    then the clip from its start), best first, at most ``max_n``, never overlapping.
+
+    The speaker's words are never changed: the line is the clip's own and is heard again in its place.
+    Never the clip's last sentence (the payoff stays at the end), never one of its first
+    ``skip_first_s`` seconds (it would be heard twice straight away), never throat-clearing."""
+    cfg = cfg or HookConfig()
+    span = _words_in(words, start, end)
+    sents = tu.sentences(span)
+    if len(sents) < 3:
+        return []
+    clip_db = _level(levels_db, start, end, level_step_s, median=True)
+    candidates: list[dict] = []
+    for sent in sents[:-1]:
+        if sent.start < start + skip_first_s or sent.end > end - 1.0 or is_runway(sent.text):
+            continue
+        ranges = set()
+        clauses = _clauses(span, sent.first, sent.last)
+        for i in range(len(clauses)):
+            for j in range(i, len(clauses)):
+                ranges.add((clauses[i][0], clauses[j][1]))
+        for first, last in sorted(ranges):
+            a, b = span[first]["start"], span[last]["end"]
+            if not (min_s <= b - a <= max_s):
+                continue
+            text = " ".join(w["text"] for w in span[first:last + 1])
+            if len(tu.content_words(text)) < 2 or is_runway(text):
+                continue
+            before = span[first - 1]["end"] if first > 0 else a - 0.3
+            after = span[last + 1]["start"] if last + 1 < len(span) else b + 0.3
+            cut_a = round(max(start, a - min(0.08, max(0.0, (a - before) / 2))), 3)
+            cut_b = round(min(end, b + min(0.15, max(0.0, (after - b) / 2))), 3)
+            line_db = _level(levels_db, a, b, level_step_s)
+            energy = _clip01((line_db - clip_db) / 6.0) if line_db is not None and clip_db is not None else 0.0
+            reaction = max((float(e.get(k, 0.0)) for e in (events or []) if a <= e.get("t", -1) <= b + 2.5
+                            for k in REACTION_EVENTS), default=0.0)
+            line, reasons = _line_strength(text, energy=energy, reaction=reaction)
+            opening = score_cold_open(words, (cut_a, cut_b), start, end, visual=visual, scenes=scenes,
+                                      has_video=has_video, cfg=cfg)
+            candidates.append({"start": cut_a, "end": cut_b, "text": text[:160], "line_score": round(line, 3),
+                               "opening_score": opening.score, "score": round(0.6 * opening.score + 0.4 * line, 3),
+                               "reasons": reasons})
+    candidates.sort(key=lambda c: (-c["score"], c["end"] - c["start"]))
+    chosen: list[dict] = []
+    for cand in candidates:
+        if all(cand["end"] <= c["start"] or cand["start"] >= c["end"] for c in chosen):
+            chosen.append(cand)
+        if len(chosen) >= max_n:
+            break
+    return chosen
+
+
+def _level(levels_db: list[float] | None, a: float, b: float, step_s: float, *, median: bool = False) -> float | None:
+    """Mean (or median) loudness of [a, b] from the source's loudness curve (one value per ``step_s``)."""
+    if not levels_db or step_s <= 0:
+        return None
+    lo, hi = max(0, int(a / step_s)), min(len(levels_db), math.ceil(b / step_s))
+    values = sorted(float(v) for v in levels_db[lo:hi] if v is not None and v > -90)
+    if not values:
+        return None
+    return values[len(values) // 2] if median else sum(values) / len(values)

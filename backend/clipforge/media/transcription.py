@@ -100,6 +100,11 @@ class Engine:
         that process (and its loaded models) for every part instead of starting it again for each."""
         return contextlib.nullcontext()
 
+    def detect_file_language(self, wav: Path, *, samples: int = 5, sample_s: float = 30.0) -> dict | None:
+        """The spoken language of the whole file, or None when this engine can't tell (see
+        :meth:`FasterWhisperEngine.detect_file_language`)."""
+        return None
+
     @property
     def model_label(self) -> str:
         return ""
@@ -207,6 +212,28 @@ def _batched_speech() -> bool:
         return False
 
 
+def language_model_choice(language: str | None) -> str | None:
+    """(0.8) The speech model Settings → Clips choose for ``language`` (only Urdu has one): its name, or
+    None for the standard model. The default when settings cannot be read (tests, first start)."""
+    from . import models as model_files
+
+    size = next((name for name, entry in model_files.CONVERTED_WHISPER.items()
+                 if entry["language"] == (language or "")), None)
+    if size is None:
+        return None
+    try:
+        from ..db.base import session_scope
+        from ..services import app_settings
+
+        with session_scope() as db:
+            choice = app_settings.get_section(db, "clips").urdu_speech_model
+    except Exception:  # noqa: BLE001 - no database here: the default
+        from ..services.app_settings import ClipSettings
+
+        choice = ClipSettings().urdu_speech_model
+    return size if choice == size else None
+
+
 class FasterWhisperEngine(Engine):
     """CTranslate2 Whisper. Uses the best installed model of the chain preferred → fallback →
     anything else installed (see ``models.whisper_chain``), with decoding tuned for noisy audio:
@@ -222,9 +249,89 @@ class FasterWhisperEngine(Engine):
     #: Language detected by the last ``transcribe`` call with language "auto" (per chunk).
     last_detection: ClassVar[dict] = {}
 
+    #: The language the next parts are in (``use_language``) and a model kept for a transcript begun with it.
+    _language: str | None = None
+    _pinned: str | None = None
+
     @property
     def model_label(self) -> str:
-        return self.chosen_model() or get_settings().faster_whisper_model
+        return (self._pinned or self.language_model(self._language) or self.chosen_model()
+                or get_settings().faster_whisper_model)
+
+    def language_model(self, language: str | None) -> str | None:
+        """The model made for ``language`` when Settings choose it and it is installed, else None."""
+        size = language_model_choice(language)
+        return size if size and self._model_ref(size) else None
+
+    def language_model_missing(self, language: str | None) -> str | None:
+        """The model Settings choose for ``language`` when it is not installed yet (to download), else None."""
+        size = language_model_choice(language)
+        return size if size and not self._model_ref(size) else None
+
+    def label_for(self, language: str | None) -> str:
+        """The model a transcript in ``language`` is made with now."""
+        return self.language_model(language) or self.chosen_model() or get_settings().faster_whisper_model
+
+    def labels(self) -> set[str]:
+        """Every model this engine may make a transcript with (the general one and the language ones)."""
+        from . import models as model_files
+
+        return {self.chosen_model() or get_settings().faster_whisper_model,
+                *(size for size in model_files.CONVERTED_WHISPER if self._model_ref(size))}
+
+    def for_job(self) -> FasterWhisperEngine:
+        """A copy for one transcription (the engines are shared; loaded models stay shared)."""
+        import copy
+
+        job = copy.copy(self)
+        job._language = job._pinned = None
+        return job
+
+    def use_language(self, language: str | None) -> None:
+        """The parts to come are in ``language`` (asked, or detected once for the file): its own model is used."""
+        self._language = language if language and language != "auto" else None
+
+    def pin(self, size: str | None) -> None:
+        """Carry on with ``size`` (a paused transcript begun with it), when it is still installed."""
+        self._pinned = size if size and self._model_ref(size) else None
+
+    def detect_file_language(self, wav: Path, *, samples: int = 5, sample_s: float = 30.0) -> dict | None:
+        """Detect the language once for the whole file (0.8): ``samples`` stretches of ``sample_s`` spread
+        evenly over it (the speech in each, without silence), their language probabilities averaged.
+        One stretch, as before, could be the intro music or a guest's English sentence in an Urdu talk.
+        Returns ``{"language", "probability", "samples": [{"at", "language", "probability"}]}``, or None
+        when no stretch had speech."""
+        model_ref = self._local_model()
+        if model_ref is None:
+            return None
+        duration = ffmpeg_tools.wav_duration(wav)
+        if duration <= 0:
+            return None
+        model = self._load(model_ref)
+        count = max(1, min(samples, int(duration // max(1.0, sample_s)) or 1))
+        totals: dict[str, float] = {}
+        used: list[dict] = []
+        for k in range(count):
+            _check_stop()
+            centre = duration * (k + 0.5) / count
+            start = max(0.0, min(duration - sample_s, centre - sample_s / 2))
+            audio = ffmpeg_tools.read_wav(wav, start, min(duration, start + sample_s)).astype(np.float32) / 32768.0
+            if audio.size < ffmpeg_tools.ASR_RATE:
+                continue
+            try:
+                language, probability, every = model.detect_language(audio, vad_filter=True)
+            except Exception as exc:  # noqa: BLE001 - no speech in this stretch (nothing to join), a bad read
+                log.debug("Language sample at %.0f s skipped: %s", start, exc)
+                continue
+            if not every:
+                continue
+            used.append({"at": round(start, 1), "language": language, "probability": round(float(probability), 3)})
+            for code, value in every:
+                totals[code] = totals.get(code, 0.0) + float(value)
+        if not used:
+            return None
+        best = max(totals, key=totals.get)
+        return {"language": best, "probability": round(totals[best] / len(used), 3), "samples": used}
 
     @staticmethod
     def _model_ref(size: str) -> str | None:
@@ -333,7 +440,8 @@ class FasterWhisperEngine(Engine):
         return options
 
     def transcribe(self, wav: Path, start_s: float, end_s: float, language: str | None) -> list[WordOut]:
-        model_ref = self._local_model()
+        size = self._pinned or self.language_model(language)
+        model_ref = self._model_ref(size) if size else self._local_model()
         if model_ref is None:
             raise TranscriptionUnavailable("faster-whisper model not available")
         audio = ffmpeg_tools.read_wav(wav, start_s, end_s).astype(np.float32) / 32768.0

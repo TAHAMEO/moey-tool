@@ -1,0 +1,5 @@
+{"id": "YoY88JJRHxA", "language": "en", "talk_type": "conference talk", "usable": true, "note": "Virtual-conference talk by a Thai Ministry of Health researcher presenting antibiotic-awareness survey results, read from slides, with long auto-caption lines that split sentences and a few transcription errors.", "moments": [
+  {"start": 285.7, "end": 335.4, "strength": 3, "kind": "fact", "reason": "Survey shows most people still think antibiotics work against colds, flu and viruses: only a quarter answered correctly."},
+  {"start": 365.9, "end": 412.1, "strength": 3, "kind": "fact", "reason": "Misconceptions with a twist: 30% keep leftover antibiotics and 80% wrongly think correct use protects them from resistant infections."},
+  {"start": 501.0, "end": 542.5, "strength": 3, "kind": "insight", "reason": "Counter-intuitive finding: information raised knowledge and awareness, yet neither changed whether people took antibiotics for flu."}
+]}

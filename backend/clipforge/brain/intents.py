@@ -129,13 +129,17 @@ class ParsedRequest:
     publish: bool = False
     live_hint: bool = False
     focus: str | None = None
+    #: 0.8 prompt clipping: the owner's own words when they say what kind of clips to make ("funny moments",
+    #: "only the money clips", "sirf kahaniyan"); read again by media/clip_prompt.py when clips are chosen.
+    prompt: str | None = None
     caption_style: str | None = None
     burn_captions: bool | None = None
     languages: list[str] = field(default_factory=list)
     control_action: str | None = None
     #: For "job_control": what to do with the video this chat is about ("stop", "pause", "resume",
-    #: "change"; "change" carries ``count``, ``min_seconds`` and ``max_seconds``).
+    #: "change"; "change" carries ``count``, ``min_seconds`` and ``max_seconds``, or ``retranscribe``).
     job_action: str | None = None
+    retranscribe: bool = False
     #: For "control_info": how the message named the control without ordering it
     #: ("question", "negated" or "mention").
     control_mode: str | None = None
@@ -264,9 +268,22 @@ def _aspects(lower: str) -> list[str]:
     return aspects
 
 
+#: 0.8 clip formats by name (the same three as Settings → Clips → Formats): "an extended cut" is 3-5 minutes,
+#: "long clips" 60-90 seconds, "quick clips" 15-30 seconds. Numbers the owner gives win.
+FORMAT_PHRASES = (
+    (re.compile(r"\bextended (?:cuts?|clips?|versions?|edits?)\b", re.IGNORECASE), (180.0, 300.0)),
+    (re.compile(r"\b(?:long(?:er)?|minute[- ]long|one[- ]minute) (?:clips?|shorts?|cuts?)\b", re.IGNORECASE), (60.0, 90.0)),
+    (re.compile(r"\b(?:quick|bite[- ]sized|snackable) (?:clips?|shorts?|cuts?)\b", re.IGNORECASE), (15.0, 30.0)),
+)
+
+
 def _durations(text: str) -> tuple[float | None, float | None]:
     if m := DURATION_RANGE_RE.search(text):
         return _seconds(m.group(1), m.group(3)), _seconds(m.group(2), m.group(3))
+    if not (DURATION_MAX_RE.search(text) or DURATION_MIN_RE.search(text)):
+        for pattern, (low, high) in FORMAT_PHRASES:
+            if pattern.search(text):
+                return low, high
     low = high = None
     if m := DURATION_MAX_RE.search(text):
         high = _seconds(m.group(1), m.group(2))
@@ -350,11 +367,14 @@ _JOB_PHRASES = (
 )
 _INSTEAD_RE = re.compile(r"\b(?:(?:make|do|give me|want|change (?:it )?to|switch to|go for)\s+)?(?:it\s+)?(\d{1,2})"
                          r"\s+(?:clips?|shorts?|reels?|videos?)\s+instead\b")
+#: "transcribe it again", "re-transcribe this video": Change… → Transcribe again (0.8).
+_RETRANSCRIBE_RE = re.compile(r"\b(?:re-?\s?transcribe|transcribe\s+(?:(?:it|this|that|the\s+video|this\s+video)\s+)?"
+                              r"(?:again|once more|from scratch))\b")
 
 
 def job_request(lower: str) -> tuple[str, dict] | None:
     """An order about the video this chat is about: ("stop", {}), ("pause", {}), ("resume", {}) or
-    ("change", {"count": 6}). Like the global controls, only an order counts: "should I stop this
+    ("change", {"count": 6}) or ("change", {"retranscribe": True}). Like the global controls, only an order counts: "should I stop this
     video?" or "don't stop the video" are not orders."""
     for clause, end in _clauses(lower):
         found = None
@@ -364,6 +384,8 @@ def job_request(lower: str) -> tuple[str, dict] | None:
                 break
         if found is None and (m := _INSTEAD_RE.search(clause)):
             found = "change", {"count": int(m.group(1))}, m
+        if found is None and (m := _RETRANSCRIBE_RE.search(clause)):
+            found = "change", {"retranscribe": True}, m
         if found is None:
             continue
         action, extra, m = found
@@ -404,6 +426,10 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
         candidate = m.group(1).strip()
         if not re.search(r"(youtube|instagram|http|www\.)", candidate, re.IGNORECASE) and len(candidate.split()) <= 8:
             focus = candidate
+    from ..media import clip_prompt
+
+    asked = clip_prompt.parse(URL_RE.sub(" ", text))
+    prompt = asked.text if asked or (asked.only and focus) else None
     caption_style = None
     for style, pattern in STYLE_PATTERNS:
         if re.search(pattern, lower) and re.search(r"caption|subtitle", lower):
@@ -423,15 +449,15 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     folder = folder_name(URL_RE.sub(" ", text))
     if folder and not urls and not has_attachments and (clipish or publish or re.search(r"\b(watch|process|all videos)\b", lower)):
         return ParsedRequest("process_folder", folder=folder, count=_count(text), platforms=_platforms(lower), aspects=_aspects(lower),
-                             min_seconds=low, max_seconds=high, publish=publish, focus=focus, caption_style=caption_style,
-                             burn_captions=burn, languages=languages, **base)
+                             min_seconds=low, max_seconds=high, publish=publish, focus=focus, prompt=prompt,
+                             caption_style=caption_style, burn_captions=burn, languages=languages, **base)
 
     if urls or has_attachments:
         return ParsedRequest(
             "process_source", count=_count(text), platforms=_platforms(lower), aspects=_aspects(lower),
             min_seconds=low, max_seconds=high, publish=publish,
             live_hint=bool(re.search(r"\b(live|livestream|live stream|stream)\b", lower)) or any("/live/" in u for u in urls),
-            focus=focus, caption_style=caption_style, burn_captions=burn, languages=languages,
+            focus=focus, prompt=prompt, caption_style=caption_style, burn_captions=burn, languages=languages,
             confidence=0.95 if clipish or not text.replace(" ".join(urls), "").strip() else 0.75, **base,
         )
 

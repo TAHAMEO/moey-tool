@@ -72,7 +72,8 @@ export default function ProjectPage() {
   }
   const workflow = project.jobs.find((j) => j.type === "workflow.video");
   const running = workflow && ["queued", "running", "waiting", "paused"].includes(workflow.status);
-  const access = project.access;
+  // A video stopped before its first step has no access check yet ({}): nothing to show about it.
+  const access = project.access?.capabilities ? project.access : null;
 
   // Clips that can still go out (a package not yet published, nor waiting in the TikTok inbox).
   const publishable = project.clips.filter((c) => c.packages.some((p) => !wentOut(p.status)));

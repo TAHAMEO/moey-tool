@@ -1,0 +1,14 @@
+{
+  "id": "YsbksFSRWyI",
+  "language": "en",
+  "talk_type": "interview",
+  "usable": true,
+  "note": "Short DataArt corporate video interview about planning tech projects during COVID; a dry consulting talk with only a few clear takeaways, and the subtitles are readable but have some garbled lines.",
+  "moments": [
+    {"start": 250.1, "end": 280.0, "strength": 3, "kind": "insight", "reason": "COVID didn't change the need to go digital, it changed the urgency: companies that haven't shifted are now under intense pressure."},
+    {"start": 311.3, "end": 345.8, "strength": 3, "kind": "question-answer", "reason": "Remote work turned corporate VPNs into a choke point, showing firms that thought they were in the cloud that they still had work to do."},
+    {"start": 392.5, "end": 436.9, "strength": 3, "kind": "insight", "reason": "Clients no longer need convincing to plan for the unknown: 'the people who win in business are the people who are incredibly nimble'."},
+    {"start": 533.1, "end": 577.4, "strength": 3, "kind": "insight", "reason": "Siloed enterprises ('boy, that's so difficult to work with those people!') are learning that you're never done building, only changing it again and again."},
+    {"start": 578.0, "end": 616.9, "strength": 3, "kind": "question-answer", "reason": "When can we meet in a room again? A sobering forecast, softened by 'as somebody who doesn't love traveling, it's not the worst thing'."}
+  ]
+}

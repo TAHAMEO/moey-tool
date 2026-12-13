@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ErrorState, Field, Input, Select, Toggle } from "@/components/ui";
 import { useResource } from "@/lib/hooks";
+import { CLIP_FORMATS } from "@/lib/formats";
 import type { BrandSettings, ClipSettings, HardwareStatus, LibraryItem, ShortsSettings } from "@/lib/types";
 import { Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
@@ -25,6 +26,25 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
         <NumberField label="Clips per video" value={c.default_count} min={1} max={30} disabled={!editable} onCommit={(v) => set({ default_count: v })} />
         <NumberField label="Shortest" value={c.min_seconds} min={3} max={180} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_seconds: v })} />
         <NumberField label="Longest" value={c.max_seconds} min={5} max={900} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_seconds: v })} />
+        <div className="flex flex-wrap items-center gap-1.5 sm:col-span-3" role="group" aria-label="Clip lengths">
+          <span className="mr-1 text-[13px] text-muted">Lengths:</span>
+          {CLIP_FORMATS.map((f) => {
+            const on = c.min_seconds === f.min && c.max_seconds === f.max;
+            return (
+              <button key={f.id} type="button" title={f.title} aria-pressed={on} disabled={!editable}
+                onClick={() => set({ min_seconds: f.min, max_seconds: f.max })}
+                className={`rounded-full border px-3 py-1 text-[13px] font-medium transition-colors disabled:opacity-60 ${on ? "border-primary bg-primary-soft text-primary" : "border-border text-muted hover:text-text"}`}>
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+      </Row>
+      <Row className="space-y-4">
+        <Toggle checked={c.smarter_clip_finder ?? true} disabled={!editable} onChange={(v) => set({ smarter_clip_finder: v })}
+          label="Smarter clip finder" description="Reads Urdu, Hindi and Roman Urdu with their own word lists as well as English, counts a story as a strong opening, and marks down clips that need the screen or are greetings and housekeeping. With the AI review on (Settings → AI), the AI rates the best candidates on hook, making sense alone, payoff, emotion, novelty and quotability. Off: the 0.7 clip finder." />
+        <NumberField label="Candidates the AI reviews" value={c.ai_review_candidates ?? 30} min={5} max={60}
+          disabled={!editable || c.smarter_clip_finder === false} onCommit={(v) => set({ ai_review_candidates: v })} />
       </Row>
       <Row>
         <Field label="Formats" group>
@@ -53,7 +73,9 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           <NumberField label="Cut pauses longer than" value={c.min_silence_to_cut_s} min={0.2} max={5} step={0.1} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_silence_to_cut_s: v })} />
         )}
         <Toggle checked={c.remove_filler_words} disabled={!editable} onChange={(v) => set({ remove_filler_words: v })}
-          label="Cut um and uh" description="Removes single hesitation sounds (English, Hindi, Urdu) found by speech recognition. Words like “you know” are never cut." />
+          label="Cut um and uh" description="Removes single hesitation sounds (English, Hindi, Urdu) found by speech recognition." />
+        <Toggle checked={c.cut_discourse_fillers ?? true} disabled={!editable || !c.remove_filler_words} onChange={(v) => set({ cut_discourse_fillers: v })}
+          label="Also cut “matlab”, “yaani”, “acha”, “you know”" description="With “Cut um and uh” on: these words are cut too when they are said on their own, between pauses or after a sentence ends. In the middle of a sentence they often carry meaning, so they stay. Off: only um and uh are cut." />
         <Toggle checked={c.refine_cuts ?? true} disabled={!editable} onChange={(v) => set({ refine_cuts: v })}
           label="Check every cut on the audio" description="Each cut is moved off words into real silence, so no word is clipped. A cut with no clean place to land is skipped." />
         <NumberField label="Shortest piece between cuts" value={c.min_piece_s ?? 0.8} min={0.3} max={3} step={0.1} suffix="sec" disabled={!editable}
@@ -111,6 +133,16 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           label="Keep one processor core free" description="On PCs with 6 or more cores, video work leaves one core for the app and your other programs. Smaller PCs keep every core for the work (giving one up made speech recognition 30% slower on a 4-core PC). Takes effect the next time CLIPFORGE starts." />
         <Toggle checked={c.one_look ?? true} disabled={!editable} onChange={(v) => set({ one_look: v })}
           label="Read each clip once" description="Faces, shot changes and the cover come from one read of the clip's video, kept for its other shapes and re-renders. Off: the older way, which reads it three times for every shape." />
+        <Toggle checked={c.detect_language_once ?? true} disabled={!editable} onChange={(v) => set({ detect_language_once: v })}
+          label="Detect the spoken language once per video" description="With the language on auto, CLIPFORGE listens to 5 short parts spread over the video, decides its language once and recognises all of it in that language. Off: each part decides on its own, so one English sentence could turn a whole Urdu part into English." />
+        <Field label="Speech model for Urdu" hint="used only when the video is in Urdu">
+          <Select value={c.urdu_speech_model ?? "urdu-whisper-turbo"} disabled={!editable} onChange={(v) => set({ urdu_speech_model: v as ClipSettings["urdu_speech_model"] })} options={[
+            { value: "urdu-whisper-turbo", label: "Urdu Whisper turbo: trained for Urdu, fewer mistakes (one-time 3.2 GB download)" },
+            { value: "standard", label: "Standard (the same model as every language)" },
+          ]} />
+        </Field>
+        <Toggle checked={c.reuse_same_speech_model ?? true} disabled={!editable} onChange={(v) => set({ reuse_same_speech_model: v })}
+          label="Reuse a transcript only from the same speech model" description="A saved transcript is used again only when it was made in the same language with the same speech engine and model, so a better model really transcribes the video again. Off: any saved transcript in that language is reused." />
         <Toggle checked={c.batched_speech ?? false} disabled={!editable} onChange={(v) => set({ batched_speech: v })}
           label="Faster speech recognition (test)" description="Recognises several parts of the speech at once with the Whisper engine. Off by default: in our tests it was about twice as fast on Urdu but made clearly more mistakes there; on English it was as accurate but hardly faster." />
       </Row>
@@ -183,6 +215,13 @@ function ShortsRows({ settings, save, editable }: SectionProps) {
             label="Hold clips with a weak opening for review" description="They're never published automatically; you can still publish them yourself." />
           <Toggle checked={s.tension_first} disabled={!editable || !s.hook_reconstruct} onChange={(v) => set({ tension_first: v })}
             label="Open on the question" description="When a clip gives the answer first, start it with the speaker's own question from later in the clip. Changes the order of what was said — off unless you want it." />
+          <Toggle checked={!!s.cold_open} disabled={!editable} onChange={(v) => set({ cold_open: v })}
+            label="Cold open" description="Play a strong 1-3 second line from later in the clip first, then the clip from its start (the line is heard again in its place). Only when it makes the first seconds stronger; each clip shows three options to pick from." />
+          {s.cold_open && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <NumberField label="Longest cold open" value={s.cold_open_max_s ?? 3} min={1} max={5} step={0.5} suffix="sec" disabled={!editable} onCommit={(v) => set({ cold_open_max_s: v })} />
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <NumberField label="Hold below hook score" value={Math.round(s.hook_threshold * 100)} min={0} max={100} suffix="/100" disabled={!editable} onCommit={(v) => set({ hook_threshold: v / 100 })} />
             <NumberField label="First line within" value={s.max_first_line_s} min={0.3} max={5} step={0.1} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_first_line_s: v })} />

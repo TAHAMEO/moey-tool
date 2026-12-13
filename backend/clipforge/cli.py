@@ -181,7 +181,7 @@ def cmd_download_models(args: argparse.Namespace) -> int:
 
     failed = 0
     whisper_ok = False
-    if args.faster_whisper or args.speech:
+    if args.faster_whisper or args.speech or args.whisper_model:  # naming a model is asking for it
         from .config import get_settings
 
         settings = get_settings()
@@ -339,7 +339,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="a speech model: faster-whisper large-v3-turbo (about 1.6 GB), else its fallback (medium), "
                         "else the Vosk model")
     p.add_argument("--whisper-model", metavar="NAME",
-                   help="download this faster-whisper model instead (e.g. large-v3-turbo, medium, small)")
+                   help="download this faster-whisper model instead (e.g. large-v3-turbo, medium, small, or "
+                        "urdu-whisper-turbo: Urdu only, a 3.2 GB download converted to 1.6 GB)")
     p.set_defaults(func=cmd_download_models)
     sub.add_parser("doctor", help="check that this installation is complete").set_defaults(func=cmd_doctor)
 

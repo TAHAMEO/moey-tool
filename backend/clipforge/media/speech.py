@@ -31,9 +31,13 @@ HESITATIONS: dict[str, set[str]] = {
 #: Discourse fillers: often filler, sometimes meaningful — detected, never auto-cut.
 DISCOURSE_FILLERS: dict[str, set[str]] = {
     "en": {"like", "basically", "literally", "actually", "you know", "i mean", "kind of", "sort of", "kinda", "sorta"},
-    "hi": {"मतलब", "यानी", "वो", "ना", "तो", "बस", "matlab", "yaani", "yani"},
-    "ur": {"مطلب", "یعنی", "وہ", "نا", "تو", "بس", "matlab", "yaani", "yani"},
+    "hi": {"मतलब", "यानी", "वो", "ना", "तो", "बस", "अच्छा", "matlab", "yaani", "yani", "acha", "achha", "accha"},
+    "ur": {"مطلب", "یعنی", "وہ", "نا", "تو", "بس", "اچھا", "matlab", "yaani", "yani", "acha", "achha", "accha"},
 }
+#: The discourse fillers that may be cut (0.8, Settings → Clips → Cut filler words): only when said on their own,
+#: between pauses (media/render.py). "وہ", "تو", "بس" (that, so, enough) carry meaning too often to cut.
+CUTTABLE_DISCOURSE = {"like", "basically", "you know", "i mean", "matlab", "yaani", "yani", "acha", "achha", "accha",
+                      "مطلب", "یعنی", "اچھا", "मतलब", "यानी", "अच्छा"}
 #: Isolated, low-confidence stock phrases Whisper is known to hallucinate in silence or music.
 HALLUCINATION_PHRASES = (
     "thanks for watching", "thank you for watching", "thank you so much for watching", "please subscribe",
@@ -59,6 +63,14 @@ TOKEN_RE = re.compile(rf"(?:[^\W_]|[{_MARKS}']|(?<=\w)-(?=\w))+")
 LANGUAGE_NAMES = {"english": "en", "urdu": "ur", "hindi": "hi", "arabic": "ar", "spanish": "es", "french": "fr",
                   "german": "de", "portuguese": "pt", "italian": "it", "japanese": "ja", "punjabi": "pa",
                   "bengali": "bn", "turkish": "tr", "persian": "fa", "farsi": "fa", "hinglish": "hi"}
+#: Codes -> names for messages ("Spoken language: Urdu").
+LANGUAGE_LABELS = {code: name.title() for name, code in LANGUAGE_NAMES.items() if name not in ("farsi", "hinglish")}
+
+
+def request_language(request: dict | None) -> str:
+    """The spoken language a project asked for: its first caption language, normalised; "auto" (detect
+    it) when none was given (0.8; 0.7 assumed English)."""
+    return normalize_language(((request or {}).get("languages") or ["auto"])[0])
 
 
 def normalize_language(value: str | None) -> str:

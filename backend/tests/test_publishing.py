@@ -37,7 +37,8 @@ pytestmark = pytest.mark.contract
 SRT = "1\n00:00:00,000 --> 00:00:01,500\nNever compete on price.\n"
 
 
-def _make_package(tmp_path, platform: str, *, seconds: float = 2.0, captions_burned: bool = True, noise: bool = False) -> uuid.UUID:
+def _make_package(tmp_path, platform: str, *, seconds: float = 2.0, captions_burned: bool = True, noise: bool = False,
+                  request: dict | None = None, title: str = "Never compete on price #shorts") -> uuid.UUID:
     video = tmp_path / f"clip-{uuid.uuid4().hex[:6]}.mp4"
     source = "testsrc2=size=1080x1920:rate=30" if not noise else "nullsrc=size=1080x1920:rate=30,geq=random(1)*255:128:128"
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", source, "-f", "lavfi", "-i",
@@ -52,7 +53,8 @@ def _make_package(tmp_path, platform: str, *, seconds: float = 2.0, captions_bur
         source_row = Source(platform="upload", source_type="file", external_id=uuid.uuid4().hex)
         db.add(source_row)
         db.flush()
-        project = Project(source_id=source_row.id, title="Pricing talk", request={})
+        project = Project(source_id=source_row.id, title="Pricing talk",
+                          request={"languages": ["en"]} if request is None else request)
         db.add(project)
         db.flush()
         assets = {}
@@ -74,7 +76,7 @@ def _make_package(tmp_path, platform: str, *, seconds: float = 2.0, captions_bur
                         edit_decisions={"kept_intervals": [[0, seconds]]})
         db.add(render)
         db.flush()
-        package = OutputPackage(clip_id=clip.id, render_id=render.id, platform=platform, title="Never compete on price #shorts",
+        package = OutputPackage(clip_id=clip.id, render_id=render.id, platform=platform, title=title,
                                 description="Compete on value.\n\n#shorts", tags=["pricing", "value"],
                                 caption="Never compete on price.\n\n#Pricing #reels", hashtags=["#Pricing", "#reels"],
                                 subtitle_asset_id=assets["subtitle"], thumbnail_asset_id=assets["thumbnail"],
@@ -117,6 +119,26 @@ def test_youtube_publish_captions_thumbnail_and_analytics_schedule(platforms, tm
     assert upload_meta["snippet"]["title"] == "Never compete on price #shorts"
     assert upload_meta["status"]["privacyStatus"] == "private"
     assert platforms.inserted_captions[0]["videoId"] == publication.external_id
+    assert upload_meta["snippet"]["defaultAudioLanguage"] == "en" and upload_meta["snippet"]["defaultLanguage"] == "en"
+
+
+def test_youtube_is_told_the_spoken_caption_and_title_languages(platforms, tmp_path):
+    """0.8: an Urdu talk with an English title: audio and captions Urdu, title English (0.7 said the
+    Settings language for all three)."""
+    connect("youtube", "UC_OWNER")
+    package_id = _make_package(tmp_path, "youtube", request={"languages": ["ur"]})
+    assert _publish(package_id).status_label == "Published"
+    snippet = next(iter(platforms.uploads.values()))["meta"]["snippet"]
+    assert (snippet["defaultAudioLanguage"], snippet["defaultLanguage"]) == ("ur", "en")
+    assert platforms.inserted_captions[0]["language"] == "ur"
+    with session_scope() as db:
+        publishing = app_settings.get_section(db, "publishing")
+        app_settings.update_section(db, "publishing", {**publishing.model_dump(), "title_language_from_text": False})
+    second = _make_package(tmp_path, "youtube", request={"languages": ["ur"]}, title="Qeemat par muqabla na karein",
+                           noise=True)  # another video (the same one would be "Already published")
+    assert _publish(second).status_label == "Published"
+    snippet = list(platforms.uploads.values())[-1]["meta"]["snippet"]
+    assert (snippet["defaultAudioLanguage"], snippet["defaultLanguage"]) == ("ur", "ur")  # off: the spoken one
 
 
 def test_duplicate_publication_is_prevented(platforms, tmp_path):

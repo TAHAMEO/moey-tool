@@ -4,6 +4,7 @@ import { Minus, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useToast } from "@/components/toast";
 import { Button, Field, Input, Modal, Select, Skeleton, Toggle } from "@/components/ui";
+import { CLIP_FORMATS } from "@/lib/formats";
 import type { ChangeResult, ProjectDetail } from "@/lib/types";
 import { changeJob } from "./jobControl";
 
@@ -25,7 +26,8 @@ const LANGUAGES = [
   { value: "ja", label: "Japanese" },
 ];
 
-type Choice = { count: number; min_seconds: number; max_seconds: number; burn_captions: boolean; broll: boolean; language: string };
+type Choice = { count: number; min_seconds: number; max_seconds: number; burn_captions: boolean; broll: boolean; language: string;
+  retranscribe: boolean };
 
 /** The same limits as the server (services/job_change.py). */
 const COUNT = { min: 1, max: 30 };
@@ -35,9 +37,9 @@ const NAMES: Record<string, string> = { english: "en", urdu: "ur", hindi: "hi", 
   persian: "fa", farsi: "fa", turkish: "tr", spanish: "es", french: "fr", german: "de", portuguese: "pt", italian: "it",
   japanese: "ja" };
 
-/** A request's spoken language as the pipeline reads it: none given means English. */
+/** A request's spoken language as the pipeline reads it: none given means detect it (0.8; 0.7 assumed English). */
 function languageCode(value: string | undefined): string {
-  const raw = (value ?? "en").trim().toLowerCase();
+  const raw = (value ?? "auto").trim().toLowerCase();
   if (!raw) return "auto";
   return NAMES[raw] ?? raw.split(/[-_]/)[0];
 }
@@ -53,14 +55,19 @@ function fromRequest(request: Record<string, unknown> | undefined): Choice {
     burn_captions: r.burn_captions === undefined ? true : Boolean(r.burn_captions),
     broll: Boolean(visual.broll),
     language: languageCode(languages[0]),
+    retranscribe: false,
   };
 }
 
-/** What a change costs: the language means a new transcript; everything else reuses it. */
+/** What a change costs: the language or Transcribe again means a new transcript; everything else reuses it. */
 export function changePlan(before: Choice, after: Choice): { reuses: string; runs: string } {
   if (after.language !== before.language) {
     return { reuses: "The downloaded video and its analysis are reused.",
       runs: "The speech is transcribed again in the new language, then clips are chosen and edited." };
+  }
+  if (after.retranscribe) {
+    return { reuses: "The downloaded video and its analysis are reused.",
+      runs: "The speech is transcribed again with the current speech model, then clips are chosen and edited." };
   }
   const lengthOrCount = after.count !== before.count || after.min_seconds !== before.min_seconds || after.max_seconds !== before.max_seconds;
   if (lengthOrCount) {
@@ -115,7 +122,8 @@ export function ChangeDialog({ open, onClose, jobId, project, onChanged }: {
     }
   }
 
-  const label = changed.length === 1 && changed[0] === "count" ? `Make ${choice.count} clips` : "Apply changes";
+  const label = changed.length === 1 && changed[0] === "count" ? `Make ${choice.count} clips`
+    : changed.length === 1 && changed[0] === "retranscribe" ? "Transcribe again" : "Apply changes";
   return (
     <Modal open={open} onClose={onClose} title="Change this video's clips" footer={
       <>
@@ -150,6 +158,18 @@ export function ChangeDialog({ open, onClose, jobId, project, onChanged }: {
               onChange={(e) => set("max_seconds", Number(e.target.value))} />
           </Field>
         </div>
+        <div className="-mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Clip lengths">
+          {CLIP_FORMATS.map((f) => {
+            const on = choice.min_seconds === f.min && choice.max_seconds === f.max;
+            return (
+              <button key={f.id} type="button" title={f.title} aria-pressed={on}
+                onClick={() => { set("min_seconds", f.min); set("max_seconds", f.max); }}
+                className={`rounded-lg border px-2 py-1 text-[12px] transition-colors ${on ? "border-primary bg-primary-soft text-primary" : "border-border text-muted hover:border-primary hover:text-primary"}`}>
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
         {badLength && <p className="-mt-2 text-[12px] text-danger">Pick a length between {SECONDS.min} and {SECONDS.max} seconds, shortest below longest.</p>}
         <Toggle checked={choice.burn_captions} onChange={(v) => set("burn_captions", v)} label="Captions on the video" />
         <Toggle checked={choice.broll} onChange={(v) => set("broll", v)} label="B-roll"
@@ -157,6 +177,8 @@ export function ChangeDialog({ open, onClose, jobId, project, onChanged }: {
         <Field label="Spoken language">
           <Select value={choice.language} onChange={(v) => set("language", v)} options={options} />
         </Field>
+        <Toggle checked={choice.retranscribe} onChange={(v) => set("retranscribe", v)} label="Transcribe again"
+          description="Make a new transcript with the current speech model, even though one is saved: after changing the speech model, or when words came out wrong." />
         {changed.length > 0 && (
           <div className="rounded-xl bg-surface-2 px-3 py-2.5 text-[12px] text-muted">
             <p>{plan.reuses}</p>

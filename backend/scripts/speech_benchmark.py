@@ -115,7 +115,8 @@ def main() -> int:
     items = urdu(args.minutes) if args.set == "ur" else english()
     seconds = sum(len(pcm) for _, pcm in items) / 16000
     engine = transcription.FasterWhisperEngine()
-    model_ref = engine._local_model()
+    # A model made for one language (0.8, e.g. urdu-whisper-turbo) is never the general model: load it by name.
+    model_ref = (engine._model_ref(args.model) if args.model else None) or engine._local_model()
     if model_ref is None:
         print("No faster-whisper model installed: clipforge download-models --faster-whisper", file=sys.stderr)
         return 2
@@ -123,17 +124,24 @@ def main() -> int:
     model = engine._load(model_ref, ("cpu", "int8"))
     language = "ur" if args.set == "ur" else "en"
     errors = words = 0
+    scripts = {"arabic": 0, "other": 0}
     started = time.perf_counter()
     for ref, pcm in items:
         hyp = " ".join(w.text for w in engine._transcribe(model, pcm, 0.0, language))
         r, h = normalize(ref), normalize(hyp)
         errors += edits(r, h)
         words += len(r)
+        for token in h:
+            if any(ch.isalpha() for ch in token):
+                scripts["arabic" if any("\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f" for ch in token)
+                        else "other"] += 1
     took = time.perf_counter() - started
     result = {"set": args.set, "model": Path(model_ref).name, "threads": threads, "batched": args.batched,
               "audio_s": round(seconds, 1), "utterances": len(items), "seconds": round(took, 1),
               "realtime_x": round(seconds / took, 2), "wer": round(100 * errors / max(1, words), 2),
               "cores": os.cpu_count()}
+    if args.set == "ur":  # 0.8: Urdu stays in Urdu script (not Hindi's Devanagari or Latin letters)
+        result["urdu_script_pct"] = round(100 * scripts["arabic"] / max(1, sum(scripts.values())), 2)
     print(json.dumps(result))
     if args.json:
         with open(args.json, "a", encoding="utf-8") as handle:

@@ -1,0 +1,15 @@
+{
+  "id": "YODVQ70agiI",
+  "language": "en",
+  "talk_type": "speech",
+  "usable": true,
+  "note": "Two formal advocacy speeches at a Pool Safely Day event on preventing child drowning; subtitles are accurate with minor disfluencies and one marked audio cut.",
+  "moments": [
+    {"start": 74.4, "end": 107.0, "strength": 3, "kind": "advice", "reason": "Practical tip: keep a 'water watcher' card in the pool bag so one adult wears it and pledges to watch the kids."},
+    {"start": 110.8, "end": 143.5, "strength": 4, "kind": "insight", "reason": "Relatable hook (kids vanish faster than we can watch them) and a reframe: educate the adults and make pools physically safe."},
+    {"start": 145.3, "end": 188.0, "strength": 3, "kind": "fact", "reason": "Concrete impact: almost 2,000 underserved children taught basic water safety, such as how to right themselves in the water."},
+    {"start": 227.7, "end": 248.0, "strength": 3, "kind": "insight", "reason": "Short quotable point that most pool accidents are predictable and preventable."},
+    {"start": 449.3, "end": 489.2, "strength": 4, "kind": "fact", "reason": "Striking research claim that a child who can't swim by third grade likely never will, plus the world's largest swimming lesson."},
+    {"start": 504.5, "end": 538.2, "strength": 3, "kind": "advice", "reason": "Closing call to action: swim lessons build lifelong safety, parents are a child's first line of defense, 'swimming is one of life's great joys'."}
+  ]
+}

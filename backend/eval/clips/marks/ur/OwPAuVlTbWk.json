@@ -1,0 +1,4 @@
+{"id": "OwPAuVlTbWk", "language": "ur", "talk_type": "medical animation explainer", "usable": true, "note": "Urdu voice-over of a 3D medical animation on how inflammation destroys insulin-making beta cells in type 2 diabetes; the translation is clunky and partly garbled and the jargon-heavy middle leans on the visuals, so only the plain opening and closing stand alone.", "moments": [
+  {"start": 3.1, "end": 61.6, "strength": 3, "kind": "fact", "reason": "Plain-language basics of type 2 diabetes: obesity and genes as risk factors, and how beta cells release insulin to lower blood glucose."},
+  {"start": 230.1, "end": 299.4, "strength": 3, "kind": "insight", "reason": "Payoff of the animation: inflammation kills beta cells, the islets shrink, insulin falls and high glucose damages the body, framed as a 21st-century health threat."}
+]}

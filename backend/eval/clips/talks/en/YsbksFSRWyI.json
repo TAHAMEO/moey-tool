@@ -1,0 +1,679 @@
+{
+"id": "YsbksFSRWyI",
+"language": "en",
+"shard": "en000/00000000",
+"duration": 642.68,
+"source": "https://www.youtube.com/watch?v=YsbksFSRWyI",
+"segments": [
+{
+"start": 5.8,
+"end": 10.14,
+"text": "We're on with Alan Wellenstein – the founder and the leader of DataArt’s Solution Design Practice."
+},
+{
+"start": 10.28,
+"end": 14.56,
+"text": "And Alan agreed to share with us his observations of how projects"
+},
+{
+"start": 14.56,
+"end": 20.3,
+"text": "can start and progress in strange times like this. Thanks, Alan, for giving us a few minutes."
+},
+{
+"start": 20.3,
+"end": 22.1,
+"text": "Of course, thanks for having me."
+},
+{
+"start": 22.38,
+"end": 28.58,
+"text": "So in this crisis world that we're all living in, the first instinct that all of us have is to just"
+},
+{
+"start": 28.58,
+"end": 33.22,
+"text": "freeze in space, not do anything, see how the situation develops, don't spend any"
+},
+{
+"start": 33.22,
+"end": 38.54,
+"text": "money and so on. In business “not doing anything” is a luxury that we"
+},
+{
+"start": 38.54,
+"end": 42.62,
+"text": "cannot really afford, although sometimes it feels like the only thing that we can"
+},
+{
+"start": 42.62,
+"end": 49.07,
+"text": "it's very rarely the right thing to do. So in your observation, clients"
+},
+{
+"start": 49.07,
+"end": 54.71,
+"text": "who need to do things, they have to deal with this uncertainty, how to plan a new"
+},
+{
+"start": 54.71,
+"end": 60.11,
+"text": "project, how to think about the business case, even though so much is unknown"
+},
+{
+"start": 60.11,
+"end": 63.38,
+"text": "about the future. What do you see in conversations with your clients, how do ?"
+},
+{
+"start": 63.38,
+"end": 67.31,
+"text": "people approach this and what kind of advice are you giving them?"
+},
+{
+"start": 67.58,
+"end": 73.44,
+"text": "I would say largely the cases that we're seeing in the practice now fall into two buckets."
+},
+{
+"start": 73.45,
+"end": 78.29,
+"text": "We have some clients who have very urgent tactical needs as a result of"
+},
+{
+"start": 78.29,
+"end": 84.26,
+"text": "seeing their demand either crash or, in some cases, go up beyond what they're"
+},
+{
+"start": 84.26,
+"end": 88.67,
+"text": "able to deal with, and they need to very-very quickly do things."
+},
+{
+"start": 88.67,
+"end": 93.34,
+"text": "Here is where the expertise in the solution design group which is all based on"
+},
+{
+"start": 93.34,
+"end": 99.83,
+"text": "ideation, innovating, quickly prototyping, testing hypotheses, is quite useful"
+},
+{
+"start": 99.83,
+"end": 104.72,
+"text": "because we can come in, analyze what the problem is, quickly get aligned with their stakeholders"
+},
+{
+"start": 104.84,
+"end": 110.14,
+"text": "and then test various approaches very very rapidly of how we might be able to help them."
+},
+{
+"start": 110.14,
+"end": 115.34,
+"text": "So it's sort of this like Innovation lab, sort of product accelerator to help those"
+},
+{
+"start": 115.34,
+"end": 120.29,
+"text": "clients who find themselves pretty urgently needing to make changes."
+},
+{
+"start": 120.29,
+"end": 125.5,
+"text": "The other type of clients is the type of clients that we've traditionally served in past"
+},
+{
+"start": 125.66,
+"end": 130.16,
+"text": "And those themselves fall into two buckets."
+},
+{
+"start": 130.32,
+"end": 133.31,
+"text": "They see their need to modernize, and they see that the"
+},
+{
+"start": 133.31,
+"end": 136.91,
+"text": "competitors, especially startups around them, are much more nimble and starting"
+},
+{
+"start": 136.91,
+"end": 140.54,
+"text": "to eat their lunch. And those fall into two buckets: some, where they are"
+},
+{
+"start": 140.54,
+"end": 143.54,
+"text": "capitalized well enough and they're able"
+},
+{
+"start": 143.54,
+"end": 147.56,
+"text": "to invest through this in which case they're actually in a great position because they can use this time to invest"
+},
+{
+"start": 147.56,
+"end": 151.29,
+"text": "in the future for when they come out of this. And then we have the other side"
+},
+{
+"start": 151.29,
+"end": 155.04,
+"text": "where they know they need this transformation, but unfortunately, they're"
+},
+{
+"start": 155.04,
+"end": 159.95,
+"text": "struggling and are in a cost-cutting reduction, so other than"
+},
+{
+"start": 159.95,
+"end": 163.34,
+"text": "providing advice and helping, we're a little bit more limited."
+},
+{
+"start": 163.34,
+"end": 168.65,
+"text": "What I'd say is I haven't actually seen the"
+},
+{
+"start": 168.65,
+"end": 174.2,
+"text": "time of COVID the needs of what everyone is shooting for now business agility is"
+},
+{
+"start": 174.2,
+"end": 179.37,
+"text": "probably the best term. How do we shorten the time between someone having a great"
+},
+{
+"start": 179.37,
+"end": 183.62,
+"text": "idea for how we can help a client and getting that into production. That hasn't"
+},
+{
+"start": 183.62,
+"end": 187.73,
+"text": "changed, it's not going to change after COVID, the things that those"
+},
+{
+"start": 187.73,
+"end": 191.18,
+"text": "companies needed to do before COVID are the same things that they need to do now."
+},
+{
+"start": 191.18,
+"end": 195.48,
+"text": "And they are not just technical, they are as much about changing their"
+},
+{
+"start": 195.48,
+"end": 199.79,
+"text": "legacy processes and getting their organization used to what it means to be"
+},
+{
+"start": 199.79,
+"end": 204.15,
+"text": "an agile organization. And we have a number of clients who we’re working with,"
+},
+{
+"start": 204.15,
+"end": 208.7,
+"text": "who are fortunate enough with their cash position to be able to invest through"
+},
+{
+"start": 208.7,
+"end": 212.48,
+"text": "this, and others who unfortunately aren't so lucky."
+},
+{
+"start": 212.84,
+"end": 219.44,
+"text": "It seems like if there is anything on the positive side of this crisis has demonstrated the importance of a shift"
+},
+{
+"start": 219.44,
+"end": 225.12,
+"text": "towards new generation digital services, serving one client via digital channels,"
+},
+{
+"start": 225.12,
+"end": 230.66,
+"text": "making sure that the experience that is delivered by other devices is not inferior"
+},
+{
+"start": 230.66,
+"end": 235.25,
+"text": "to anything they would get in the physical space, bank branch or in the office"
+},
+{
+"start": 235.25,
+"end": 241.62,
+"text": "of some kind. So I think it's reasonable to expect that companies in a"
+},
+{
+"start": 241.62,
+"end": 245.43,
+"text": "position to invest will invest, if anything, even more aggressively in"
+},
+{
+"start": 245.44,
+"end": 249.72,
+"text": "developing those digital services. Do you see the same thing?"
+},
+{
+"start": 250.12,
+"end": 255.35,
+"text": "Yeah, absolutely. I don't think that the recognition of the need to move towards digital more"
+},
+{
+"start": 255.35,
+"end": 260.9,
+"text": "customer-centric, less friction, more efficiency has changed, but the urgency"
+},
+{
+"start": 260.9,
+"end": 265.58,
+"text": "surely has. Before COVID the urgency was “wow we see these startups coming"
+},
+{
+"start": 265.58,
+"end": 268.7,
+"text": "into our space and they're starting to behave in this way that if we don't"
+},
+{
+"start": 268.7,
+"end": 272.37,
+"text": "catch up we're going to have a problem” and now post-COVID especially with so many"
+},
+{
+"start": 272.37,
+"end": 276.47,
+"text": "business transactions moving to an online space, companies who haven't made"
+},
+{
+"start": 276.48,
+"end": 280.04,
+"text": "that shift yet are under intense pressure to do it quickly."
+},
+{
+"start": 280.64,
+"end": 285.98,
+"text": "What about a shift to the cloud? Do you see a lot of your clients find sort of new appreciation for cloud"
+},
+{
+"start": 286.14,
+"end": 292.08,
+"text": "as this essential component of making sure your systems are resilient? Whereas"
+},
+{
+"start": 292.08,
+"end": 297.0,
+"text": "there used to be a time where the cloud was primarily an economic consideration,"
+},
+{
+"start": 297.0,
+"end": 301.52,
+"text": "then there was a wave of concern about security, and now I think this crisis has"
+},
+{
+"start": 301.52,
+"end": 307.05,
+"text": "added a whole dimension of resiliency and not being dependent on any physical"
+},
+{
+"start": 307.05,
+"end": 311.3,
+"text": "space for workers or for your infrastructure for continuous operation."
+},
+{
+"start": 311.3,
+"end": 315.75,
+"text": "Are you seeing a spike in conversations about the cloud among your clients?"
+},
+{
+"start": 315.98,
+"end": 322.26,
+"text": "Yeah, absolutely. And it's interesting too, it's not just like you said the"
+},
+{
+"start": 322.26,
+"end": 327.47,
+"text": "efficiency of the cloud from a cost and performance perspective, but also with"
+},
+{
+"start": 327.47,
+"end": 332.22,
+"text": "work from home it's putting a lot of pressure on corporate VPNs which become"
+},
+{
+"start": 332.22,
+"end": 336.72,
+"text": "the choke point. They thought they were leveraging the cloud, but"
+},
+{
+"start": 336.72,
+"end": 339.75,
+"text": "with everyone working from home and now coming through a choke point of a"
+},
+{
+"start": 339.75,
+"end": 343.08,
+"text": "corporate VPN, they're recognizing that they still have work to do in terms of"
+},
+{
+"start": 343.08,
+"end": 345.82,
+"text": "really taking advantage of what the cloud has to offer."
+},
+{
+"start": 347.68,
+"end": 355.74,
+"text": "Has your approach to designing systems changed at all? Meaning you use the design system to operate in"
+},
+{
+"start": 355.74,
+"end": 359.28,
+"text": "what is a, quote on quote, normal set of circumstances, where you could forecast"
+},
+{
+"start": 359.28,
+"end": 364.05,
+"text": "with relative certainty, what kind of user base you'll have, what kind"
+},
+{
+"start": 364.05,
+"end": 369.78,
+"text": "of load parameters, what kind of security infrastructure. And now, the universe"
+},
+{
+"start": 369.78,
+"end": 373.68,
+"text": "is showing us that all of these assumptions are at the very least incomplete and"
+},
+{
+"start": 373.68,
+"end": 379.08,
+"text": "may be completely wrong. And so it seems like when designing a new"
+},
+{
+"start": 379.08,
+"end": 385.28,
+"text": "project, or program or system, you have to consider a whole bunch of"
+},
+{
+"start": 385.28,
+"end": 389.46,
+"text": "things that you could not even conceive of before. Is there an element of this dealing"
+},
+{
+"start": 389.46,
+"end": 392.18,
+"text": "with uncertainty from this perspective?"
+},
+{
+"start": 392.46,
+"end": 397.5,
+"text": "Yeah, not so much in terms of how it's changed our approach, but how it's changed the conversation. I'm"
+},
+{
+"start": 397.5,
+"end": 400.71,
+"text": "finding that I'm spending a lot less time convincing clients that they need"
+},
+{
+"start": 400.71,
+"end": 403.3,
+"text": "to plan for the unknown and plan for the"
+},
+{
+"start": 403.3,
+"end": 408.28,
+"text": "uncertainty ahead of them. And the message about really investing as much"
+},
+{
+"start": 408.28,
+"end": 413.26,
+"text": "in the process of how they design and build software as the specific"
+},
+{
+"start": 413.26,
+"end": 416.83,
+"text": "architecture of what they're building. Now when I make a point that"
+},
+{
+"start": 416.83,
+"end": 419.74,
+"text": "“we can all make certain assumptions of what tomorrow's going to look like, but"
+},
+{
+"start": 419.74,
+"end": 423.46,
+"text": "the people who win in business are the people who are incredibly nimble"
+},
+{
+"start": 423.46,
+"end": 428.62,
+"text": "and can change when demand changes”. That conversation now goes"
+},
+{
+"start": 428.62,
+"end": 431.74,
+"text": "a lot differently; people sort of intrinsically understand how important"
+},
+{
+"start": 431.74,
+"end": 436.88,
+"text": "it is to focus as much on their process as the specifics of what they're building."
+},
+{
+"start": 437.2,
+"end": 441.58,
+"text": "On the subject of endurance or how enduring those systems will be"
+},
+{
+"start": 441.58,
+"end": 444.67,
+"text": "in the future. I remember when I was studying the business 20 years ago, you"
+},
+{
+"start": 444.67,
+"end": 448.36,
+"text": "have a conversation with a new client, and you plan for whatever you are"
+},
+{
+"start": 448.36,
+"end": 453.07,
+"text": "creating together with them to last five, maybe ten years it was a long-term"
+},
+{
+"start": 453.07,
+"end": 457.75,
+"text": "investment. Now increasingly over the last few years, we're advising clients to"
+},
+{
+"start": 457.75,
+"end": 462.85,
+"text": "shorten their horizons a lot more and plan for systems to be replaced, or at"
+},
+{
+"start": 462.85,
+"end": 468.91,
+"text": "least modernized much more frequently. Sometimes I've heard of projects being"
+},
+{
+"start": 468.91,
+"end": 473.65,
+"text": "built only to be rebuilt in a couple of years down the road. This changes"
+},
+{
+"start": 473.65,
+"end": 478.45,
+"text": "the mindset entirely. Do you think this crisis or everything else that's going"
+},
+{
+"start": 478.45,
+"end": 483.88,
+"text": "on around us will further compress these timelines? The notion of durability"
+},
+{
+"start": 483.88,
+"end": 486.06,
+"text": "it seems changes before our eyes."
+},
+{
+"start": 486.42,
+"end": 493.12,
+"text": "I don't know if I necessarily agree that it's shortening the time between when you build and rebuild a system. I think"
+},
+{
+"start": 493.12,
+"end": 497.41,
+"text": "that the players, who have been immensely successful in using technology"
+},
+{
+"start": 497.41,
+"end": 501.91,
+"text": "to unlock opportunities. The thing that they've gotten right is the process."
+},
+{
+"start": 501.91,
+"end": 505.45,
+"text": "Is the recognition that actually they're never done it's not correct to think of"
+},
+{
+"start": 505.45,
+"end": 509.02,
+"text": "when are we have done with this process and when is it time to build the new one,"
+},
+{
+"start": 509.02,
+"end": 514.57,
+"text": "but rather to focus on the processes within their organization across departments of"
+},
+{
+"start": 514.57,
+"end": 520.59,
+"text": "how ideas are prioritized, how they make it into the backlog and to focus as much"
+},
+{
+"start": 520.59,
+"end": 526.29,
+"text": "on the velocity of their organization, the process by which these ideas"
+},
+{
+"start": 526.29,
+"end": 533.14,
+"text": "more and more become unlocked."
+},
+{
+"start": 533.14,
+"end": 537.25,
+"text": "This is the thing that I'm seeing shifting is that enterprises in particular"
+},
+{
+"start": 537.25,
+"end": 543.49,
+"text": "with very siloed departments where it used to be three-four years ago, it’s not at all"
+},
+{
+"start": 543.49,
+"end": 546.07,
+"text": "uncommon for us to work with one department and then say “oh I know it"
+},
+{
+"start": 546.07,
+"end": 549.1,
+"text": "makes sense to integrate with that but boy that's so difficult to work with"
+},
+{
+"start": 549.1,
+"end": 553.84,
+"text": "those people!”. Organizations are really starting to see how much that's going to"
+},
+{
+"start": 553.84,
+"end": 559.09,
+"text": "get in their way for what all of their startup competitors are doing, and"
+},
+{
+"start": 559.09,
+"end": 562.87,
+"text": "organizations are starting to see a lot"
+},
+{
+"start": 562.87,
+"end": 568.12,
+"text": "of value with getting the dance correct between the various departments. So that"
+},
+{
+"start": 568.12,
+"end": 570.88,
+"text": "you're not building something and then you're done, but you're building"
+},
+{
+"start": 570.88,
+"end": 574.09,
+"text": "something, and you're focusing on the process by which you're building it and"
+},
+{
+"start": 574.09,
+"end": 577.44,
+"text": "changing it and changing it and changing it and changing it."
+},
+{
+"start": 578.05,
+"end": 585.48,
+"text": "Alright, this is great. Alan, last but not least, any prediction on when you and I can physically sit"
+},
+{
+"start": 585.48,
+"end": 590.02,
+"text": "in the same room and do a client workshop? What’s your take on timing?"
+},
+{
+"start": 590.55,
+"end": 597.58,
+"text": "I read a sobering article over the weekend that suggests maybe one or two"
+},
+{
+"start": 597.94,
+"end": 602.26,
+"text": "people sitting in a room together is going to be within a few months, but larger"
+},
+{
+"start": 602.26,
+"end": 606.82,
+"text": "groupings of people unfortunately maybe sometime in the future."
+},
+{
+"start": 606.82,
+"end": 612.82,
+"text": "But as somebody who doesn't love traveling, it's not the worst thing"
+},
+{
+"start": 612.82,
+"end": 616.9,
+"text": "in the world that people get used to being productive remotely."
+},
+{
+"start": 617.24,
+"end": 622.28,
+"text": "All right, well, the world keeps working and keeps developing,"
+},
+{
+"start": 622.28,
+"end": 626.0,
+"text": "and thanks for some time and your thoughts, Alan. Good luck!"
+},
+{
+"start": 626.28,
+"end": 628.41,
+"text": "My pleasure, thank you so much. Take care, Alexei."
+}
+]
+}

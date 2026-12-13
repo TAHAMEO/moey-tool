@@ -1,0 +1,714 @@
+{
+"id": "YwdUv0tOdAE",
+"language": "en",
+"shard": "en000/00000000",
+"duration": 600.7,
+"source": "https://www.youtube.com/watch?v=YwdUv0tOdAE",
+"segments": [
+{
+"start": 1.6,
+"end": 4.61,
+"text": "So, r is a position vector and, and I would also,"
+},
+{
+"start": 4.61,
+"end": 6.65,
+"text": "I'm going to use the wo, I just used the word location."
+},
+{
+"start": 6.65,
+"end": 8.98,
+"text": "I'm going to use it a lot, it tells you where something is."
+},
+{
+"start": 10.45,
+"end": 12.05,
+"text": "What if this something is moving?"
+},
+{
+"start": 13.12,
+"end": 17.53,
+"text": "Then its position vector is changing with time, its location is changing with time."
+},
+{
+"start": 17.53,
+"end": 18.94,
+"text": "Right now, this,"
+},
+{
+"start": 18.94,
+"end": 24.22,
+"text": "my center of mass is moving east, essentially at a constant speed."
+},
+{
+"start": 24.22,
+"end": 26.97,
+"text": "Okay, now I'm moving west, essentially at a constant speed."
+},
+{
+"start": 29.93,
+"end": 34.82,
+"text": "So the rate of change, so my position vector's changing,"
+},
+{
+"start": 34.82,
+"end": 36.98,
+"text": "my location is changing."
+},
+{
+"start": 36.98,
+"end": 40.82,
+"text": "The rate of change is what we call a velocity."
+},
+{
+"start": 40.82,
+"end": 44.1,
+"text": "So the rate of change is just the derivative of position vector with"
+},
+{
+"start": 44.1,
+"end": 45.11,
+"text": "respect to time."
+},
+{
+"start": 45.11,
+"end": 46.12,
+"text": "[SOUND]."
+},
+{
+"start": 51.5,
+"end": 56.34,
+"text": "And [SOUND], for most of what we're going to to do, what I want to say is"
+},
+{
+"start": 56.34,
+"end": 61.27,
+"text": "that that derivative, you can think of it as a delta r over delta t."
+},
+{
+"start": 61.27,
+"end": 66.06,
+"text": "How much is the location changing in one, in a certain amount of time, delta t?"
+},
+{
+"start": 66.06,
+"end": 73.9,
+"text": "Sometimes you'll want to think of that limit as delta t goes to zero."
+},
+{
+"start": 73.9,
+"end": 79.34,
+"text": "And that would be how is the position changing now,"
+},
+{
+"start": 79.34,
+"end": 83.77,
+"text": "rather than this delta r over delta t is a,"
+},
+{
+"start": 83.77,
+"end": 88.96,
+"text": "is a change over some time, but that limit lets us"
+},
+{
+"start": 88.96,
+"end": 95.32,
+"text": "talk about how a position is changing at any specific time."
+},
+{
+"start": 95.32,
+"end": 98.57,
+"text": "So, we'll get a chance to practice with all of that."
+},
+{
+"start": 98.57,
+"end": 105.14,
+"text": "Momentum then is just [SOUND]."
+},
+{
+"start": 110.82,
+"end": 113.91,
+"text": "Momentum then is just the mass of the object times its velocity."
+},
+{
+"start": 113.91,
+"end": 120.34,
+"text": "So I'm just going to leave it at that right now and, and practicing with it."
+},
+{
+"start": 120.34,
+"end": 125.19,
+"text": "We will, we will find out how to talk about momentum."
+},
+{
+"start": 127.04,
+"end": 131.98,
+"text": "Because I said velocity, I'm going to remind you again the velocity depends on"
+},
+{
+"start": 131.98,
+"end": 134.27,
+"text": "the change in the position vector."
+},
+{
+"start": 134.27,
+"end": 138.17,
+"text": "Change in something means final minus initial."
+},
+{
+"start": 145.61,
+"end": 146.25,
+"text": ">> [COUGH]. >> And"
+},
+{
+"start": 146.25,
+"end": 149.97,
+"text": "that means we're going to have to be able to subtract vectors to figure"
+},
+{
+"start": 149.97,
+"end": 151.8,
+"text": "out the direction of the change."
+},
+{
+"start": 154.93,
+"end": 158.99,
+"text": "Down here on this third line, I wrote something that, that Newton told us."
+},
+{
+"start": 158.99,
+"end": 164.07,
+"text": "I don't know, 400 years ago, long, long time ago."
+},
+{
+"start": 165.74,
+"end": 168.31,
+"text": "That if you want to change the momentum of something,"
+},
+{
+"start": 168.31,
+"end": 172.54,
+"text": "delta p is the change in the momentum of something."
+},
+{
+"start": 172.54,
+"end": 175.87,
+"text": "Usually the momentum isn't, the mass of something isn't changing."
+},
+{
+"start": 175.87,
+"end": 179.5,
+"text": "Usually, identify a physical system and my mass the,"
+},
+{
+"start": 179.5,
+"end": 184.42,
+"text": "all the atoms and molecules that make up"
+},
+{
+"start": 184.42,
+"end": 188.45,
+"text": "that physical system don't change, so the mass of the system doesn't change."
+},
+{
+"start": 189.55,
+"end": 192.83,
+"text": "So usually it isn't the mass that's changing but it's velocity."
+},
+{
+"start": 194.46,
+"end": 196.1,
+"text": "My velocity right now is zero."
+},
+{
+"start": 197.45,
+"end": 199.82,
+"text": "And now my velocity points east."
+},
+{
+"start": 202.68,
+"end": 206.24,
+"text": "And so, it has changed, it's changed from zero to east."
+},
+{
+"start": 206.24,
+"end": 212.39,
+"text": "I hope you're not surprised that the change is toward the east."
+},
+{
+"start": 212.39,
+"end": 214.83,
+"text": "Since there wasn't any velocity at the beginning in the end,"
+},
+{
+"start": 214.83,
+"end": 217.86,
+"text": "it's toward the east, the change must have been toward the east."
+},
+{
+"start": 220.21,
+"end": 222.62,
+"text": "And Newton told us that well if your cha,"
+},
+{
+"start": 222.62,
+"end": 227.93,
+"text": "if your velocity changes that tells you something about interactions."
+},
+{
+"start": 229.68,
+"end": 233.44,
+"text": "You've already done this in 7A, describe interactions by forces."
+},
+{
+"start": 233.44,
+"end": 234.84,
+"text": "We're going to be a lot more careful in 7B,"
+},
+{
+"start": 234.84,
+"end": 239.75,
+"text": "because we're going to have force being a vector."
+},
+{
+"start": 241.2,
+"end": 245.53,
+"text": "And then the interactions are going to have to all be added together."
+},
+{
+"start": 245.53,
+"end": 249.06,
+"text": "In general, you have a lot of interactions with, with surroundings."
+},
+{
+"start": 249.06,
+"end": 255.02,
+"text": "Right now, I'm leaning on the table so the table's interacting with me."
+},
+{
+"start": 255.02,
+"end": 259.73,
+"text": "My feet are still on the floor so the floor is interacting with me."
+},
+{
+"start": 262.08,
+"end": 267.13,
+"text": "There's one other thing that's always around when I stand here in lecture."
+},
+{
+"start": 268.45,
+"end": 269.43,
+"text": "Is there another object?"
+},
+{
+"start": 269.43,
+"end": 271.58,
+"text": "Yeah, gravity, the earth."
+},
+{
+"start": 271.58,
+"end": 273.11,
+"text": "Gravity's the name for the force but"
+},
+{
+"start": 273.11,
+"end": 275.04,
+"text": "the earth is the object that's pulling down on me."
+},
+{
+"start": 277.13,
+"end": 279.43,
+"text": "So I got three objects pulling down on me."
+},
+{
+"start": 279.43,
+"end": 284.2,
+"text": "Somehow, according to Newton, if you add up all of the forces due to those three"
+},
+{
+"start": 284.2,
+"end": 286.55,
+"text": "objects you find out the change in my velocity."
+},
+{
+"start": 286.55,
+"end": 289.94,
+"text": "[SOUND] Change in my momentum actually."
+},
+{
+"start": 289.94,
+"end": 293.71,
+"text": "My mass didn't change so I, I shorthanded that with change in velocity."
+},
+{
+"start": 293.71,
+"end": 296.96,
+"text": "Right now my velocity isn't changing,"
+},
+{
+"start": 296.96,
+"end": 301.18,
+"text": "that tells you something about those three forces."
+},
+{
+"start": 303.08,
+"end": 306.04,
+"text": "They have to add together since my velocity isn't changing,"
+},
+{
+"start": 306.04,
+"end": 307.7,
+"text": "the change in momentum is zero."
+},
+{
+"start": 307.7,
+"end": 309.89,
+"text": "The three forces have to add together to give me zero."
+},
+{
+"start": 311.98,
+"end": 315.89,
+"text": "What about this, zero velocity and I start moving that way?"
+},
+{
+"start": 317.48,
+"end": 320.06,
+"text": "So the change in my momentum is to the east."
+},
+{
+"start": 321.3,
+"end": 325.33,
+"text": "Whatever forces were interacting, whatever forces were, were,"
+},
+{
+"start": 325.33,
+"end": 330.04,
+"text": "causing that had to point, this is a vector equation,"
+},
+{
+"start": 330.04,
+"end": 332.9,
+"text": "the only reason, the only way two vectors can be equal."
+},
+{
+"start": 332.9,
+"end": 339.18,
+"text": "If I draw a vector like this and I call that delta"
+},
+{
+"start": 339.18,
+"end": 344.56,
+"text": "PA and I draw another vector for that to,"
+},
+{
+"start": 344.56,
+"end": 350.19,
+"text": "for the sum of, and the other vector's going to be called the sum of the forces"
+},
+{
+"start": 350.19,
+"end": 354.56,
+"text": "on A, I'm going to integrate that over t."
+},
+{
+"start": 355.58,
+"end": 361.27,
+"text": "How do I make sure the sum of the forces vector is exactly the same as delta PA?"
+},
+{
+"start": 361.27,
+"end": 363.26,
+"text": "It's got to look exactly the same."
+},
+{
+"start": 363.26,
+"end": 369.85,
+"text": "This, this vector [LAUGH], not exactly the same, in fact it's in opposite direction."
+},
+{
+"start": 369.85,
+"end": 371.29,
+"text": "For two vectors to be the same,"
+},
+{
+"start": 371.29,
+"end": 375.21,
+"text": "they have to have the same direction and the same magnitude."
+},
+{
+"start": 375.21,
+"end": 376.69,
+"text": "The magnitude we draw is the length."
+},
+{
+"start": 376.69,
+"end": 381.35,
+"text": "The length of, of the arrow that we draw is, is how big the physical quantity is."
+},
+{
+"start": 381.35,
+"end": 384.19,
+"text": "This is how big this change in momentum is."
+},
+{
+"start": 384.19,
+"end": 386.42,
+"text": "And so,."
+},
+{
+"start": 388.65,
+"end": 393.52,
+"text": "The sum of the forces, ta, integrated over time"
+},
+{
+"start": 393.52,
+"end": 398.52,
+"text": "from t initial to t final has to be the same vector."
+},
+{
+"start": 398.52,
+"end": 403.45,
+"text": "[SOUND] So the horizontal piece of delta PA has"
+},
+{
+"start": 403.45,
+"end": 408.12,
+"text": "to equal to the horizontal piece of this,"
+},
+{
+"start": 408.12,
+"end": 412.4,
+"text": "some of the forces integrated over t."
+},
+{
+"start": 412.4,
+"end": 415.9,
+"text": "And the vertical parts have to be the same also."
+},
+{
+"start": 415.9,
+"end": 420.84,
+"text": "If two vectors are identical then their x components are identical."
+},
+{
+"start": 420.84,
+"end": 422.37,
+"text": "Their horizontal pieces are identical."
+},
+{
+"start": 424.57,
+"end": 428.49,
+"text": "If some object is at the same location as me,"
+},
+{
+"start": 428.49,
+"end": 432.84,
+"text": "then it also is ten feet to the west of that table,"
+},
+{
+"start": 432.84,
+"end": 438.48,
+"text": "three feet in front of the blackboard and touching the ground."
+},
+{
+"start": 438.48,
+"end": 440.6,
+"text": "Okay, there's some dirt on my shoes, so"
+},
+{
+"start": 440.6,
+"end": 443.84,
+"text": "there is actually an object at that location approximately."
+},
+{
+"start": 443.84,
+"end": 447.99,
+"text": "[SOUND] I want to get at two points here, and then we'll start practicing."
+},
+{
+"start": 447.99,
+"end": 451.53,
+"text": "One is delta cha, we want, we want changes in things, and"
+},
+{
+"start": 451.53,
+"end": 454.14,
+"text": "so we're going to have to subtract vectors."
+},
+{
+"start": 454.14,
+"end": 458.92,
+"text": "And the other is, Newton tells us that the change in momentum depends on the sum"
+},
+{
+"start": 458.92,
+"end": 463.2,
+"text": "of a bunch of force vectors, so we're going to have to add vectors also."
+},
+{
+"start": 463.2,
+"end": 465.73,
+"text": "We're going to have to be able to add and"
+},
+{
+"start": 465.73,
+"end": 469.92,
+"text": "subtract vectors to make sense of the, of these equations."
+},
+{
+"start": 469.92,
+"end": 472.2,
+"text": "So I'm going to ask you this one in a second."
+},
+{
+"start": 472.2,
+"end": 476.9,
+"text": "The first thing I'll do though, is I'm going to go back and say what I said bef,"
+},
+{
+"start": 476.9,
+"end": 480.3,
+"text": "well suppose I want to add two vectors together, I shou,"
+},
+{
+"start": 480.3,
+"end": 482.56,
+"text": "I show you two vectors here, A and B."
+},
+{
+"start": 482.56,
+"end": 486.46,
+"text": "If I want to add two vectors together,"
+},
+{
+"start": 486.46,
+"end": 492.0,
+"text": "I put the tail of one of them of this piece right here."
+},
+{
+"start": 492.0,
+"end": 497.47,
+"text": "These vectors I, since, since we draw them as arrows it makes sense to talk"
+},
+{
+"start": 497.47,
+"end": 503.22,
+"text": "about the arrowhead here, and the tail of the arrow on the, on the other side."
+},
+{
+"start": 503.22,
+"end": 509.34,
+"text": "So the tail of B, we move over to the head of A and,"
+},
+{
+"start": 509.34,
+"end": 513.8,
+"text": "but I have to keep the same vector."
+},
+{
+"start": 513.8,
+"end": 517.21,
+"text": "So to keep the same vector means I have to have the same direction and same length."
+},
+{
+"start": 517.21,
+"end": 520.35,
+"text": "So when I move this thing over here,"
+},
+{
+"start": 520.35,
+"end": 525.58,
+"text": "it has to be parallel to B because it has to be the same direction,"
+},
+{
+"start": 525.58,
+"end": 530.84,
+"text": "for it has to point along B, and it has to be the same length."
+},
+{
+"start": 534.48,
+"end": 535.75,
+"text": "I'll make it the same length."
+},
+{
+"start": 535.75,
+"end": 538.39,
+"text": "It looks like that's about, right?"
+},
+{
+"start": 538.39,
+"end": 543.14,
+"text": "Just put the tail of B at the head of A, and then I've, have,"
+},
+{
+"start": 543.14,
+"end": 547.51,
+"text": "that what I have is a construction that looks like well,"
+},
+{
+"start": 547.51,
+"end": 551.79,
+"text": "okay, if I start at, at the beginning at the tail of A,"
+},
+{
+"start": 551.79,
+"end": 555.63,
+"text": "I go up to the head of A that gets me to the tail of B."
+},
+{
+"start": 555.63,
+"end": 558.23,
+"text": "And then I can go down to the head of B."
+},
+{
+"start": 558.23,
+"end": 563.8,
+"text": "Again, this whole thing is a tail at this end and ahead at the other end."
+},
+{
+"start": 563.8,
+"end": 569.24,
+"text": "C is a vector that starts at the beginning of those two and"
+},
+{
+"start": 569.24,
+"end": 572.02,
+"text": "ends at the end of those two."
+},
+{
+"start": 572.02,
+"end": 576.4,
+"text": "So that's what I'd like you to do in this problem right here,"
+},
+{
+"start": 576.4,
+"end": 578.66,
+"text": "this question right here."
+},
+{
+"start": 578.66,
+"end": 581.21,
+"text": "What's the direction of F1 plus F2?"
+},
+{
+"start": 581.21,
+"end": 587.22,
+"text": "So you add the tail of, or put the tail of F2 on the head of F1,"
+},
+{
+"start": 587.22,
+"end": 595.34,
+"text": "and you find something that starts at the beginning of F1 and ends at the end of F2."
+},
+{
+"start": 595.34,
+"end": 596.17,
+"text": ">> [COUGH]."
+},
+{
+"start": 596.17,
+"end": 599.0,
+"text": ">> And that vector is F1 plus F2."
+}
+]
+}

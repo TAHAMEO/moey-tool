@@ -202,7 +202,7 @@ def test_change_refuses_what_it_cannot_do(owner_client):
         new = db.get(Job, uuid.UUID(first.json()["job"]["id"]))
         assert old.checkpoint["replaced_by"] == str(new.id) and old.status == "completed"
         assert new.payload["change"] == {"reselect": True, "rerender": False, "transcribe": False,
-                                         "previous_job_id": str(old.id)}
+                                         "force_transcribe": False, "previous_job_id": str(old.id)}
         assert db.get(Project, new.project_id).request["count"] == 6
     summary = owner_client.get(f"/api/jobs/{ids['done']}?events=false").json()
     assert summary["replaced_by"] == first.json()["job"]["id"]  # the old card follows the new run

@@ -1,5 +1,6 @@
-"""Change… on a video's card: another clip count, clip length, captions, B-roll or language without
-starting over ("3 clips → 6 clips" is one click).
+"""Change… on a video's card: another clip count, clip length, captions, B-roll or language, or
+Transcribe again (0.8: a new transcript with the current speech model), without starting over
+("3 clips → 6 clips" is one click).
 
 What is already done is kept: the download, the prepared media, the transcript and the analysis are
 reused, and so are the clips that are still chosen, with their videos. Only what the change needs runs
@@ -41,6 +42,8 @@ class Plan:
     reselect: bool = False
     rerender: bool = False
     transcribe: bool = False
+    #: Re-transcribe: a new transcript even when a saved one would do.
+    force_transcribe: bool = False
     reuses: list[str] = field(default_factory=list)
     runs_again: list[str] = field(default_factory=list)
 
@@ -62,6 +65,8 @@ def _clean(changes: dict[str, Any]) -> dict[str, Any]:
     for key in ("burn_captions", "broll"):
         if changes.get(key) is not None:
             out[key] = bool(changes[key])
+    if changes.get("retranscribe"):
+        out["retranscribe"] = True
     if changes.get("language") is not None:
         language = speech.normalize_language(str(changes["language"]))
         if not re.fullmatch(r"auto|[a-z]{2,3}", language or ""):
@@ -73,8 +78,9 @@ def _clean(changes: dict[str, Any]) -> dict[str, Any]:
 def plan(project: Project, changes: dict[str, Any], *, has_clips: bool, rendered: int) -> Plan:
     """What the change does to ``project.request``, and which steps run again."""
     wanted = _clean(changes)
+    retranscribe = bool(wanted.pop("retranscribe", False))
     request = dict(project.request or {})
-    current_language = speech.normalize_language((request.get("languages") or ["en"])[0])
+    current_language = speech.request_language(request)
     visual = dict(request.get("visual") or {})
     before = {"count": int(request.get("count", 5)), "min_seconds": float(request.get("min_seconds", 15)),
               "max_seconds": float(request.get("max_seconds", 59)), "burn_captions": request.get("burn_captions"),
@@ -84,7 +90,7 @@ def plan(project: Project, changes: dict[str, Any], *, has_clips: bool, rendered
     high = changed.get("max_seconds", before["max_seconds"])
     if low > high:
         raise ChangeError("The shortest clip length is longer than the longest.", code="length", status=400)
-    if not changed:
+    if not changed and not retranscribe:
         raise ChangeError("Nothing to change: those are the settings this video already has.", code="unchanged",
                           status=400)
     for key in ("count", "min_seconds", "max_seconds", "burn_captions"):
@@ -95,8 +101,9 @@ def plan(project: Project, changes: dict[str, Any], *, has_clips: bool, rendered
     if "language" in changed:
         request["languages"] = [changed["language"], *[x for x in (request.get("languages") or [])[1:]
                                                         if x != changed["language"]]]
-    result = Plan(request=request, changed=changed)
-    result.transcribe = "language" in changed
+    result = Plan(request=request, changed={**changed, **({"retranscribe": True} if retranscribe else {})})
+    result.transcribe = "language" in changed or retranscribe
+    result.force_transcribe = retranscribe
     result.reselect = bool({"count", "min_seconds", "max_seconds"} & changed.keys()) or result.transcribe
     result.rerender = bool({"burn_captions", "broll"} & changed.keys()) or result.transcribe
     result.reuses = ["the download", "the prepared video"]
@@ -104,7 +111,8 @@ def plan(project: Project, changes: dict[str, Any], *, has_clips: bool, rendered
         result.reuses += ["the transcript", "the analysis"]
     else:
         result.reuses += ["the analysis"]
-        result.runs_again.append("recognising the speech in the new language")
+        result.runs_again.append("recognising the speech again with the current speech model" if retranscribe
+                                 and "language" not in changed else "recognising the speech in the new language")
     if has_clips:
         if result.reselect:
             result.runs_again.append("choosing the clips")
@@ -143,6 +151,9 @@ def apply(db: Session, job_id: uuid.UUID, changes: dict[str, Any], *, user_id: u
     rendered = sum(1 for c in clips if c.status == "rendered")
     result = plan(project, changes, has_clips=bool(clips), rendered=rendered)
     transcribing = db.execute(select(Job.id).where(Job.parent_id == job.id, Job.type == "media.transcribe")).first()
+    if result.force_transcribe and not transcribing and not clips:
+        raise ChangeError("This video hasn't been transcribed yet, so there's nothing to transcribe again.",
+                          code="not_yet")
     project.request = result.request
     summary = ", ".join(_describe(k, v) for k, v in result.changed.items())
     if job.status in queue.ACTIVE and not clips and not (result.transcribe and transcribing):
@@ -154,7 +165,7 @@ def apply(db: Session, job_id: uuid.UUID, changes: dict[str, Any], *, user_id: u
         queue.cancel(db, job.id, f"Changed: {summary}")
     payload = {**(job.payload or {}), "change": {
         "reselect": result.reselect, "rerender": result.rerender, "transcribe": result.transcribe,
-        "previous_job_id": str(job.id)}}
+        "force_transcribe": result.force_transcribe, "previous_job_id": str(job.id)}}
     new_job = queue.enqueue(db, "workflow.video", payload, queue="default", project_id=project.id,
                             user_id=user_id or job.user_id, dedupe_key=f"project:{project.id}",
                             status_label="Changing the clips", max_attempts=job.max_attempts)
@@ -179,4 +190,6 @@ def _describe(key: str, value: Any) -> str:
         return "B-roll on" if value else "B-roll off"
     if key == "language":
         return f"language {value}"
+    if key == "retranscribe":
+        return "transcribe again"
     return f"{key} {value}"

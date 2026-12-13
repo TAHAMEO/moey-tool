@@ -1,0 +1,3 @@
+{"id": "Ywjr1Rj07qo", "language": "en", "talk_type": "tutorial", "usable": true, "note": "Narrated electronics tutorial on building an op-amp function generator with clean, precise subtitles, but nearly everything depends on circuit diagrams and oscilloscope plots, so only one idea stands alone.", "moments": [
+  {"start": 557.0, "end": 596.0, "strength": 3, "kind": "insight", "reason": "Neat calculus trick: integrating a constant gives a line and a line gives a parabola, so two integrators turn a square wave into a near-sine wave."}
+]}

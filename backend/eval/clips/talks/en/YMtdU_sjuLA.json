@@ -1,0 +1,544 @@
+{
+"id": "YMtdU_sjuLA",
+"language": "en",
+"shard": "en000/00000001",
+"duration": 679.61,
+"source": "https://www.youtube.com/watch?v=YMtdU_sjuLA",
+"segments": [
+{
+"start": 10.64,
+"end": 14.4,
+"text": "There is a big gap between the Foundation's technical activities and what editors actually"
+},
+{
+"start": 14.4,
+"end": 18.64,
+"text": "need. An easy way to solve this gap is to significantly increase staff resources to"
+},
+{
+"start": 18.64,
+"end": 22.72,
+"text": "the community wishlist program.This has been working well over the years but it has not had"
+},
+{
+"start": 22.72,
+"end": 27.76,
+"text": "the staff capacity to fix all the requests it receives. There is also a significant backlog"
+},
+{
+"start": 27.76,
+"end": 31.76,
+"text": "of technical issues some of which date back to more than decade which should be fixed."
+},
+{
+"start": 32.72,
+"end": 35.6,
+"text": "Significant improvements could be made elsewhere as well."
+},
+{
+"start": 36.15,
+"end": 40.64,
+"text": "A flexible user interface that scales with screen sizes will significantly help those using smaller"
+},
+{
+"start": 40.64,
+"end": 46.08,
+"text": "devices such as mobile phones for editing. This is particularly true for Global South communities."
+},
+{
+"start": 46.88,
+"end": 52.08,
+"text": "Sister projects also particularly need technical support. For example Wikisource has huge potential"
+},
+{
+"start": 52.08,
+"end": 57.6,
+"text": "to transcribe both old texts in the public domain and newer freely licensed publications; however,"
+},
+{
+"start": 57.6,
+"end": 62.16,
+"text": "Wikisource desperately needs significant technical work to modernize and streamline its editing"
+},
+{
+"start": 62.16,
+"end": 67.92,
+"text": "process. We also need to make it easier to embed and edit media content on Wikipedia Commons"
+},
+{
+"start": 67.92,
+"end": 71.84,
+"text": "to make our content more accessible to those who struggle to learn through reading text."
+},
+{
+"start": 76.16,
+"end": 84.24,
+"text": "I am not sure about that and I don't think this is the best question to be asked. Firstly,"
+},
+{
+"start": 85.2,
+"end": 91.52,
+"text": "Wikimedia Foundation technical prioritization should not necessarily reflect editors wants"
+},
+{
+"start": 91.52,
+"end": 99.2,
+"text": "and needs. There are technical challenges like technological debt or infrastructure scalability,"
+},
+{
+"start": 99.2,
+"end": 104.0,
+"text": "which are very important, but far from a typical editor's wish list."
+},
+{
+"start": 106.4,
+"end": 114.0,
+"text": "Also we should cater for not only current editors but also for future editors and other users"
+},
+{
+"start": 114.0,
+"end": 121.28,
+"text": "like readers. They have their needs and we should be meeting them possibly well."
+},
+{
+"start": 122.8,
+"end": 128.63,
+"text": "Think about multimedia user experience and tools facilitating the best content."
+},
+{
+"start": 130.63,
+"end": 135.19,
+"text": "Secondly, I believe that in general we are spending too little on tech."
+},
+{
+"start": 136.32,
+"end": 141.84,
+"text": "Wikipedia is a top independent website and its budget is nowhere near the giants of internet."
+},
+{
+"start": 143.04,
+"end": 149.04,
+"text": "Latest annual report claims 42 percent of the total expenses to be spent on the website;"
+},
+{
+"start": 150.08,
+"end": 156.08,
+"text": "however, only a fraction of this is spent on actual development and our"
+},
+{
+"start": 156.08,
+"end": 161.04,
+"text": "needs with Abstract Wikipedia and promised AI [Artificial Intelligence] usage are big."
+},
+{
+"start": 162.08,
+"end": 168.08,
+"text": "In the past the scope of an investment was pretty limited. I remember Wikimedia Czechia"
+},
+{
+"start": 168.08,
+"end": 176.64,
+"text": "applying for funds for an android app or Wikimedia Commons because it couldn't be funded by the WMF"
+},
+{
+"start": 176.64,
+"end": 185.84,
+"text": "directly. We need to invest much more in both strategic changes and in the community wish list."
+},
+{
+"start": 186.96,
+"end": 192.08,
+"text": "This is one of key priorities I would like to support so we remain relevant"
+},
+{
+"start": 193.2,
+"end": 197.84,
+"text": "and we keep and expand our audiences and user base."
+},
+{
+"start": 201.2,
+"end": 206.56,
+"text": "As a volunteer myself working extensively on outreach with education, GLAM, libraries,"
+},
+{
+"start": 206.56,
+"end": 213.44,
+"text": "collaborating with governmental institutions, working on medical projects, to efforts focusing"
+},
+{
+"start": 213.44,
+"end": 219.92,
+"text": "on Wiki Womxn, the gender gap and other knowledge gaps and in recent years lots of Wikidata and"
+},
+{
+"start": 220.48,
+"end": 226.56,
+"text": "also as an admin on Hebrew Wikipedia, I've been acutely aware of various technical"
+},
+{
+"start": 227.12,
+"end": 235.28,
+"text": "needs of the community and the necessity to invest in technological infrastructure and tools"
+},
+{
+"start": 235.28,
+"end": 241.04,
+"text": "to aid the manual work that volunteers have been doing as well as working with our partners. I"
+},
+{
+"start": 241.04,
+"end": 245.52,
+"text": "believe there is a known gap in that respect between what the Wikimedia Foundation is currently"
+},
+{
+"start": 245.52,
+"end": 252.16,
+"text": "doing and what the community needs which is why it was important for me to address it as a trustee"
+},
+{
+"start": 252.16,
+"end": 256.8,
+"text": "and work from within to improve things. Besides Community Affairs Committee"
+},
+{
+"start": 257.36,
+"end": 262.88,
+"text": "that i've been heavily involved in, one of my top priorities as a trustee has been a focus on our"
+},
+{
+"start": 262.88,
+"end": 268.08,
+"text": "product and technology work. I've been a member of the product and technology board committee"
+},
+{
+"start": 268.08,
+"end": 274.95,
+"text": "since its inception and I have worked with our staff on strategically thinking how we can improve"
+},
+{
+"start": 276.0,
+"end": 282.0,
+"text": "both the services we offer to our users as well as the services we provide to our community. I"
+},
+{
+"start": 282.0,
+"end": 287.83,
+"text": "was especially interested in how we can involve our community more in what is being done in help"
+},
+{
+"start": 287.83,
+"end": 293.92,
+"text": "prioritizing and addressing needs in a consistent way that is part of the Wikimedia Foundation"
+},
+{
+"start": 293.92,
+"end": 298.95,
+"text": "strategy for product and tech considering that we have such a talented dev[elopment] community"
+},
+{
+"start": 298.95,
+"end": 304.64,
+"text": "with amazing innovative and creative volunteers. It so happens that on August"
+},
+{
+"start": 304.64,
+"end": 307.52,
+"text": "1st a new CPTO [Chief Product and Technology Officer] joined the Wikimedia Foundation,"
+},
+{
+"start": 308.24,
+"end": 314.8,
+"text": "so after years of divided departments the product department and the technology department, which"
+},
+{
+"start": 314.8,
+"end": 321.52,
+"text": "together consists of the majority of Wikimedia Foundation employees, we now have an opportunity"
+},
+{
+"start": 321.52,
+"end": 328.96,
+"text": "to reassess that structure, to reassess how we work and find ways to work more effectively,"
+},
+{
+"start": 328.96,
+"end": 334.64,
+"text": "more efficiently, as well as to address more needs that came from the community."
+},
+{
+"start": 335.36,
+"end": 340.8,
+"text": "As I noted before I believe the Wikimedia Foundation cannot do everything but I do think"
+},
+{
+"start": 340.8,
+"end": 345.36,
+"text": "that we can do much better with the existing manpower and talent that we currently have,"
+},
+{
+"start": 346.16,
+"end": 350.72,
+"text": "and I hope that as we better define roles, responsibility and scope"
+},
+{
+"start": 351.44,
+"end": 357.12,
+"text": "what the Wikimedia Foundation cannot do other stakeholders in the movement can own and address"
+},
+{
+"start": 357.12,
+"end": 365.12,
+"text": "together with our community. So technical prioritization is a process that must rest"
+},
+{
+"start": 365.12,
+"end": 373.04,
+"text": "upon what the community wants and needs, as well as our vision and priorities for 2030 and this"
+},
+{
+"start": 373.04,
+"end": 379.84,
+"text": "process is a challenge that we are determined to see through and make sure we address. Thank you."
+},
+{
+"start": 382.88,
+"end": 388.88,
+"text": "Okay thank you. I really do like this actually but in my opinion no I don't think so and that's why"
+},
+{
+"start": 388.88,
+"end": 395.12,
+"text": "I always encourage greater collaborations between editors and the Wikimedia Foundation as a whole."
+},
+{
+"start": 395.12,
+"end": 402.08,
+"text": "And I also encourage tools or on technological tools that are DEI [Diversity, Equity, Inclusion]"
+},
+{
+"start": 402.08,
+"end": 410.16,
+"text": "centered that's diversity, equity and inclusion. And just like the Wikimedia Deutschland has done"
+},
+{
+"start": 410.16,
+"end": 417.04,
+"text": "with Igbo Wikimedians User Group and the Wikimedia Indonesian User Group community tools development"
+},
+{
+"start": 417.04,
+"end": 422.24,
+"text": "should be encouraged, as they are the ones who know what they need. So the community knows what"
+},
+{
+"start": 422.24,
+"end": 427.68,
+"text": "they need to know where it's failing them and they know where it's going to - what is going to help"
+},
+{
+"start": 427.68,
+"end": 434.96,
+"text": "them. So whatever they need to promote the mission as well as whatever tools that are centered on"
+},
+{
+"start": 434.96,
+"end": 444.16,
+"text": "DEI should be something for the editors and the WMF to discuss and not just the WMF being the"
+},
+{
+"start": 444.16,
+"end": 450.56,
+"text": "one to make decisions on whatever tools they feel the editors need or the community needs because"
+},
+{
+"start": 450.56,
+"end": 456.4,
+"text": "we can't say that I one tool will fix it or it's not possible and we can't even say that once we've"
+},
+{
+"start": 456.4,
+"end": 462.88,
+"text": "invented one tool or once we've brought up one tool that we are done because just like health we"
+},
+{
+"start": 462.88,
+"end": 468.56,
+"text": "can say today I'm healthy and I'm done with health because tomorrow something else can one challenge"
+},
+{
+"start": 468.56,
+"end": 473.84,
+"text": "or the other can come up. So in my opinion I would still encourage greater collaborations"
+},
+{
+"start": 473.84,
+"end": 480.56,
+"text": "between editors and Wikimedia Foundation in tools development so that they will have tools that"
+},
+{
+"start": 481.44,
+"end": 487.6,
+"text": "are exactly what they want and which satisfied and satisfy their needs. Thank you."
+},
+{
+"start": 490.4,
+"end": 495.36,
+"text": "The WMF's technical prioritization is out of sync with what editors want and need. I am"
+},
+{
+"start": 495.36,
+"end": 499.52,
+"text": "specifically running for the Board because it has no relevant technical expertise for Wikimedia's"
+},
+{
+"start": 499.52,
+"end": 504.8,
+"text": "unique requirements. How can the board perform oversight and sign off on complex technical"
+},
+{
+"start": 504.8,
+"end": 510.64,
+"text": "projects without even understanding the projects themselves? As i've mentioned before, we need to"
+},
+{
+"start": 510.64,
+"end": 515.84,
+"text": "move to a model of bottom-up prioritization where editors and staff on the ground are determining"
+},
+{
+"start": 515.84,
+"end": 521.12,
+"text": "which projects and issues get resourced and prioritized. This is a shift that will take"
+},
+{
+"start": 521.12,
+"end": 526.0,
+"text": "time to implement and it'll require work on the community's part to provide actionable feedback,"
+},
+{
+"start": 526.0,
+"end": 530.32,
+"text": "but I believe it is the best solution to fix our technical prioritization in the long run."
+},
+{
+"start": 533.36,
+"end": 539.12,
+"text": "First of all let me start by saying that editors wants and needs are never ending and these wants"
+},
+{
+"start": 539.12,
+"end": 544.48,
+"text": "and needs differ from one editor to the next and some of them could even be conflicting in nature."
+},
+{
+"start": 545.2,
+"end": 551.52,
+"text": "So the editors wants and needs are not a clearly defined monolith. That said the Wikimedia"
+},
+{
+"start": 551.52,
+"end": 556.88,
+"text": "Foundation's approach to answering the editor's requests has not been consistent over the years."
+},
+{
+"start": 558.48,
+"end": 563.12,
+"text": "Whereas for years there appeared to be a disconnect between what people wanted and what"
+},
+{
+"start": 563.12,
+"end": 569.12,
+"text": "the Foundation was focusing, on excellent effort has been put in the last few years to bridge that"
+},
+{
+"start": 569.12,
+"end": 575.84,
+"text": "gap and to come to a better understanding of the various wants and needs of the different users."
+},
+{
+"start": 577.2,
+"end": 581.52,
+"text": "One way in which the Foundation is trying to better address the technical needs of users"
+},
+{
+"start": 582.08,
+"end": 587.76,
+"text": "is the creation of the core experiences team. For not only are the needs of veteran editors"
+},
+{
+"start": 587.76,
+"end": 593.36,
+"text": "important to consider, but also the features and tools needed to grow the editor base by attracting"
+},
+{
+"start": 593.36,
+"end": 599.36,
+"text": "new talent. On the other hand the Foundation has found it difficult to implement some of the most"
+},
+{
+"start": 599.36,
+"end": 605.12,
+"text": "sought after changes. For example, dark mode has been on the community wish list for a while"
+},
+{
+"start": 605.12,
+"end": 611.36,
+"text": "and it's yet to be resolved. IP masking is another feature that the Foundation has been working to"
+},
+{
+"start": 611.36,
+"end": 617.67,
+"text": "implement it has decided to keep the users in the loop and to continually get feedback from them,"
+},
+{
+"start": 617.67,
+"end": 620.88,
+"text": "which is a very good strategy for aligning with the needs of the users."
+},
+{
+"start": 622.64,
+"end": 626.72,
+"text": "While listening to the community and deciding on the priorities of what technical changes"
+},
+{
+"start": 626.72,
+"end": 632.16,
+"text": "to implement is certainly commendable, one must remember that the loudest voices do"
+},
+{
+"start": 632.16,
+"end": 638.79,
+"text": "not necessarily always have the most important requests. In fact underrepresented communities"
+},
+{
+"start": 638.79,
+"end": 644.55,
+"text": "such as people with disabilities or small language communities are disproportionately affected by not"
+},
+{
+"start": 644.55,
+"end": 650.64,
+"text": "having their needs met this could be due to a lack of knowledge to the language barrier"
+},
+{
+"start": 650.64,
+"end": 655.68,
+"text": "a difficulty in presenting the issue or to the lack of significance to the general population"
+},
+{
+"start": 657.2,
+"end": 661.28,
+"text": "all in all I believe that the foundation is moving on the right track and catering"
+},
+{
+"start": 661.28,
+"end": 666.88,
+"text": "to the needs of different stakeholders and should continue improving on its processes to prioritize"
+},
+{
+"start": 666.88,
+"end": 673.84,
+"text": "the changes to help retain existing editors to gain new ones and to strive for knowledge equity."
+}
+]
+}

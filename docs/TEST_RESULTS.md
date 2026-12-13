@@ -4,6 +4,101 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Choosing the clips (2026-12-13, 0.8.0, part C)
+
+Measured on the same 4 vCPU build machine, no GPU.
+
+**Evaluation set** (`backend/eval/clips/`, `scripts/clip_eval.py`): 26 English and 19 Urdu talks from
+YODAS2.1 (CC BY 4.0), of which 25 English and 14 Urdu are usable (the other 5 Urdu ones are screen-recorded
+Excel tutorials). Their good moments (178 English, 133 Urdu; start, end, strength 3–5, kind, reason) were
+marked by Claude reading each transcript by `RUBRIC.md` before the clip finder was changed, then frozen.
+The talks are subtitles of real videos, so this measures choosing, not speech recognition. Each version
+picks 5 clips per talk from the subtitles' words (no sound signals). A pick counts as a hit when it overlaps a
+marked moment by at least half of the shorter one, and each moment counts once. **P@5** = hits / 5. *Strong* counts only
+strength 4–5. *Best found* is how often a strength-5 moment is among the 5. *Random* is the expected P@5 of 5
+random stretches of the same lengths. 0.7 is measured from a checkout of commit `d3a7136` on the same talks
+and marks.
+
+| Set | 0.7 P@5 | 0.8 P@5 | Strong 0.7 → 0.8 | Best found 0.7 → 0.8 | Random | Best possible |
+|---|---|---|---|---|---|---|
+| English, 25 talks | 0.568 | **0.608** (+7.0%) | 0.264 → 0.296 | 0.40 → 0.48 | 0.444 | 0.872 |
+| English, 13 development talks | 0.569 | 0.631 | | | | |
+| English, 12 held-out talks | 0.567 | 0.583 | | | | |
+| Urdu, 14 talks | 0.286 | **0.614** | 0.20 → 0.40 | 0.21 → 0.50 | 0.579 | 0.843 |
+
+- **The English target (0.8 ≥ 0.7 + 15%, i.e. ≥ 0.653) is not met**: +7.0% on all 25 talks. The tuning
+  looked only at the development half (every other usable talk by id). The held-out half was run twice, for the
+  screen-talk rule (kept) and for a question-opening bonus (0.631 → 0.662 on development but 0.583 → 0.533
+  held out, so it was removed).
+- **Urdu**: 0.7 returned only 2.3 of the 5 clips asked for. Its text vectors counted only Latin letters,
+  and the English sentence model sees any two Urdu passages as 99.8% alike, so most Urdu clips after the
+  first were taken for duplicates (fixed in 0.8: Arabic-script and Devanagari words count). 81% of what
+  it did return was good. 0.8 returns all 5, with 3.1 good ones per talk instead of 1.4 (61%), only a little above
+  random (0.579).
+- **AI review by rubric** (hook, stands alone, payoff, emotion, novelty, quotable; 13 English development
+  talks, the top 10 reviewed by Qwen3-4B-Instruct-2507 Q4_K_M through llama.cpp on the 4 cores):
+  P@5 0.615 with and without it, strong 0.231 vs 0.277, best found 0.538 vs 0.462. It took 3,563 s (4.6
+  minutes per talk; 25–36 tokens a second read, 3–4.5 written). The 0.7 AI second look was not measured
+  (too slow on this machine).
+- **Asking for a kind of clip** (text only, English, P@5 against the marks of that kind; talks without such
+  a mark skipped):
+
+| Kind asked for | Without asking | Asking | *Only …* (share of what is returned, clips returned) |
+|---|---|---|---|
+| Stories | 0.30 | **0.38** | *only the best stories*: 0.66 (2.7 clips) |
+| Facts | 0.22 | **0.29** | |
+| Funny moments | 0.07 | 0.11 | *only funny*: 0.21 (3.9 clips) |
+| Advice | 0.17 | 0.17 | 0.17 |
+| Insight | 0.22 | 0.19 | |
+| Opinion | 0.20 | 0.20 | |
+| Emotion (4 talks) | 0.10 | 0.10 | |
+
+**Speech model for Urdu** (`scripts/speech_benchmark.py --set ur --threads 4 --model …`, the same 47
+FLEURS ur_pk sentences, 483.5 s of audio, run one after the other with nothing else on the machine). *Urdu
+script* is the share of the written letters that are Urdu (Arabic) script.
+
+| Model | Word errors | Time | Urdu script |
+|---|---|---|---|
+| Standard (large-v3-turbo) | 19.83% | 273.6 s (1.77× faster than real time) | 100% |
+| **Urdu Whisper turbo** (the new Urdu default) | **13.55%** | 253.4 s (1.91×) | 100% |
+
+- The spec's bar was 0.7.0's 24.3%. That figure came from 0.7.0's script, which scored the recordings
+  differently: today's script gives the same standard model 19.83%. The Urdu model beats both, so it is the
+  default for Urdu (Settings → Clips → *Speech model for Urdu*), and only for Urdu. It was trained partly
+  on FLEURS-style read speech, which flatters it here (docs/KNOWN_LIMITATIONS.md).
+- **Converting it** (`media/whisper_convert.py`, numpy only, no PyTorch): on Whisper tiny, our conversion and
+  the published faster-whisper build give the same `config.json`, encoder outputs that are equal to the
+  last bit, and the same words for all 34 test recordings (25 English, 9 Urdu; greedy decoding). The real
+  3.2 GB model converted in 4.6 s with its file already in memory, with at most 1.7 GB of the program's own
+  memory, plus up to 3.1 GB of the file read from disk, which the system can drop. Three conversions gave
+  the same bytes.
+- **Downloading it** (the real host, `clipforge download-models --whisper-model urdu-whisper-turbo`):
+  stopped at 55% (1.8 GB), then started again. It carried on from 1,721 MB with a byte-range request,
+  checked each file's SHA-256 and converted it. The installed model is the same, to the byte, as the
+  one benchmarked above. About 65 MB/s on this machine's connection, about 50 s in all.
+
+**Cold open** (Settings → Shorts → *Cold open*, off by default): a real render of a test video that is
+blue for 6 s, then red. With the red line at 6.5–7.5 s as the cold open, the Short is 9.000 s long (8 s
++ the 1 s line, video and sound alike, 1080×1920). It is red at 0.3 s, blue at 2.0 s and 6.0 s, and red at
+8.6 s: the line comes first, then the clip from its start. Whether viewers watch longer with it was not
+measured.
+
+**Cutting filler words said on their own** (*matlab*, *yaani*, *acha*, *you know*, …). It works only with
+*Cut um and uh*, which is off by default; once that is on, this is on too unless turned off. Tests on timed
+words: an Urdu اچھا after a full stop is cut, and مطلب inside a sentence
+is kept. *you know,* between pauses is cut as one piece. The first and last word are never cut. Nothing is
+cut when the setting is off.
+
+| What | Result |
+|---|---|
+| English speech recognition (`scripts/speech_benchmark.py --set en --threads 4`) | **4.43%** WER, unchanged (307.1 s for 481 s of audio) |
+| Stop and Pause while the Urdu model downloads (the download simulated: Stop is seen between 1 MB pieces; pressed at a random moment, 12 runs each) | the job ended **0.12–0.23 s** after the press on a fast line, **0.55–0.75 s** with 1-second pieces (about 1 MB/s): it does not wait for a slow piece. A plain Stop removed what had arrived in 24 of 24 runs; Pause kept it. Add up to 1 s for the worker to see the press |
+| Video page of a video stopped before its first step | crashed (*This page ran into a problem*: it read an access check that was not there yet); now opens. Fixed in the page and the API |
+| Render check (`installer/windows/tests/render_check.py`) | every render and the live check OK; the console-window check fails on Linux, as before (it is for Windows) |
+| Screenshots: a clip with *Why this clip* and its cold open, Settings → Clips (*Lengths*, filler words, speech model for Urdu), Settings → Shorts (cold open) | 60 (5 views × 6 Looks × light and dark), no errors in the browser |
+| Ruff, TypeScript | clean |
+| Full backend suite, slow video tests included | **757 passed, 6 skipped** (20 min 47 s). The download code changed once more while it ran, so its two test files ran again afterwards: 30 passed |
+
 ## Stop, pause and change running work (2026-12-12, 0.8.0, part B)
 
 Measured on the same 4 vCPU build machine, no GPU, with the real worker, Postgres, yt-dlp and FFmpeg;

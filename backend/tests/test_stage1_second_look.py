@@ -102,7 +102,8 @@ def test_invalid_boundary_moves_are_refused(db, start, end, why):
 
 
 def test_select_runs_the_second_look_and_reports_moves(db):
-    req = highlights.SelectionRequest(count=1, min_s=5, max_s=30, llm_rerank=True)
+    # The 0.7 rules (Settings → Clips → Smarter clip finder off); the 0.8 AI review: test_clip_finder_08.py.
+    req = highlights.SelectionRequest(count=1, min_s=5, max_s=30, llm_rerank=True, rules="0.7")
     words, sigs, _prep = _setup(req)
 
     def reply(body):

@@ -1,0 +1,2984 @@
+{
+"id": "YQLEcnovvwg",
+"language": "en",
+"shard": "en000/00000002",
+"duration": 1855.3,
+"source": "https://www.youtube.com/watch?v=YQLEcnovvwg",
+"segments": [
+{
+"start": 1.79,
+"end": 2.94,
+"text": ">> Hi, and welcome to AXSChat."
+},
+{
+"start": 2.94,
+"end": 5.39,
+"text": "We're delighted to have Lexy Martin with us today."
+},
+{
+"start": 6.83,
+"end": 11.66,
+"text": "Lexy's from Visier and has been invited by Antonio."
+},
+{
+"start": 11.66,
+"end": 16.48,
+"text": "So, Lexy, we're always welcoming people to talk"
+},
+{
+"start": 16.48,
+"end": 18.94,
+"text": "about the work they're doing around inclusion."
+},
+{
+"start": 18.94,
+"end": 20.52,
+"text": "Can you tell us a bit about yourself"
+},
+{
+"start": 21.48,
+"end": 23.48,
+"text": "and the work that you're doing?"
+},
+{
+"start": 24.0,
+"end": 28.79,
+"text": ">> Sure. So, I'm a researcher and actually my main focus"
+},
+{
+"start": 28.79,
+"end": 35.86,
+"text": "has always been to look at the adoption of technology"
+},
+{
+"start": 35.86,
+"end": 38.1,
+"text": "and the value that it brings to organisations,"
+},
+{
+"start": 38.93,
+"end": 45.34,
+"text": "but I work for Visier and Visier has a lot of customers"
+},
+{
+"start": 45.34,
+"end": 50.53,
+"text": "and we have this great database of about 350,000 employees"
+},
+{
+"start": 51.25,
+"end": 54.65,
+"text": "that are the workforce of about 100 different organisations."
+},
+{
+"start": 55.47,
+"end": 57.78,
+"text": "And so, we can look at this data"
+},
+{
+"start": 57.78,
+"end": 61.05,
+"text": "and look at different trends in the workforce."
+},
+{
+"start": 61.79,
+"end": 65.29,
+"text": "We've looked at one on gender equity"
+},
+{
+"start": 65.29,
+"end": 66.94,
+"text": "and we've just recently published"
+},
+{
+"start": 66.94,
+"end": 69.7,
+"text": "with new report on ageism"
+},
+{
+"start": 69.7,
+"end": 71.22,
+"text": "in the tech industry."
+},
+{
+"start": 72.7,
+"end": 76.2,
+"text": "So, that's what I'm going to talk about today."
+},
+{
+"start": 77.66,
+"end": 80.34,
+"text": ">> Great topic. >> Okay."
+},
+{
+"start": 81.19,
+"end": 86.77,
+"text": "You know, what we set out to do was to answer the question"
+},
+{
+"start": 88.61,
+"end": 92.95,
+"text": "as to whether ageism really exists at a systemic level."
+},
+{
+"start": 94.23,
+"end": 98.39,
+"text": "You know, and the ageism defined as the prejudice"
+},
+{
+"start": 98.39,
+"end": 101.36,
+"text": "or discrimination on the basis of a person's age,"
+},
+{
+"start": 102.14,
+"end": 106.56,
+"text": "and so we actually found some interesting results."
+},
+{
+"start": 106.56,
+"end": 113.13,
+"text": "I mean, yes, ageism does exist in the tech industry,"
+},
+{
+"start": 113.13,
+"end": 114.66,
+"text": "and what I mean by the tech industry"
+},
+{
+"start": 114.66,
+"end": 117.83,
+"text": "are software development companies,"
+},
+{
+"start": 119.36,
+"end": 122.98,
+"text": "you know, data processing, communications organisations,"
+},
+{
+"start": 123.87,
+"end": 126.19,
+"text": "and about a quarter of our database,"
+},
+{
+"start": 126.91,
+"end": 129.13,
+"text": "the employees work for tech companies"
+},
+{
+"start": 129.13,
+"end": 132.66,
+"text": "and the rest work in industries"
+},
+{
+"start": 132.66,
+"end": 135.13,
+"text": "like financial services and healthcare"
+},
+{
+"start": 135.13,
+"end": 138.27,
+"text": "and manufacturing, retail, and so forth."
+},
+{
+"start": 139.24,
+"end": 142.47,
+"text": "And so if you look at those two categories of workers,"
+},
+{
+"start": 143.4,
+"end": 148.0,
+"text": "the workers in tech are about five years younger in age"
+},
+{
+"start": 148.0,
+"end": 151.65,
+"text": "than their counterparts in the other industries."
+},
+{
+"start": 151.65,
+"end": 155.6,
+"text": "Whether they were looking at the total workforce or managers."
+},
+{
+"start": 155.6,
+"end": 162.05,
+"text": "So, yes, it exists and it exists at in terms of hiring practises,"
+},
+{
+"start": 163.02,
+"end": 165.57,
+"text": "but we also found some kind of interesting things."
+},
+{
+"start": 165.57,
+"end": 171.84,
+"text": "One is that as workers over 40 actually"
+},
+{
+"start": 171.84,
+"end": 176.29,
+"text": "are more often designated as top performers."
+},
+{
+"start": 176.29,
+"end": 181.9,
+"text": "So, their maturity and their experience is really valued,"
+},
+{
+"start": 183.37,
+"end": 186.34,
+"text": "but nevertheless ageism does exist"
+},
+{
+"start": 187.89,
+"end": 192.31,
+"text": "and, you know, it's an issue that needs to be addressed."
+},
+{
+"start": 193.69,
+"end": 196.36,
+"text": "You know, I think employers need to care about ageism"
+},
+{
+"start": 196.36,
+"end": 198.36,
+"text": "for a number of reasons, you know,"
+},
+{
+"start": 198.36,
+"end": 199.83,
+"text": "first being that there's been"
+},
+{
+"start": 199.83,
+"end": 205.34,
+"text": "a lot of age discrimination lawsuits."
+},
+{
+"start": 205.34,
+"end": 209.2,
+"text": "I don't know about the U.K. or Ireland as much,"
+},
+{
+"start": 209.2,
+"end": 211.78,
+"text": "but certainly in the United States in Silicon Valley,"
+},
+{
+"start": 212.69,
+"end": 216.75,
+"text": "you know, organisations like HP and Cisco and Apple"
+},
+{
+"start": 216.75,
+"end": 221.44,
+"text": "and Google have lawsuits against them,"
+},
+{
+"start": 222.01,
+"end": 229.87,
+"text": "and more lawsuits than gender or ethnicity,"
+},
+{
+"start": 229.87,
+"end": 231.14,
+"text": "which I find very interesting."
+},
+{
+"start": 231.14,
+"end": 234.72,
+"text": "So, it's a very timely topic in the United States."
+},
+{
+"start": 234.72,
+"end": 237.8,
+"text": "You know, we've all got friends that have stories"
+},
+{
+"start": 237.8,
+"end": 239.76,
+"text": "but our data actually shows that"
+},
+{
+"start": 239.76,
+"end": 242.76,
+"text": "in the hiring practises ageism"
+},
+{
+"start": 242.76,
+"end": 244.44,
+"text": "really does exist."
+},
+{
+"start": 244.44,
+"end": 245.98,
+"text": "I don't want to just ramble on here."
+},
+{
+"start": 245.98,
+"end": 248.93,
+"text": "If you've got questions, please jump in."
+},
+{
+"start": 249.84,
+"end": 251.13,
+"text": ">> Yeah, I have-- >> Yeah, no, I--"
+},
+{
+"start": 251.13,
+"end": 251.84,
+"text": ">> Yeah. And [inaudible]"
+},
+{
+"start": 251.84,
+"end": 254.5,
+"text": ">> Oh, go on, Debra, you first. You go first."
+},
+{
+"start": 255.03,
+"end": 258.74,
+"text": ">> Yeah, but, what I'd like you to do, Lexy,"
+},
+{
+"start": 258.74,
+"end": 260.23,
+"text": "if you don't mind --"
+},
+{
+"start": 260.23,
+"end": 262.25,
+"text": "and, Neil, thank you for letting me go first"
+},
+{
+"start": 262.25,
+"end": 264.52,
+"text": "since I accidentally stepped on you there --"
+},
+{
+"start": 264.52,
+"end": 269.32,
+"text": "but is ground the numbers a little bit."
+},
+{
+"start": 269.32,
+"end": 272.52,
+"text": "So, I know that, you know, of course we do"
+},
+{
+"start": 272.52,
+"end": 275.2,
+"text": "a lot of litigation here in the United States,"
+},
+{
+"start": 275.2,
+"end": 278.27,
+"text": "but when you talk about ageism,"
+},
+{
+"start": 278.27,
+"end": 280.1,
+"text": "what age are we talking about here?"
+},
+{
+"start": 280.1,
+"end": 283.47,
+"text": "And are we talking about it because even the corporations"
+},
+{
+"start": 283.47,
+"end": 285.45,
+"text": "that we mentioned are global corporations,"
+},
+{
+"start": 285.45,
+"end": 288.17,
+"text": "and so what are we talking about here?"
+},
+{
+"start": 288.17,
+"end": 289.52,
+"text": "And, of course,"
+},
+{
+"start": 289.52,
+"end": 294.02,
+"text": "here at AXSChat we talk a lot about these issues, technology,"
+},
+{
+"start": 294.02,
+"end": 296.43,
+"text": "but empowerment of people with disabilities,"
+},
+{
+"start": 296.43,
+"end": 301.42,
+"text": "and we know that as we age more of us acquire disabilities."
+},
+{
+"start": 301.42,
+"end": 305.62,
+"text": "As a matter of fact, our AARP here in the United States,"
+},
+{
+"start": 306.2,
+"end": 311.94,
+"text": "I read a study years ago that said over the age of 65 46"
+},
+{
+"start": 311.94,
+"end": 313.57,
+"text": "% of Americans will have disabilities."
+},
+{
+"start": 313.57,
+"end": 317.04,
+"text": "So, the two issues really meld together,"
+},
+{
+"start": 317.04,
+"end": 319.13,
+"text": "and of course when you talk about ageism,"
+},
+{
+"start": 319.13,
+"end": 321.35,
+"text": "just like when you're talking about disabilities"
+},
+{
+"start": 321.35,
+"end": 324.45,
+"text": "you have all of these other diversity groups"
+},
+{
+"start": 324.45,
+"end": 327.94,
+"text": "that go across, you know, we all age hopefully,"
+},
+{
+"start": 330.12,
+"end": 334.88,
+"text": "but, you know, women do, men do, people of gender preference,"
+},
+{
+"start": 334.88,
+"end": 336.28,
+"text": "all, you know,"
+},
+{
+"start": 336.28,
+"end": 339.53,
+"text": "religious, all of the other diversities go into this."
+},
+{
+"start": 339.53,
+"end": 341.89,
+"text": "So, can we just for a moment"
+},
+{
+"start": 341.89,
+"end": 347.55,
+"text": "sort of talk about the age that we're talking about."
+},
+{
+"start": 347.55,
+"end": 351.27,
+"text": "I'm a baby boomer and so I assume I'm in there,"
+},
+{
+"start": 351.27,
+"end": 354.49,
+"text": "but I just thought they'd round that before."
+},
+{
+"start": 354.49,
+"end": 358.84,
+"text": ">> Yeah. Sure. Sure. So, for the purposes of this research,"
+},
+{
+"start": 360.43,
+"end": 363.75,
+"text": "we looked at the workforce in terms of Millennials"
+},
+{
+"start": 363.75,
+"end": 368.05,
+"text": "born between '82 and '95, Gen Xers --"
+},
+{
+"start": 368.05,
+"end": 371.57,
+"text": "1965 to 1981,"
+},
+{
+"start": 371.57,
+"end": 376.05,
+"text": "and then baby boomers -- 1946 to 1964."
+},
+{
+"start": 376.05,
+"end": 380.81,
+"text": "I'm actually, I think I'm called the forgotten few."
+},
+{
+"start": 380.81,
+"end": 382.99,
+"text": "I'm 73."
+},
+{
+"start": 382.99,
+"end": 386.0,
+"text": "So, you know, I'm really on the outer reach of."
+},
+{
+"start": 386.0,
+"end": 388.47,
+"text": ">> Congratulations. How fun. >> What is it?"
+},
+{
+"start": 388.47,
+"end": 391.49,
+"text": "Why is it that people say congratulations?"
+},
+{
+"start": 391.49,
+"end": 394.41,
+"text": ">> Because 73 is a cool age."
+},
+{
+"start": 394.41,
+"end": 398.11,
+"text": "I'm not there yet but I'm looking forward to it, so."
+},
+{
+"start": 398.11,
+"end": 400.8,
+"text": ">> Yeah. Yeah. I just couldn't stay retired."
+},
+{
+"start": 400.8,
+"end": 404.24,
+"text": "I retired at 70 and, you know, I have always loved what I did,"
+},
+{
+"start": 404.24,
+"end": 407.56,
+"text": "so I now work part-time and I'm really enjoying it,"
+},
+{
+"start": 407.56,
+"end": 412.06,
+"text": "but anyway, so, you know, for the purposes of this report,"
+},
+{
+"start": 413.03,
+"end": 417.24,
+"text": "interestingly ageism"
+},
+{
+"start": 417.24,
+"end": 420.96,
+"text": "is considered for age 40 and above."
+},
+{
+"start": 420.96,
+"end": 423.19,
+"text": ">> Wow. >> Now, I think that's--"
+},
+{
+"start": 423.19,
+"end": 425.44,
+"text": ">> [Inaudible]"
+},
+{
+"start": 425.44,
+"end": 428.98,
+"text": ">> So, we're all in there. A lot of us are in there."
+},
+{
+"start": 428.98,
+"end": 431.03,
+"text": "But we actually did look at Millennials"
+},
+{
+"start": 431.03,
+"end": 432.59,
+"text": "versus Gen Xers"
+},
+{
+"start": 432.59,
+"end": 433.83,
+"text": "versus Baby Boomers."
+},
+{
+"start": 434.92,
+"end": 436.92,
+"text": ">> Thank you. Neil?"
+},
+{
+"start": 439.1,
+"end": 440.53,
+"text": ">> Within my own organisation"
+},
+{
+"start": 440.53,
+"end": 442.96,
+"text": "we've got five generations in the workforce,"
+},
+{
+"start": 444.06,
+"end": 446.59,
+"text": "and one of our previous guests"
+},
+{
+"start": 448.0,
+"end": 451.41,
+"text": "actually had some similar statistics."
+},
+{
+"start": 451.41,
+"end": 453.98,
+"text": "We've said that really discrimination"
+},
+{
+"start": 453.98,
+"end": 455.64,
+"text": "cuts in around age 43."
+},
+{
+"start": 456.66,
+"end": 458.79,
+"text": ">> Wow. >> So,"
+},
+{
+"start": 458.79,
+"end": 460.42,
+"text": "I'm still in that bracket,"
+},
+{
+"start": 461.48,
+"end": 466.74,
+"text": "so it's interesting for me that it happens so early"
+},
+{
+"start": 468.02,
+"end": 470.2,
+"text": "because in many ways you think, you know,"
+},
+{
+"start": 470.77,
+"end": 474.16,
+"text": "in your 40s you think about the execs."
+},
+{
+"start": 474.97,
+"end": 476.4,
+"text": "They're all in their 40s and 50s."
+},
+{
+"start": 476.4,
+"end": 478.47,
+"text": "You think being in the prime of their careers,"
+},
+{
+"start": 478.47,
+"end": 482.67,
+"text": "and yet you're saying that this is a blocker."
+},
+{
+"start": 482.67,
+"end": 486.03,
+"text": "Now, I'm curious because you were talking about Apple"
+},
+{
+"start": 486.03,
+"end": 488.32,
+"text": "and corporations that are developing software."
+},
+{
+"start": 488.32,
+"end": 489.61,
+"text": "Do you see there being a difference"
+},
+{
+"start": 489.61,
+"end": 494.5,
+"text": "between those kind of technology companies"
+},
+{
+"start": 494.5,
+"end": 497.91,
+"text": "and other maybe more traditional technology companies"
+},
+{
+"start": 497.91,
+"end": 500.81,
+"text": "that are not so much developing software"
+},
+{
+"start": 500.81,
+"end": 502.39,
+"text": "but delivering services?"
+},
+{
+"start": 502.39,
+"end": 504.8,
+"text": "Is there some kind of a split between the two?"
+},
+{
+"start": 504.8,
+"end": 507.46,
+"text": "Because certainly when I look and see these"
+},
+{
+"start": 508.17,
+"end": 509.5,
+"text": "and job applications"
+},
+{
+"start": 509.5,
+"end": 511.36,
+"text": "and adverts,"
+},
+{
+"start": 511.36,
+"end": 514.22,
+"text": "companies that are developing new software"
+},
+{
+"start": 514.97,
+"end": 517.23,
+"text": "are almost living on the assumption"
+},
+{
+"start": 518.38,
+"end": 520.07,
+"text": "they can only get innovation from the young."
+},
+{
+"start": 521.92,
+"end": 525.91,
+"text": ">> Yeah, well, like I said, so the tech industries --"
+},
+{
+"start": 525.91,
+"end": 529.95,
+"text": "the Apples, the Googles, the Facebook, the LinkedIns --"
+},
+{
+"start": 529.95,
+"end": 533.28,
+"text": "they're considered tech industries"
+},
+{
+"start": 533.28,
+"end": 534.79,
+"text": "and that's what we were looking at."
+},
+{
+"start": 534.79,
+"end": 536.92,
+"text": "Them compared to everybody else."
+},
+{
+"start": 536.92,
+"end": 539.64,
+"text": "So, yes. They are younger."
+},
+{
+"start": 539.64,
+"end": 542.12,
+"text": "An average of five years younger"
+},
+{
+"start": 542.86,
+"end": 545.82,
+"text": "for both the workforce in general and managers."
+},
+{
+"start": 546.36,
+"end": 550.04,
+"text": "So, the workforce in general, the average tech worker"
+},
+{
+"start": 550.04,
+"end": 551.44,
+"text": "is 38 years old"
+},
+{
+"start": 551.44,
+"end": 555.44,
+"text": "compared to 43 in all other industries,"
+},
+{
+"start": 555.44,
+"end": 559.64,
+"text": "and then for managers the average age is 42 years"
+},
+{
+"start": 559.64,
+"end": 564.95,
+"text": "compared to 47 for the non-tech industries."
+},
+{
+"start": 564.95,
+"end": 569.42,
+"text": "So, yes, you know, the tech industries are younger"
+},
+{
+"start": 570.09,
+"end": 571.32,
+"text": "and there is,"
+},
+{
+"start": 572.03,
+"end": 575.57,
+"text": "you know, systemic hiring practises"
+},
+{
+"start": 575.57,
+"end": 577.65,
+"text": "in place where they're, yeah,"
+},
+{
+"start": 577.65,
+"end": 579.59,
+"text": "I mean, a read a couple of days ago"
+},
+{
+"start": 581.27,
+"end": 584.76,
+"text": "the criticism of Facebook, Google, and LinkedIn"
+},
+{
+"start": 584.76,
+"end": 587.89,
+"text": "that they were actually posting job ads"
+},
+{
+"start": 588.76,
+"end": 593.66,
+"text": "where if you looked into why you were receiving them"
+},
+{
+"start": 595.1,
+"end": 597.8,
+"text": "because you're the age of 18 to 38"
+},
+{
+"start": 598.41,
+"end": 601.64,
+"text": "and this was an ad placed by Verizon, you know,"
+},
+{
+"start": 601.64,
+"end": 603.48,
+"text": "so specifically going after,"
+},
+{
+"start": 603.48,
+"end": 605.04,
+"text": "you know, a particular age group."
+},
+{
+"start": 605.04,
+"end": 607.69,
+"text": "Now, that ad has since been taken down,"
+},
+{
+"start": 608.72,
+"end": 610.67,
+"text": "you know, Facebook has come on,"
+},
+{
+"start": 610.67,
+"end": 612.45,
+"text": "you know, back and said, you know,"
+},
+{
+"start": 612.45,
+"end": 615.75,
+"text": "\"Look, your marketing efforts need to cover the breadth"
+},
+{
+"start": 616.73,
+"end": 619.02,
+"text": "of the potential workforce.\""
+},
+{
+"start": 620.42,
+"end": 625.21,
+"text": "You know, but ads online are about the same as,"
+},
+{
+"start": 625.21,
+"end": 628.72,
+"text": "you know, where you put your advertising in magazines"
+},
+{
+"start": 628.72,
+"end": 630.67,
+"text": "and, you know, if you're only putting your advertising"
+},
+{
+"start": 630.67,
+"end": 633.41,
+"text": "in a magazine that appeals to a younger workforce,"
+},
+{
+"start": 633.41,
+"end": 635.99,
+"text": "you know, why can't you do that online as well?"
+},
+{
+"start": 638.5,
+"end": 642.72,
+"text": ">> So, considering that today all companies,"
+},
+{
+"start": 642.72,
+"end": 645.87,
+"text": "they seem somehow say that they are proud in the way"
+},
+{
+"start": 645.87,
+"end": 648.38,
+"text": "how they use data in many different areas,"
+},
+{
+"start": 648.38,
+"end": 649.24,
+"text": "you know,"
+},
+{
+"start": 649.24,
+"end": 652.29,
+"text": "in the way how they improve customer for their customers,"
+},
+{
+"start": 652.95,
+"end": 655.43,
+"text": "in the way how they operate themselves."
+},
+{
+"start": 655.43,
+"end": 657.71,
+"text": "So, considering that we have all this data"
+},
+{
+"start": 657.71,
+"end": 660.63,
+"text": "about individual performance,"
+},
+{
+"start": 660.63,
+"end": 661.86,
+"text": "why do you think they are somehow"
+},
+{
+"start": 661.86,
+"end": 664.68,
+"text": "still ignoring this type of data"
+},
+{
+"start": 665.21,
+"end": 669.66,
+"text": "in order to be more successful as companies"
+},
+{
+"start": 669.66,
+"end": 672.66,
+"text": "and, you know, actually be more inclusive"
+},
+{
+"start": 673.88,
+"end": 675.94,
+"text": "in order to reflect the products"
+},
+{
+"start": 675.94,
+"end": 678.65,
+"text": "that they develop in the society that they are in?"
+},
+{
+"start": 678.65,
+"end": 681.06,
+"text": ">> Oh, I couldn't agree with you more."
+},
+{
+"start": 681.06,
+"end": 685.84,
+"text": "I mean, it seems to me that we need to have a workforce"
+},
+{
+"start": 685.84,
+"end": 688.94,
+"text": "that is reflective of our customer base."
+},
+{
+"start": 690.73,
+"end": 693.74,
+"text": "You know, I think about Facebook and Google and LinkedIn"
+},
+{
+"start": 694.28,
+"end": 696.41,
+"text": "and they have such young workforces"
+},
+{
+"start": 696.41,
+"end": 699.66,
+"text": "and yet their customers are equally"
+},
+{
+"start": 699.66,
+"end": 702.74,
+"text": "if not more distributed into older age"
+},
+{
+"start": 702.74,
+"end": 704.43,
+"text": "and I can't understand, you know,"
+},
+{
+"start": 704.43,
+"end": 706.39,
+"text": "why they don't have more reflective"
+},
+{
+"start": 707.14,
+"end": 709.86,
+"text": "of that older workforce,"
+},
+{
+"start": 709.86,
+"end": 713.84,
+"text": "I mean that older user base."
+},
+{
+"start": 715.35,
+"end": 718.61,
+"text": "At Visier, we actually really understand this,"
+},
+{
+"start": 719.13,
+"end": 722.21,
+"text": "that we deal with decision-makers that are older,"
+},
+{
+"start": 722.81,
+"end": 725.72,
+"text": "so we hire salespeople that are older,"
+},
+{
+"start": 725.72,
+"end": 729.33,
+"text": "you know, that are more copacetic with,"
+},
+{
+"start": 729.33,
+"end": 730.93,
+"text": "you know, a older workforce."
+},
+{
+"start": 731.64,
+"end": 733.89,
+"text": "The people who are implementing technology"
+},
+{
+"start": 733.89,
+"end": 735.44,
+"text": "in our customers are older."
+},
+{
+"start": 736.03,
+"end": 738.0,
+"text": "So, we look for solution consultants"
+},
+{
+"start": 738.0,
+"end": 739.83,
+"text": "that are older to really be,"
+},
+{
+"start": 740.48,
+"end": 743.07,
+"text": "you know, reflective of who we serve."
+},
+{
+"start": 743.73,
+"end": 745.79,
+"text": "I mean, and that's the way I think it should be,"
+},
+{
+"start": 745.79,
+"end": 748.82,
+"text": "but, you know, there's developer communities"
+},
+{
+"start": 748.82,
+"end": 752.12,
+"text": "in all these tech organisations and, you know,"
+},
+{
+"start": 752.12,
+"end": 755.24,
+"text": "and they're such a big part of the tech industry"
+},
+{
+"start": 756.11,
+"end": 757.87,
+"text": "and they bring the average age down."
+},
+{
+"start": 758.5,
+"end": 762.18,
+"text": ">> You know, I've spent all my weekend in an acaton"
+},
+{
+"start": 763.44,
+"end": 766.0,
+"text": "where I've met a lot of the people"
+},
+{
+"start": 766.0,
+"end": 767.74,
+"text": "that you were talking about."
+},
+{
+"start": 768.3,
+"end": 771.18,
+"text": "There's actually some older people here,"
+},
+{
+"start": 771.18,
+"end": 774.08,
+"text": "but the main group was on that age,"
+},
+{
+"start": 774.08,
+"end": 777.4,
+"text": "and then I look and observe the product"
+},
+{
+"start": 777.4,
+"end": 781.77,
+"text": "that they were trying to develop"
+},
+{
+"start": 781.77,
+"end": 785.6,
+"text": "and look at the level of maturity of the presentations,"
+},
+{
+"start": 785.6,
+"end": 787.24,
+"text": "and sometimes I have this feeling"
+},
+{
+"start": 787.24,
+"end": 792.29,
+"text": "that they should have asked more questions in relation"
+},
+{
+"start": 792.29,
+"end": 794.14,
+"text": "to the world that is around them,"
+},
+{
+"start": 795.41,
+"end": 796.99,
+"text": "and sometimes when they present"
+},
+{
+"start": 796.99,
+"end": 797.92,
+"text": "[inaudible]"
+},
+{
+"start": 797.92,
+"end": 800.78,
+"text": "they see the world in a very narrow perspective,"
+},
+{
+"start": 800.78,
+"end": 802.44,
+"text": "and there are a few things that they miss"
+},
+{
+"start": 803.59,
+"end": 807.44,
+"text": "regarding what they could actually deliver."
+},
+{
+"start": 808.58,
+"end": 815.43,
+"text": "What do you think that we talk about innovation and diversity,"
+},
+{
+"start": 815.43,
+"end": 818.13,
+"text": "and there are some studies that relate diversity to innovation."
+},
+{
+"start": 820.02,
+"end": 822.23,
+"text": "What do you think that these companies might be missing"
+},
+{
+"start": 822.23,
+"end": 825.77,
+"text": "by ignoring that age group?"
+},
+{
+"start": 825.77,
+"end": 827.31,
+"text": "How could that reflect in the way"
+},
+{
+"start": 827.31,
+"end": 829.09,
+"text": "how it can be more or less innovative?"
+},
+{
+"start": 830.71,
+"end": 832.71,
+"text": ">> Well, sure. I mean, the older workforce"
+},
+{
+"start": 832.71,
+"end": 835.56,
+"text": "is obviously more experience,"
+},
+{
+"start": 836.53,
+"end": 839.73,
+"text": "you know, I think that, you know,"
+},
+{
+"start": 839.73,
+"end": 843.52,
+"text": "we're always looking for people who have experience,"
+},
+{
+"start": 843.52,
+"end": 846.54,
+"text": "but it seems like employers also want them to be younger,"
+},
+{
+"start": 847.56,
+"end": 851.67,
+"text": "and instead you actually have to hire an older workforce"
+},
+{
+"start": 852.22,
+"end": 854.42,
+"text": "to have the experience that you're looking for."
+},
+{
+"start": 860.67,
+"end": 861.52,
+"text": ">> Debra? >> [Inaudible]"
+},
+{
+"start": 861.52,
+"end": 863.18,
+"text": ">> Oh, sorry. Go on, Antonio."
+},
+{
+"start": 863.18,
+"end": 868.07,
+"text": ">> So, you know, it's quite useful at work to have mentors."
+},
+{
+"start": 868.79,
+"end": 871.2,
+"text": "Do you think that the fact that they don't have people"
+},
+{
+"start": 871.2,
+"end": 872.59,
+"text": "with a certain age"
+},
+{
+"start": 872.59,
+"end": 873.9,
+"text": "can create a problem"
+},
+{
+"start": 873.9,
+"end": 876.57,
+"text": "in relation of having mentors in the workplace?"
+},
+{
+"start": 881.05,
+"end": 884.3,
+"text": ">> I'm sorry. I'm not sure I quite got the question."
+},
+{
+"start": 884.3,
+"end": 886.49,
+"text": ">> Was it in they have such a young workforce,"
+},
+{
+"start": 887.23,
+"end": 890.51,
+"text": "would that put a problem in terms of mentorship?"
+},
+{
+"start": 891.36,
+"end": 896.77,
+"text": ">> Of course. Of course. You know, when I joined Visier,"
+},
+{
+"start": 897.64,
+"end": 899.44,
+"text": "the head of development asked me"
+},
+{
+"start": 899.44,
+"end": 905.28,
+"text": "to mentor a younger person in our development group"
+},
+{
+"start": 905.28,
+"end": 908.64,
+"text": "that actually wanted to do some research."
+},
+{
+"start": 912.43,
+"end": 914.73,
+"text": "I mean, they could've hired somebody"
+},
+{
+"start": 914.73,
+"end": 916.76,
+"text": "who is younger to do research,"
+},
+{
+"start": 916.76,
+"end": 919.11,
+"text": "but I've done it for a long time and I, you know,"
+},
+{
+"start": 919.11,
+"end": 920.49,
+"text": "know a lot about what I'm doing"
+},
+{
+"start": 920.49,
+"end": 923.75,
+"text": "so it was really, you know, a match made in heaven."
+},
+{
+"start": 924.87,
+"end": 927.27,
+"text": "You know, she does some things for me much faster"
+},
+{
+"start": 927.27,
+"end": 929.53,
+"text": "than I ever want to do,"
+},
+{
+"start": 929.53,
+"end": 931.46,
+"text": "and, you know, I've got a lot of experience,"
+},
+{
+"start": 931.46,
+"end": 933.09,
+"text": "a lot of connections and can,"
+},
+{
+"start": 933.09,
+"end": 936.32,
+"text": "you know, definitely make those introductions"
+},
+{
+"start": 936.32,
+"end": 940.84,
+"text": "and, you know, give her a little bit of the voice of experience,"
+},
+{
+"start": 940.84,
+"end": 943.84,
+"text": "and I think that's the same in any organisation."
+},
+{
+"start": 943.84,
+"end": 945.81,
+"text": "You've got older developers,"
+},
+{
+"start": 945.81,
+"end": 949.65,
+"text": "they've made mistakes in developing multiple times,"
+},
+{
+"start": 949.65,
+"end": 952.24,
+"text": "so they can tell their younger peers, you know,"
+},
+{
+"start": 952.24,
+"end": 955.81,
+"text": "what else they need to be doing"
+},
+{
+"start": 955.81,
+"end": 958.11,
+"text": "and give them the experience"
+},
+{
+"start": 958.11,
+"end": 960.33,
+"text": "that have from having made those mistakes,"
+},
+{
+"start": 960.33,
+"end": 962.58,
+"text": "and you just haven't made enough of those"
+},
+{
+"start": 962.58,
+"end": 964.0,
+"text": "if you're, you know, under 30."
+},
+{
+"start": 966.78,
+"end": 968.22,
+"text": ">> You know, I think that there are,"
+},
+{
+"start": 969.1,
+"end": 971.36,
+"text": "of course this a multidimensional problem,"
+},
+{
+"start": 971.94,
+"end": 976.72,
+"text": "and as somebody that has been in the workforce a long time myself"
+},
+{
+"start": 976.72,
+"end": 981.37,
+"text": "and I saw that ageism has always been a problem."
+},
+{
+"start": 981.37,
+"end": 983.76,
+"text": "I've talked about this before,"
+},
+{
+"start": 983.76,
+"end": 986.32,
+"text": "but I remember working with a woman."
+},
+{
+"start": 986.32,
+"end": 992.72,
+"text": "I was in the banking industry and she was married"
+},
+{
+"start": 992.72,
+"end": 994.69,
+"text": "but she had decided not to have children"
+},
+{
+"start": 994.69,
+"end": 997.56,
+"text": "and she had committed her life to this bank"
+},
+{
+"start": 997.56,
+"end": 1002.31,
+"text": "and at the age of 55 she was not ready to retire"
+},
+{
+"start": 1002.31,
+"end": 1005.08,
+"text": "and she was very smart and sound,"
+},
+{
+"start": 1005.08,
+"end": 1009.94,
+"text": "but I saw younger counterparts aggressively push her out,"
+},
+{
+"start": 1009.94,
+"end": 1011.97,
+"text": "and I remember watching it and thinking,"
+},
+{
+"start": 1012.69,
+"end": 1017.64,
+"text": "\"Wow. I see so many things wrong with that.\""
+},
+{
+"start": 1017.64,
+"end": 1023.44,
+"text": "But I think some of what's happening with ageism"
+},
+{
+"start": 1023.44,
+"end": 1026.38,
+"text": "is because of behaviours that maybe some of us"
+},
+{
+"start": 1026.38,
+"end": 1028.72,
+"text": "that now are experience ageism"
+},
+{
+"start": 1030.17,
+"end": 1031.53,
+"text": "maybe did whenever we were younger,"
+},
+{
+"start": 1031.53,
+"end": 1036.28,
+"text": "and all I'm saying is that I think it's time"
+},
+{
+"start": 1036.28,
+"end": 1039.71,
+"text": "for all of us to understand"
+},
+{
+"start": 1039.71,
+"end": 1041.78,
+"text": "that regardless of our age,"
+},
+{
+"start": 1041.78,
+"end": 1043.4,
+"text": "our gender, who we love,"
+},
+{
+"start": 1043.4,
+"end": 1044.95,
+"text": "once again, all the diversity things,"
+},
+{
+"start": 1044.95,
+"end": 1046.69,
+"text": "whether or not we have a disability,"
+},
+{
+"start": 1046.69,
+"end": 1051.08,
+"text": "that we are human beings that have, you know, value,"
+},
+{
+"start": 1051.08,
+"end": 1053.45,
+"text": "and it is, you know, I know we sort of,"
+},
+{
+"start": 1054.33,
+"end": 1057.04,
+"text": "you know, you were talking about mentoring and stuff,"
+},
+{
+"start": 1057.04,
+"end": 1061.42,
+"text": "but I have people that work with me"
+},
+{
+"start": 1061.42,
+"end": 1063.31,
+"text": "that are very young that have walked"
+},
+{
+"start": 1063.82,
+"end": 1065.41,
+"text": "very, very difficult lives"
+},
+{
+"start": 1065.41,
+"end": 1068.04,
+"text": "and things that in my world"
+},
+{
+"start": 1068.04,
+"end": 1070.06,
+"text": "I don't think somebody should have to walk"
+},
+{
+"start": 1070.06,
+"end": 1071.64,
+"text": "at the tender age of 24,"
+},
+{
+"start": 1071.64,
+"end": 1075.18,
+"text": "and so at 24 some of these people are more mature"
+},
+{
+"start": 1075.18,
+"end": 1078.64,
+"text": "than some of my friends that are in their 70s."
+},
+{
+"start": 1078.64,
+"end": 1081.55,
+"text": "And also I think another thing that we've learned as society"
+},
+{
+"start": 1081.55,
+"end": 1082.96,
+"text": "is that, you know,"
+},
+{
+"start": 1082.96,
+"end": 1084.74,
+"text": "you go and you work 'til you're 55"
+},
+{
+"start": 1084.74,
+"end": 1087.48,
+"text": "and then you retire and you go and you sit on the coach"
+},
+{
+"start": 1087.48,
+"end": 1089.97,
+"text": "and, you know, you watch television or whatever"
+},
+{
+"start": 1089.97,
+"end": 1091.08,
+"text": "[inaudible]"
+},
+{
+"start": 1091.08,
+"end": 1093.66,
+"text": "planned, and the baby boomers are like, \"Yeah, no, no, no."
+},
+{
+"start": 1093.66,
+"end": 1094.98,
+"text": "We're not going to do that.\""
+},
+{
+"start": 1094.98,
+"end": 1096.28,
+"text": "And older, as well."
+},
+{
+"start": 1096.88,
+"end": 1097.21,
+"text": ">> Right."
+},
+{
+"start": 1097.21,
+"end": 1099.82,
+"text": ">> We want to continue to contribute, right?"
+},
+{
+"start": 1100.59,
+"end": 1102.03,
+"text": "Go ahead."
+},
+{
+"start": 1102.03,
+"end": 1104.18,
+"text": ">> No, I was just going to say, I mean, not only do people"
+},
+{
+"start": 1104.18,
+"end": 1105.83,
+"text": "want to continue to contribute,"
+},
+{
+"start": 1105.83,
+"end": 1108.71,
+"text": "some of them, you know, need to continue to work."
+},
+{
+"start": 1108.71,
+"end": 1110.03,
+"text": "But a lot of them-- >> Right, right."
+},
+{
+"start": 1110.03,
+"end": 1112.89,
+"text": "Especially with the talent crisis that we have."
+},
+{
+"start": 1112.89,
+"end": 1115.69,
+"text": ">> Yeah. I mean, and with the talent crisis that we have."
+},
+{
+"start": 1116.26,
+"end": 1117.54,
+"text": ">> Correct, correct."
+},
+{
+"start": 1117.54,
+"end": 1119.73,
+"text": ">> Sorry if I interrupted and you said the same thing."
+},
+{
+"start": 1121.27,
+"end": 1127.05,
+"text": "It just seems like if one wants to continue to contribute,"
+},
+{
+"start": 1127.05,
+"end": 1128.99,
+"text": "they should be able at,"
+},
+{
+"start": 1128.99,
+"end": 1132.46,
+"text": "and yet there are hiring practises that are eliminating,"
+},
+{
+"start": 1133.84,
+"end": 1137.95,
+"text": "you know, the opportunity for older workers to get jobs."
+},
+{
+"start": 1137.95,
+"end": 1140.48,
+"text": "I'm sorry. I cut you off, Debra. Please, continue."
+},
+{
+"start": 1140.48,
+"end": 1142.03,
+"text": ">> No, no, no. No, no, no."
+},
+{
+"start": 1142.03,
+"end": 1144.5,
+"text": "No, because I think you bring up a really good point"
+},
+{
+"start": 1144.5,
+"end": 1146.79,
+"text": "because, you know, we're have a free flow conversation."
+},
+{
+"start": 1147.48,
+"end": 1151.17,
+"text": "But I think that, you know, I think that there's"
+},
+{
+"start": 1151.17,
+"end": 1153.08,
+"text": "a lot of reasons why we're here,"
+},
+{
+"start": 1153.08,
+"end": 1155.66,
+"text": "and some of it is obvious ageism,"
+},
+{
+"start": 1155.66,
+"end": 1158.83,
+"text": "and some of it is just misunderstandings of who we are"
+},
+{
+"start": 1158.83,
+"end": 1162.38,
+"text": "as individuals at different times and ages in our lives,"
+},
+{
+"start": 1162.38,
+"end": 1166.38,
+"text": "and so I think the opportunity now is instead of deciding"
+},
+{
+"start": 1166.38,
+"end": 1169.95,
+"text": "that somebody doesn't add value because --"
+},
+{
+"start": 1169.95,
+"end": 1171.25,
+"text": "I'll give you an example."
+},
+{
+"start": 1172.24,
+"end": 1177.45,
+"text": "I'm not hearing this as much, but I'm somebody in their 50s"
+},
+{
+"start": 1177.45,
+"end": 1179.01,
+"text": "that love social media,"
+},
+{
+"start": 1179.01,
+"end": 1181.02,
+"text": "and for years I've heard,"
+},
+{
+"start": 1181.02,
+"end": 1182.73,
+"text": "\"Oh, social media's only for young people.\""
+},
+{
+"start": 1182.73,
+"end": 1184.61,
+"text": "You're not hearing that as much and I remember"
+},
+{
+"start": 1184.61,
+"end": 1186.08,
+"text": "being at a conference"
+},
+{
+"start": 1186.08,
+"end": 1190.36,
+"text": "and this young woman in her early 20s stood up in a room"
+},
+{
+"start": 1190.36,
+"end": 1193.71,
+"text": "full of a lot of people around my age and she said,"
+},
+{
+"start": 1193.71,
+"end": 1195.0,
+"text": "\"Well, I know none of y'all understand"
+},
+{
+"start": 1195.0,
+"end": 1196.53,
+"text": "anything about social media,"
+},
+{
+"start": 1196.53,
+"end": 1198.36,
+"text": "so if you want to know something,"
+},
+{
+"start": 1198.36,
+"end": 1200.06,
+"text": "you know, just let me know.\""
+},
+{
+"start": 1200.06,
+"end": 1204.6,
+"text": "And I thought, well, in the first place, you know,"
+},
+{
+"start": 1204.6,
+"end": 1206.04,
+"text": "she had 50 followers"
+},
+{
+"start": 1206.04,
+"end": 1208.21,
+"text": "and so I didn't think she knew a lot about social media"
+},
+{
+"start": 1208.21,
+"end": 1211.39,
+"text": "but I think we have to stop judging each other"
+},
+{
+"start": 1211.39,
+"end": 1213.39,
+"text": "and deciding,"
+},
+{
+"start": 1215.64,
+"end": 1218.26,
+"text": "you know, we're not as valuable anymore because."
+},
+{
+"start": 1218.26,
+"end": 1219.97,
+"text": "Take your pick. Because you have a disability,"
+},
+{
+"start": 1219.97,
+"end": 1222.97,
+"text": "because, you know, you have red hair, you--right."
+},
+{
+"start": 1222.97,
+"end": 1224.33,
+"text": ">> Yeah, yeah. We need to [inaudible]"
+},
+{
+"start": 1224.33,
+"end": 1226.33,
+"text": "we need to know what each other can contribute"
+},
+{
+"start": 1226.33,
+"end": 1228.49,
+"text": "and be respectful at that."
+},
+{
+"start": 1229.64,
+"end": 1234.77,
+"text": ">> Yes, yes. And advertise [inaudible] places."
+},
+{
+"start": 1234.77,
+"end": 1237.25,
+"text": "It's fascinating 'cause all the marketing stuff is shifting"
+},
+{
+"start": 1237.25,
+"end": 1238.55,
+"text": "and changing, Lexy, right?"
+},
+{
+"start": 1238.55,
+"end": 1240.95,
+"text": ">> Right, right. >> So, how do we do it?"
+},
+{
+"start": 1240.95,
+"end": 1243.84,
+"text": "Yeah. And I know Neil wants to weigh in, so let me."
+},
+{
+"start": 1245.43,
+"end": 1250.68,
+"text": ">> I think Lexy had one final point first, did you not?"
+},
+{
+"start": 1251.83,
+"end": 1253.82,
+"text": ">> No, go ahead Neil. >> Okay."
+},
+{
+"start": 1253.82,
+"end": 1255.08,
+"text": "So, I mean, the thing"
+},
+{
+"start": 1255.08,
+"end": 1257.38,
+"text": "that Debra was saying about the social media,"
+},
+{
+"start": 1257.38,
+"end": 1258.58,
+"text": "that kind of attitude"
+},
+{
+"start": 1258.58,
+"end": 1261.96,
+"text": "is how we end up with multinational companies"
+},
+{
+"start": 1262.83,
+"end": 1265.11,
+"text": "having an intern running their social media"
+},
+{
+"start": 1265.11,
+"end": 1268.25,
+"text": "and causes some of the disasters"
+},
+{
+"start": 1268.25,
+"end": 1271.49,
+"text": "because they're not so socially-aware, you know?"
+},
+{
+"start": 1271.49,
+"end": 1274.03,
+"text": "They know how to [inaudible]"
+},
+{
+"start": 1274.03,
+"end": 1276.28,
+"text": "but they don't understand the bigger picture."
+},
+{
+"start": 1277.46,
+"end": 1279.94,
+"text": "Now, not every intern's going to be terrible,"
+},
+{
+"start": 1279.94,
+"end": 1286.52,
+"text": "but essentially people have these preconceptions about,"
+},
+{
+"start": 1286.52,
+"end": 1288.64,
+"text": "you know, which role should be fulfilled by youth"
+},
+{
+"start": 1288.64,
+"end": 1289.86,
+"text": "and technology, et cetera."
+},
+{
+"start": 1290.39,
+"end": 1293.38,
+"text": "But what we've got to remember is that software"
+},
+{
+"start": 1293.92,
+"end": 1295.89,
+"text": "has been around for a long time now."
+},
+{
+"start": 1295.89,
+"end": 1298.48,
+"text": "The people that are these older generations"
+},
+{
+"start": 1298.48,
+"end": 1301.69,
+"text": "actually have been programming software."
+},
+{
+"start": 1302.38,
+"end": 1303.77,
+"text": "It's not like,"
+},
+{
+"start": 1303.77,
+"end": 1306.3,
+"text": "so, I can understand how the prejudice came to be"
+},
+{
+"start": 1306.93,
+"end": 1310.2,
+"text": "because originally there was no software programming industry"
+},
+{
+"start": 1310.2,
+"end": 1312.02,
+"text": "and so you needed to be young"
+},
+{
+"start": 1312.02,
+"end": 1315.34,
+"text": "because it was a new industry and the pioneers were all young,"
+},
+{
+"start": 1315.34,
+"end": 1317.96,
+"text": "but they're now all old guys, you know?"
+},
+{
+"start": 1317.96,
+"end": 1319.15,
+"text": "They're all the older people."
+},
+{
+"start": 1319.15,
+"end": 1321.32,
+"text": "They're the people that were programming,"
+},
+{
+"start": 1321.32,
+"end": 1325.63,
+"text": "you know, the first operating systems,"
+},
+{
+"start": 1325.63,
+"end": 1326.88,
+"text": "the first banking systems,"
+},
+{
+"start": 1326.88,
+"end": 1329.46,
+"text": "and everything else are absolutely,"
+},
+{
+"start": 1329.46,
+"end": 1333.04,
+"text": "you know, at the later stages of their careers,"
+},
+{
+"start": 1333.04,
+"end": 1338.66,
+"text": "and so therefore the need to be young to do software,"
+},
+{
+"start": 1338.66,
+"end": 1341.1,
+"text": "to really get it, is no longer there."
+},
+{
+"start": 1343.75,
+"end": 1346.97,
+"text": ">> I started programming in the '60s, you know,"
+},
+{
+"start": 1346.97,
+"end": 1351.14,
+"text": "and I worked in tech industries for I guess over 50 years now."
+},
+{
+"start": 1352.17,
+"end": 1358.57,
+"text": "I think that there is criticism against older people"
+},
+{
+"start": 1358.57,
+"end": 1362.82,
+"text": "not being able to kind of keep up with new technology."
+},
+{
+"start": 1363.63,
+"end": 1365.21,
+"text": "But, you know, I just keep seeing"
+},
+{
+"start": 1365.21,
+"end": 1367.15,
+"text": "that not really being true,"
+},
+{
+"start": 1368.25,
+"end": 1369.64,
+"text": "you know, I think to the extent"
+},
+{
+"start": 1369.64,
+"end": 1372.66,
+"text": "that people are passionate about what they do."
+},
+{
+"start": 1372.66,
+"end": 1377.28,
+"text": "They just keep learning and, you know, that's older people."
+},
+{
+"start": 1377.81,
+"end": 1379.44,
+"text": "I don't know how much more time we have here,"
+},
+{
+"start": 1379.44,
+"end": 1380.75,
+"text": "but there are a couple things"
+},
+{
+"start": 1380.75,
+"end": 1386.89,
+"text": "I'd like to say about a organisation like ours"
+},
+{
+"start": 1386.89,
+"end": 1389.24,
+"text": "that has analytic solutions"
+},
+{
+"start": 1390.1,
+"end": 1393.46,
+"text": "and the importance of organisations being able to,"
+},
+{
+"start": 1394.06,
+"end": 1400.17,
+"text": "you know, assess whether or not they have age equity issues."
+},
+{
+"start": 1401.03,
+"end": 1405.88,
+"text": "Analytics is an important aspect"
+},
+{
+"start": 1405.88,
+"end": 1407.6,
+"text": "of any organisations"
+},
+{
+"start": 1407.6,
+"end": 1409.09,
+"text": "operations these days,"
+},
+{
+"start": 1409.61,
+"end": 1410.9,
+"text": "you know, to see if you could,"
+},
+{
+"start": 1410.9,
+"end": 1414.28,
+"text": "you know, potentially be at risk for lawsuits,"
+},
+{
+"start": 1415.7,
+"end": 1417.67,
+"text": "and then, you know, I think it's also important"
+},
+{
+"start": 1417.67,
+"end": 1420.56,
+"text": "that we not only just look at,"
+},
+{
+"start": 1421.21,
+"end": 1424.72,
+"text": "you know, our workforce in the aggregate and what the age is,"
+},
+{
+"start": 1425.49,
+"end": 1429.52,
+"text": "but look more deeply into how are our teams comprised,"
+},
+{
+"start": 1429.52,
+"end": 1433.05,
+"text": "you know? Do we have age equity, gender equity,"
+},
+{
+"start": 1433.05,
+"end": 1435.14,
+"text": "you know, ethnicity equity?"
+},
+{
+"start": 1436.47,
+"end": 1440.42,
+"text": "Our teams as well as, you know, as the aggregate level,"
+},
+{
+"start": 1440.42,
+"end": 1443.58,
+"text": "because, you know, there's a lot of evidence that diversity"
+},
+{
+"start": 1443.58,
+"end": 1446.92,
+"text": "really leads to higher financial performance."
+},
+{
+"start": 1447.68,
+"end": 1451.77,
+"text": ">> Yeah. I think that whilst maybe"
+},
+{
+"start": 1451.77,
+"end": 1455.52,
+"text": "in certain other geographical locations"
+},
+{
+"start": 1455.52,
+"end": 1459.09,
+"text": "we're less likely to get litigious about this stuff,"
+},
+{
+"start": 1459.09,
+"end": 1463.66,
+"text": "there are still definitely quotas and tax penalties"
+},
+{
+"start": 1463.66,
+"end": 1468.8,
+"text": "for not meeting that diversity in the workforce."
+},
+{
+"start": 1468.8,
+"end": 1471.33,
+"text": "I also think that some of the things"
+},
+{
+"start": 1471.33,
+"end": 1472.75,
+"text": "that are happening now are quite interesting."
+},
+{
+"start": 1472.75,
+"end": 1476.69,
+"text": "So, for instance, people are having more than one career."
+},
+{
+"start": 1477.93,
+"end": 1481.23,
+"text": "So, one of the things that we've done recently is"
+},
+{
+"start": 1481.23,
+"end": 1483.85,
+"text": "we've been doing a lot in terms of apprenticeships"
+},
+{
+"start": 1485.0,
+"end": 1489.98,
+"text": "and we've removed age limits on apprenticeships."
+},
+{
+"start": 1489.98,
+"end": 1493.28,
+"text": "So, an apprenticeship is no longer something"
+},
+{
+"start": 1493.28,
+"end": 1495.05,
+"text": "for someone that's straight out of school."
+},
+{
+"start": 1495.57,
+"end": 1498.42,
+"text": "It's also applicable for someone that wants"
+},
+{
+"start": 1498.42,
+"end": 1500.26,
+"text": "to change their career and"
+},
+{
+"start": 1500.26,
+"end": 1500.83,
+"text": "[inaudible]"
+},
+{
+"start": 1500.83,
+"end": 1502.47,
+"text": "second career."
+},
+{
+"start": 1502.47,
+"end": 1504.16,
+"text": ">> I love that."
+},
+{
+"start": 1504.16,
+"end": 1505.62,
+"text": "One of the guys that I talked to"
+},
+{
+"start": 1505.62,
+"end": 1507.3,
+"text": "when we were developing this research"
+},
+{
+"start": 1507.3,
+"end": 1510.65,
+"text": "was a fellow who had been laid off at Hewlett-Packard"
+},
+{
+"start": 1510.65,
+"end": 1513.32,
+"text": "and he had a lot of trouble getting another job,"
+},
+{
+"start": 1513.32,
+"end": 1517.12,
+"text": "and he finally apprenticed with a beer maker,"
+},
+{
+"start": 1517.65,
+"end": 1520.05,
+"text": "and now he's opening his own brewery"
+},
+{
+"start": 1520.63,
+"end": 1524.52,
+"text": "and, you know, very happy as a craft brewer."
+},
+{
+"start": 1526.0,
+"end": 1529.34,
+"text": "I mean, we don't all get to apprentice in that environment,"
+},
+{
+"start": 1529.34,
+"end": 1531.36,
+"text": "but I think we should have that opportunity."
+},
+{
+"start": 1532.88,
+"end": 1534.39,
+"text": ">> I agree. That would be fun."
+},
+{
+"start": 1534.39,
+"end": 1536.95,
+"text": "The movie \"The Intern\" addressed this."
+},
+{
+"start": 1536.95,
+"end": 1539.07,
+"text": ">> I love that, yeah. >> I love that show, too."
+},
+{
+"start": 1539.07,
+"end": 1541.36,
+"text": "I think Dustin Hoffman, which is a favourite actor,"
+},
+{
+"start": 1541.97,
+"end": 1544.34,
+"text": "coming in and wearing a suit"
+},
+{
+"start": 1544.34,
+"end": 1546.62,
+"text": "and it just was beautifully done."
+},
+{
+"start": 1546.62,
+"end": 1549.08,
+"text": "It wasn't an insult to know"
+},
+{
+"start": 1549.08,
+"end": 1552.74,
+"text": "young--it was done very tastefully and--"
+},
+{
+"start": 1552.74,
+"end": 1556.21,
+"text": ">> Yeah. De Nero. >> Oh, I always do that."
+},
+{
+"start": 1556.21,
+"end": 1557.7,
+"text": "I always mix those two. And they're both"
+},
+{
+"start": 1557.7,
+"end": 1559.46,
+"text": "[inaudible] >> And Anne Hathaway. Yeah."
+},
+{
+"start": 1559.46,
+"end": 1562.56,
+"text": ">> And Anne Hathaway was so, you know,"
+},
+{
+"start": 1563.34,
+"end": 1565.0,
+"text": "I thought they did a beautiful job of"
+},
+{
+"start": 1565.0,
+"end": 1565.54,
+"text": "[inaudible]"
+},
+{
+"start": 1565.54,
+"end": 1566.93,
+"text": ">> You know, what that really showed"
+},
+{
+"start": 1566.93,
+"end": 1569.41,
+"text": "was how much we need each other."
+},
+{
+"start": 1569.41,
+"end": 1570.09,
+"text": ">> Yes. Yes."
+},
+{
+"start": 1570.09,
+"end": 1573.06,
+"text": ">> You know, she needed his wisdom,"
+},
+{
+"start": 1573.06,
+"end": 1576.56,
+"text": "his maturity, his experience so desperately."
+},
+{
+"start": 1577.35,
+"end": 1580.56,
+"text": ">> And telling her because all of his experience, Lexy,"
+},
+{
+"start": 1580.56,
+"end": 1582.74,
+"text": "that she was ready"
+},
+{
+"start": 1582.74,
+"end": 1585.0,
+"text": "and to stop doubting herself as a young woman"
+},
+{
+"start": 1585.0,
+"end": 1587.11,
+"text": "because others were telling her to."
+},
+{
+"start": 1587.11,
+"end": 1589.04,
+"text": "So, that goes back to the mentoring comment"
+},
+{
+"start": 1589.04,
+"end": 1591.11,
+"text": "that you and Antonio were talking about."
+},
+{
+"start": 1591.11,
+"end": 1596.66,
+"text": ">> I think it also--I'm sorry."
+},
+{
+"start": 1596.66,
+"end": 1601.02,
+"text": "It also comes back to something that I think happens as we age,"
+},
+{
+"start": 1601.68,
+"end": 1605.06,
+"text": "that we start to doubt ourselves, you know,"
+},
+{
+"start": 1606.02,
+"end": 1608.08,
+"text": "basically we're just seeing what we're good at"
+},
+{
+"start": 1608.08,
+"end": 1609.32,
+"text": "and what we're not good at."
+},
+{
+"start": 1609.32,
+"end": 1612.26,
+"text": "Sometimes we're asked to do things we're not good at,"
+},
+{
+"start": 1612.26,
+"end": 1614.63,
+"text": "and then we start doubting ourselves."
+},
+{
+"start": 1614.63,
+"end": 1617.36,
+"text": "You know, I have terrible spatial relationship"
+},
+{
+"start": 1618.04,
+"end": 1619.51,
+"text": "capability, you know?"
+},
+{
+"start": 1619.51,
+"end": 1622.63,
+"text": "Getting things to work on two screens is almost beyond me."
+},
+{
+"start": 1623.31,
+"end": 1624.73,
+"text": "It's just something I'm not good at."
+},
+{
+"start": 1624.73,
+"end": 1626.65,
+"text": "You know, so what? It doesn't mean I'm stupid."
+},
+{
+"start": 1626.65,
+"end": 1628.83,
+"text": "It doesn't mean I'm not a technology person."
+},
+{
+"start": 1628.83,
+"end": 1630.68,
+"text": "I just can't do that one thing."
+},
+{
+"start": 1631.21,
+"end": 1634.45,
+"text": "So, you know, why can't we partner with people"
+},
+{
+"start": 1634.45,
+"end": 1635.73,
+"text": "who maybe are good at that?"
+},
+{
+"start": 1636.78,
+"end": 1639.33,
+"text": ">> Right. And focus on our strengths."
+},
+{
+"start": 1639.33,
+"end": 1639.97,
+"text": ">> Exactly."
+},
+{
+"start": 1639.97,
+"end": 1642.12,
+"text": ">> So, Neil? >> Yeah."
+},
+{
+"start": 1642.12,
+"end": 1645.6,
+"text": "No, focusing on strengths is hugely important he says"
+},
+{
+"start": 1645.6,
+"end": 1647.77,
+"text": "trying to work out which screen he's meant to be looking at."
+},
+{
+"start": 1651.58,
+"end": 1655.77,
+"text": "I think it's been a really fascinating chat today."
+},
+{
+"start": 1656.32,
+"end": 1657.82,
+"text": "It's a topic that's going to continue"
+},
+{
+"start": 1657.82,
+"end": 1660.0,
+"text": "to be of great importance"
+},
+{
+"start": 1660.0,
+"end": 1661.22,
+"text": "for decades to come."
+},
+{
+"start": 1661.22,
+"end": 1664.83,
+"text": ">> I have a number of friends who head diversity programmes"
+},
+{
+"start": 1664.83,
+"end": 1667.36,
+"text": "at companies like Cisco and SAP,"
+},
+{
+"start": 1667.36,
+"end": 1671.26,
+"text": "and it's kind of next on their agenda, you know?"
+},
+{
+"start": 1671.26,
+"end": 1672.7,
+"text": ">> Yeah. >> Sorry."
+},
+{
+"start": 1672.7,
+"end": 1676.54,
+"text": ">> Well, it has to be because we, you know,"
+},
+{
+"start": 1678.41,
+"end": 1681.62,
+"text": "we're not going to have the pyramids like this"
+},
+{
+"start": 1681.62,
+"end": 1685.97,
+"text": "in terms of the population. It's inverted."
+},
+{
+"start": 1685.97,
+"end": 1691.79,
+"text": "But in 1960 there were two young people for every older person."
+},
+{
+"start": 1691.79,
+"end": 1694.15,
+"text": "By 2060 in Europe"
+},
+{
+"start": 1694.15,
+"end": 1697.4,
+"text": "it's going to be three elder people"
+},
+{
+"start": 1697.4,
+"end": 1698.7,
+"text": "for every young person."
+},
+{
+"start": 1698.7,
+"end": 1700.35,
+"text": "I hope I've got it the right way around."
+},
+{
+"start": 1700.35,
+"end": 1701.81,
+"text": "We can check on Eurostat,"
+},
+{
+"start": 1702.41,
+"end": 1704.53,
+"text": "but effectively the pyramid has been reversed."
+},
+{
+"start": 1704.53,
+"end": 1706.13,
+"text": "So, they're going to have to engage"
+},
+{
+"start": 1706.13,
+"end": 1708.16,
+"text": "with the older generations,"
+},
+{
+"start": 1708.16,
+"end": 1711.55,
+"text": "keep people working, keep people fit and healthy and engaged."
+},
+{
+"start": 1712.17,
+"end": 1713.8,
+"text": "My final point before we finish --"
+},
+{
+"start": 1713.8,
+"end": 1715.15,
+"text": "and I do need to thank Barclay"
+},
+{
+"start": 1715.15,
+"end": 1718.07,
+"text": "for supporting as always with AXSChat --"
+},
+{
+"start": 1718.07,
+"end": 1722.62,
+"text": "is around the point that you made about technology"
+},
+{
+"start": 1724.06,
+"end": 1726.76,
+"text": "and that we feel that we've got to keep up all the time."
+},
+{
+"start": 1728.23,
+"end": 1731.21,
+"text": "What I hear actually from younger people"
+},
+{
+"start": 1731.21,
+"end": 1732.51,
+"text": "that I'm mentoring is actually,"
+},
+{
+"start": 1733.42,
+"end": 1735.66,
+"text": "they struggle with it, too, you know,"
+},
+{
+"start": 1735.66,
+"end": 1738.59,
+"text": "because actually the rate of change is so rapid."
+},
+{
+"start": 1738.59,
+"end": 1742.14,
+"text": "The proliferation of fragmentation of technologies"
+},
+{
+"start": 1742.14,
+"end": 1745.41,
+"text": "is so enormous that no one can do everything."
+},
+{
+"start": 1745.41,
+"end": 1749.79,
+"text": "I think that we just fear that we're being left behind"
+},
+{
+"start": 1749.79,
+"end": 1751.52,
+"text": "or that we're not good at something"
+},
+{
+"start": 1751.52,
+"end": 1753.67,
+"text": "because there's too much."
+},
+{
+"start": 1754.95,
+"end": 1757.29,
+"text": "And so we need to cut ourselves a bit of slack sometimes."
+},
+{
+"start": 1759.05,
+"end": 1760.96,
+"text": "If there's anything you want to say before we close,"
+},
+{
+"start": 1761.6,
+"end": 1763.12,
+"text": "I'll hand it to you. If not, we'll--"
+},
+{
+"start": 1764.65,
+"end": 1768.06,
+"text": ">> Yeah. I mean, if people are interested in the research that,"
+},
+{
+"start": 1768.06,
+"end": 1771.41,
+"text": "you know, really definitively looks at ageism"
+},
+{
+"start": 1771.41,
+"end": 1773.85,
+"text": "in the tech industry versus non,"
+},
+{
+"start": 1773.85,
+"end": 1776.96,
+"text": "we've got a research report. It's available for free."
+},
+{
+"start": 1776.96,
+"end": 1779.07,
+"text": "Please, you know, avail yourselves of it."
+},
+{
+"start": 1779.07,
+"end": 1780.35,
+"text": ">> Okay. Oh, and what we will do"
+},
+{
+"start": 1780.35,
+"end": 1782.13,
+"text": "is we'll share that with our website."
+},
+{
+"start": 1782.66,
+"end": 1783.35,
+"text": "Yeah."
+},
+{
+"start": 1783.35,
+"end": 1786.77,
+"text": ">> And Lexy, I know that you had a presentation prepared."
+},
+{
+"start": 1786.77,
+"end": 1790.12,
+"text": "If you don't mind sharing that we could also"
+},
+{
+"start": 1790.12,
+"end": 1791.89,
+"text": "put a link to that on the website."
+},
+{
+"start": 1792.42,
+"end": 1794.31,
+"text": ">> Perfect. >> Definitely information"
+},
+{
+"start": 1794.31,
+"end": 1795.87,
+"text": "we're interested in. >> Yeah. Yeah."
+},
+{
+"start": 1795.87,
+"end": 1798.57,
+"text": ">> So, we appreciate it. >> And thank you for asking me."
+},
+{
+"start": 1798.57,
+"end": 1802.53,
+"text": "You know, this isn't my area of research."
+},
+{
+"start": 1802.53,
+"end": 1805.64,
+"text": "I think they made me the poster child for this particular report"
+},
+{
+"start": 1805.64,
+"end": 1812.38,
+"text": "because I'm older but, you know, these are worldwide problems,"
+},
+{
+"start": 1812.91,
+"end": 1814.92,
+"text": "and we have a database,"
+},
+{
+"start": 1814.92,
+"end": 1818.39,
+"text": "you know, that has organisations that are worldwide."
+},
+{
+"start": 1818.39,
+"end": 1821.25,
+"text": "So, it's been really interesting to see, you know,"
+},
+{
+"start": 1821.25,
+"end": 1824.51,
+"text": "that this is a problem worldwide,"
+},
+{
+"start": 1825.01,
+"end": 1828.55,
+"text": "and I don't know if it has the same legal ramifications in,"
+},
+{
+"start": 1828.55,
+"end": 1830.32,
+"text": "you know, your countries,"
+},
+{
+"start": 1830.32,
+"end": 1831.97,
+"text": "but it certainly does in the United States,"
+},
+{
+"start": 1831.97,
+"end": 1833.5,
+"text": "and something we need to address,"
+},
+{
+"start": 1833.5,
+"end": 1836.13,
+"text": "and besides, you know, diverse teams outperform."
+},
+{
+"start": 1836.65,
+"end": 1840.06,
+"text": ">> Yeah. Absolutely. Yes. And the laws do,"
+},
+{
+"start": 1840.06,
+"end": 1842.13,
+"text": "you know, the laws in theory"
+},
+{
+"start": 1842.13,
+"end": 1844.87,
+"text": "do protect people from this kind of discrimination,"
+},
+{
+"start": 1844.87,
+"end": 1845.79,
+"text": "but it still happens anyway."
+},
+{
+"start": 1845.79,
+"end": 1848.04,
+"text": ">> Right, right, right. >> Thank you so much, Lexy."
+},
+{
+"start": 1848.04,
+"end": 1849.01,
+"text": "It's been a real pleasure."
+},
+{
+"start": 1849.01,
+"end": 1850.92,
+"text": ">> Yeah. Thank you."
+},
+{
+"start": 1850.92,
+"end": 1851.54,
+"text": ">> Thank you. >> Bye."
+},
+{
+"start": 1851.54,
+"end": 1852.04,
+"text": ">> Bye-bye."
+}
+]
+}

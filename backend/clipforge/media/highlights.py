@@ -17,12 +17,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..providers.base import ChatMessage, NoProviderAvailable
 from ..providers.embeddings import get_embedder
 from ..providers.hub import TaskSpec, hub
 from ..security.untrusted import GUARD_INSTRUCTION, fence, injection_signals
+from . import clip_prompt
+from . import lang_markers as lm
 from . import textutils as tu
 
 log = logging.getLogger(__name__)
@@ -71,6 +73,18 @@ class SelectionRequest:
     project_id: Any = None
     #: Topics the owner said they don't want (clips they rated 👎 "not my topic"): lowers relevance.
     avoid: list[str] = field(default_factory=list)
+    #: The transcript's language ("ur", "hi", "en"…; None: told by each sentence's script). 0.8.
+    language: str | None = None
+    #: "0.8": each sentence judged with its language's word lists (Urdu, Hindi, Roman Urdu as well as
+    #: English), stories count as hooks, words that need the screen and housekeeping count against a
+    #: clip. "0.7": English lists only, as before (Settings → Clips → *Smarter clip finder* off).
+    rules: str = "0.8"
+    #: With the AI review on and the 0.8 rules: how many of the best non-overlapping windows the AI rates
+    #: by the written rubric (Settings → Clips → *AI review candidates*). 0.7 rated 12 by its own prompt.
+    review_top: int = 30
+    #: The owner's own words for what to clip ("funny moments", "only the money clips", "sirf kahaniyan"),
+    #: read by media/clip_prompt.py with the 0.8 rules. A topic stays in ``focus``.
+    prompt: str | None = None
 
 
 @dataclass
@@ -105,13 +119,19 @@ def _span_values(times_values: list[tuple[float, Any]], start: float, end: float
 class _Index:
     """Precomputed per-sentence features so thousands of windows score fast."""
 
-    def __init__(self, words: list[dict], sigs: SourceSignals):
+    def __init__(self, words: list[dict], sigs: SourceSignals, *, language: str | None = None, rules: str = "0.7",
+                 prompt: str | None = None):
         self.words = words
         self.sents = tu.sentences(words)
         self.sigs = sigs
+        self.rules = rules
+        self.prompt = clip_prompt.parse(prompt) if rules == "0.8" else clip_prompt.ClipPrompt()
         docs = [s.text for s in self.sents]
-        self.idf = tu.idf_table(docs)
-        all_idf = [self.idf.get(t, 1.0) for d in docs for t in tu.content_words(d)]
+        # 0.8: each sentence's word lists from its language and script (an English sentence: 0.7's lists).
+        self.markers = [lm.for_sentence(language, d) if rules == "0.8" else lm.ENGLISH for d in docs]
+        self.content = [lm.content_words(d, m) for d, m in zip(docs, self.markers, strict=True)]
+        self.idf = tu.idf_table(docs) if all(m is lm.ENGLISH for m in self.markers) else _idf(self.content)
+        all_idf = [self.idf.get(t, 1.0) for words_ in self.content for t in words_]
         self.idf_lo, self.idf_hi = (np.percentile(all_idf, 10), np.percentile(all_idf, 90)) if all_idf else (1.0, 2.0)
         levels = np.asarray(sigs.levels_db or [0.0])
         voiced = levels[levels > np.percentile(levels, 15)] if levels.size > 4 else levels
@@ -122,38 +142,60 @@ class _Index:
         self.level_std = std if np.isfinite(std) and std > 0 else 1.0
         embedder = get_embedder()
         self.sent_vecs = np.asarray(embedder.embed(docs), dtype=np.float32) if docs else np.zeros((0, 356))
-        self.per_sentence = [self._sentence_features(s) for s in self.sents]
+        self.per_sentence = [self._sentence_features(k, s) for k, s in enumerate(self.sents)]
 
-    def _sentence_features(self, s: tu.Sentence) -> dict[str, Any]:
+    def _sentence_features(self, k: int, s: tu.Sentence) -> dict[str, Any]:
+        m = self.markers[k]  # lm.ENGLISH (0.7's lists) unless the 0.8 rules found another language
         span = self.words[s.first:s.last + 1]
         toks = tu.tokens(s.text)
-        content = tu.content_words(s.text)
-        core = tu.strip_discourse(s.text)
+        content = self.content[k]
+        core = lm.strip_discourse(s.text, m)
         first_tokens = tu.tokens(core)[:2]
         return {
             "n": len(span),
             "dur": max(0.01, s.end - s.start),
             "conf": float(np.mean([w.get("conf", 1.0) for w in span])) if span else 0.0,
-            "fillers": sum(1 for t in toks if t in tu.FILLERS),
+            "fillers": sum(1 for t in toks if t in m.fillers),
             "content": len(content),
             "idf": float(np.mean([self.idf.get(t, 1.0) for t in content])) if content else 0.0,
-            "emotion": max([tu.EMOTION.get(t, 0.0) for t in toks] or [0.0]),
-            "info": len(tu.INFO_MARKERS.findall(s.text)),
-            "numbers": len(tu.NUMBER_RE.findall(s.text)),
-            "question": s.text.rstrip().endswith("?"),
-            "hook_open": bool(tu.HOOK_OPENERS.search(core)),
-            "hook_words": sum(1 for t in toks if t in tu.HOOK_WORDS),
-            "conclusion": bool(tu.CONCLUSION_MARKERS.search(s.text)),
-            "dangling": (bool(first_tokens) and first_tokens[0] in tu.DANGLING_START) or bool(tu.CALLBACK_RE.search(s.text)),
-            "filler_start": bool(toks) and toks[0] in tu.START_FILLERS,
-            "cta": bool(tu.CTA_RE.search(s.text)),
-            "transition": bool(tu.TRANSITION_RE.search(s.text)),
+            "emotion": max([m.emotion.get(t, 0.0) for t in toks] or [0.0]),
+            "info": len(m.info_markers.findall(s.text)),
+            "numbers": len(m.numbers.findall(s.text)),
+            "question": s.text.rstrip().endswith(("?", "؟") if self.rules == "0.8" else "?"),
+            "hook_open": bool(m.hook_openers.search(core)),
+            "hook_words": sum(1 for t in toks if t in m.hook_words),
+            "conclusion": bool(m.conclusion_markers.search(s.text)),
+            "dangling": (bool(first_tokens) and first_tokens[0] in m.dangling_start) or bool(m.callback.search(s.text)),
+            "filler_start": bool(toks) and toks[0] in m.start_fillers,
+            "cta": bool(m.cta.search(s.text)),
+            "transition": bool(m.transition.search(s.text)),
+            # 0.8 (used only with rules "0.8"): a story starts, the screen is needed, housekeeping.
+            "story": bool(m.story.search(s.text)),
+            "screen": bool(m.screen.search(s.text)),
+            "housekeeping": bool(m.housekeeping.search(s.text)),
+            # 0.8 prompt clipping: what kind of moment the sentence belongs to (media/clip_prompt.py).
+            "humor": bool(m.humor.search(s.text)),
+            "narrative": bool(m.narrative.search(s.text)),
+            "advice": bool(m.advice.search(s.text)),
+            "opinion": bool(m.opinion.search(s.text)),
+            "fact": bool(m.fact.search(s.text)),
         }
 
     def levels_between(self, start: float, end: float) -> np.ndarray:
         w = self.sigs.level_window_s
         a, b = int(start / w), max(int(start / w) + 1, math.ceil(end / w))
         return np.asarray(self.sigs.levels_db[a:b] or [self.level_mean])
+
+
+def _idf(content: list[list[str]]) -> dict[str, float]:
+    """tu.idf_table over already-chosen content words (each sentence's own language's)."""
+    from collections import Counter
+
+    df: Counter[str] = Counter()
+    for words in content:
+        df.update(set(words))
+    n = max(1, len(content))
+    return {term: math.log((1 + n) / (1 + count)) + 1.0 for term, count in df.items()}
 
 
 def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, interest_vecs, avoid_vecs=None) -> Candidate:
@@ -167,9 +209,16 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     wps = n_words / duration
     scores: dict[str, float] = {}
 
+    # 0.8 rubric (eval/clips/RUBRIC.md): the start of a story is a hook; a greeting or "my name is" is not;
+    # steps that need the screen and housekeeping can't stand alone in a Short.
+    rubric = idx.rules == "0.8"
+    story_open = rubric and (first["story"] or (len(feats) > 1 and feats[1]["story"]))
+    screen = sum(f["screen"] for f in feats) if rubric else 0
+    housekeeping = sum(f["housekeeping"] for f in feats) if rubric else 0
     scores["hook"] = _clip01(0.45 * first["hook_open"] + 0.15 * first["question"] + 0.15 * min(1.0, first["hook_words"] / 2)
                              + 0.10 * (first["numbers"] > 0) + 0.15 * (first["n"] <= 14)
-                             - 0.45 * first["filler_start"] - 0.30 * first["dangling"])
+                             - 0.45 * first["filler_start"] - 0.30 * first["dangling"]
+                             + 0.35 * story_open - 0.45 * (rubric and first["housekeeping"]))
     filler_ratio = sum(f["fillers"] for f in feats) / max(1, n_words)
     wps_fit = math.exp(-((wps - 2.7) ** 2) / (2 * 0.8 ** 2))
     conf = float(np.average([f["conf"] for f in feats], weights=[f["n"] for f in feats]))
@@ -191,7 +240,7 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     density = sum(f["content"] for f in feats) / max(1, n_words)
     cta = sum(f["cta"] for f in feats)
     scores["information"] = _clip01(0.4 * min(1.0, info / 3) + 0.3 * min(1.0, density / 0.5) + 0.3 * min(1.0, numbers / 2)
-                                    - 0.35 * min(1, cta))
+                                    - 0.35 * min(1, cta) - 0.30 * min(1.0, screen / 2))
 
     last_pause = 0.0
     if idx.sents[j].last + 1 < len(idx.words):
@@ -202,7 +251,8 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     scores["completeness"] = _clip01(0.40 * (not first["dangling"] and not first["filler_start"]) + 0.20
                                      + 0.25 * any(f["conclusion"] for f in feats[-2:])
                                      + 0.15 * (last_pause >= 0.4 or j == len(idx.sents) - 1)
-                                     - 0.15 * long_gaps - 0.35 * topic_shift - 0.15 * feats[-1]["cta"])
+                                     - 0.15 * long_gaps - 0.35 * topic_shift - 0.15 * feats[-1]["cta"]
+                                     - 0.25 * min(1.0, screen / 2) - 0.20 * min(1, housekeeping))
 
     if idx.sigs.has_video and idx.sigs.visual:
         vis = [v for v in idx.sigs.visual if start <= v["t"] <= end]
@@ -248,6 +298,16 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     total = sum(weights[k] * scores[k] for k in SCORE_KEYS) / max(1e-9, sum(weights.values()))
     top = sorted(SCORE_KEYS, key=lambda k: weights[k] * scores[k], reverse=True)
     reasons = [REASONS[k] for k in top if scores[k] >= 0.6][:3]
+    extra: dict[str, Any] = {}
+    if idx.prompt.kinds:
+        # Prompt clipping (0.8): how well the window is what the owner asked for counts for half the score.
+        fits = kind_fits(feats, scores, reactions, info=info, numbers=numbers, story_open=story_open)
+        kind = max(idx.prompt.kinds, key=lambda k: fits[k])
+        fit = fits[kind]
+        total = (1 - PROMPT_SHARE) * total + PROMPT_SHARE * fit
+        extra = {"prompt_fit": round(fit, 3), "prompt_kind": kind}
+        if fit >= 0.5:
+            reasons = [f"Fits your request: {clip_prompt.LABELS[kind]}", *reasons][:3]
     return Candidate(
         first=i, last=j, start=start, end=end, text=text, hook=sents[0].text, scores={k: round(v, 3) for k, v in scores.items()},
         total=round(total, 4), reasons=reasons,
@@ -255,8 +315,43 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
                   "first_word": tu.tokens(sents[0].text)[:1], "question_hook": first["question"],
                   "number_in_hook": first["numbers"] > 0, "face_ratio": round(features_faces, 2),
                   "energy_z": round(energy_z, 2), "reactions": round(reaction, 2), "filler_ratio": round(filler_ratio, 3),
-                  "_vec": window_vec},
+                  **extra, "_vec": window_vec},
     )
+
+
+#: With a prompt ("funny moments"): the share of a clip's score that is how well it fits the request, and
+#: the fit a clip needs when the owner said "only".
+PROMPT_SHARE = 0.5
+ONLY_FIT = 0.45
+#: "Only the money clips": the AI review's rating (out of 10) a clip needs, or without the AI review its
+#: share of the best clip's score.
+BEST_RATING = 7.0
+BEST_SHARE = 0.9
+
+
+def kind_fits(feats: list[dict], scores: dict[str, float], reactions: list[dict], *, info: int, numbers: int,
+              story_open: bool) -> dict[str, float]:
+    """0-1: how much a window is each kind of moment (media/clip_prompt.py KINDS), from its sentences'
+    word lists and, when the audio was analysed, its laughter and applause."""
+    n = max(1, len(feats))
+
+    def count(key: str) -> int:
+        return sum(1 for f in feats if f[key])
+
+    laughter = max([e.get("laughter", 0.0) for e in reactions] or [0.0])
+    applause = max([max(e.get("applause", 0.0), e.get("cheering", 0.0)) for e in reactions] or [0.0])
+    humor = count("humor")
+    return {
+        "humor": _clip01(max(laughter, 0.6 * min(1.0, humor / 2) + (0.4 * scores["emotion"] if humor else 0.0))),
+        "story": _clip01(0.45 * story_open + 0.55 * min(1.0, count("narrative") / n / 0.4)),
+        "advice": _clip01(0.7 * min(1.0, count("advice") / 2) + 0.3 * min(1.0, info / 3)),
+        "insight": _clip01(0.4 * min(1.0, info / 3) + 0.3 * scores["novelty"]
+                           + 0.3 * any(f["conclusion"] for f in feats)),
+        "emotion": _clip01(max(scores["emotion"], applause)),
+        "opinion": _clip01(min(1.0, count("opinion") / 2)),
+        "fact": _clip01(0.5 * min(1.0, numbers / 2) + 0.5 * min(1.0, count("fact") / 1.5)),
+        "question-answer": 1.0 if feats[0]["question"] and n >= 3 else 0.0,
+    }
 
 
 def _overlap(a: Candidate, b: Candidate) -> float:
@@ -275,7 +370,7 @@ class Prepared:
 
 
 def prepare(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> Prepared:
-    idx = _Index(words, sigs)
+    idx = _Index(words, sigs, language=req.language, rules=req.rules, prompt=req.prompt)
     embedder = get_embedder()
     focus_vec = np.asarray(embedder.embed_one(req.focus), dtype=np.float32) if req.focus else None
     interest_vecs = np.asarray(embedder.embed(req.interests[:20]), dtype=np.float32) if req.interests else None
@@ -364,9 +459,10 @@ def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, m
 
 def validate_context(cand: Candidate, idx_sents: list[tu.Sentence], words: list[dict], req: SelectionRequest) -> Candidate:
     """Fix clips that open mid-thought by pulling in the preceding sentence when it fits."""
-    first_tok = tu.tokens(tu.strip_discourse(cand.hook))[:1]
-    callback = bool(tu.CALLBACK_RE.search(cand.hook))
-    if ((first_tok and first_tok[0] in tu.DANGLING_START) or callback) and cand.first > 0:
+    m = lm.for_sentence(req.language, cand.hook) if req.rules == "0.8" else lm.ENGLISH
+    first_tok = tu.tokens(lm.strip_discourse(cand.hook, m))[:1]
+    callback = bool(m.callback.search(cand.hook))
+    if ((first_tok and first_tok[0] in m.dangling_start) or callback) and cand.first > 0:
         prev = idx_sents[cand.first - 1]
         if cand.end - prev.start <= req.max_s:
             cand.adjusted.append(f"extended start to include context (“{prev.text[:60]}…”)")
@@ -395,6 +491,68 @@ class LLMRating(BaseModel):
 
 class LLMRatings(BaseModel):
     ratings: list[LLMRating]
+
+
+class RubricRating(BaseModel):
+    """One candidate rated by the written rubric (0.8): the six things that make a Short work."""
+
+    id: int
+    hook: float = Field(ge=0, le=10)
+    standalone: float = Field(ge=0, le=10)
+    payoff: float = Field(ge=0, le=10)
+    emotion: float = Field(ge=0, le=10)
+    novelty: float = Field(ge=0, le=10)
+    quotable: float = Field(ge=0, le=10)
+    #: Sentence numbers (from the listing) the clip should start and end on; null keeps them.
+    start: int | None = None
+    end: int | None = None
+    reason: str = Field("", max_length=160)
+    #: With an owner's request ("funny moments", a topic): how well the clip is what they asked for.
+    fit: float | None = Field(None, ge=0, le=10)
+
+    @field_validator("hook", "standalone", "payoff", "emotion", "novelty", "quotable", "fit", mode="before")
+    @classmethod
+    def _clamp(cls, value: Any) -> Any:
+        """A rating a little outside 0-10 (an 11, a -1) is kept at the edge instead of losing the batch."""
+        if value is None:
+            return None
+        try:
+            return min(10.0, max(0.0, float(value)))
+        except (TypeError, ValueError):
+            return value
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _short(cls, value: Any) -> Any:
+        return value[:160] if isinstance(value, str) else ("" if value is None else value)
+
+
+class RubricRatings(BaseModel):
+    ratings: list[RubricRating]
+
+
+#: The written rubric (0.8; the same one the evaluation's good moments were marked by, eval/clips/RUBRIC.md).
+RUBRIC = ("Rate each numbered candidate 0-10 on: hook (do its first seconds grab attention: a question, a bold "
+          "or surprising claim, a striking fact or number, the start of a story, a joke's setup, strong emotion); "
+          "standalone (does it make sense to someone who has not seen the rest: no unexplained 'as I said' or "
+          "'this one', no slides or screens they can't see); payoff (does it deliver what its opening sets up: "
+          "an answer, a punchline, a lesson, a result, a reveal); emotion (humour, laughter, anger, joy, "
+          "tension, a moving moment); novelty (surprising or new, not generic); quotable (a line people would "
+          "repeat or share). Greetings, introductions, subscribe or like calls, sponsor reads, housekeeping, "
+          "moving on to the next topic, Q&A logistics and steps that need the screen are not Shorts: rate "
+          "those low on everything.")
+#: How the rubric's six ratings make one 0-10 rating.
+RUBRIC_WEIGHTS = {"hook": 0.25, "standalone": 0.25, "payoff": 0.20, "emotion": 0.10, "novelty": 0.10, "quotable": 0.10}
+#: How many candidates go in one request (small local models keep up with about ten), and the AI
+#: rating's share of the total.
+REVIEW_BATCH = 10
+REVIEW_SHARE = 0.5
+
+
+def rubric_score(rating: RubricRating) -> float:
+    """The rubric's ratings as one 0-10 rating; with an owner's request, its fit counts for 40%."""
+    score = min(10.0, sum(weight * getattr(rating, key) for key, weight in RUBRIC_WEIGHTS.items()))
+    return score if rating.fit is None else 0.6 * score + 0.4 * rating.fit
 
 
 #: Sentences shown before/after each candidate so the model can see missing setup or payoff.
@@ -460,6 +618,90 @@ def apply_boundaries(prep: Prepared, cand: Candidate, rating: LLMRating, req: Se
     moved.adjusted = [*cand.adjusted, "AI second look: " + ", ".join(notes)]
     moved.features["original_sentences"] = [cand.first, cand.last]
     return moved
+
+
+def rubric_messages(batch: list[Candidate], req: SelectionRequest, prep: Prepared) -> tuple[list[ChatMessage], str]:
+    """The AI review's request for one batch: the rubric, the owner's house rules and the candidates
+    (transcript text fenced as data). Returns the messages and the house-rules block used."""
+    from .. import skills
+
+    listing = "\n\n".join(_listing(prep.idx, c, n)[0] for n, c in enumerate(batch))
+    signals = injection_signals(listing)
+    if signals:
+        log.warning("Transcript contains instruction-like text (treated as data): %s", signals[:3])
+    task_text = ("You are a senior short-form video editor choosing Shorts from a longer recording. Each "
+                 "numbered candidate is shown sentence by sentence ('>' marks sentences inside the clip; tags "
+                 "in brackets are measured from the audio). " + RUBRIC + " If the clip opens mid-thought, "
+                 "misses the question it answers, or stops before the payoff, set start and/or end to the "
+                 "sentence numbers that fix it (only numbers in the allowed range; null to keep). Give a "
+                 "reason of at most 12 words. ")
+    asked = prep.idx.prompt
+    wants = " ".join(x for x in (asked.describe() if asked else "", f"about {req.focus}" if req.focus else "") if x)
+    fit = ', "fit": 0' if wants else ""
+    if wants:
+        task_text += ("The owner asked for particular clips (given below): also rate fit 0-10, how well the clip is "
+                      "what they asked for. ")
+    task_text += ("Answer with compact JSON only (no line breaks or indentation), one entry per candidate, in this "
+                  "shape: {\"ratings\":[{\"id\":0,\"hook\":0,\"standalone\":0,\"payoff\":0,\"emotion\":0,"
+                  "\"novelty\":0,\"quotable\":0" + fit + ",\"start\":null,\"end\":null,\"reason\":\"...\"}]}. ")
+    house_rules = skills.prompt_block(f"{req.focus or ''} {listing[:3000]}", task="select")
+    messages = [
+        ChatMessage("system", task_text + house_rules + GUARD_INSTRUCTION),
+        ChatMessage("user", (f"The owner asked for: {wants}\n\n" if wants else "")
+                    + fence("transcript_candidates", listing)),
+    ]
+    return messages, house_rules
+
+
+def rubric_review(cands: list[Candidate], req: SelectionRequest, prep: Prepared) -> str | None:
+    """0.8 "AI review": the connected model rates the best ``req.review_top`` windows by the written
+    rubric, :data:`REVIEW_BATCH` per request, each shown with two sentences of context and audio cues; it
+    may move a clip's start and end within that context (validated as in 0.7). The rating is
+    :data:`REVIEW_SHARE` of the total. Batches the model can't answer keep their local scores."""
+    if not cands:
+        return None
+    from .. import skills
+    from ..config import get_settings
+
+    model = None
+    failures = 0
+    for at in range(0, len(cands), REVIEW_BATCH):
+        batch = cands[at:at + REVIEW_BATCH]
+        messages, house_rules = rubric_messages(batch, req, prep)
+        try:
+            parsed, result = hub.complete_json(
+                TaskSpec("clip_rubric", quality=2, temperature=0.1, max_tokens=140 * len(batch) + 300,
+                         timeout_s=600.0, cache_ttl_s=30 * 24 * 3600, job_id=req.job_id, project_id=req.project_id,
+                         max_providers=2, prefer_models=tuple(get_settings().editorial_models)),
+                messages, RubricRatings)
+        except NoProviderAvailable as exc:
+            log.info("AI review of clips %d-%d skipped: %s", at, at + len(batch) - 1, exc)
+            failures += 1
+            timed_out = any(a.get("error") == "timeout" for a in (exc.attempts or []))
+            if timed_out or failures >= 2:
+                # Nothing connected, a model too slow for this, or one that can't answer in this shape: the
+                # local ranking stands for the rest (a batch already rated keeps its rating).
+                break
+            continue
+        failures = 0
+        skills.used(house_rules)
+        model = result.model
+        by_id = {r.id: r for r in parsed.ratings}
+        for n, cand in enumerate(list(batch)):
+            rating = by_id.get(n)
+            if rating is None:
+                continue
+            moved = apply_boundaries(prep, cand, LLMRating(id=n, hook=rating.hook, standalone=rating.standalone,
+                                                           value=rating.novelty, overall=rubric_score(rating),
+                                                           start=rating.start, end=rating.end, title="",
+                                                           reason=rating.reason), req)
+            moved.llm = {**rating.model_dump(), "score": round(rubric_score(rating), 2)}
+            moved.total = round((1 - REVIEW_SHARE) * moved.total + REVIEW_SHARE * rubric_score(rating) / 10, 4)
+            moved.method = f"local_heuristic+rubric:{result.model}"
+            if rating.reason:
+                moved.reasons = [rating.reason[:160], *moved.reasons][:3]
+            cands[at + n] = moved
+    return model
 
 
 def llm_rerank(cands: list[Candidate], req: SelectionRequest, prep: Prepared | None = None) -> str | None:
@@ -535,13 +777,39 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
         return [], stats
     sents = tu.sentences(words)
     cands.sort(key=lambda c: c.total, reverse=True)
+    asked = prep.idx.prompt
+    if asked:
+        stats["prompt"] = asked.describe()
+    if asked.only and asked.kinds:
+        fitting = [c for c in cands if c.features.get("prompt_fit", 0.0) >= ONLY_FIT]
+        stats["prompt_fitting"] = len(fitting)
+        if fitting:
+            cands = fitting
+        else:
+            stats["prompt_note"] = f"Nothing in this video clearly fits “{asked.describe()}”, so these are the closest clips."
+    elif asked.only and req.focus:
+        fitting = [c for c in cands if c.scores.get("relevance", 0.0) >= ONLY_FIT]
+        stats["prompt_fitting"] = len(fitting)
+        if fitting:
+            cands = fitting
+        else:
+            stats["prompt_note"] = f"Nothing in this video is clearly about “{req.focus}”, so these are the closest clips."
     shortlist: list[Candidate] = []
+    review = req.llm_rerank and req.rules == "0.8"
+    wanted = max(req.count * 3, req.count + 4, req.review_top if review else 0)
     for cand in cands:
         if all(_overlap(cand, kept) < 0.3 for kept in shortlist):
             shortlist.append(cand)
-        if len(shortlist) >= max(req.count * 3, req.count + 4):
+        if len(shortlist) >= wanted:
             break
-    if req.llm_rerank:
+    if review:
+        reviewed = shortlist[:max(1, req.review_top)]
+        stats["llm_model"] = rubric_review(reviewed, req, prep)
+        shortlist = reviewed + shortlist[len(reviewed):]
+        shortlist.sort(key=lambda c: c.total, reverse=True)
+        stats["reviewed"] = len(reviewed) if stats["llm_model"] else 0
+        stats["boundaries_moved"] = sum(1 for c in reviewed if any(a.startswith("AI second look:") for a in c.adjusted))
+    elif req.llm_rerank:
         reviewed = shortlist[: min(12, max(req.count * 2, 6))]
         stats["llm_model"] = llm_rerank(reviewed, req, prep)
         shortlist = reviewed + shortlist[len(reviewed):]  # moved windows replace the originals
@@ -556,6 +824,19 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
         chosen.append(validate_context(cand, sents, words, req))
         if len(chosen) >= req.count:
             break
+    if asked.best and len(chosen) > 1:
+        # "Only the money clips": fewer, stronger clips. With the AI review, those it rated 7/10 or more;
+        # otherwise those within 10% of the best clip's score.
+        rated = [c for c in chosen if c.llm and c.llm.get("score") is not None]
+        if rated:
+            strong = [c for c in chosen if (c.llm or {}).get("score", 0.0) >= BEST_RATING]
+        else:
+            strong = [c for c in chosen if c.total >= BEST_SHARE * chosen[0].total]
+        strong = strong or chosen[:1]
+        if len(strong) < len(chosen):
+            stats["prompt_note"] = (f"Only the strongest: {len(strong)} of the {len(chosen)} best clips cleared the "
+                                    "bar, so I made those.")
+        chosen = strong
     for cand in chosen:
         cand.features.pop("_vec", None)
     for cand in shortlist:

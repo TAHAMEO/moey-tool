@@ -1,0 +1,474 @@
+{
+"id": "YoY88JJRHxA",
+"language": "en",
+"shard": "en000/00000000",
+"duration": 696.73,
+"source": "https://www.youtube.com/watch?v=YoY88JJRHxA",
+"segments": [
+{
+"start": 0.64,
+"end": 7.12,
+"text": "Now we know a little bit more about the best ways maybe to frame the message. But what about"
+},
+{
+"start": 7.12,
+"end": 15.68,
+"text": "if you had to advise on a whole national campaign on communicating AMR? This has actually been done"
+},
+{
+"start": 15.68,
+"end": 22.64,
+"text": "in Thailand. First of all, they started with to understand what the population knows or what"
+},
+{
+"start": 22.64,
+"end": 31.36,
+"text": "they do not know about AMR. Our next guest is from the Thai Ministry of Health and she has"
+},
+{
+"start": 31.36,
+"end": 37.36,
+"text": "developed a monitoring tool to keep the government informed about what the population actually knows."
+},
+{
+"start": 37.36,
+"end": 48.48,
+"text": "Please welcome Dr Hathairat Kosiyaporn. Hi, good evening from Thailand. And thank you for having"
+},
+{
+"start": 48.48,
+"end": 57.76,
+"text": "me here in this virtual conference. Today I will talk about lessons learnt from monitoring public"
+},
+{
+"start": 57.76,
+"end": 63.28,
+"text": "knowledge and awareness of antibiotic use and anti-microbial resistance in Thai population."
+},
+{
+"start": 64.0,
+"end": 73.36,
+"text": "It is a national household survey in 2017 and 2019, conducted by National Statistical Office and"
+},
+{
+"start": 73.36,
+"end": 77.04,
+"text": "International Health Policy Program, Ministry of Public Health, Thailand."
+},
+{
+"start": 79.28,
+"end": 84.96,
+"text": "Even though we put a lot of effort to improve awareness and understanding of AMR,"
+},
+{
+"start": 84.96,
+"end": 88.8,
+"text": "we don't know how this movement leads to behavioral change"
+},
+{
+"start": 88.8,
+"end": 93.28,
+"text": "and how we can use evidence to guide effective communication campaigns."
+},
+{
+"start": 93.28,
+"end": 100.4,
+"text": "I will focus more on how to maximize use of the evidence by going through the details of the"
+},
+{
+"start": 100.4,
+"end": 106.4,
+"text": "survey in terms of objective and methodology, key findings, limitation and lessons learnt."
+},
+{
+"start": 108.8,
+"end": 115.04,
+"text": "This study was designed to monitor one of the targets of national strategic plan on AMR in"
+},
+{
+"start": 115.04,
+"end": 121.44,
+"text": "Thailand, which aimed to increase 20 percent of public knowledge on AMR and awareness of"
+},
+{
+"start": 121.44,
+"end": 130.24,
+"text": "appropriate use of antimicrobial by 2021. We have conducted survey in 2017 and 2019 with the"
+},
+{
+"start": 130.24,
+"end": 136.96,
+"text": "same methodology. A stratified two-stage sampling was applied to direct area and then households."
+},
+{
+"start": 137.6,
+"end": 146.32,
+"text": "Among the selected households, nearly 28 000 adult members met the eligible criteria, which was age"
+},
+{
+"start": 146.32,
+"end": 153.6,
+"text": "of 15 or above, and a completion of face-to-face interview using a questionnaire. The questionnaire"
+},
+{
+"start": 153.6,
+"end": 159.76,
+"text": "was adapted from the WHO multi-country survey and AMR modules in Eurobarometer."
+},
+{
+"start": 161.68,
+"end": 168.24,
+"text": "There are five parts of key findings. First, antibiotic use, sources and indications."
+},
+{
+"start": 168.8,
+"end": 173.6,
+"text": "Second and third are knowledge and awareness of antibiotic use and AMR."
+},
+{
+"start": 174.16,
+"end": 180.64,
+"text": "Fourth, receiving public information, and the last, association between these variables"
+},
+{
+"start": 180.64,
+"end": 187.44,
+"text": "and demographic data of each gender, area of residence, education and wealth quintiles."
+},
+{
+"start": 188.0,
+"end": 192.56,
+"text": "The weighted analysis was applied and blowed up to total population."
+},
+{
+"start": 192.56,
+"end": 198.4,
+"text": "The knowledge and awareness score was summarized from six “true” or “false” statements and five"
+},
+{
+"start": 199.44,
+"end": 205.76,
+"text": "Likert scale of “agree” and “disagree” statements. We also identify the association"
+},
+{
+"start": 205.76,
+"end": 212.0,
+"text": "between variables by using multivariate logistic regression with cut-off"
+},
+{
+"start": 212.0,
+"end": 216.0,
+"text": "point for high level of knowledge and awareness score at more than 50 percent."
+},
+{
+"start": 219.44,
+"end": 226.24,
+"text": "Around six percent of respondents report use of antibiotics in the past month of survey date,"
+},
+{
+"start": 226.88,
+"end": 235.84,
+"text": "which reduced by 1.6 percent point change from 2017. About 10 percent were not sure about"
+},
+{
+"start": 235.84,
+"end": 241.6,
+"text": "taking antibiotics in the past month, and some might take medicine but not sure the medicine"
+},
+{
+"start": 241.6,
+"end": 249.04,
+"text": "they use were antibiotics. Among those who report antibiotic use, the vast majority of them"
+},
+{
+"start": 250.16,
+"end": 256.08,
+"text": "said that they obtained the last course of antibiotics from health care professionals."
+},
+{
+"start": 259.76,
+"end": 267.92,
+"text": "Around 15% of them used antibiotics inappropriately by indicating only symptoms and"
+},
+{
+"start": 267.92,
+"end": 275.76,
+"text": "said they did not have any reason specifically to use antibiotics. The most common indication to use"
+},
+{
+"start": 275.76,
+"end": 283.83,
+"text": "antibiotics were flu, common cold, sore throat and cough, which are related to respiratory diseases."
+},
+{
+"start": 285.68,
+"end": 293.04,
+"text": "For knowledge of antibiotic use and AMR, the first three statements are true, while the other three"
+},
+{
+"start": 293.04,
+"end": 299.92,
+"text": "are false statements. Nearly 70 percent of them give correct answer that unnecessary use"
+},
+{
+"start": 299.92,
+"end": 306.8,
+"text": "of antibiotics makes them become ineffective and stop taking antibiotics when taking full course"
+},
+{
+"start": 306.8,
+"end": 314.72,
+"text": "of them. About 30 to 40 percent of them give correct answer that taking antibiotics often"
+},
+{
+"start": 314.72,
+"end": 321.2,
+"text": "has side effects and antibiotics are equal to anti-inflammatory drugs. On the other hand,"
+},
+{
+"start": 321.2,
+"end": 327.84,
+"text": "only one-fourth of people get correct answer about antibiotics are effective against cold and flu,"
+},
+{
+"start": 327.84,
+"end": 335.36,
+"text": "and antibiotics kill viruses. So, overall, we found a slightly increasing trend from 2017 to"
+},
+{
+"start": 335.36,
+"end": 343.92,
+"text": "2019, except for a reduced proportion of those who might be confused about differentiating between"
+},
+{
+"start": 343.92,
+"end": 351.28,
+"text": "antibiotics and anti-inflammatory drugs. From six knowledge statements, the mean knowledge goal was"
+},
+{
+"start": 351.28,
+"end": 359.92,
+"text": "like 2.5 out of 6. For awareness of antibiotic use and AMR, the first three statements are the"
+},
+{
+"start": 359.92,
+"end": 365.36,
+"text": "positive statements, while the other two are the negative statements, which have a reverse point."
+},
+{
+"start": 365.92,
+"end": 372.96,
+"text": "More than three-fourths of people agree with the statement that people should use antibiotics only"
+},
+{
+"start": 372.96,
+"end": 379.84,
+"text": "when they are prescribed by a doctor or nurse. Antibiotic resistant is one of the"
+},
+{
+"start": 379.84,
+"end": 387.76,
+"text": "concern problems and they are worried about the impact of AMR on their health and families. In"
+},
+{
+"start": 388.48,
+"end": 397.68,
+"text": "contrast, nearly 30 percent agree to keep antibiotics and use them later for other illness."
+},
+{
+"start": 398.48,
+"end": 404.72,
+"text": "Around 80 percent agree that they are not at risk of getting antibiotic resistant infection"
+},
+{
+"start": 404.72,
+"end": 412.08,
+"text": "as long as they take antibiotics correctly even though this is not a true statement."
+},
+{
+"start": 412.96,
+"end": 423.12,
+"text": "From five awareness statements, the mean awareness score was 3.3 out of 5. Nearly 1 of respondents"
+},
+{
+"start": 423.12,
+"end": 431.36,
+"text": "recall receiving information about appropriate use of antibiotics and AMR in the last 12 months and"
+},
+{
+"start": 432.32,
+"end": 440.4,
+"text": "it increased by 3.6 percent from 2017. The most common source of information"
+},
+{
+"start": 440.4,
+"end": 447.52,
+"text": "was health professionals. The other sources, such as television, radio, close person, online media,"
+},
+{
+"start": 448.32,
+"end": 452.56,
+"text": "played a minor role, contributing to about 10 to 15 percent,"
+},
+{
+"start": 453.36,
+"end": 459.04,
+"text": "and press, such as newspapers, posters, leaflets, were less significant sources."
+},
+{
+"start": 461.12,
+"end": 466.4,
+"text": "For association between variables, those who graduate from universities"
+},
+{
+"start": 466.4,
+"end": 473.76,
+"text": "were 1.5 to 1.9 times more likely to access to information, have higher knowledge and"
+},
+{
+"start": 476.8,
+"end": 486.56,
+"text": "awareness, compared to uneducated. Those who were in the wealthiest quintile were 2.2 to 3.3 times"
+},
+{
+"start": 486.56,
+"end": 492.0,
+"text": "more likely to have a good result, the same as that of educated person, compared to the"
+},
+{
+"start": 492.0,
+"end": 501.04,
+"text": "poorest wealth quintile. This finding in 2009 was similar to 2017. There are associations between"
+},
+{
+"start": 501.04,
+"end": 508.56,
+"text": "access to information and level of knowledge and awareness. Those who can access to information"
+},
+{
+"start": 508.56,
+"end": 518.0,
+"text": "were 1.4 and 2.9 times more likely to have higher knowledge and awareness, while those who have a"
+},
+{
+"start": 518.0,
+"end": 527.67,
+"text": "higher knowledge were 4.1 times more likely to be more aware. However, when we apply it to behavior"
+},
+{
+"start": 527.67,
+"end": 536.24,
+"text": "on antibiotic use for flu to address inappropriate use, there was no association between access"
+},
+{
+"start": 536.24,
+"end": 542.48,
+"text": "to information and level of knowledge and awareness towards the behavior on antibiotic use."
+},
+{
+"start": 544.55,
+"end": 551.6,
+"text": "A major limitation of this study was the recall bias, around a year prior to the survey date."
+},
+{
+"start": 551.6,
+"end": 557.84,
+"text": "Moreover, the limited understanding about antibiotics and other drugs influence the"
+},
+{
+"start": 557.84,
+"end": 566.08,
+"text": "validity of the survey. However, we applied training interviewers and a few manuals to"
+},
+{
+"start": 566.08,
+"end": 571.36,
+"text": "improve validity. The lesson learned that I would like to highlight from this study"
+},
+{
+"start": 572.0,
+"end": 580.0,
+"text": "is that we need the effective monitoring to guide communication campaigns. For example,"
+},
+{
+"start": 580.0,
+"end": 586.96,
+"text": "the findings point out that we should target the vulnerable group due to the association between"
+},
+{
+"start": 586.96,
+"end": 593.12,
+"text": "low socioeconomic status and lack of access to information and poor knowledge and awareness."
+},
+{
+"start": 593.67,
+"end": 600.96,
+"text": "Health professionals are key persons who deliver message about antibiotic use and AMR and it"
+},
+{
+"start": 600.96,
+"end": 606.55,
+"text": "improves the level of knowledge and awareness. So we could support healthcare professionals"
+},
+{
+"start": 607.52,
+"end": 613.52,
+"text": "as a key communicator in any setting, especially the point that people make decision,"
+},
+{
+"start": 613.52,
+"end": 617.44,
+"text": "and they should inform people the indication when antibiotics"
+},
+{
+"start": 618.08,
+"end": 624.72,
+"text": "are prescribed. The message should focus on correcting information about antibiotics"
+},
+{
+"start": 628.55,
+"end": 635.52,
+"text": "cannot treat infection caused by viral disease, such as flu, and we should not use leftover"
+},
+{
+"start": 635.52,
+"end": 642.48,
+"text": "antibiotics. Finally, we have learned that access to information and knowledge, and awareness"
+},
+{
+"start": 643.76,
+"end": 652.16,
+"text": "of antibiotic use and AMR are not directly associated with behavior on antibiotic use,"
+},
+{
+"start": 654.16,
+"end": 660.8,
+"text": "which might be affected by other factors. The broader score of the research and innovation"
+},
+{
+"start": 660.8,
+"end": 667.44,
+"text": "are supposed to develop reliable communication in order to change people’s behavior. In summary,"
+},
+{
+"start": 667.44,
+"end": 674.32,
+"text": "the monitoring tools about public information knowledge awareness and behavior are important"
+},
+{
+"start": 674.32,
+"end": 681.92,
+"text": "to evaluate and guide effective communication strategy, to make it more accessible, timely"
+},
+{
+"start": 681.92,
+"end": 690.64,
+"text": "and actionable. I would like to acknowledge our partners in Thailand, and any query and further"
+},
+{
+"start": 690.64,
+"end": 696.48,
+"text": "discussions are welcome. Thank you. Thank you Dr Kosiyaporn."
+}
+]
+}

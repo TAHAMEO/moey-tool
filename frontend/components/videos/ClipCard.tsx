@@ -8,11 +8,11 @@ import { useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import { api, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { Clip } from "@/lib/types";
+import type { Clip, ColdOpen } from "@/lib/types";
 import { EditorialPanel, VisualPanel } from "./EditorialPanel";
 import { PackageEditor } from "./PackageEditor";
 import { RateClip } from "./RateClip";
-import { ScoreBars } from "./ScoreBars";
+import { ScoreBars, WhyThisClip } from "./ScoreBars";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -151,11 +151,12 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
           )}
 
           <button onClick={() => setDetails(!details)} className="mt-4 flex items-center gap-1 text-[12px] font-medium text-muted hover:text-text">
-            Score breakdown & transcript <ChevronDown className={clsx("size-3.5 transition-transform", details && "rotate-180")} />
+            Why this clip: scores & transcript <ChevronDown className={clsx("size-3.5 transition-transform", details && "rotate-180")} />
           </button>
           {details && (
             <div className="mt-3 space-y-4">
               <ScoreBars scores={clip.scores} />
+              <WhyThisClip why={clip.why} />
               <p className="rounded-xl bg-surface-2 p-3 text-[13px] leading-relaxed text-muted">{clip.transcript}</p>
               {render && (
                 <ul className="grid gap-1 text-[12px] sm:grid-cols-2">
@@ -196,7 +197,8 @@ function ShortsStatus({ clip }: { clip: Clip }) {
   const stats = Object.entries(clip.shorts?.analytics ?? {});
   const lengthPlan = clip.shorts?.length_plan;
   const ab = clip.shorts?.ab;
-  if (!hook && !loop && !gate && !rehook && !orig.length && !stats.length && !lengthPlan && !ab && !clip.cost) return null;
+  const coldOpen = clip.shorts?.cold_open;
+  if (!hook && !loop && !gate && !rehook && !orig.length && !stats.length && !lengthPlan && !ab && !coldOpen && !clip.cost) return null;
   const pct = (v?: number | null) => (v == null ? "–" : Math.round(v * 100));
   return (
     <div className="mt-4 space-y-2 rounded-xl border border-border p-3 text-[12px]">
@@ -223,6 +225,7 @@ function ShortsStatus({ clip }: { clip: Clip }) {
       )}
       {rehook?.skipped && <p className="text-faint">Re-hook skipped: {rehook.skipped}</p>}
       {(clip.shorts?.alternate_hooks ?? []).length > 0 && !hook?.alternate_used && <AlternateOpenings clip={clip} />}
+      {coldOpen && <ColdOpenOptions clip={clip} coldOpen={coldOpen} />}
       {orig.map(([platform, o]) => (o.flagged || o.switched_to) ? (
         <p key={`o-${platform}`} className={o.flagged ? "text-warning" : "text-muted"}>
           {platformName(platform)} originality: {o.reasons.join("; ")} (compared with {o.compared} recent posts)
@@ -284,6 +287,49 @@ function Variants({ clip, onChanged }: { clip: Clip; onChanged: () => void }) {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+/** (0.8) Cold open: a strong line from later in the clip plays first. Up to three options; "Use"
+ *  re-renders with that line first, "No cold open" without one, "Automatic" lets CLIPFORGE choose. */
+function ColdOpenOptions({ clip, coldOpen }: { clip: Clip; coldOpen: ColdOpen }) {
+  const toast = useToast();
+  const { can } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const applied = coldOpen.applied;
+  async function choose(choice: "auto" | "off" | { start: number; end: number }, done: string) {
+    setBusy(true);
+    try {
+      await api(`/clips/${clip.id}`, { method: "PATCH", body: { cold_open: choice, rerender: true } });
+      toast("success", done);
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not change the cold open");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const isApplied = (o: { start: number; end: number }) => !!applied && Math.abs(applied.start - o.start) < 0.05 && Math.abs(applied.end - o.end) < 0.05;
+  return (
+    <div className="space-y-1">
+      <p className="text-text">
+        Cold open: {applied ? <span className="font-semibold">“{applied.text}” plays first</span> : "none"}
+        {coldOpen.choice !== "auto" && <span className="text-faint"> ({coldOpen.choice === "off" ? "turned off by you" : "picked by you"})</span>}
+      </p>
+      {coldOpen.note && <p className="text-faint">{coldOpen.note}</p>}
+      {coldOpen.options.map((o) => (
+        <div key={`${o.start}-${o.end}`} className="flex flex-wrap items-center gap-2 text-muted">
+          <span>“{o.text}” at {o.start.toFixed(1)} s — first 3 s {Math.round(o.opening_score * 100)}{o.reasons.length ? ` · ${o.reasons.join(", ")}` : ""}</span>
+          {isApplied(o) ? <Badge tone="success">In use</Badge>
+            : can("editor") && <Button size="sm" variant="ghost" disabled={busy} onClick={() => choose({ start: o.start, end: o.end }, "Re-rendering with this cold open.")}>Use</Button>}
+        </div>
+      ))}
+      {can("editor") && (
+        <div className="flex flex-wrap gap-2">
+          {applied && <Button size="sm" variant="ghost" disabled={busy} onClick={() => choose("off", "Re-rendering without a cold open.")}>No cold open</Button>}
+          {coldOpen.choice !== "auto" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => choose("auto", "Re-rendering; CLIPFORGE picks the cold open.")}>Automatic</Button>}
+        </div>
+      )}
     </div>
   );
 }

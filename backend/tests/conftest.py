@@ -106,6 +106,16 @@ AND tablename NOT IN ('alembic_version')
 
 
 @pytest.fixture(autouse=True)
+def _no_real_language_model_downloads(monkeypatch):
+    """(0.8) Urdu speech uses its own model by default, downloaded (3.2 GB) the first time a job needs it. No
+    test downloads it for real: its file addresses point nowhere unless a test serves the files itself."""
+    import huggingface_hub
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_url",
+                        lambda repo, name, revision=None, **_: "http://127.0.0.1:9/no-model-downloads-in-tests")
+
+
+@pytest.fixture(autouse=True)
 def _clean_tables():
     engine = get_engine()
     with engine.begin() as conn:

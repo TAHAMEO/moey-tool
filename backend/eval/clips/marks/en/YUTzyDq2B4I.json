@@ -1,0 +1,5 @@
+{"id": "YUTzyDq2B4I", "language": "en", "talk_type": "lecture", "usable": true, "note": "Online college-algebra whiteboard lecture on complex numbers with clean subtitles, but most steps depend on the board, so only a few explanations work by ear alone.", "moments": [
+  {"start": 52.1, "end": 83.8, "strength": 3, "kind": "insight", "reason": "Asks whether any number times itself can give a negative, shows none can, and concludes a new number system is needed: the complex numbers."},
+  {"start": 363.3, "end": 426.6, "strength": 3, "kind": "advice", "reason": "Spoken shortcut for powers of i (exponent divisible by 4 gives 1, by 2 gives -1), worked through for i to the 41st."},
+  {"start": 548.6, "end": 607.2, "strength": 3, "kind": "insight", "reason": "Common trap: root -2 times root -7 is not root 14; pulling out i first gives negative root 14."}
+]}

@@ -171,10 +171,42 @@ def _hesitation_cuts(words: list[dict], clip_start: float, clip_end: float, *, m
     return cuts
 
 
+def _discourse_cuts(words: list[dict], clip_start: float, clip_end: float, *, before_s: float = 0.12,
+                    after_s: float = 0.08, pad_s: float = 0.03) -> list[tuple[float, float]]:
+    """Discourse fillers said on their own ("matlab, …", "اچھا، تو…", "you know, …"; tagged by
+    media.speech.tag_fillers and listed in speech.CUTTABLE_DISCOURSE): a pause or a sentence end before
+    them and a pause or comma after. Never the first or last word, so a clip never starts on a cut."""
+    from .speech import CUTTABLE_DISCOURSE, norm
+
+    inside = [w for w in words if w["start"] >= clip_start - 0.01 and w["end"] <= clip_end + 0.01]
+    cuts = []
+    i = 1
+    while i < len(inside) - 1:
+        if inside[i].get("filler") != "discourse":
+            i += 1
+            continue
+        j = i
+        pair = " ".join(norm(w["text"]) for w in inside[i:i + 2])
+        if i + 1 < len(inside) - 1 and inside[i + 1].get("filler") == "discourse" and pair in CUTTABLE_DISCOURSE:
+            j = i + 1  # "you know", "i mean": both words
+        phrase = " ".join(norm(w["text"]) for w in inside[i:j + 1])
+        prev, nxt = inside[i - 1], inside[j + 1]
+        apart_before = (inside[i]["start"] - prev["end"] >= before_s
+                        or prev["text"].rstrip().endswith((".", "?", "!", "۔", "؟", "।", ",", "،")))
+        apart_after = nxt["start"] - inside[j]["end"] >= after_s or inside[j]["text"].rstrip().endswith((",", "،"))
+        if phrase in CUTTABLE_DISCOURSE and apart_before and apart_after:
+            a = max(prev["end"] + 0.01, inside[i]["start"] - pad_s)
+            b = min(nxt["start"] - 0.01, inside[j]["end"] + pad_s)
+            if b - a >= 0.12:
+                cuts.append((round(a, 3), round(b, 3)))
+        i = j + 1
+    return cuts
+
+
 def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, float]], words: list[dict], *,
                remove_silences: bool = True, min_silence_s: float = 0.7, keep_pad_s: float = 0.15,
                remove_fillers: bool = True, remove_hesitations: bool = False, wav: Path | None = None,
-               min_piece_s: float = 0.8, **options) -> EditPlan:
+               min_piece_s: float = 0.8, remove_discourse: bool = False, **options) -> EditPlan:
     """Keep everything except internal pauses longer than ``min_silence_s`` and filler asides
     (and, when ``remove_hesitations`` is on, single "um"/"uh" words).
 
@@ -187,6 +219,9 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
     notes: list[str] = []
     filler_cuts = _filler_sentence_cuts(words, clip_start, clip_end) if remove_fillers else []
     hesitation_cuts = _hesitation_cuts(words, clip_start, clip_end) if remove_hesitations else []
+    # 0.8: with filler cutting on, also "matlab", "yaani", "acha", "you know" said on their own.
+    if remove_hesitations and remove_discourse:
+        hesitation_cuts = sorted(hesitation_cuts + _discourse_cuts(words, clip_start, clip_end))
     filler_cuts = filler_cuts + hesitation_cuts
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
@@ -246,7 +281,8 @@ KEEP_TIMING_ROLES = ("punchline", "reaction")
 
 def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], words: list[dict], *,
                   remove_silences: bool = True, min_silence_s: float = 0.7, remove_hesitations: bool = False,
-                  wav: Path | None = None, min_piece_s: float = 0.8, **options) -> EditPlan:
+                  wav: Path | None = None, min_piece_s: float = 0.8, remove_discourse: bool = False,
+                  **options) -> EditPlan:
     """An edit plan for an editorial timeline: source segments in PLAY order (a cold open may come
     from later in the source). Each segment gets the usual clean-up of long pauses and filler
     asides — except punchlines and reactions, whose pauses are the timing of the joke."""
@@ -258,7 +294,8 @@ def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], wor
         timing = seg.get("role") in KEEP_TIMING_ROLES
         sub = plan_edits(a, b, silences, words, remove_silences=remove_silences and not timing,
                          min_silence_s=min_silence_s, remove_fillers=not timing,
-                         remove_hesitations=remove_hesitations and not timing, wav=wav, min_piece_s=min_piece_s)
+                         remove_hesitations=remove_hesitations and not timing, wav=wav, min_piece_s=min_piece_s,
+                         remove_discourse=remove_discourse)
         keep += sub.keep
         removed += sub.removed_silence_s
         notes += [f"{seg.get('role', 'segment')}: {n}" for n in sub.notes]

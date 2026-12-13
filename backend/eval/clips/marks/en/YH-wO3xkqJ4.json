@@ -1,0 +1,9 @@
+{"id": "YH-wO3xkqJ4", "language": "en", "talk_type": "lecture with demonstrations", "usable": true, "note": "Physics lecture on temperature, energy and heat capacity built around striking fire demonstrations; long auto-caption lines split sentences and a few characters are garbled, but the content is clear.", "moments": [
+  {"start": 61.7, "end": 132.4, "strength": 5, "kind": "insight", "reason": "5000-degree sparkler sparks land on his bare hand without burning it: temperature is average energy per molecule, not total energy."},
+  {"start": 132.4, "end": 193.7, "strength": 3, "kind": "insight", "reason": "Vivid analogy: sand falling from a great height doesn't hurt but a bowling ball from a few feet does, so total energy is what burns."},
+  {"start": 186.3, "end": 249.7, "strength": 4, "kind": "insight", "reason": "'Some people need a lot of money to be happy': heat capacity explained at the beach, where sand burns your feet but the water stays cool."},
+  {"start": 249.7, "end": 286.5, "strength": 4, "kind": "insight", "reason": "Paper cups of sand and of water over Bunsen burners: the sand cup bursts into flames while the water cup barely warms."},
+  {"start": 323.1, "end": 409.4, "strength": 5, "kind": "insight", "reason": "A dollar bill soaked in grain alcohol is set ablaze and doesn't burn, because the water in the alcohol soaks up the heat."},
+  {"start": 424.8, "end": 492.2, "strength": 5, "kind": "insight", "reason": "'Today I'm going to be lighting Doctor Garcia on fire': burning methane foam on soaking-wet hands, with a clear explanation of why it doesn't hurt."},
+  {"start": 492.2, "end": 535.0, "strength": 4, "kind": "insight", "reason": "Why fire walkers can cross hot coals with wet feet, ending with a warning not to try it without professional guidance."}
+]}

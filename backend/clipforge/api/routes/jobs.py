@@ -57,6 +57,8 @@ class ChangeBody(BaseModel):
     burn_captions: bool | None = None
     broll: bool | None = None
     language: str | None = Field(None, max_length=12)
+    #: Transcribe again with the current speech model (a new transcript even when a saved one would do).
+    retranscribe: bool | None = None
 
 
 def _get(db: Session, job_id: uuid.UUID) -> Job:
@@ -417,6 +419,14 @@ def change(job_id: uuid.UUID, body: ChangeBody, request: Request, db: Session = 
           details={"changed": result["changed"], "job": result["job"]["id"]}, ip=client_ip(request))
     db.flush()
     return result
+
+
+@router.post("/{job_id}/retranscribe")
+def retranscribe(job_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
+                 principal: Principal = Depends(editor)) -> dict:
+    """Transcribe again (0.8): a new transcript with the current speech model, then the clips are chosen
+    and made again; the download and the analysis are reused. The same as Change… → Transcribe again."""
+    return change(job_id, ChangeBody(retranscribe=True), request, db, principal)
 
 
 @router.post("/{job_id}/{action}")

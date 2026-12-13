@@ -37,12 +37,19 @@ log = logging.getLogger(__name__)
 router = APIRouter(tags=["projects"])
 
 
+class ColdOpenLine(BaseModel):
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+
+
 class ClipEdit(BaseModel):
     start_s: float | None = Field(None, ge=0)
     end_s: float | None = Field(None, gt=0)
     title: str | None = Field(None, max_length=300)
     caption_style: CaptionStyleName | None = None
     burn_captions: bool | None = None
+    #: (0.8) "auto" (the best line, when it helps), "off", or the line to play first.
+    cold_open: Literal["auto", "off"] | ColdOpenLine | None = None
     rerender: bool = True
 
 
@@ -85,6 +92,16 @@ def _publish_job(db: Session, pkg: OutputPackage) -> dict | None:
 class PublishRequest(BaseModel):
     #: When the post should go live (ISO 8601 with a time zone). Leave out to publish now.
     scheduled_at: datetime | None = None
+
+
+#: What "Why this clip" shows besides the scores (0.8): the AI review's ratings, how well the clip fits what the
+#: owner asked for, and the clip's measured pace and length.
+_WHY_KEYS = ("ai_review", "prompt_kind", "prompt_fit", "duration", "wps", "energy_z", "reactions", "original_sentences")
+
+
+def _why(clip: Clip) -> dict:
+    features = clip.features or {}
+    return {key: features[key] for key in _WHY_KEYS if features.get(key) is not None}
 
 
 def _asset_url(asset_id) -> str | None:
@@ -178,11 +195,11 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "hook_score": clip.hook_score, "loop_score": clip.loop_score, "shorts": clip.shorts or {},
                           "transcript_url": _asset_url(((clip.shorts or {}).get("seo") or {}).get("transcript_asset_id")),
                           "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial,
-                          "rating": clip.rating, "rating_reason": clip.rating_reason})
+                          "rating": clip.rating, "rating_reason": clip.rating_reason, "why": _why(clip)})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
     return {**_project_summary(db, project), "instruction": project.instruction, "request": project.request,
             "limitations": project.limitations, "errors": project.errors,
-            "access": (source.access_detail if source else None), "clips": clips_out, "cost": clip_costs["total"],
+            "access": (source.access_detail or None) if source else None, "clips": clips_out, "cost": clip_costs["total"],
             "chapters": _chapters(source.id) if source else [],
             "jobs": [queue.job_summary(j) for j in jobs]}
 
@@ -196,9 +213,10 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     if clip is None:
         raise HTTPException(404, {"code": "not_found", "message": "Clip not found."})
     try:
+        cold_open = body.cold_open.model_dump() if isinstance(body.cold_open, ColdOpenLine) else body.cold_open
         job = clip_edits.edit_clip(db, clip, start_s=body.start_s, end_s=body.end_s, title=body.title,
                                    caption_style=body.caption_style, burn_captions=body.burn_captions,
-                                   rerender=body.rerender, user_id=principal.id)
+                                   cold_open=cold_open, rerender=body.rerender, user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
     audit(db, "clip.edit", user_id=principal.id, target_type="clip", target_id=clip_id,

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import threading
 import uuid
 from pathlib import Path
 
@@ -294,25 +295,65 @@ def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: 
 
 
 # ---------------------------------------------------------------- transcribe
-@handler("media.transcribe", queue="media")
-def transcribe_job(ctx: JobContext) -> dict:
-    source_id = uuid.UUID(ctx.payload["source_id"])
-    language = speech.normalize_language(ctx.payload.get("language") or "en")  # "urdu" -> "ur", "" -> "auto"
+def _clips_setting(name: str, default):
+    """One Settings → Clips value (``default`` when settings can't be read, e.g. on the first start)."""
+    try:
+        with session_scope() as db:
+            return getattr(app_settings.get_section(db, "clips"), name, default)
+    except Exception:  # noqa: BLE001 - a setting must never stop a job
+        return default
+
+
+def _reusable(source_id: uuid.UUID, language: str, engine, *, strict: bool,
+              language_changed: bool = False) -> Transcript | None:
+    """A finished transcript of this source to use instead of transcribing again.
+
+    ``strict`` (0.8, Settings → Clips → *Reuse a transcript only from the same speech model*): only one in
+    the same language (any, for "auto") made by the same engine and model (when an engine is usable), so
+    a newer model or another language really transcribes again. Off: 0.7's rule, the newest one (in the
+    asked language only after Change… to another language)."""
     with session_scope() as db:
         saved = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.status == "completed",
                                                     Transcript.origin == "asr").order_by(Transcript.created_at.desc())).scalars()
-        if ctx.payload.get("language_changed"):  # Change… to another language: only a transcript in it
-            saved = (t for t in saved if speech.normalize_language(t.language) == language)
-        done = next(iter(saved), None)
-        if done is not None:
-            ctx.event(f"Reusing saved transcript ({done.engine}, {done.word_count} words)", stage="transcribe")
-            return {"transcript_id": str(done.id), "engine": done.engine, "words": done.word_count, "reused": True}
+        for done in saved:
+            if ((strict or language_changed) and language != "auto"
+                    and speech.normalize_language(done.language) != language):
+                continue
+            # The model a transcript in its language is made with now (0.8: Urdu may have its own).
+            expected = (engine.label_for(speech.normalize_language(done.language)) if hasattr(engine, "label_for")
+                        else engine.model_label) if engine is not None else None
+            if strict and engine is not None and (done.engine != engine.name or (done.model or "") != (expected or "")):
+                continue
+            db.expunge(done)
+            return done
+    return None
+
+
+@handler("media.transcribe", queue="media")
+def transcribe_job(ctx: JobContext) -> dict:
+    source_id = uuid.UUID(ctx.payload["source_id"])
+    # "urdu" -> "ur", "" -> "auto". 0.8: no language given means detect it (0.7 assumed English).
+    language = speech.normalize_language(ctx.payload.get("language") or "auto")
+    force = bool(ctx.payload.get("force_new"))  # Transcribe again: never reuse
+    changed = bool(ctx.payload.get("language_changed"))
+    strict = bool(_clips_setting("reuse_same_speech_model", True))
     try:
         engine = transcription.select_engine(language)
     except transcription.TranscriptionUnavailable as exc:
+        done = None if force else _reusable(source_id, language, None, strict=strict, language_changed=changed)
+        if done is not None:
+            ctx.event(f"Reusing saved transcript ({done.engine}, {done.word_count} words)", stage="transcribe")
+            return {"transcript_id": str(done.id), "engine": done.engine, "words": done.word_count,
+                    "language": done.language, "reused": True}
         engine = _download_speech_model(ctx, language, exc)
+    done = None if force else _reusable(source_id, language, engine, strict=strict, language_changed=changed)
+    if done is not None:
+        ctx.event(f"Reusing saved transcript ({done.engine}{' ' + done.model if done.model else ''}, "
+                  f"{done.language or 'language not detected'}, {done.word_count} words)", stage="transcribe")
+        return {"transcript_id": str(done.id), "engine": done.engine, "words": done.word_count,
+                "language": done.language, "reused": True}
     try:
-        return _transcribe(ctx, source_id, language, engine)
+        return _transcribe(ctx, source_id, language, engine, same_model=strict)
     finally:
         transcription.release_models()  # free the model's memory for rendering in this worker
 
@@ -349,12 +390,21 @@ def _download_speech_model(ctx: JobContext, language: str, missing: Exception):
         raise PermanentError(f"No speech-recognition engine is available: {exc}.", code="no_asr_engine") from exc
 
 
-def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) -> dict:
+def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine, *, same_model: bool = False) -> dict:
     asr_key = f"sources/{source_id}/asr.wav"
     wav = _local(asr_key)
+    if hasattr(engine, "for_job"):
+        engine = engine.for_job()  # this transcription's language and model, not every job's
+        engine.use_language(language)
+    labels = engine.labels() if hasattr(engine, "labels") else {engine.model_label}
     with session_scope() as db:
-        transcript = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.engine == engine.name,
-                                                         Transcript.status == "running")).scalars().first()
+        # A stopped or paused transcription carries on where it ended: with the same engine (0.8, with
+        # ``same_model``: and the same model and asked language, so one transcript never mixes two).
+        running = select(Transcript).where(Transcript.source_id == source_id, Transcript.engine == engine.name,
+                                           Transcript.status == "running").order_by(Transcript.created_at.desc())
+        transcript = next((t for t in db.execute(running).scalars()
+                           if not same_model or ((t.model or "") in labels
+                                                 and (t.language or "auto") == language)), None)
         if transcript is None:
             transcript = Transcript(source_id=source_id, origin="asr", engine=engine.name, model=engine.model_label,
                                     language=language, status="running", word_level=True)
@@ -363,10 +413,16 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
             for idx, (start, end) in enumerate(transcription.plan_chunks(wav)):
                 db.add(TranscriptChunk(transcript_id=transcript.id, idx=idx, start_s=start, end_s=end))
         transcript_id = transcript.id
+        transcript_model = transcript.model
         chunks = db.execute(select(TranscriptChunk).where(TranscriptChunk.transcript_id == transcript_id)
                             .order_by(TranscriptChunk.idx)).scalars().all()
         plan = [(c.id, c.idx, c.start_s, c.end_s, c.status) for c in chunks]
     total = len(plan)
+    file_detection = _detect_once(ctx, transcript_id, wav, language, engine)
+    chunk_language = (file_detection or {}).get("language") or language
+    if hasattr(engine, "use_language"):
+        _language_model(ctx, engine, transcript_id, transcript_model, chunk_language,
+                        begun=any(status == "done" for *_, status in plan))
     ctx.progress(0.0, label="Transcribing", stage="transcribe",
                  message=f"Transcribing with {engine.name} ({total} chunk{'s' if total != 1 else ''})")
     # WhisperX: one process, its models loaded once for every chunk (0.8). Stop and Pause end the part
@@ -377,7 +433,7 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
                 continue
             ctx.check()
             try:
-                words = engine.transcribe(wav, start, end, language)
+                words = engine.transcribe(wav, start, end, chunk_language)
             except transcription.Stopped:
                 ctx.check()
                 raise Cancelled() from None
@@ -406,7 +462,7 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
             deduped = transcription.restore_punctuation(deduped)
         # Stage 1 speech clean-up: monotonic timestamps, no repetition loops or isolated
         # silence hallucinations, fillers tagged (never removed here).
-        detected = dict(getattr(engine, "last_detection", {}) or {})
+        detected = dict(file_detection or getattr(engine, "last_detection", {}) or {})
         resolved_language = language if language and language != "auto" else detected.get("language")
         deduped, cleanup = speech.clean_words(deduped)
         deduped = speech.tag_fillers(deduped, resolved_language)
@@ -433,6 +489,117 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
     return {"transcript_id": str(transcript_id), "engine": engine.name, "model": engine.model_label,
             "words": len(deduped), "language": resolved_language, "hesitations": stats.get("hesitations", 0),
             "cleanup": cleanup, "reused": False}
+
+
+def _language_model(ctx: JobContext, engine, transcript_id: uuid.UUID, transcript_model: str | None,
+                    language: str, *, begun: bool) -> None:
+    """(0.8) Use the speech model made for the transcript's language (Settings → Clips → Speech model for
+    Urdu), downloading it once when it is chosen but missing. A transcript already begun carries on with
+    the model it began with (one transcript never mixes two models). Never fails the job: without the
+    language's model the standard one is used, and the job says so."""
+    engine.use_language(language)
+    if begun:
+        if (transcript_model or "") != engine.model_label:
+            engine.pin(transcript_model)
+        return
+    missing = engine.language_model_missing(language)
+    if missing:
+        if not get_settings().auto_download_speech_model:
+            ctx.event(f"The {missing} speech model chosen for this language is not downloaded: the standard model is "
+                      f"used (download it with `clipforge download-models --whisper-model {missing}`)",
+                      stage="transcribe")
+        else:
+            ctx.progress(0.0, label="Downloading the speech model", stage="transcribe",
+                         message=f"Downloading the {missing} speech model for this language (one time)")
+
+            def report(done: int, total: int) -> None:
+                if total:
+                    ctx.progress(min(0.99, done / total), label="Downloading the speech model",
+                                 message=f"Speech model {missing}: {done >> 20} of {total >> 20} MB (one time)")
+
+            problem = _model_download(ctx, missing, report)
+            if problem is None:
+                ctx.event(f"Downloaded the {missing} speech model for this language", stage="transcribe")
+            else:
+                ctx.event(f"Could not download the {missing} speech model ({problem}); the standard model is used",
+                          stage="transcribe")
+    if (transcript_model or "") != engine.model_label:
+        with session_scope() as db:
+            db.get(Transcript, transcript_id).model = engine.model_label
+        ctx.event(f"Speech model for this language: {engine.model_label}", stage="transcribe")
+
+
+def _model_download(ctx: JobContext, size: str, report) -> str | None:
+    """Download (and convert) a language's speech model on a helper thread while the job keeps listening
+    for Stop and Pause, which take effect within a second as for a video's download: Pause, or Stop with
+    "Keep what's downloaded", keeps what arrived for next time; a plain Stop removes it. Returns None
+    once the model is installed, else why it is not (never raises for a failed download)."""
+    from ..media import models
+
+    stop, discard = threading.Event(), threading.Event()
+    outcome: dict = {}
+
+    def run() -> None:
+        try:
+            models.install_faster_whisper(size, on_progress=report, should_stop=stop.is_set)
+        except models.DownloadStopped as exc:
+            outcome["error"] = exc
+            if discard.is_set():  # a plain Stop: what arrived goes (unless another download is using it)
+                models.discard_download(size)
+        except Exception as exc:  # noqa: BLE001 - handed to the job's thread
+            outcome["error"] = exc
+
+    helper = threading.Thread(target=run, name=f"speech-model-{size}", daemon=True)
+    helper.start()
+    while helper.is_alive():
+        helper.join(0.25)
+        if helper.is_alive() and ctx.stopping():
+            if not (ctx.flags.get("lost") or ctx.flags.get("pause") or ctx.flags.get("keep")):
+                discard.set()
+            stop.set()  # the download ends after the piece it is reading; the job does not wait for a slow one
+            helper.join(0.5)
+            ctx.check()  # raises: stopped, paused or handed to another worker
+    error = outcome.get("error")
+    if isinstance(error, models.DownloadStopped):  # asked to stop between two looks
+        ctx.check()
+    return None if error is None else str(error) or type(error).__name__
+
+
+def _detect_once(ctx: JobContext, transcript_id: uuid.UUID, wav: Path, language: str, engine) -> dict | None:
+    """For "auto": the file's language, detected once from 5 stretches spread over it, so every part is
+    recognised in it. Kept in the job's checkpoint until the transcript is finished (then on the
+    transcript and in its file), so a paused or stopped job carries on in the same language. An unsure
+    result (below 50%), an engine that can't tell, or Settings → *Detect the language once per video*
+    off: None, and each part detects its own language as in 0.7."""
+    if language != "auto" or not _clips_setting("detect_language_once", True):
+        return None
+    saved = (ctx.checkpoint or {}).get("language_detection") or {}
+    if saved.get("transcript_id") == str(transcript_id):
+        return None if saved.get("unclear") else {**saved, "resumed": True}
+    ctx.progress(0.0, label="Transcribing", stage="transcribe", message="Detecting the spoken language")
+    try:
+        with transcription.stop_when(ctx.stopping):
+            found = engine.detect_file_language(wav)
+    except transcription.Stopped:
+        ctx.check()
+        raise Cancelled() from None
+    except Exception as exc:  # noqa: BLE001 - fall back to detecting per part (0.7's way); never fail for it
+        log.warning("Language detection for the whole file failed: %s", exc)
+        return None
+    if not found:
+        return None
+    from ..media.speech import LANGUAGE_LABELS
+
+    label = LANGUAGE_LABELS.get(found["language"], found["language"])
+    unclear = found["probability"] < 0.5
+    ctx.save_checkpoint(language_detection={**found, "transcript_id": str(transcript_id), "unclear": unclear})
+    if unclear:
+        ctx.event(f"Spoken language unclear (most likely {label}, {found['probability']:.0%}): each part is "
+                  "detected on its own", stage="transcribe", data={"language_detection": found})
+        return None
+    ctx.event(f"Spoken language: {label} ({found['probability']:.0%} sure, from {len(found['samples'])} "
+              "samples across the video)", stage="transcribe", data={"language_detection": found})
+    return found
 
 
 # ------------------------------------------------------------------- analyze
@@ -484,16 +651,24 @@ def _source_paths(source_id: uuid.UUID) -> dict:
                 "probe": ffmpeg_tools.probe_from((mez.info or {}).get("probe"))}
 
 
-def load_words(source_id: uuid.UUID, language: str | None = None) -> list[dict]:
-    """The words of the source's transcript: word-level first, then the one in ``language`` (a video
-    whose language was changed with Change… has one per language), then the newest."""
+def load_words(source_id: uuid.UUID, language: str | None = None, *, transcript_id: str | None = None) -> list[dict]:
+    """The words of the source's transcript: ``transcript_id`` (the one the transcription step just
+    made or chose to reuse) when it is finished, else word-level first, then the one in ``language`` (a
+    video whose language was changed with Change… has one per language), then the newest."""
     wanted = speech.normalize_language(language) if language else "auto"
     order = [Transcript.word_level.desc(), Transcript.created_at.desc()]
     if wanted != "auto":
         order.insert(1, case((Transcript.language == wanted, 0), else_=1))
     with session_scope() as db:
-        transcript = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.status == "completed")
-                                .order_by(*order)).scalars().first()
+        transcript = None
+        if transcript_id:
+            chosen = db.get(Transcript, uuid.UUID(str(transcript_id)))
+            if chosen is not None and chosen.source_id == source_id and chosen.status == "completed":
+                transcript = chosen
+        if transcript is None:
+            transcript = db.execute(select(Transcript).where(Transcript.source_id == source_id,
+                                                             Transcript.status == "completed")
+                                    .order_by(*order)).scalars().first()
         if transcript is None:
             return []
         key = transcript.storage_key
@@ -579,6 +754,7 @@ def render_job(ctx: JobContext) -> dict:
         source_id = clip.source_id
         project_id = project.id
         start, end, rank, hook = clip.start_s, clip.end_s, clip.rank, clip.hook
+        cold_open_choice = (clip.shorts or {}).get("cold_open_choice")
         # CLIPFORGE 2.0: an editorial timeline (segments in play order) decides the cut.
         timeline = (clip.editorial or {}).get("segments") or None
         clips_cfg = app_settings.get_section(db, "clips")
@@ -622,7 +798,7 @@ def render_job(ctx: JobContext) -> dict:
                 library["music_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
         options = {**library, **options}
     paths = _source_paths(source_id)
-    words = load_words(source_id, language=(project.request.get("languages") or ["en"])[0])
+    words = load_words(source_id, language=speech.request_language(project.request))
     analyses = load_analysis(source_id, window=analysis_window(start, end, timeline))
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
@@ -639,9 +815,11 @@ def render_job(ctx: JobContext) -> dict:
         # caption, but must not move them (no reconstruction, alternate openings or loop trims).
         shorts_cfg = shorts_cfg.model_copy(update={"hook_reconstruct": False, "alternate_hooks": False,
                                                    "alternate_hooks_apply": False, "loop_seam": False,
-                                                   "adaptive_length": False, "tension_first": False})
+                                                   "adaptive_length": False, "tension_first": False,
+                                                   "cold_open": False})
     shorts_plan = shorts_stage(words, analyses, start, end, has_video=paths["has_video"], scores=scores, cfg=shorts_cfg,
-                               platforms=list(platforms), ab_arm=ab_arm, learned_band=learned_band)
+                               platforms=list(platforms), ab_arm=ab_arm, learned_band=learned_band,
+                               cold_open_choice=cold_open_choice)
     start, end = shorts_plan["start"], shorts_plan["end"]
     results = []
     # Faces are looked for only when a shape needs them (a source already that shape is centre-cropped).
@@ -656,6 +834,7 @@ def render_job(ctx: JobContext) -> dict:
             remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
             min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
             remove_hesitations=options.get("remove_filler_words", clips_cfg.remove_filler_words),
+            remove_discourse=clips_cfg.cut_discourse_fillers,
             caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
             or project.request.get("caption_style") or clips_cfg.caption_style,
             burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
@@ -720,7 +899,7 @@ def render_job(ctx: JobContext) -> dict:
                                    "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}
         _commit(video_key, out_path)
         cues = subtitles.build_cues(decisions["words"])
-        sub_report = subtitles.validate(cues, expected_language=spoken_language(source_id, (project.request.get("languages") or ["en"])[0]),
+        sub_report = subtitles.validate(cues, expected_language=spoken_language(source_id, speech.request_language(project.request)),
                                         duration=plan.output_duration)
         srt_path, vtt_path = subtitles.write_files(cues, work / "subs", slug)
         srt_key, vtt_key = f"{base_key}/{slug}.srt", f"{base_key}/{slug}.vtt"
@@ -772,6 +951,9 @@ def render_job(ctx: JobContext) -> dict:
         repoint_packages(db, clip_id)
         clip = db.get(Clip, clip_id)
         clip.status = "rendered"
+        if "cold_open" in (clip.shorts or {}) and "cold_open" not in shorts_plan["record"]:
+            # Cold opens were switched off since the last render: its options no longer apply.
+            clip.shorts = {k: v for k, v in clip.shorts.items() if k != "cold_open"}
         if shorts_plan["record"]:
             record = shorts_plan["record"]
             clip.shorts = {**(clip.shorts or {}), **record}
@@ -871,10 +1053,11 @@ def _ab_applies(cfg) -> bool:
 
 def shorts_stage(words: list[dict], analyses: dict, start: float, end: float, *, has_video: bool, scores: dict,
                  cfg, platforms: list[str] | None = None, ab_arm: dict | None = None,
-                 learned_band: str | None = None) -> dict:
+                 learned_band: str | None = None, cold_open_choice: dict | str | None = None) -> dict:
     """First-3-seconds hook and loop-seam decisions for one clip (source seconds), shared by every
     aspect ratio. With all Shorts switches off it changes nothing. ``ab_arm`` is this clip's A/B
-    test arm ({dimension, arm}); ``learned_band`` the length band your retention numbers favour."""
+    test arm ({dimension, arm}); ``learned_band`` the length band your retention numbers favour;
+    ``cold_open_choice`` what the owner picked for the cold open ("off", or a line {start, end})."""
     from ..shorts import hook as shook
     from ..shorts import loop as sloop
 
@@ -934,6 +1117,8 @@ def shorts_stage(words: list[dict], analyses: dict, start: float, end: float, *,
         out["record"]["loop"] = plan.to_dict()
         if cfg.loop_seam:
             out["plan_options"]["fade_out"] = False  # a loop must not end in black
+    if cfg.cold_open:
+        cold_open(out, words, analyses, has_video=has_video, cfg=cfg, choice=cold_open_choice)
     span_text = " ".join(w["text"] for w in words if w["end"] > out["start"] + 1e-6 and w["start"] < out["end"] - 1e-6)
     if cfg.kinetic_captions and span_text:
         from ..shorts import captions as scaptions
@@ -967,6 +1152,69 @@ def shorts_stage(words: list[dict], analyses: dict, start: float, end: float, *,
     if ab_arm:
         out["record"]["ab"] = ab_arm
     return out
+
+
+def cold_open(out: dict, words: list[dict], analyses: dict, *, has_video: bool, cfg,
+              choice: dict | str | None = None) -> None:
+    """(0.8) Cold open: a strong 1-3 s line from later in the clip plays first, then the clip runs
+    from its start (the line is heard again in its place). Up to three options are stored on the
+    clip so another can be picked; automatically the best is used only when it makes the first
+    seconds at least as strong as the clip's own opening. Changes ``out`` in place."""
+    from ..shorts import hook as shook
+
+    visual = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
+    scenes = analyses.get("scenes") if isinstance(analyses.get("scenes"), list) else []
+    events = analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else []
+    profile = analyses.get("audio_profile") if isinstance(analyses.get("audio_profile"), dict) else {}
+    hcfg = shook.HookConfig(threshold=cfg.hook_threshold, max_first_line_s=cfg.max_first_line_s)
+    start, end = out["start"], out["end"]
+    record: dict = {"options": [], "applied": None, "choice": "off" if choice == "off" else
+                    ("picked" if isinstance(choice, dict) else "auto")}
+    out["record"]["cold_open"] = record
+    if out.get("reorder"):
+        record["note"] = "The opening already plays the clip's own question first, so no cold open was added."
+        return
+    try:
+        options = shook.cold_open_options(words, start, end, visual=visual, scenes=scenes, events=events,
+                                          levels_db=profile.get("levels_db"),
+                                          level_step_s=float(profile.get("window_s") or 0.5), has_video=has_video,
+                                          cfg=hcfg, max_s=cfg.cold_open_max_s)
+    except Exception as exc:  # noqa: BLE001 - a cold open is an extra: the clip renders without one
+        log.warning("Finding a cold open failed (%s); the clip opens as it is", exc)
+        record["note"] = "Finding a cold open failed, so the clip opens as it is."
+        return
+    record["options"] = options
+    own = shook.score_opening(words, start, end, visual=visual, scenes=scenes, has_video=has_video, cfg=hcfg).score
+    record["own_opening_score"] = own
+    line = None
+    if choice == "off":
+        record["note"] = "Cold open turned off for this clip."
+    elif isinstance(choice, dict):
+        a, b = float(choice.get("start", -1)), float(choice.get("end", -1))
+        if start <= a < b <= end and b - a <= 6.0:
+            line = next((o for o in options if abs(o["start"] - a) < 0.05 and abs(o["end"] - b) < 0.05), None) or {
+                "start": round(a, 3), "end": round(b, 3), "text": " ".join(
+                    w["text"] for w in words if w["start"] >= a - 0.05 and w["end"] <= b + 0.05)[:160]}
+        else:
+            record["note"] = "The picked line is no longer inside the clip, so the best one was used."
+    if line is None and choice != "off" and options:
+        best = options[0]
+        if best["opening_score"] >= own and best["line_score"] >= 0.3:
+            line = best
+        elif "note" not in record:
+            record["note"] = "The clip's own opening already hooks at least as well, so no cold open was added."
+    if line is None:
+        return
+    out["reorder"] = [(line["start"], line["end"]), (start, end)]
+    out["plan_options"]["fade_in"] = False
+    record["applied"] = {"start": line["start"], "end": line["end"], "text": line.get("text", "")}
+    after = shook.score_cold_open(words, (line["start"], line["end"]), start, end, visual=visual, scenes=scenes,
+                                  has_video=has_video, cfg=hcfg)
+    record["opening_score"] = after.score
+    hook = out["record"].get("hook")
+    if hook is not None:
+        hook.setdefault("changes", []).append(f"cold open: “{record['applied']['text'][:60]}” plays first")
+        hook["after"] = after.to_dict()
 
 
 def apply_rehook(plan, words: list[dict], cfg, *, visual: list, seed: str) -> dict:

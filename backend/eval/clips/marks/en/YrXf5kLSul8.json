@@ -1,0 +1,23 @@
+{
+  "id": "YrXf5kLSul8",
+  "language": "en",
+  "talk_type": "political speech",
+  "usable": true,
+  "note": "Lukashenko's speech and worker Q&A at the launch of a Belarusian biotech plant, mixing ceremony with pointed remarks on prices, retailers and Ukraine; clean, well-timed English translation subtitles.",
+  "moments": [
+    {"start": 105.3, "end": 163.6, "strength": 3, "kind": "story", "reason": "Explains why an anti-revolution president kept the 7 November revolution holiday: a Soviet-era tradition of 'gifts' to the nation."},
+    {"start": 265.0, "end": 324.8, "strength": 3, "kind": "opinion", "reason": "Crisis-as-opportunity boast: $8 billion in food exports that oil-rich leaders don't believe, 'grain is the new world gold'."},
+    {"start": 562.4, "end": 622.5, "strength": 3, "kind": "opinion", "reason": "Quotable boast that the plant is 'cooler than outer space' and he could launch someone tomorrow, capped by a 35 cm satellite-resolution fact."},
+    {"start": 640.5, "end": 694.8, "strength": 3, "kind": "opinion", "reason": "Rhetorical 'told you so' at opponents who wanted the nuclear plant shut, now vindicated as the West scrambles to save electricity."},
+    {"start": 695.3, "end": 740.1, "strength": 4, "kind": "opinion", "reason": "Denies sending troops to Ukraine and turns the accusation on exiled opposition fighters with pointed rhetorical questions."},
+    {"start": 1012.5, "end": 1069.8, "strength": 3, "kind": "story", "reason": "Fun hook (as an MP they could barely spell 'biotechnologies') building to his 'presidential dream' of a technology city."},
+    {"start": 1105.3, "end": 1150.3, "strength": 4, "kind": "question-answer", "reason": "Worker asks about empty shelves; he reassures and fires a sarcastic jab: ask the fugitive opposition in Poland and Lithuania if there's room for you."},
+    {"start": 1189.0, "end": 1224.0, "strength": 5, "kind": "opinion", "reason": "Shocking threat that shop managers who defiantly quit will be arrested and jailed for destabilising society."},
+    {"start": 1268.9, "end": 1332.6, "strength": 5, "kind": "opinion", "reason": "Indignant fairness rant contrasting $95,000-a-month shop directors with Br1,200 cashiers, ending 'you haven't worked hard enough to get it!'"},
+    {"start": 1340.7, "end": 1375.7, "strength": 3, "kind": "humor", "reason": "Mocking anecdote about 'self-employed' traders without invoices who own five apartments: 'You should try to go and work at the BNBC!'"},
+    {"start": 1410.2, "end": 1471.3, "strength": 3, "kind": "opinion", "reason": "Direct warning to retailers threatening to quit: follow the rules or leave quietly, someone cheaper will replace you and there will be no shortages."},
+    {"start": 1599.9, "end": 1658.0, "strength": 4, "kind": "question-answer", "reason": "Asked 'Is our president happy?', he answers with the Ukrainian refugees Belarus feeds and treats, ending 'We don't kill anyone.'"},
+    {"start": 1675.2, "end": 1709.2, "strength": 3, "kind": "opinion", "reason": "Grievance against Zelenskyy, 'I treated him like my own child', yet Kyiv sanctioned Belarus first, which he blames on Poland and the US."},
+    {"start": 1719.2, "end": 1747.7, "strength": 4, "kind": "opinion", "reason": "Tight, quotable warning: come in peace and we'll carry you in our arms, bring weapons and 'there will be hell to pay'."}
+  ]
+}
