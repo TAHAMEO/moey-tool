@@ -55,6 +55,7 @@ includes up to one frame of waiting (16.7 ms).
 | A failed video's page (code `acquire`) | *This video couldn't be finished*, the message, and *What to do* with *Open Brain Chat* |
 | *Clip this?* with a YouTube link on the clipboard, in every Look | 12 of 12 shown. *Make Shorts* opens Brain Chat and sends it: the message is on screen and stored (61 of 61) |
 | Command bar: paste a link, Enter | Brain Chat sends it; on screen and stored: 62 of 62 |
+| **Command bar: what Enter runs** (found while checking the installer: *Ask Brain Chat* was listed before every page, setting and video, so *sett* and Enter asked Brain Chat) | *Ask Brain Chat* and *Search Settings for …* now come last, under *Ask or search*. In the web app packed in the installer: *sett* → *Settings* (Enter opens it), *dark* → *Switch to dark mode*, a YouTube link → *Make Shorts from this link*, *why did my video fail* → *Ask Brain Chat*. *pau* and *sett* in every Look, light and dark: 24 screenshots, the right first choice in each, no errors |
 | **A sent link could vanish from the chat** (found here) | Sending into a conversation that was still loading: the loaded list replaced the message just sent. Before the fix 2 of 3 and 3 of 4 messages showed; after it every one, also into a new conversation (1 of 1) |
 | *Tell me when work finishes*, CLIPFORGE in front: a running video set to finished in the database | *Your Shorts are ready: Weekly Q&A: pricing and hiring* with *Open*, **0.85 s** later |
 | The same in the background (the page told it is not in front; the browser's notifications stubbed) | One notification *A video couldn't be finished — Weekly Q&A: pricing and hiring: Rendering stopped.*, **0.88 s** later, no toast |
@@ -72,6 +73,7 @@ includes up to one frame of waiting (16.7 ms).
 | Updating a 0.7.0 database: made and filled by 0.7.0's code (a finished video, 3 clips, a cover, its run, a changed setting), then `clipforge migrate` of 0.8.0 | backed up first (*before-update-0012-to-0013*), then 0012 → 0013 (the new index on jobs). Every row read back the same; 0.8.0's My Videos list shows the video with 3 clips, its cover and *succeeded*; the old setting kept, the new *updates* section at its default |
 | Screenshots: command bar, Settings search, Settings → Advanced (versions, *On this computer*), Settings → Sources (downloader), a failed video, the time bar both ways, the undo and error toasts, *Clip this?* | 120 (10 views × 6 Looks × light and dark), no errors in the browser |
 | Ruff, TypeScript | clean |
+| Full backend suite, slow video tests included, on the code as committed | **780 passed, 6 skipped** (21 min 6 s) |
 
 ## Choosing the clips (2026-12-13, 0.8.0, part C)
 

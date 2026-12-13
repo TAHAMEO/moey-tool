@@ -22,7 +22,7 @@ import type { ProjectSummary } from "@/lib/types";
  */
 type Command = {
   id: string;
-  group: "Do" | "Go to" | "Settings" | "Videos";
+  group: "Do" | "Go to" | "Settings" | "Videos" | "Ask or search";
   label: string;
   hint?: string;
   keywords?: string;
@@ -35,7 +35,9 @@ type Command = {
 };
 
 const OPEN_EVENT = "cf:command-bar";
-const GROUPS: Command["group"][] = ["Do", "Go to", "Settings", "Videos"];
+// "Ask or search" (what was typed, to Brain Chat or the Settings search) comes last, so Enter opens a page,
+// setting or video that matches; with nothing else matching, Enter asks Brain Chat.
+const GROUPS: Command["group"][] = ["Do", "Go to", "Settings", "Videos", "Ask or search"];
 const LINK = /^(https?:\/\/)?(www\.|m\.)?(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|vm\.tiktok\.com|facebook\.com|fb\.watch|twitch\.tv|vimeo\.com|x\.com|twitter\.com|reddit\.com|dailymotion\.com|pinterest\.com|drive\.google\.com)\/\S+$/i;
 
 /** Opens the command bar (the sidebar's search field). */
@@ -223,10 +225,10 @@ function Palette({ onClose }: { onClose: () => void }) {
         icon: Settings, run: () => go(`/settings#${section.id}`) });
     }
     if (text && !LINK.test(text)) {
-      out.push({ id: "settings-search", group: "Settings", label: `Search Settings for “${text}”`, icon: Search, pinned: false,
+      out.push({ id: "ask", group: "Ask or search", label: `Ask Brain Chat: “${text}”`, icon: MessageSquare,
+        keywords: text.toLowerCase(), run: () => go(`/?say=${encodeURIComponent(text)}`) });
+      out.push({ id: "settings-search", group: "Ask or search", label: `Search Settings for “${text}”`, icon: Search,
         keywords: text.toLowerCase(), run: () => go(`/settings?q=${encodeURIComponent(text)}`) });
-      out.push({ id: "ask", group: "Do", label: `Ask Brain Chat: “${text}”`, icon: MessageSquare, keywords: text.toLowerCase(),
-        run: () => go(`/?say=${encodeURIComponent(text)}`) });
     }
     for (const project of data?.projects ?? []) {
       out.push({ id: `video:${project.id}`, group: "Videos", label: project.title || "Untitled video", hint: project.status_label,

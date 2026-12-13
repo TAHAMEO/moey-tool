@@ -570,9 +570,9 @@ a time, so the new card shows **In line: #2** until the one before it is done.
 - **Ctrl+K** (⌘K on a Mac), or *Search or jump to…* at the top of the side bar (the magnifier on a
   phone), opens the command bar on every page. Type a page, a setting, one of your videos or an action
   (*pause automation*, *dark mode*, *check for a new version*, *update the downloader*, …) and press
-  Enter. Paste a video link and the first choice is
-  *Make Shorts from this link*: Brain Chat opens and sends it. Anything else can go to Brain Chat as a
-  question, or to the Settings search.
+  Enter: the first match is chosen. Paste a video link and the first choice is *Make Shorts from this
+  link*: Brain Chat opens and sends it. Under *Ask or search*, last, what you typed can go to Brain Chat
+  as a question or to the Settings search; when nothing else matches, Enter asks Brain Chat.
 - **Search in Settings** — the box at the top of Settings. It hides every setting that doesn't mention
   all the words you type and marks the words in the rest; the list on the left shows only the sections
   left. Esc or the ✕ clears it.
