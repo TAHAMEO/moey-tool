@@ -62,7 +62,7 @@ def power_scores(text: str, *, keywords: list[str] | None = None, idf: dict[str,
             score = 1.0
         if tok in tu.EMOTION:
             score = max(score, 0.6 + 0.4 * tu.EMOTION[tok])
-        if tok in focus:
+        if tok in focus and tok not in PLAIN:
             score = max(score, 0.85)
         if tok in tu.HOOK_WORDS:
             score = max(score, 0.45 if tok in WEAK_HOOK_WORDS else 0.7)
