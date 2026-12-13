@@ -8,6 +8,7 @@ import { useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 import { api, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useNearScreen } from "@/lib/useNearScreen";
 import type { Clip, ColdOpen } from "@/lib/types";
 import { EditorialPanel, VisualPanel } from "./EditorialPanel";
 import { PackageEditor } from "./PackageEditor";
@@ -29,6 +30,8 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
 }) {
   const toast = useToast();
   const { can } = useAuth();
+  // A video has up to 30 clips: each loads its video only when it comes near the screen.
+  const [mediaRef, near] = useNearScreen<HTMLDivElement>();
   const renders = clip.renders.filter((r) => r.status === "done");
   const expired = renders.length === 0 && clip.renders.some((r) => r.status === "expired");
   const [aspect, setAspect] = useState(renders[0]?.aspect);
@@ -59,13 +62,17 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
         </label>
       )}
       <div className="grid gap-0 md:grid-cols-[minmax(0,280px)_1fr]">
-        <div className="border-b border-border bg-black/90 md:border-b-0 md:border-r">
-          {render?.video_url ? (
+        <div ref={mediaRef} className="border-b border-border bg-black/90 md:border-b-0 md:border-r">
+          {render?.video_url ? (near ? (
             <video key={render.video_url} src={render.video_url} controls preload="metadata" playsInline poster={render.thumbnail_url ?? undefined}
               className={clsx("mx-auto max-h-[520px] w-full", render.aspect === "16:9" ? "aspect-video" : render.aspect === "1:1" ? "aspect-square" : "aspect-[9/16]")}>
               {render.vtt_url && <track kind="captions" src={render.vtt_url} srcLang="en" label="Captions" />}
             </video>
           ) : (
+            <div className={clsx("mx-auto max-h-[520px] w-full", render.aspect === "16:9" ? "aspect-video" : render.aspect === "1:1" ? "aspect-square" : "aspect-[9/16]")}>
+              {render.thumbnail_url && <img src={render.thumbnail_url} alt="" loading="lazy" decoding="async" className="size-full object-contain" />}
+            </div>
+          )) : (
             <div className="flex aspect-[9/16] items-center justify-center p-6 text-center text-[13px] text-white/60">
               {clip.status === "candidate" ? "Moment identified from the transcript — no media was available to render it."
                 : expired ? "The files of this clip were removed by storage clean-up. Use Adjust → Re-render to recreate them (possible while its source video is still kept, see Settings → Data)."
@@ -257,15 +264,24 @@ function Variants({ clip, onChanged }: { clip: Clip; onChanged: () => void }) {
   const yt = clip.packages.find((p) => p.platform === "youtube");
   const current = yt ? yt.title.replace(/\s*#shorts$/i, "") : null;
   async function use(v: (typeof variants)[number]) {
+    const changed: { id: string; before: Record<string, unknown> }[] = [];
     try {
       for (const pkg of clip.packages) {
         if (wentOut(pkg.status)) continue;
-        const body = pkg.platform === "youtube"
+        const youtube = pkg.platform === "youtube";
+        const body = youtube
           ? { title: `${v.title} #shorts`.slice(0, 100), description: v.youtube_description }
           : { caption: v.instagram_caption, hashtags: v.hashtags.instagram };
         await api(`/packages/${pkg.id}`, { method: "PATCH", body });
+        changed.push({ id: pkg.id, before: youtube ? { title: pkg.title, description: pkg.description }
+          : { caption: pkg.caption, hashtags: pkg.hashtags } });
       }
-      toast("success", "Title and description updated.");
+      toast("success", "Title and description updated.", changed.length ? {
+        undo: async () => {
+          for (const { id, before } of changed) await api(`/packages/${id}`, { method: "PATCH", body: before });
+          onChanged();
+        },
+      } : undefined);
       onChanged();
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not update the posts");

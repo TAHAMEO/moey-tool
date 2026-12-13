@@ -109,20 +109,43 @@ def _asset_url(asset_id) -> str | None:
 
 
 def _project_summary(db: Session, p: Project) -> dict:
-    source = db.get(Source, p.source_id) if p.source_id else None
-    clips = db.execute(select(func.count()).select_from(Clip).where(Clip.project_id == p.id)).scalar_one()
-    cover = db.execute(select(Render.thumbnail_asset_id).join(Clip, Clip.id == Render.clip_id)
-                       .where(Clip.project_id == p.id, Render.thumbnail_asset_id.isnot(None)).order_by(Clip.rank)).scalars().first()
-    job = db.execute(select(Job).where(Job.project_id == p.id, Job.parent_id.is_(None), Job.type == "workflow.video")
-                     .order_by(Job.created_at.desc())).scalars().first()
-    return {
-        "id": str(p.id), "title": p.title, "status": p.status, "status_label": p.status_label,
-        "analysis_level": p.analysis_level, "created_at": p.created_at, "updated_at": p.updated_at,
-        "clips": clips, "thumbnail_url": _asset_url(cover),
-        "source": {"platform": source.platform, "url": source.normalized_url, "access_status": source.access_status,
-                   "title": (source.source_metadata or {}).get("title")} if source else None,
-        "job": queue.job_summary(job) if job else None,
-    }
+    return _project_summaries(db, [p])[0]
+
+
+def _project_summaries(db: Session, projects: list[Project]) -> list[dict]:
+    """Each project as My Videos lists it: its source, clip count, cover and latest run. (0.8) Four queries
+    for the whole list, not four per project: My Videos asks for 200 every 8 seconds."""
+    if not projects:
+        return []
+    ids = [p.id for p in projects]
+    source_ids = {p.source_id for p in projects if p.source_id}
+    sources = {s.id: s for s in db.execute(select(Source).where(Source.id.in_(source_ids))).scalars()} if source_ids else {}
+    clips = dict(db.execute(select(Clip.project_id, func.count()).where(Clip.project_id.in_(ids))
+                            .group_by(Clip.project_id)).all())
+    covers: dict = {}
+    for project_id, asset_id in db.execute(
+            select(Clip.project_id, Render.thumbnail_asset_id).join(Clip, Clip.id == Render.clip_id)
+            .where(Clip.project_id.in_(ids), Render.thumbnail_asset_id.isnot(None))
+            .order_by(Clip.project_id, Clip.rank)):
+        covers.setdefault(project_id, asset_id)  # the best-ranked clip's
+    jobs: dict = {}
+    for job in db.execute(select(Job).where(Job.project_id.in_(ids), Job.parent_id.is_(None),
+                                            Job.type == "workflow.video")
+                          .order_by(Job.project_id, Job.created_at.desc())).scalars():
+        jobs.setdefault(job.project_id, job)  # the latest run
+    out = []
+    for p in projects:
+        source = sources.get(p.source_id) if p.source_id else None
+        job = jobs.get(p.id)
+        out.append({
+            "id": str(p.id), "title": p.title, "status": p.status, "status_label": p.status_label,
+            "analysis_level": p.analysis_level, "created_at": p.created_at, "updated_at": p.updated_at,
+            "clips": clips.get(p.id, 0), "thumbnail_url": _asset_url(covers.get(p.id)),
+            "source": {"platform": source.platform, "url": source.normalized_url, "access_status": source.access_status,
+                       "title": (source.source_metadata or {}).get("title")} if source else None,
+            "job": queue.job_summary(job) if job else None,
+        })
+    return out
 
 
 @router.get("/projects")
@@ -133,7 +156,7 @@ def list_projects(limit: int = 50, batch_id: uuid.UUID | None = None, db: Sessio
         from ...db.models import BatchItem
 
         query = query.join(BatchItem, BatchItem.project_id == Project.id).where(BatchItem.batch_id == batch_id)
-    return [_project_summary(db, p) for p in db.execute(query).scalars()]
+    return _project_summaries(db, list(db.execute(query).scalars()))
 
 
 def _chapters(source_id: uuid.UUID) -> list[dict]:

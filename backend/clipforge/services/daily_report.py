@@ -44,10 +44,11 @@ ACCOUNTS = "/settings#connections"
 #: Render states that mean a Short was made (it may have been re-made or cleaned up since).
 RENDERED = ("done", "superseded", "expired")
 #: Background housekeeping (never reported as "didn't work": it retries by itself or is reported elsewhere).
-ROUTINE_PREFIXES = ("maintenance.", "analytics.", "learning.", "folders.", "memory.", "account.test")
+ROUTINE_PREFIXES = ("maintenance.", "analytics.", "learning.", "folders.", "memory.", "account.test",
+                    "tools.check_updates")
 JOB_NAMES = {"workflow.video": "Making Shorts", "workflow.publish": "Posting", "media.render": "Re-making a Short",
              "batch.ingest_file": "Taking in a video from a watched folder", "ai.pull_model": "Downloading an AI model",
-             "live.process": "Clipping a live stream"}
+             "live.process": "Clipping a live stream", "tools.update_downloader": "Updating the downloader"}
 LOW_DISK_BYTES = 2 * 1024**3
 
 
@@ -92,8 +93,9 @@ POST_FIXES: dict[str, Fix] = {
 
 #: A video that couldn't be made into Shorts (the steps of handlers/video_workflow.py).
 VIDEO_FIXES: dict[str, Fix] = {
-    "acquire": Fix("Check that the link opens in your browser and the video is public. Or download the video and "
-                   "attach the file in Brain Chat.", "Open Brain Chat", "/", True),
+    "acquire": Fix("Check that the link opens in your browser and the video is public. If links that worked before "
+                   "fail now, update the downloader (Settings → Sources). Or download the video and attach the file "
+                   "in Brain Chat.", "Open Brain Chat", "/", True),
     "prepare": Fix("The video file couldn't be used (the reason is above). Try another copy of the video, or one with "
                    "sound.", "Open Brain Chat", "/"),
     "transcribe": Fix("Press Retry. If no speech model is installed yet, CLIPFORGE downloads it then (this needs "
@@ -104,6 +106,41 @@ VIDEO_FIXES: dict[str, Fix] = {
     "live": Fix("Check that the stream is still live and public, then start it again in Brain Chat.", "Open Brain Chat",
                 "/"),
 }
+
+SOURCES = "/settings#sources"
+#: The yt-dlp updater (handlers/tools_jobs.py: "update_" + services/updates.py's codes).
+TOOL_FIXES: dict[str, Fix] = {
+    "update_offline": Fix("Check that this PC is online, then press Update the downloader again.", "Open Sources",
+                          SOURCES),
+    "update_verify": Fix("The file from PyPI didn't match its published checksum, so it wasn't used. Try again "
+                         "later.", "Open Sources", SOURCES),
+    "update_unpack": Fix("The file from PyPI wasn't a normal yt-dlp package, so it wasn't used. Try again later.",
+                         "Open Sources", SOURCES),
+    "update_import": Fix("This yt-dlp doesn't start on this PC, so CLIPFORGE keeps the one it has. Try again when "
+                         "the next yt-dlp is out.", "Open Sources", SOURCES),
+    "update_python": Fix("This yt-dlp needs a newer CLIPFORGE: install the newest CLIPFORGE (Settings → Advanced "
+                         "shows it).", "Open Advanced", "/settings#advanced"),
+}
+MODEL_FIX = Fix("Check that Ollama is open and this PC is online, then press Download again in AI Connections.",
+                "Open AI Connections", "/connections")
+
+
+def fix_for_job(job: Job) -> dict[str, Any] | None:
+    """What to do about a failed job, for its card's *What to do* (the same advice as this report)."""
+    if job.status != "failed":
+        return None
+    code = str((job.error or {}).get("code") or "failed")
+    if job.type == "workflow.video":
+        fix = VIDEO_FIXES.get(code, TRY_AGAIN)
+    elif job.type == "workflow.publish":
+        fix = POST_FIXES.get(code, TRY_AGAIN)
+    elif job.type == "tools.update_downloader":
+        fix = TOOL_FIXES.get(code)
+    elif job.type == "ai.pull_model":
+        fix = MODEL_FIX
+    else:
+        return None
+    return _fix(fix, job.project_id) if fix is not None else None
 
 
 # ------------------------------------------------------------------ days

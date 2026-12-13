@@ -4,6 +4,7 @@ import { Check, Cpu, Download, ExternalLink, RefreshCw, Sparkles } from "lucide-
 import { useEffect, useRef, useState } from "react";
 import { Badge, StepProgress } from "@/components/status";
 import { useToast } from "@/components/toast";
+import { previousValues } from "@/components/settings/shared";
 import { Button, Card, ErrorState, Field, Input, Select, Toggle } from "@/components/ui";
 import { api, formatBytes } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -196,9 +197,16 @@ function LocalAIBehaviour({ admin, fastModel, fastSuggestion }: { admin: boolean
   }
   if (!ai) return null;
   async function set(patch: Partial<AISettings>) {
+    const before = previousValues(ai as unknown as Record<string, unknown>, patch);
     try {
       await api("/settings/ai", { method: "PATCH", body: patch });
       reload();
+      toast("success", "Saved.", before ? {
+        undo: async () => {
+          await api("/settings/ai", { method: "PATCH", body: before });
+          reload();
+        },
+      } : undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not save");
     }

@@ -70,8 +70,12 @@ _ERRORS: list[tuple[str, str, str, bool]] = [
     (r"429|too many requests|rate.?limit", r.SOURCE_UNAVAILABLE,
      "The platform is limiting downloads right now; I'll try again later.", True),
     ((r"video unavailable|has been removed|no longer available|terminated|does not exist|not found|404|"
-      r"unable to extract|no video formats|there is no video|unsupported url"), r.SOURCE_UNAVAILABLE,
+      r"there is no video|unsupported url"), r.SOURCE_UNAVAILABLE,
      "The video couldn't be found — it may have been removed, or the link is wrong.", False),
+    # The site's page changed and this yt-dlp can't read it yet (0.8: Settings → Sources updates it).
+    (r"unable to extract|no video formats|nsig extraction|requested format is not available|signature extraction",
+     r.SOURCE_UNAVAILABLE, ("The video couldn't be read. If it plays in your browser, the downloader is probably out "
+                            "of date: update it in Settings → Sources (Update the downloader), then try again."), False),
     (r"timed? ?out|temporar|connection|network is unreachable|ssl|eof occurred|reset by peer|503|502|500", r.SOURCE_UNAVAILABLE,
      "The platform couldn't be reached; I'll try again later.", True),
 ]

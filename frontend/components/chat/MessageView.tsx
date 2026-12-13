@@ -5,8 +5,10 @@ import { ChevronDown, ListChecks, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
+import { previousValues } from "@/components/settings/shared";
 import { Button } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useNearScreen } from "@/lib/useNearScreen";
 import type { Card, Message } from "@/lib/types";
 import { JobActionCard } from "./JobActionCard";
 import { JobCard } from "./JobCard";
@@ -89,9 +91,17 @@ function SettingsSuggestion({ card }: { card: Extract<Card, { type: "settings_su
       </ul>
       <Button size="sm" className="mt-2.5" disabled={done} onClick={async () => {
         try {
+          // What it replaces, for Undo (the card only says what it changes to).
+          const all = await api<Record<string, Record<string, unknown>>>("/settings").catch(() => null);
+          const before = previousValues(all?.[card.section], card.patch);
           await api(`/settings/${card.section}`, { method: "PATCH", body: card.patch });
           setDone(true);
-          toast("success", "Default updated.");
+          toast("success", "Default updated.", before ? {
+            undo: async () => {
+              await api(`/settings/${card.section}`, { method: "PATCH", body: before });
+              setDone(false);
+            },
+          } : undefined);
         } catch (err) {
           toast("error", err instanceof Error ? err.message : "Could not update");
         }
@@ -164,7 +174,7 @@ export function MessageView({ message }: { message: Message }) {
           </div>
         )}
         {cards.map((card, i) => {
-          if (card.type === "job") return <JobCard key={card.job_id} jobId={card.job_id} projectId={card.project_id} />;
+          if (card.type === "job") return <LazyJobCard key={card.job_id} jobId={card.job_id} projectId={card.project_id} />;
           if (card.type === "job_action") return <JobActionCard key={`${card.action}-${card.job_id}-${i}`} card={card} />;
           if (card.type === "settings_suggestion") return <SettingsSuggestion key={i} card={card} />;
           if (card.type === "settings_changed") return <SettingsChanged key={i} card={card} />;
@@ -177,4 +187,14 @@ export function MessageView({ message }: { message: Message }) {
       </div>
     </div>
   );
+}
+
+/**
+ * A long conversation holds many job cards: each one loads its job (and follows it live) only once it is
+ * near the screen, so opening the chat asks for the few in view instead of every job it ever started.
+ */
+function LazyJobCard({ jobId, projectId }: { jobId: string; projectId: string | null }) {
+  const [ref, near] = useNearScreen<HTMLDivElement>("800px");
+  if (near) return <JobCard jobId={jobId} projectId={projectId} />;
+  return <div ref={ref} className="skeleton mt-3 h-24 w-full max-w-xl" aria-hidden />;
 }

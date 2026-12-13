@@ -146,6 +146,9 @@ class MemoryService:
         """
         meta = {"category": category, "stored_at": datetime.now(UTC).isoformat(), "refined_from": verbatim_id}
         with self._lock:
+            # Forgotten (or its "Remembered." undone) before it was refined: nothing is left to refine.
+            if self._memory.get(verbatim_id) is None:
+                return []
             out = self._memory.add([{"role": "user", "content": text}], metadata=meta, infer=True,
                                    **self._scope(user_id, agent))
         events = out.get("results", []) if isinstance(out, dict) else out

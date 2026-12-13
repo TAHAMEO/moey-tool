@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { useToast } from "@/components/toast";
 import { Card } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -12,14 +12,32 @@ export type SectionProps = {
   editable: boolean;
 };
 
-/** Returns a saver that PATCHes one settings section and reports the outcome. */
-export function useSettingsSaver(reload: () => void) {
+/** The values ``patch`` changes, as they are in ``before`` (what Undo puts back), or null if none changes. */
+export function previousValues(before: Record<string, unknown> | undefined | null, patch: Record<string, unknown>) {
+  if (!before) return null;
+  const keys = Object.keys(patch).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(patch[k]));
+  return keys.length ? Object.fromEntries(keys.map((k) => [k, before[k]])) : null;
+}
+
+/**
+ * Returns a saver that PATCHes one settings section and reports the outcome. The "Saved." toast offers
+ * Undo, which puts back the values this change replaced (``current`` is what the page shows now).
+ */
+export function useSettingsSaver(reload: () => void, current?: AllSettings | null) {
   const toast = useToast();
+  const shown = useRef(current);
+  shown.current = current;
   return async function save<K extends keyof AllSettings>(section: K, patch: Partial<AllSettings[K]>): Promise<boolean> {
+    const before = previousValues(shown.current?.[section] as Record<string, unknown> | undefined, patch as Record<string, unknown>);
     try {
       await api(`/settings/${section}`, { method: "PATCH", body: patch });
       reload();
-      toast("success", "Saved.");
+      toast("success", "Saved.", before ? {
+        undo: async () => {
+          await api(`/settings/${section}`, { method: "PATCH", body: before });
+          reload();
+        },
+      } : undefined);
       return true;
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not save");

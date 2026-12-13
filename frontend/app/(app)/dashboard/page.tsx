@@ -8,7 +8,7 @@ import { GuideCard, useGuide } from "@/components/GettingStarted";
 import { browserZone, formatWhen } from "@/components/schedule";
 import { Badge, StatusBadge, StepProgress } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, ProgressBar, SectionHeader, Skeleton, Stat, Toggle } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, LinkButton, Modal, PageHeader, ProgressBar, SectionHeader, Skeleton, Stat, Toggle } from "@/components/ui";
 import { api, money, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -130,8 +130,17 @@ export default function DashboardPage() {
     setBusy(action);
     try {
       const result = await api<{ cancelled_jobs?: number; unscheduled_posts?: number }>(`/control/${action}`, { method: "POST" });
+      // Pausing and resuming can be undone; the emergency stop can't (the jobs it cancelled stay cancelled).
+      const back = action === "pause" ? "resume" : action === "resume" ? "pause" : null;
       toast("success", action === "emergency_stop"
-        ? `Emergency stop on. ${result.cancelled_jobs ?? 0} job(s) and ${result.unscheduled_posts ?? 0} scheduled post(s) cancelled.` : "Updated.");
+        ? `Emergency stop on. ${result.cancelled_jobs ?? 0} job(s) and ${result.unscheduled_posts ?? 0} scheduled post(s) cancelled.`
+        : action === "pause" ? "Paused: new jobs wait until you resume." : action === "resume" ? "Automation resumed."
+        : "Emergency stop is off.", back ? {
+        undo: async () => {
+          await api(`/control/${back}`, { method: "POST" });
+          reloadSettings();
+        },
+      } : undefined);
       reloadSettings();
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Action failed");
@@ -206,14 +215,15 @@ export default function DashboardPage() {
               <ErrorState compact title="Couldn't load your recent projects" message={projectsError} onRetry={reloadProjects} />
             )}
             {projects && projects.length === 0 && (
-              <EmptyState icon={<Clapperboard className="size-5" />} title="No projects yet" description="Send a video link in Brain Chat." />
+              <EmptyState icon={<Clapperboard className="size-5" />} title="No projects yet" description="Send a video link in Brain Chat."
+                action={<LinkButton href="/?focus=1" size="sm">Make your first Shorts</LinkButton>} />
             )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {projects?.map((p) => (
                 <Link key={p.id} href={`/videos/${p.id}`} className="group">
                   <div className="thumb-placeholder aspect-[9/12] overflow-hidden rounded-xl border border-border transition-[border-color,box-shadow] group-hover:border-primary/40 group-hover:shadow-card">
                     {p.thumbnail_url
-                      ? <img src={p.thumbnail_url} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                      ? <img src={p.thumbnail_url} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
                       : <div className="flex size-full items-center justify-center">
                           <span className="flex size-11 items-center justify-center rounded-full bg-surface/70 text-primary shadow-card ring-1 ring-border backdrop-blur"><Clapperboard className="size-5" /></span>
                         </div>}
@@ -254,6 +264,12 @@ export default function DashboardPage() {
                     try {
                       await api("/settings/publishing", { method: "PATCH", body: { force_publish: on } });
                       reloadSettings();
+                      toast("success", on ? "Force publish is on." : "Force publish is off.", {
+                        undo: async () => {
+                          await api("/settings/publishing", { method: "PATCH", body: { force_publish: !on } });
+                          reloadSettings();
+                        },
+                      });
                     } catch (err) {
                       toast("error", err instanceof Error ? err.message : "Could not change Force publish");
                     } finally {

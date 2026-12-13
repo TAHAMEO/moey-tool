@@ -359,9 +359,20 @@ export function AccountsSection() {
   }
 
   async function updateAccount(account: SocialAccount, patch: { board_id?: string; default?: boolean }) {
+    // Undo: the board it posted to before, or the account that was the default before.
+    const wasDefault = patch.default ? (data?.accounts ?? []).find((a) => a.platform === account.platform && a.meta.default && a.id !== account.id) : null;
+    const undo = patch.board_id !== undefined && account.meta.board_id && account.meta.board_id !== patch.board_id
+      ? () => api(`/connections/${account.id}`, { method: "PATCH", body: { board_id: account.meta.board_id } })
+      : wasDefault ? () => api(`/connections/${wasDefault.id}`, { method: "PATCH", body: { default: true } }) : null;
     try {
       await api(`/connections/${account.id}`, { method: "PATCH", body: patch });
       reload();
+      toast("success", patch.default ? `${account.display_name} is now the default.` : "Saved.", undo ? {
+        undo: async () => {
+          await undo();
+          reload();
+        },
+      } : undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not save");
     }

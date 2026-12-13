@@ -5,7 +5,7 @@ import { Brain, Check, Download, Upload, FlaskConical, Lightbulb, Pencil, Play, 
 import { useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, ErrorState, Input, Modal, PageHeader, SectionHeader, Skeleton, Tabs, Textarea, Toggle } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, Input, LinkButton, Modal, PageHeader, SectionHeader, Skeleton, Tabs, Textarea, Toggle } from "@/components/ui";
 import { api, formatDate, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -82,10 +82,18 @@ function Insights() {
     }
   }
 
-  async function review(id: string, status: "active" | "rejected") {
+  async function review(record: LearningRecord, status: "active" | "rejected") {
+    const before = record.status;
     try {
-      await api(`/learning/records/${id}`, { method: "PATCH", body: { status } });
+      await api(`/learning/records/${record.id}`, { method: "PATCH", body: { status } });
       reload();
+      toast("success", status === "rejected" ? "Dismissed: it no longer guides new clips." : "Restored.",
+        before === "active" || before === "rejected" ? {
+          undo: async () => {
+            await api(`/learning/records/${record.id}`, { method: "PATCH", body: { status: before } });
+            reload();
+          },
+        } : undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : status === "rejected" ? "Could not dismiss it" : "Could not restore it");
     }
@@ -133,7 +141,8 @@ function Insights() {
         {!records && !recordsError && <Skeleton className="h-28" />}
         {records?.length === 0 && (
           <EmptyState icon={<Lightbulb className="size-5" />} title="No findings yet"
-            description="Findings appear once enough published videos have analytics. CLIPFORGE needs several videos per platform before it compares anything." />
+            description="Findings appear once enough published videos have analytics. CLIPFORGE needs several videos per platform before it compares anything."
+            action={<LinkButton href="/schedule" size="sm" variant="secondary">Schedule some Shorts</LinkButton>} />
         )}
         <div className="space-y-3">
           {(records ?? []).map((r) => (
@@ -151,8 +160,8 @@ function Insights() {
               {can("editor") && (
                 <div className="mt-3 flex gap-2">
                   {r.status !== "rejected"
-                    ? <Button size="sm" variant="ghost" icon={<X className="size-3.5" />} onClick={() => review(r.id, "rejected")}>Dismiss</Button>
-                    : <Button size="sm" variant="ghost" icon={<Check className="size-3.5" />} onClick={() => review(r.id, "active")}>Restore</Button>}
+                    ? <Button size="sm" variant="ghost" icon={<X className="size-3.5" />} onClick={() => review(r, "rejected")}>Dismiss</Button>
+                    : <Button size="sm" variant="ghost" icon={<Check className="size-3.5" />} onClick={() => review(r, "active")}>Restore</Button>}
                 </div>
               )}
             </Card>
@@ -213,8 +222,14 @@ function StrategyTab() {
 
   async function activate(s: Strategy) {
     try {
-      await api(`/learning/strategies/${s.id}/activate`, { method: "POST" });
-      toast("success", `Strategy v${s.version} is now active.`);
+      const made = await api<{ previous?: { id: string; status: string; activated_at: string | null }[] }>(
+        `/learning/strategies/${s.id}/activate`, { method: "POST" });
+      toast("success", `Strategy v${s.version} is now active.`, made.previous?.length ? {
+        undo: async () => {
+          await api("/learning/strategies/restore", { method: "POST", body: { states: made.previous } });
+          reload();
+        },
+      } : undefined);
       reload();
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not make it active");
@@ -308,9 +323,19 @@ function MemoryTab() {
     if (adding.trim().length < 2) return;
     setBusy("add");
     try {
-      await api("/memory", { method: "POST", body: { text: adding } });
+      const events = await api<{ id?: string; event?: string; memory?: string; previous_memory?: string }[]>(
+        "/memory", { method: "POST", body: { text: adding } });
       setAdding("");
-      toast("success", "Remembered.");
+      // Undo takes back what this added, and puts back a memory it rewrote.
+      const added = (events ?? []).filter((e) => e.id && e.event === "ADD");
+      const rewritten = (events ?? []).filter((e) => e.id && e.event === "UPDATE" && e.previous_memory);
+      toast("success", "Remembered.", added.length || rewritten.length ? {
+        undo: async () => {
+          for (const e of added) await api(`/memory/${e.id}`, { method: "DELETE" });
+          for (const e of rewritten) await api(`/memory/${e.id}`, { method: "PATCH", body: { text: e.previous_memory } });
+          reload();
+        },
+      } : undefined);
       reload();
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not remember that");
@@ -349,16 +374,18 @@ function MemoryTab() {
       {loading && <Skeleton className="h-32" />}
       {!loading && items.length === 0 && (results || data) && (
         <EmptyState icon={<Brain className="size-5" />} title={results ? "No matching memories" : "Nothing remembered yet"}
-          description="Preferences you mention in Brain Chat — like tone, clip length or topics to avoid — are saved here permanently." />
+          description="Preferences you mention in Brain Chat — like tone, clip length or topics to avoid — are saved here permanently."
+          action={results ? <Button size="sm" variant="secondary" onClick={() => { setQuery(""); setResults(null); }}>Show all memories</Button>
+            : <LinkButton href={`/?say=${encodeURIComponent("Remember that ")}`} size="sm" variant="secondary">Tell Brain Chat a preference</LinkButton>} />
       )}
       <div className="space-y-2">
-        {items.map((m) => <MemoryRow key={m.id} item={m} editable={can("editor")} onChanged={() => { setResults(null); reload(); }} />)}
+        {items.map((m) => <MemoryRow key={m.id} item={m} editable={can("editor")} scope={scope} onChanged={() => { setResults(null); reload(); }} />)}
       </div>
     </div>
   );
 }
 
-function MemoryRow({ item, editable, onChanged }: { item: MemoryItem; editable: boolean; onChanged: () => void }) {
+function MemoryRow({ item, editable, scope, onChanged }: { item: MemoryItem; editable: boolean; scope: "user" | "brain"; onChanged: () => void }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.memory);
@@ -369,7 +396,13 @@ function MemoryRow({ item, editable, onChanged }: { item: MemoryItem; editable: 
     setBusy("save");
     try {
       await api(`/memory/${item.id}`, { method: "PATCH", body: { text } });
-      toast("success", "Memory corrected.");
+      const was = item.memory;
+      toast("success", "Memory corrected.", {
+        undo: async () => {
+          await api(`/memory/${item.id}`, { method: "PATCH", body: { text: was } });
+          onChanged();
+        },
+      });
       setEditing(false);
       onChanged();
     } catch (err) {
@@ -383,7 +416,13 @@ function MemoryRow({ item, editable, onChanged }: { item: MemoryItem; editable: 
     setBusy("delete");
     try {
       await api(`/memory/${item.id}`, { method: "DELETE" });
-      toast("success", "Forgotten.");
+      // What you told CLIPFORGE can be taught again; the Brain's own notes come back only from its work.
+      toast("success", "Forgotten.", scope === "user" ? {
+        undo: async () => {
+          await api("/memory", { method: "POST", body: { text: item.memory } });
+          onChanged();
+        },
+      } : undefined);
       setConfirmDelete(false);
       onChanged();
     } catch (err) {
@@ -459,6 +498,12 @@ function KnowledgeTab() {
     try {
       await api(`/knowledge/${id}`, { method: "PATCH", body: { status } });
       reload();
+      toast("success", status === "verified" ? "Marked correct: it is reused with confidence." : "Marked wrong: it isn't reused.", {
+        undo: async () => {
+          await api(`/knowledge/${id}/undo`, { method: "POST" });
+          reload();
+        },
+      });
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not save that");
     }
@@ -480,7 +525,8 @@ function KnowledgeTab() {
       )}
       {!data && error && <ErrorState title="Couldn't load the saved knowledge" message={error} onRetry={reload} />}
       {loading && <Skeleton className="h-32" />}
-      {data?.length === 0 && <EmptyState icon={<Lightbulb className="size-5" />} title="No saved knowledge yet" description="Questions asked in Brain Chat or above are saved here with the models that answered them." />}
+      {data?.length === 0 && <EmptyState icon={<Lightbulb className="size-5" />} title="No saved knowledge yet" description="Questions asked in Brain Chat or above are saved here with the models that answered them."
+        action={<LinkButton href="/?focus=1" size="sm" variant="secondary">Ask in Brain Chat</LinkButton>} />}
       <div className="space-y-3">
         {(data ?? []).map((k) => {
           const v = VERIFY[k.verification_status] ?? { label: k.verification_status, tone: "neutral" as const };
@@ -579,7 +625,8 @@ function RetentionSection() {
         <Skeleton className="h-28" />
       ) : data.with_retention === 0 ? (
         <EmptyState icon={<Lightbulb className="size-5" />} title="No retention numbers yet"
-          description="They arrive 1–3 days after posting from YouTube, or right away when you import a Studio CSV. Switch on “Early-retention feedback” in Settings → Clips & editing to get flop flags." />
+          description="They arrive 1–3 days after posting from YouTube, or right away when you import a Studio CSV. Switch on “Early-retention feedback” in Settings → Clips & editing to get flop flags."
+          action={<LinkButton href="/settings?q=retention" size="sm" variant="secondary">Find the retention setting</LinkButton>} />
       ) : (
         <div className="space-y-5">
           {data.flops.length > 0 && (

@@ -2,15 +2,16 @@
 
 import { Check, Clapperboard, FolderInput, Zap } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { AccessBadge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, Skeleton, Tabs } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, LinkButton, Modal, PageHeader, Skeleton, Tabs } from "@/components/ui";
 import { BatchesPanel, FolderBatchDialog } from "@/components/videos/FolderBatch";
 import { api, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AllSettings, ForcePublishResult, ProjectSummary } from "@/lib/types";
+import { useInSteps } from "@/lib/useInSteps";
 
 type Filter = "all" | "active" | "ready" | "published" | "attention";
 
@@ -39,9 +40,9 @@ export default function VideosPage() {
   const [confirm, setConfirm] = useState(false);
   const [forcing, setForcing] = useState(false);
   const pickable = (p: ProjectSummary) => p.clips > 0;
-  function toggle(id: string) {
+  const toggle = useCallback((id: string) => {
     setPicked((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  }
+  }, []);
   function stopSelecting() { setSelecting(false); setPicked(new Set()); }
   async function forcePublish() {
     setForcing(true);
@@ -61,6 +62,7 @@ export default function VideosPage() {
     }
   }
   const items = (data ?? []).filter(FILTERS[filter]);
+  const drawn = useInSteps(items.length);
   const count = (f: Filter) => (data ?? []).filter(FILTERS[f]).length;
 
   return (
@@ -112,39 +114,58 @@ export default function VideosPage() {
       )}
       {!loading && data && items.length === 0 && (
         <EmptyState icon={<Clapperboard className="size-5" />} title="Nothing here yet"
-          description="Paste a YouTube or Instagram link in Brain Chat and your clips will appear here." action={<Link href="/" className="text-sm font-medium text-primary">Open Brain Chat →</Link>} />
+          description="Paste a YouTube or Instagram link in Brain Chat and your clips will appear here."
+          action={<LinkButton href="/?focus=1" size="sm">Make Shorts from a link</LinkButton>} />
       )}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {items.map((p) => (
-          <Link key={p.id} href={`/videos/${p.id}`}
-            onClick={(e) => { if (selecting) { e.preventDefault(); if (pickable(p)) toggle(p.id); } }}
-            aria-pressed={selecting ? picked.has(p.id) : undefined}
-            className={`group animate-fade-up overflow-hidden rounded-2xl border bg-surface shadow-card transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-pop ${
-              picked.has(p.id) ? "border-primary ring-2 ring-primary/40" : "border-border"} ${selecting && !pickable(p) ? "opacity-40" : ""}`}>
-            <div className="thumb-placeholder relative aspect-[3/4] overflow-hidden">
-              {selecting && pickable(p) && (
-                <span className={`absolute right-2 top-2 z-[1] flex size-6 items-center justify-center rounded-full border-2 ${
-                  picked.has(p.id) ? "border-transparent bg-brand text-white shadow-glow" : "border-white bg-black/30 backdrop-blur-sm"}`}>
-                  {picked.has(p.id) && <Check className="size-4" />}
-                </span>
-              )}
-              {p.thumbnail_url
-                ? <img src={p.thumbnail_url} alt="" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
-                : <div className="flex size-full items-center justify-center">
-                    <span className="flex size-14 items-center justify-center rounded-full bg-surface/70 text-primary shadow-card ring-1 ring-border backdrop-blur"><Clapperboard className="size-6" /></span>
-                  </div>}
-              <div className="absolute left-2 top-2"><StatusBadge label={p.status_label} status={p.status} /></div>
-            </div>
-            <div className="p-3">
-              <p className="line-clamp-2 text-[13px] font-medium leading-snug group-hover:text-primary">{p.title}</p>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <AccessBadge state={p.source?.access_status} />
-                <span className="text-[11px] text-faint">{p.clips} clip{p.clips === 1 ? "" : "s"} · {timeAgo(p.created_at)}</span>
-              </div>
-            </div>
-          </Link>
+        {items.slice(0, drawn).map((p) => (
+          <VideoCard key={p.id} p={p} selecting={selecting} picked={picked.has(p.id)} pickable={pickable(p)} onPick={toggle} />
         ))}
       </div>
     </div>
   );
 }
+
+/**
+ * One video in the grid. My Videos shows up to 200 and asks for changes every 8 seconds: a card renders
+ * again only when what it shows changed, and the first cards are drawn before the rest (useInSteps), so
+ * the page opens and stays quick with a long history.
+ */
+const VideoCard = memo(function VideoCard({ p, selecting, picked, pickable, onPick }: {
+  p: ProjectSummary; selecting: boolean; picked: boolean; pickable: boolean; onPick: (id: string) => void;
+}) {
+  return (
+    <Link href={`/videos/${p.id}`}
+      onClick={(e) => { if (selecting) { e.preventDefault(); if (pickable) onPick(p.id); } }}
+      aria-pressed={selecting ? picked : undefined}
+      data-video-card
+      className={`group animate-fade-up overflow-hidden rounded-2xl border bg-surface shadow-card transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-pop ${
+        picked ? "border-primary ring-2 ring-primary/40" : "border-border"} ${selecting && !pickable ? "opacity-40" : ""}`}>
+      <div className="thumb-placeholder relative aspect-[3/4] overflow-hidden">
+        {selecting && pickable && (
+          <span className={`absolute right-2 top-2 z-[1] flex size-6 items-center justify-center rounded-full border-2 ${
+            picked ? "border-transparent bg-brand text-white shadow-glow" : "border-white bg-black/30 backdrop-blur-sm"}`}>
+            {picked && <Check className="size-4" />}
+          </span>
+        )}
+        {p.thumbnail_url
+          ? <img src={p.thumbnail_url} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+          : <div className="flex size-full items-center justify-center">
+              <span className="flex size-14 items-center justify-center rounded-full bg-surface/70 text-primary shadow-card ring-1 ring-border backdrop-blur"><Clapperboard className="size-6" /></span>
+            </div>}
+        <div className="absolute left-2 top-2"><StatusBadge label={p.status_label} status={p.status} /></div>
+      </div>
+      <div className="p-3">
+        <p className="line-clamp-2 text-[13px] font-medium leading-snug group-hover:text-primary">{p.title}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <AccessBadge state={p.source?.access_status} />
+          <span className="text-[11px] text-faint">{p.clips} clip{p.clips === 1 ? "" : "s"} · {timeAgo(p.created_at)}</span>
+        </div>
+      </div>
+    </Link>
+  );
+}, (a, b) => a.selecting === b.selecting && a.picked === b.picked && a.pickable === b.pickable && a.onPick === b.onPick
+  && a.p.id === b.p.id && a.p.title === b.p.title && a.p.thumbnail_url === b.p.thumbnail_url && a.p.status === b.p.status
+  && a.p.status_label === b.p.status_label && a.p.clips === b.p.clips && a.p.created_at === b.p.created_at
+  && timeAgo(a.p.created_at) === timeAgo(b.p.created_at) // "3 min ago" still moves on
+  && a.p.source?.access_status === b.p.source?.access_status);

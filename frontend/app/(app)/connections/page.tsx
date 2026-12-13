@@ -6,6 +6,7 @@ import { useState } from "react";
 import { LocalAICard } from "@/components/LocalAICard";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
+import { previousValues } from "@/components/settings/shared";
 import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, ProgressBar, SectionHeader, Select, Skeleton, Stat, Toggle } from "@/components/ui";
 import { api, money, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -143,10 +144,17 @@ function ConnectionCard({ conn, onChanged }: { conn: ProviderConnection; onChang
     }
   }
 
-  async function patch(body: Record<string, unknown>, message?: string) {
+  async function patch(body: Record<string, unknown>, message?: string, undo?: Record<string, unknown>) {
     try {
       await api(`/providers/${conn.id}`, { method: "PATCH", body });
-      if (message) toast("success", message);
+      if (message) {
+        toast("success", message, undo ? {
+          undo: async () => {
+            await api(`/providers/${conn.id}`, { method: "PATCH", body: undo });
+            onChanged();
+          },
+        } : undefined);
+      }
       onChanged();
       return true;
     } catch (err) {
@@ -198,7 +206,7 @@ function ConnectionCard({ conn, onChanged }: { conn: ProviderConnection; onChang
         {can("admin") && (
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" loading={testing} onClick={test}>Test</Button>
-            <Toggle checked={conn.enabled} onChange={(v) => patch({ enabled: v }, v ? "Enabled." : "Disabled — it won't be used for any task.")} label={conn.enabled ? "On" : "Off"}
+            <Toggle checked={conn.enabled} onChange={(v) => patch({ enabled: v }, v ? "Enabled." : "Disabled — it won't be used for any task.", { enabled: !v })} label={conn.enabled ? "On" : "Off"}
               aria-label={`Use ${conn.name}`} />
           </div>
         )}
@@ -255,9 +263,16 @@ function ModelRow({ connId, model, editable, onChanged }: { connId: string; mode
   const [prices, setPrices] = useState({ in: model.price_in_per_mtok?.toString() ?? "", out: model.price_out_per_mtok?.toString() ?? "" });
 
   async function patch(body: Record<string, unknown>) {
+    const before = previousValues(model as unknown as Record<string, unknown>, body);
     try {
       await api(`/providers/${connId}/models/${model.id}`, { method: "PATCH", body });
       onChanged();
+      toast("success", `${model.model_id}: saved.`, before ? {
+        undo: async () => {
+          await api(`/providers/${connId}/models/${model.id}`, { method: "PATCH", body: before });
+          onChanged();
+        },
+      } : undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Update failed");
     }
@@ -388,11 +403,17 @@ function RoutingCard() {
   const dirty = Object.keys(draft).length > 0;
 
   async function save(patch: Partial<AISettings>) {
+    const before = previousValues(ai as unknown as Record<string, unknown>, patch);
     try {
       await api("/settings/ai", { method: "PATCH", body: patch });
       setDraft({});
       reload();
-      toast("success", "Saved.");
+      toast("success", "Saved.", before ? {
+        undo: async () => {
+          await api("/settings/ai", { method: "PATCH", body: before });
+          reload();
+        },
+      } : undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Save failed");
     }

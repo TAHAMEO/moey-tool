@@ -179,6 +179,38 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   is so the picture stays as good (docs/TEST_RESULTS.md, 0.8.0). The disk check before a download or preparation is an estimate
   (about 2.5 times the video's size) and can't know what other programs will write meanwhile.
 
+- **The 0.8.0 helpers live in the browser.** *Tell me when work finishes* uses the browser's own
+  notifications, so it needs CLIPFORGE open in a window or tab (minimised is fine) and the browser's
+  permission; closed, nothing tells you. It follows the same live connection as the job cards, so work
+  that finishes while that connection is down is not announced. *Clip this?* needs a browser that lets
+  pages read the clipboard after asking (Edge and Chrome do; Firefox doesn't, so there the switch says
+  it isn't available); it looks only when CLIPFORGE comes into view. Both switches belong to the browser
+  they were turned on in, not to the account. **Undo** lasts as long as its message (9 seconds, longer
+  while you point at it) and puts back what the page knew before the change: a change made at the same
+  time somewhere else (another tab, Brain Chat, Full automation) is overwritten by it. Not undoable:
+  deleting, *Publish now* / *Force publish*, rendering again, *Change…*, the emergency stop,
+  disconnecting an account, changing a password and *Forget* on a memory of the brain; undoing a
+  deleted memory of yours adds it again as a new memory. Undo of the active strategy and of a knowledge
+  review use their own API calls (`POST /learning/strategies/restore`, `POST /knowledge/{id}/undo`); a
+  knowledge review can be undone once, and only the latest. Undoing *Use this title* restores each
+  platform's previous title and description but not a post that already went out with the new one.
+- **Updates are checked, not installed.** The new-version notice reads `dist/windows/latest.json` on
+  GitHub's `main` branch; until a release puts it there, Settings → Advanced says *The last check didn't
+  work: raw.githubusercontent.com answered 404*. Installing still means downloading and running the installer. *Update the
+  downloader* needs this PC online and installs yt-dlp's newest release from PyPI next to the
+  CLIPFORGE copy, which stays as the fallback; it isn't used if its checksum doesn't match, if it doesn't
+  start or if it needs a newer Python than CLIPFORGE's. Sites can break a yt-dlp release before the next
+  one is out; then *Use the built-in version* or waiting for the next release are the only choices.
+- **Glass costs time on a PC that draws without a graphics card** (some virtual machines and remote
+  desktops). The blur behind dialogs and side panels is then drawn by the processor: on our test machine a
+  confirmation dialog opened in 76 ms with it and 28 ms without. The command bar (0.8.0) is solid on a dimmed
+  page for this reason: with the blur each key took 135 ms to show. With a graphics card the blur was not
+  measured.
+- **Settings search sees what Settings shows.** It searches the words on the page (labels and
+  descriptions) plus a few keywords per section, so it finds a setting only by words that appear there
+  (*retention*, not *how long files are kept*, unless the description says it), and settings that only
+  appear after another one is turned on aren't found until then.
+
 - **0.7.0 speed-ups apply only when they are safe.** *Keep the original picture* only works for H.264
   videos up to 1080p with a steady frame rate (most YouTube and phone videos); HEVC, VP9, AV1, 4K,
   10-bit and variable-frame-rate videos are encoded as before. *Smooth camera* applies to single-crop

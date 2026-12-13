@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import { Chips } from "@/components/settings/shared";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle } from "@/components/ui";
+import { previousValues } from "@/components/settings/shared";
+import { Button, Card, EmptyState, ErrorState, Field, Input, LinkButton, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle } from "@/components/ui";
 import { api, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -32,9 +33,17 @@ export default function SkillsPage() {
   const shown = skills.filter((s) => filter === "all" || (filter === "mine" ? !s.bundled || s.customized : s.tasks.includes(filter)));
 
   async function save(patch: Partial<EditingSkill>, slug: string) {
+    const skill = skills.find((s) => s.slug === slug);
+    const before = previousValues(skill as unknown as Record<string, unknown> | undefined, patch);
     try {
       await api(`/skills/${slug}`, { method: "PATCH", body: patch });
       reload();
+      toast("success", `${skill?.name ?? "Skill"}: saved.`, before ? {
+        undo: async () => {
+          await api(`/skills/${slug}`, { method: "PATCH", body: before });
+          reload();
+        },
+      } : undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not save");
     }
@@ -56,7 +65,13 @@ export default function SkillsPage() {
         <div className="mt-4 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
       ) : shown.length === 0 ? (
         <EmptyState icon={<Wand2 className="size-5" />} title="No skills here yet"
-          description="Add a skill with your own house rules, or ask Brain Chat to make one." />
+          description="Add a skill with your own house rules, or ask Brain Chat to make one."
+          action={editor ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing({ ...EMPTY })}>New skill</Button>
+              <LinkButton size="sm" variant="secondary" href={`/?say=${encodeURIComponent("Make a skill: ")}`}>Ask Brain Chat</LinkButton>
+            </div>
+          ) : undefined} />
       ) : (
         <div className="mt-4 space-y-3">
           {shown.map((skill) => (

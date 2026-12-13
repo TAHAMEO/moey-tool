@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Chips } from "@/components/settings/shared";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
+import { previousValues } from "@/components/settings/shared";
 import { Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageHeader, SectionHeader, Select, Skeleton, Toggle } from "@/components/ui";
 import { api, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -41,9 +42,18 @@ export default function AutopilotPage() {
   const s = data?.settings;
 
   async function save(patch: Partial<AutomationSettings>) {
+    const before = previousValues(s as unknown as Record<string, unknown> | undefined, patch);
+    // Undo never switches automation (or publishing by itself) back on without the confirmation card.
+    const unguarded = before && !Object.entries(before).some(([k, v]) => ["enabled", "auto_publish", "auto_publish_licensed"].includes(k) && v);
     try {
       await api("/settings/automation", { method: "PATCH", body: patch });
       reload();
+      toast("success", "Saved.", unguarded ? {
+        undo: async () => {
+          await api("/settings/automation", { method: "PATCH", body: before });
+          reload();
+        },
+      } : undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not save");
     }
@@ -81,9 +91,17 @@ export default function AutopilotPage() {
   }
 
   async function account(id: string, patch: { enabled?: boolean; topics?: string[] }) {
+    const current = data?.accounts.find((a) => a.id === id);
+    const before = previousValues(current?.automation as Record<string, unknown> | undefined, patch);
     try {
       await api(`/automation/accounts/${id}`, { method: "PATCH", body: patch });
       reload();
+      toast("success", `${current?.display_name ?? "Account"}: saved.`, before ? {
+        undo: async () => {
+          await api(`/automation/accounts/${id}`, { method: "PATCH", body: before });
+          reload();
+        },
+      } : undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not save");
     }
@@ -259,7 +277,8 @@ export default function AutopilotPage() {
         <div className="mb-6">
           <SectionHeader title="Runs" description="What each run found, what it chose and why." />
           {data.runs.length === 0 ? (
-            <EmptyState icon={<Radar className="size-5" />} title="No runs yet" description="Switch it on, or press Run now." />
+            <EmptyState icon={<Radar className="size-5" />} title="No runs yet" description="Switch it on, or press Run now."
+              action={admin && s ? <Button size="sm" icon={<Play className="size-4" />} loading={running} onClick={runNow}>Run now</Button> : undefined} />
           ) : (
             <div className="space-y-3">
               {data.runs.map((run) => (

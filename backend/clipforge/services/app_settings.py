@@ -366,6 +366,12 @@ class UISettings(_Section):
     show_diagnostics: bool = False
 
 
+class UpdateSettings(_Section):
+    #: (0.8) Look once a day for a newer CLIPFORGE and yt-dlp (a plain GET to GitHub and PyPI; nothing about
+    #: you is sent). Only a notice: nothing is installed by itself (services/updates.py).
+    check_for_updates: bool = True
+
+
 SECTIONS: dict[str, type[_Section]] = {
     "ai": AISettings,
     "publishing": PublishingSettings,
@@ -380,6 +386,7 @@ SECTIONS: dict[str, type[_Section]] = {
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,
     "ui": UISettings,
+    "updates": UpdateSettings,
 }
 
 

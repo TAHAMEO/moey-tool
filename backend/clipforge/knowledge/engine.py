@@ -199,10 +199,29 @@ def set_verification(db: Session, item_id: uuid.UUID, status: str, *, note: str 
     item = db.get(KnowledgeItem, item_id)
     if item is None:
         raise LookupError("Knowledge item not found")
+    before = {"status": item.verification_status, "confidence": item.confidence}
     item.verification_status = status
     if status == "verified":
         item.confidence = max(item.confidence, 0.9)
     elif status == "rejected":
         item.confidence = 0.0
-    item.evidence = [*item.evidence, {"type": "owner_review", "status": status, "note": note[:500]}]
+    item.evidence = [*item.evidence, {"type": "owner_review", "status": status, "note": note[:500], "before": before}]
     return item
+
+
+def undo_verification(db: Session, item_id: uuid.UUID) -> KnowledgeItem:
+    """Undo of the owner's last review: the status and confidence it had before."""
+    item = db.get(KnowledgeItem, item_id)
+    if item is None:
+        raise LookupError("Knowledge item not found")
+    evidence = list(item.evidence or [])
+    for index in range(len(evidence) - 1, -1, -1):
+        entry = evidence[index]
+        if isinstance(entry, dict) and entry.get("type") == "owner_review" and isinstance(entry.get("before"), dict):
+            before = entry["before"]
+            item.verification_status = str(before.get("status") or item.verification_status)
+            item.confidence = float(before.get("confidence", item.confidence))
+            evidence[index] = {**entry, "type": "owner_review_undone"}
+            item.evidence = evidence
+            return item
+    raise LookupError("Nothing to undo")

@@ -57,7 +57,7 @@ export function WallpaperSection({ appearance: a, update }: { appearance: Appear
                 className={clsx("block aspect-[16/10] w-full overflow-hidden rounded-xl transition-[transform,box-shadow] duration-500 ease-[var(--ease-apple)] hover:-translate-y-0.5",
                   on ? "shadow-[0_0_0_2px_var(--surface),0_0_0_4px_var(--primary)]" : "shadow-sm")}>
                 {/* A data URL saved in this browser: next/image can't take it. */}
-                <img src={w.src} alt="" className="size-full object-cover transition-transform duration-700 ease-[var(--ease-apple)] group-hover:scale-105" />
+                <img src={w.src} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-700 ease-[var(--ease-apple)] group-hover:scale-105" />
               </button>
               <span className="pointer-events-none absolute bottom-2 left-2 size-4 rounded-full border-2 border-white shadow" style={{ background: w.accent }}
                 title="The colour taken from this picture" aria-hidden />

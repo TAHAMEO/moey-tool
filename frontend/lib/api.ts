@@ -1,5 +1,7 @@
 // Same-origin API client. Mutating requests carry the per-session CSRF token.
 
+import { rememberError } from "./errorHelp";
+
 export class ApiError extends Error {
   code: string;
   status: number;
@@ -7,6 +9,7 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
     this.code = code;
+    rememberError(code, message); // an error toast given only the message still finds its "What to do"
   }
 }
 

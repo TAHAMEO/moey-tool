@@ -34,7 +34,11 @@ export type JobSummary = {
   pause_requested?: boolean;
   /** "Change…" started a new run for the same video: cards follow that one. */
   replaced_by?: string | null;
+  /** A failed job: what to do about it, and where (the card's "What to do"). */
+  fix?: JobFix | null;
 };
+
+export type JobFix = { what: string; action: { label: string; href: string } | null };
 
 /** The answer to `POST /jobs/{id}/change`: the run that makes the changed clips. */
 export type ChangeResult = {
@@ -442,6 +446,25 @@ export type RetentionSettings = { source_media_days: number; work_files_days: nu
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
   clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
+  updates: { check_for_updates: boolean };
+};
+
+/** GET /api/updates: a newer CLIPFORGE, and the yt-dlp in use (0.8). Read from the last check, no network. */
+export type UpdateStatus = {
+  enabled: boolean;
+  checked_at: number | null;
+  app: {
+    current: string; latest: string | null; newer: boolean; installer_url: string | null; sha256: string | null;
+    notes: string | null; download_page: string; error: string | null;
+  };
+  downloader: {
+    built_in: string | null; in_use: string | null; updated: boolean; latest: string | null; newer: boolean; error: string | null;
+  };
+  /** The latest "Update the downloader": running, or how it ended. */
+  job: {
+    id: string; status: JobSummary["status"]; label: string; progress: number; error: JobSummary["error"];
+    finished_at: string | null; fix: JobFix | null;
+  } | null;
 };
 
 export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook" | "pinterest";

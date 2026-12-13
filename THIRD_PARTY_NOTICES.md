@@ -200,6 +200,12 @@ libass caption builder.
 | yt-dlp-ejs | 0.8.0 | Unlicense AND MIT AND ISC |
 | zstandard | 0.25.0 | BSD-3-Clause |
 
+*Update the downloader* (Settings → Sources, 0.8.0) can replace yt-dlp, and the yt-dlp-ejs version that
+yt-dlp asks for, with a newer release of the same project from PyPI, checksum-checked, in CLIPFORGE's data
+folder (`services/updates.py`). Only those two packages are fetched: none of yt-dlp's optional extras, so
+not the GPL-licensed mutagen. The releases current on 2026-12-13, yt-dlp 2026.12.12 and yt-dlp-ejs 0.9.0,
+have the licences above (PyPI's licence fields: `Unlicense` and `Unlicense AND MIT AND ISC`).
+
 ## JavaScript packages (web app production dependencies, from `frontend/package-lock.json`)
 
 | Package | Version | Licence |

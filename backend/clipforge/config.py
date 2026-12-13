@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     data_dir: Path = REPO_DIR / "var"
     #: Where log files are written, for the error report (the Windows app: logs/ next to data/, found by itself).
     log_dir: Path | None = None
+    #: The release file the "new version" notice reads (services/updates.py; default: the one published
+    #: with each release on GitHub), and where the yt-dlp updater asks for the newest yt-dlp (a PyPI mirror
+    #: can go here).
+    update_url: str | None = None
+    pypi_url: str = "https://pypi.org/pypi"
 
     # --- Security ---------------------------------------------------------------
     #: base64 (url-safe or standard) encoding of 32 random bytes. Encrypts every

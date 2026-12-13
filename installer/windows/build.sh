@@ -26,3 +26,13 @@ command -v makensis >/dev/null || { echo "makensis not found: sudo apt-get insta
 makensis -V3 -INPUTCHARSET UTF8 -DVERSION="$VERSION" -DPAYLOAD="$PAYLOAD" -DOUTFILE="$BUILD/ClipForge-Setup-$VERSION.exe" clipforge.nsi
 ls -la "$BUILD/ClipForge-Setup-$VERSION.exe"
 sha256sum "$BUILD/ClipForge-Setup-$VERSION.exe" | tee "$BUILD/ClipForge-Setup-$VERSION.exe.sha256"
+# The release manifest the app's "new version" check reads (Settings → Advanced; services/updates.py):
+# copy it to dist/windows/latest.json together with the installer. Notes: CLIPFORGE_RELEASE_NOTES.
+python3 - "$VERSION" "$(cut -d' ' -f1 "$BUILD/ClipForge-Setup-$VERSION.exe.sha256")" "${CLIPFORGE_RELEASE_NOTES:-}" \
+  > "$BUILD/latest.json" <<'PY'
+import json, sys
+version, sha, notes = sys.argv[1:4]
+print(json.dumps({"version": version, "installer": f"ClipForge-Setup-{version}.exe", "sha256": sha,
+                  "notes": notes or None}, indent=2, ensure_ascii=False))
+PY
+echo "Release manifest: $BUILD/latest.json"

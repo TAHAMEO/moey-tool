@@ -35,17 +35,27 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
   const job = pkg.publish_job;
   const nextTry = job?.run_after && new Date(job.run_after).getTime() > Date.now() + 30_000 ? job.run_after : null;
 
-  /** Saves the edits; false (and the error shown) when that failed. */
-  async function save() {
+  /** Saves the edits; false (and the error shown) when that failed. Before publishing it saves quietly. */
+  async function save(announce = true) {
     setSaving(true);
+    const body = youtube
+      ? { title: draft.title, description: draft.description, tags: draft.tags.split(",").map((t) => t.trim()).filter(Boolean), privacy: draft.privacy }
+      : { caption: draft.caption, hashtags: draft.hashtags.split(/\s+/).filter(Boolean) };
+    const before = youtube
+      ? { title: pkg.title, description: pkg.description, tags: pkg.tags, privacy: pkg.privacy }
+      : { caption: pkg.caption, hashtags: pkg.hashtags };
     try {
-      await api(`/packages/${pkg.id}`, {
-        method: "PATCH",
-        body: youtube
-          ? { title: draft.title, description: draft.description, tags: draft.tags.split(",").map((t) => t.trim()).filter(Boolean), privacy: draft.privacy }
-          : { caption: draft.caption, hashtags: draft.hashtags.split(/\s+/).filter(Boolean) },
-      });
-      toast("success", "Saved.");
+      await api(`/packages/${pkg.id}`, { method: "PATCH", body });
+      if (announce) {
+        toast("success", "Saved.", JSON.stringify(body) !== JSON.stringify(before) ? {
+          undo: async () => {
+            await api(`/packages/${pkg.id}`, { method: "PATCH", body: before });
+            setDraft((d) => ({ ...d, title: pkg.title, description: pkg.description, tags: pkg.tags.join(", "),
+              caption: pkg.caption, hashtags: pkg.hashtags.join(" "), privacy: pkg.privacy }));
+            onChanged();
+          },
+        } : undefined);
+      }
       onChanged();
       return true;
     } catch (err) {
@@ -65,11 +75,17 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
     const at = choiceIso(when);
     setBusy(true);
     try {
-      if (!(await save())) return; // don't publish the old text after a failed save
+      if (!(await save(false))) return; // don't publish the old text after a failed save
       await api(`/packages/${pkg.id}/publish`, { method: "POST", body: at ? { scheduled_at: at } : {} });
+      // A post scheduled for later can be taken back; one going out now can't (it was confirmed first).
       toast("success", at
         ? `Scheduled for ${formatWhen(at)}. It's marked published only after the platform confirms.`
-        : "Publishing started — it's marked published only after the platform confirms.");
+        : "Publishing started — it's marked published only after the platform confirms.", at ? {
+        undo: async () => {
+          await api(`/packages/${pkg.id}/unschedule`, { method: "POST" });
+          onChanged();
+        },
+      } : undefined);
       setConfirm(false);
       onChanged();
     } catch (err) {
@@ -82,7 +98,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
   async function forcePublish() {
     setBusy(true);
     try {
-      if (!(await save())) return;
+      if (!(await save(false))) return;
       const res = await api<ForcePublishResult>("/packages/force-publish", { method: "POST", body: { package_ids: [pkg.id], turn_on: true } });
       if (res.started.length) toast("success", "Force publishing — it goes out now, or as soon as the platform's limit resets.");
       else toast("error", res.skipped[0]?.reason ?? "Could not force publish");
@@ -98,7 +114,15 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
     setBusy(true);
     try {
       await api(`/packages/${pkg.id}/unschedule`, { method: "POST" });
-      toast("success", waitingOnYouTube ? "Schedule cancelled. The upload stays on YouTube as a private video." : "Schedule cancelled.");
+      // Undo schedules it again for the same time, while that is still ahead (not for an upload YouTube holds).
+      const at = pkg.scheduled_at;
+      const again = !waitingOnYouTube && at && new Date(at).getTime() > Date.now() + 60_000;
+      toast("success", waitingOnYouTube ? "Schedule cancelled. The upload stays on YouTube as a private video." : "Schedule cancelled.", again ? {
+        undo: async () => {
+          await api(`/packages/${pkg.id}/publish`, { method: "POST", body: { scheduled_at: at } });
+          onChanged();
+        },
+      } : undefined);
       onChanged();
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not cancel");
@@ -192,7 +216,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" loading={saving} onClick={save} disabled={!can("editor")}>Save</Button>
+        <Button size="sm" variant="secondary" loading={saving} onClick={() => save()} disabled={!can("editor")}>Save</Button>
         {!published && !inInbox && !scheduled && !missed && (
           <>
             <Button size="sm" icon={<Send className="size-3.5" />} onClick={() => openPublish("now")} disabled={!can("editor")}>Publish…</Button>

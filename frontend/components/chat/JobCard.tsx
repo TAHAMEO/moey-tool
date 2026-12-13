@@ -11,6 +11,7 @@ import { canKeepPartial, canPause, nowDoing, pauseJob, resumeJob, startAgain, st
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { AccessBadge, ACCESS_LABELS, PIPELINE_STEPS, StatusBadge, StepProgress, stepIndex } from "@/components/status";
 import { TimeBar } from "@/components/TimeBar";
+import { WhatToDo } from "@/components/jobs/WhatToDo";
 import { useToast } from "@/components/toast";
 import { Button, ErrorState, ProgressBar } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
@@ -211,9 +212,12 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
             <span>{job.error?.message ?? "This job did not finish."}</span>
           </div>
           {job.status === "failed" && (
-            <Button size="sm" variant="secondary" className="mt-2" icon={<RotateCcw className="size-3.5" />} loading={busy} onClick={retry}>
-              Retry from checkpoint
-            </Button>
+            <div className="mt-2 flex flex-wrap items-start gap-2">
+              <Button size="sm" variant="secondary" icon={<RotateCcw className="size-3.5" />} loading={busy} onClick={retry}>
+                Retry from checkpoint
+              </Button>
+              {job.fix && <WhatToDo fix={job.fix} className="basis-full" />}
+            </div>
           )}
         </div>
       )}

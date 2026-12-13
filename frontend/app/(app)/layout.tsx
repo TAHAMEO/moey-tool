@@ -1,35 +1,25 @@
 "use client";
 
 import clsx from "clsx";
-import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Palette, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
+import { Flag, LogOut, Menu, Moon, OctagonPause, Search, Sun, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand";
+import { ClipboardChip, FinishNotifier } from "@/components/BrowserHelpers";
+import { CommandBar, openCommandBar } from "@/components/CommandBar";
 import { ProfileButton } from "@/components/ProfileButton";
 import { NavIcon } from "@/components/theme/NavIcon";
 import { useGuide } from "@/components/GettingStarted";
 import { RunningWork } from "@/components/jobs/RunningWork";
 import { browserZone } from "@/components/schedule";
 import { ErrorState, ProgressBar, Spinner } from "@/components/ui";
+import { UpdateNotice } from "@/components/Updates";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
+import { NAV } from "@/lib/nav";
 
-const NAV = [
-  { href: "/", label: "Brain Chat", icon: Brain },
-  { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
-  { href: "/today", label: "What happened today", icon: ListChecks },
-  { href: "/videos", label: "My Videos", icon: Clapperboard },
-  { href: "/schedule", label: "Schedule", icon: CalendarClock },
-  { href: "/autopilot", label: "Full automation", icon: Rocket },
-  { href: "/connections", label: "AI Connections", icon: Bot },
-  { href: "/skills", label: "Skills", icon: Wand2 },
-  { href: "/learning", label: "Learning Center", icon: GraduationCap },
-  { href: "/appearance", label: "Customize theme", icon: Palette },
-  { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/about", label: "About", icon: Info },
-];
 // The sidebar shows the same pages in the same order, in two groups.
 const NAV_GROUPS = [
   { title: "Studio", items: NAV.slice(0, 6) },
@@ -39,8 +29,13 @@ const NAV_GROUPS = [
 function ThemeToggle() {
   const [theme, setTheme] = useState<"light" | "dark" | null>(null);
   useEffect(() => {
-    const current = document.documentElement.dataset.theme as "light" | "dark" | undefined;
-    setTheme(current ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+    const read = () => {
+      const current = document.documentElement.dataset.theme as "light" | "dark" | undefined;
+      setTheme(current ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+    };
+    read();
+    window.addEventListener("cf:theme", read); // switched from the command bar
+    return () => window.removeEventListener("cf:theme", read);
   }, []);
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -99,8 +94,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const control = settings?.control;
+  const search = (
+    <button onClick={openCommandBar} aria-keyshortcuts="Control+K"
+      className="mb-4 flex w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-[13px] text-muted transition-colors hover:border-primary/40 hover:bg-white/[0.06] hover:text-text">
+      <Search className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">Search or jump to…</span>
+      <kbd className="shrink-0 whitespace-nowrap rounded-md border border-white/15 px-1.5 py-px font-sans text-[11px] font-medium text-faint">Ctrl K</kbd>
+    </button>
+  );
   const nav = (
     <nav className="flex flex-col">
+      {search}
       {guide && !guide.hidden && (
         <Link href="/start" aria-current={pathname === "/start" ? "page" : undefined}
           className={clsx("mb-4 block rounded-xl border px-3 py-2.5 transition-colors",
@@ -207,6 +211,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <BrandMark className="size-7 rounded-lg" />
             <span className="text-[15px] font-semibold tracking-[0.06em]">CLIPFORGE</span>
           </Link>
+          <button onClick={openCommandBar} aria-label="Search or jump to a page" className="ml-auto rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-text">
+            <Search className="size-5" />
+          </button>
         </header>
         {control && (control.paused || control.emergency_stop) && (
           <div className={clsx("flex items-center gap-2 border-b px-4 py-2 text-[13px] font-medium sm:px-6",
@@ -218,8 +225,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard" className="ml-auto shrink-0 underline underline-offset-2 hover:opacity-80">Manage</Link>
           </div>
         )}
+        <UpdateNotice />
         <main className="min-w-0 flex-1">{children}</main>
       </div>
+      <CommandBar />
+      <FinishNotifier />
+      <ClipboardChip />
     </div>
   );
 }

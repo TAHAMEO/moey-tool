@@ -75,6 +75,12 @@ export function TimeBar({ eta, className }: { eta: JobEta; className?: string })
         <p className="flex items-center gap-1.5 text-[15px] font-semibold text-text">
           <Clock className="size-4 text-primary" aria-hidden />
           {almost ? "Almost ready" : <>About {formatDuration(left)} left</>}
+          {/* Where the time comes from: a first guess, or what this PC took for earlier videos. */}
+          <span title={eta.learned ? "Learned from how long this PC took for earlier videos" : "A first guess: it gets more exact after each video"}
+            className={clsx("ml-1 rounded-full px-2 py-px text-[11px] font-medium",
+              eta.learned ? "bg-success-soft text-success" : "bg-faint/15 text-muted")}>
+            {eta.learned ? "Based on your PC" : "Estimate"}
+          </span>
         </p>
         {!almost && mounted && (
           <p className="text-[12px] text-muted">

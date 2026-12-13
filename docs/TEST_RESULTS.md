@@ -4,6 +4,75 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Small things that save time (2026-12-13, 0.8.0, part L)
+
+Measured on the same 4 vCPU build machine, no GPU: the web app built for production (`next build`, `next
+start`), the API with a seeded database, headless Chromium at 1360×900. A time "on screen" is taken in the page
+from the key press or click until the next frame after the change is drawn (two animation frames), so it
+includes up to one frame of waiting (16.7 ms).
+
+**Speed** (median and slowest of the runs; the budget is 100 ms for a key or click, 200 ms for a page change):
+
+| What | Before the fixes below | Now |
+|---|---|---|
+| Ctrl+K: key press → command bar on screen, its box focused (20 runs) | 108 ms (slowest 170) | **44 ms** (46) |
+| Typing in the command bar: a letter → the list on screen (36) | 128 ms (214) | **33 ms** (34) |
+| Settings search: a letter of "captions" → 68 settings filtered and marked (40) | | **33 ms** (34) |
+| Clearing the Settings search (5) | | 33 ms (33) |
+| Page change, side bar click → the page's title on screen (5 each) | | My Videos 76, Settings 110, Schedule 103, Learning 52, Dashboard 56 ms |
+| My Videos with 211 videos (200 listed): the list from the API (4) | 547 ms (558) | **57 ms** (60) |
+| My Videos: click → first cards on screen (4) | 719 ms for all 200 at once | **237 ms** (247); all 200 by 427 ms |
+| My Videos: scrolling to the end at 100 and 300 px a frame (6.0 and 18 thousand px/s) | | median frame 16.7 ms; **0 of 824** and **0 of 276** frames over 33 ms |
+| My Videos open for 20 s (two list refreshes) | | no long task (none over 50 ms) |
+| Brain Chat opening a conversation with 60 finished videos' job cards (4) | 633 ms to the last message, 130 API requests, quiet after 2.7 s | **468 ms**, **17–18 requests**, quiet after 1.2 s |
+
+- **The command bar was slow because of its glass.** The whole page behind it was blurred, and so was the bar,
+  and on a PC that draws without a graphics card that blur is drawn again on every key. Measured with the blur
+  turned off in the page: page blur off 84–97 ms to open and 54–57 ms a key; both off 57 ms and 33 ms. The bar is
+  now solid on a dimmed page. The confirmation dialogs keep their glass: *Delete this project?* opens in
+  76 ms (slowest 84) with it and 28 ms without, measured while the speech benchmark used the machine.
+- **My Videos' list asked the database four times per video** (its source, clip count, cover and latest run):
+  about 800 queries for 200 videos, every 8 seconds while the page is open. It now asks four times for the whole
+  list (`tests/test_project_list.py`: the same number of queries for 3 videos as for 15; the 0.7 code took 15
+  and 63, and the same test of what each row says passes on both).
+- **Drawing My Videos.** All 200 cards took 147 ms to draw after the list arrived. Now the first 24 are drawn at
+  once and the rest 48 a frame. First tried: letting the browser skip cards off the screen (`content-visibility`).
+  It drew the list 37 ms sooner without thumbnails and 11 ms sooner with them, but made fast scrolling stutter
+  (44 of 276 frames over 33 ms instead of 9 without thumbnails; 4 of 1,100 instead of 0 with them), so it was
+  taken out.
+  Thumbnails load as they come near: 26 of 190 at the top, all 190 after scrolling to the end.
+- **Brain Chat with a long history.** *Before* is every job card loading at once (the page's IntersectionObserver
+  replaced with one that says every card is in view, as 0.7 drew them). Each card asks for its job and, once
+  finished, its video. Lazy cards alone still loaded 35–41 of the 60: the smooth scroll down to the newest message
+  passed every card. The conversation now opens at its end, and loads the 4 cards in view.
+
+**What each piece does**, checked in the browser:
+
+| What | Result |
+|---|---|
+| *Undo* in a change toast (Settings → *Show technical details*), in every Look, light and dark | 12 of 12: the setting went on, *Undo* put it back off (read back from the API), the switch shows off |
+| An error with *What to do* (Learning → Knowledge → Ask with no AI model: 503 `no_provider`) | 12 of 12: the toast opens the steps and *Open AI Connections* |
+| A failed video's page (code `acquire`) | *This video couldn't be finished*, the message, and *What to do* with *Open Brain Chat* |
+| *Clip this?* with a YouTube link on the clipboard, in every Look | 12 of 12 shown. *Make Shorts* opens Brain Chat and sends it: the message is on screen and stored (61 of 61) |
+| Command bar: paste a link, Enter | Brain Chat sends it; on screen and stored: 62 of 62 |
+| **A sent link could vanish from the chat** (found here) | Sending into a conversation that was still loading: the loaded list replaced the message just sent. Before the fix 2 of 3 and 3 of 4 messages showed; after it every one, also into a new conversation (1 of 1) |
+| *Tell me when work finishes*, CLIPFORGE in front: a running video set to finished in the database | *Your Shorts are ready: Weekly Q&A: pricing and hiring* with *Open*, **0.85 s** later |
+| The same in the background (the page told it is not in front; the browser's notifications stubbed) | One notification *A video couldn't be finished — Weekly Q&A: pricing and hiring: Rendering stopped.*, **0.88 s** later, no toast |
+| *Offer to clip a video link I copy* in a browser that can't read the clipboard (simulated: the permission query fails, as in Firefox; Firefox itself was not run) | the switch is off and greyed, *This browser doesn't let web pages read the clipboard. Microsoft Edge and Google Chrome do.*; in Chromium it works |
+| Time bar | *Estimate* on a video being made. *Based on your PC* shown in every Look with the API's answer changed in the browser to say learned (learning itself needs three finished videos; that is 0.7.0's, unchanged) |
+| Version check and downloader update, against the real GitHub and PyPI | check 0.6 s. The app's version gave 404 (no `latest.json` on `main` yet). yt-dlp 2026.10.26 → **2026.12.12 in 1.1 s** (checksum checked, plus yt-dlp-ejs 0.9.0; 15 MB), and CLIPFORGE then imports the new copy |
+| Settings search for *captions* | 5 sections left, 11 places marked; only the two caption switches left in Publishing |
+
+| What | Result |
+|---|---|
+| Undo and update tests (`test_undo_08.py`, `test_updates.py`), memory refine (`test_memory_refine.py`), the list (`test_project_list.py`) | 20, 5 and 2 passed |
+| English speech recognition (`scripts/speech_benchmark.py --set en --threads 4`) | **4.43%** WER, unchanged (288.3 s for 481 s of audio) |
+| Urdu speech recognition (`--set ur --threads 4`, the same 47 sentences, 483.5 s of audio) | standard model **19.83%** (201.0 s), Urdu Whisper turbo **13.55%** (203.1 s): both unchanged. Part L changes no speech code |
+| Render check (`installer/windows/tests/render_check.py`) | every render and the live check OK (250 s); the console-window check fails on Linux, as before (it is for Windows) |
+| Updating a 0.7.0 database: made and filled by 0.7.0's code (a finished video, 3 clips, a cover, its run, a changed setting), then `clipforge migrate` of 0.8.0 | backed up first (*before-update-0012-to-0013*), then 0012 → 0013 (the new index on jobs). Every row read back the same; 0.8.0's My Videos list shows the video with 3 clips, its cover and *succeeded*; the old setting kept, the new *updates* section at its default |
+| Screenshots: command bar, Settings search, Settings → Advanced (versions, *On this computer*), Settings → Sources (downloader), a failed video, the time bar both ways, the undo and error toasts, *Clip this?* | 120 (10 views × 6 Looks × light and dark), no errors in the browser |
+| Ruff, TypeScript | clean |
+
 ## Choosing the clips (2026-12-13, 0.8.0, part C)
 
 Measured on the same 4 vCPU build machine, no GPU.

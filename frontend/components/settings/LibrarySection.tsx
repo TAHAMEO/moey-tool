@@ -3,6 +3,7 @@
 import { Music, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/status";
+import { ConfirmPopover } from "@/components/ConfirmPopover";
 import { useToast } from "@/components/toast";
 import { Button, ErrorState, Field, Input, Modal, ProgressBar, Select } from "@/components/ui";
 import { api, timeAgo, uploadInPieces } from "@/lib/api";
@@ -28,6 +29,7 @@ export function LibrarySection() {
   const [form, setForm] = useState({ kind: "music", title: "", license_note: "", tags: "", rights: false });
   const [progress, setProgress] = useState<number | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
   const kind = KINDS.find((k) => k.value === form.kind)!;
 
   async function upload() {
@@ -36,11 +38,16 @@ export function LibrarySection() {
     try {
       // In pieces of a few MB: one big request is cut off at 10 MB by the Windows app's web server.
       const uploadId = await uploadInPieces(file, "library", setProgress);
-      await api("/library/from-upload", {
+      const added = await api<{ id: string; title: string }>("/library/from-upload", {
         body: { upload_id: uploadId, kind: form.kind, title: form.title, license_note: form.license_note, tags: form.tags,
                 rights_confirmed: form.rights },
       });
-      toast("success", "Added to your library.");
+      toast("success", "Added to your library.", {
+        undo: async () => {
+          await api(`/library/${added.id}`, { method: "DELETE" });
+          reload();
+        },
+      });
       setOpen(false);
       setFile(null);
       setForm({ kind: "music", title: "", license_note: "", tags: "", rights: false });
@@ -82,8 +89,14 @@ export function LibrarySection() {
           </div>
           {item.rights_confirmed && <Badge tone="success">Rights confirmed</Badge>}
           {can("editor") && (
-            <button aria-label={`Remove ${item.title}`} onClick={() => remove(item)} disabled={removing === item.id}
-              className="rounded-lg p-1.5 text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-50"><Trash2 className="size-4" /></button>
+            <span className="relative">
+              <button aria-label={`Remove ${item.title}`} onClick={() => setAsking(item.id)} disabled={removing === item.id}
+                className="rounded-lg p-1.5 text-muted hover:bg-danger-soft hover:text-danger disabled:opacity-50"><Trash2 className="size-4" /></button>
+              {/* Removing deletes the file from this PC, so it asks first (it can't be undone). */}
+              <ConfirmPopover open={asking === item.id} onClose={() => setAsking(null)} title={`Remove ${item.title}?`}
+                detail="The file is deleted from your library. Clips already made with it keep it." confirmLabel="Remove"
+                cancelLabel="Keep it" busy={removing === item.id} onConfirm={() => { setAsking(null); void remove(item); }} />
+            </span>
           )}
         </Row>
       ))}

@@ -271,8 +271,15 @@ export function BatchesPanel({ refreshKey, onFilter, activeFilter }: {
   async function toggleWatch(batch: BatchSummary) {
     if (!batch.folder) return;
     try {
-      await api(`/folders/${batch.folder.id}`, { method: "PATCH", body: { enabled: !batch.folder.enabled } });
+      const id = batch.folder.id, was = batch.folder.enabled;
+      await api(`/folders/${id}`, { method: "PATCH", body: { enabled: !was } });
       reload();
+      toast("success", was ? "Stopped watching this folder. Videos already in progress finish." : "Watching this folder again.", {
+        undo: async () => {
+          await api(`/folders/${id}`, { method: "PATCH", body: { enabled: was } });
+          reload();
+        },
+      });
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not change the folder");
     }

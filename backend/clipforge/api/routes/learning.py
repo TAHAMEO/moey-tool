@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -24,6 +25,22 @@ router = APIRouter(tags=["learning"])
 
 class RecordReview(BaseModel):
     status: Literal["active", "rejected"]
+
+
+class StrategyState(BaseModel):
+    id: uuid.UUID
+    status: Literal["active", "candidate", "retired", "experiment"]
+    activated_at: datetime | None = None
+
+
+class StrategyRestore(BaseModel):
+    """The statuses "Make active" changed, as it returned them (its Undo)."""
+    states: list[StrategyState] = Field(..., min_length=1, max_length=20)
+
+
+def _state(strategy: Strategy) -> dict:
+    return {"id": str(strategy.id), "status": strategy.status,
+            "activated_at": strategy.activated_at.isoformat() if strategy.activated_at else None}
 
 
 @router.get("/analytics/summary")
@@ -154,12 +171,40 @@ def activate(strategy_id: uuid.UUID, request: Request, db: Session = Depends(get
     strategy = db.get(Strategy, strategy_id)
     if strategy is None:
         raise HTTPException(404, {"code": "not_found", "message": "Strategy not found."})
-    for other in db.execute(select(Strategy).where(Strategy.status == "active")).scalars():
+    others = [s for s in db.execute(select(Strategy).where(Strategy.status == "active")).scalars() if s.id != strategy.id]
+    # What this changes, as it was: Undo sends it back to /learning/strategies/restore.
+    previous = [_state(s) for s in [*others, strategy]]
+    for other in others:
         other.status = "retired"
     strategy.status = "active"
     strategy.activated_at = utcnow()
     audit(db, "strategy.activate", user_id=principal.id, target_type="strategy", target_id=strategy_id,
           details={"version": strategy.version}, ip=client_ip(request))
+    return {"ok": True, "previous": previous}
+
+
+@router.post("/learning/strategies/restore")
+def restore_strategies(body: StrategyRestore, request: Request, db: Session = Depends(get_db, scope="function"),
+                       principal: Principal = Depends(admin)) -> dict:
+    """Undo of "Make active": puts back the statuses it changed. One strategy stays active at most."""
+    if sum(1 for state in body.states if state.status == "active") > 1:
+        raise HTTPException(422, {"code": "invalid", "message": "Only one strategy can be active."})
+    strategies = {}
+    for state in body.states:
+        strategy = db.get(Strategy, state.id)
+        if strategy is None:
+            raise HTTPException(404, {"code": "not_found", "message": "Strategy not found."})
+        strategies[state.id] = strategy
+    if any(state.status == "active" for state in body.states):
+        for other in db.execute(select(Strategy).where(Strategy.status == "active")).scalars():
+            if other.id not in strategies:
+                other.status = "retired"  # made active since: the restored one takes over
+    for state in body.states:
+        strategy = strategies[state.id]
+        strategy.status = state.status
+        strategy.activated_at = state.activated_at
+    audit(db, "strategy.restore", user_id=principal.id, target_type="strategy",
+          details={"states": [{"id": str(s.id), "status": s.status} for s in body.states]}, ip=client_ip(request))
     return {"ok": True}
 
 

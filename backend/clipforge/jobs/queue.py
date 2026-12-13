@@ -701,4 +701,16 @@ def job_summary(job: Job) -> dict[str, Any]:
         "pause_requested": bool((job.checkpoint or {}).get("pause_requested")) and job.status in ("running", "waiting"),
         # "Change…" started a new run for the same video: cards follow it.
         "replaced_by": (job.checkpoint or {}).get("replaced_by"),
+        # (0.8) A failed job's "What to do": plain steps and where to fix it.
+        "fix": _fix_for(job) if job.status == "failed" else None,
     }
+
+
+def _fix_for(job: Job) -> dict[str, Any] | None:
+    from ..services.daily_report import fix_for_job  # imported here: the report imports this module
+
+    try:
+        return fix_for_job(job)
+    except Exception:  # advice is extra: never fail a job listing over it
+        log.exception("No fix for job %s", job.id)
+        return None

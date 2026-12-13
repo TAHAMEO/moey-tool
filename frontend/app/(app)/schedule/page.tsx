@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, SectionHeader, Skeleton } from "@/components/ui";
+import { Button, Card, EmptyState, ErrorState, LinkButton, Modal, PageHeader, SectionHeader, Skeleton } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -29,7 +29,7 @@ const time = (value: string | null) =>
 function Thumb({ url }: { url: string | null }) {
   return url
     // eslint-disable-next-line @next/next/no-img-element
-    ? <img src={url} alt="" className="h-14 w-10 shrink-0 rounded-md bg-surface-2 object-cover" />
+    ? <img src={url} alt="" loading="lazy" decoding="async" className="h-14 w-10 shrink-0 rounded-md bg-surface-2 object-cover" />
     : <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-md bg-surface-2"><Clapperboard className="size-4 text-faint" /></div>;
 }
 
@@ -70,16 +70,25 @@ export default function SchedulePage() {
     const start = choiceIso(when);
     setBusy(true);
     let done = 0;
+    const scheduled: string[] = [];
     try {
       for (const [index, post] of target.posts.entries()) {
         // Several clips: the first at the chosen time, the next ones spaced out as chosen.
         const at = start && when.everyMinutes ? new Date(new Date(start).getTime() + index * when.everyMinutes * 60_000).toISOString() : start;
         await api(`/packages/${post.package_id}/publish`, { method: "POST", body: at ? { scheduled_at: at } : {} });
         done += 1;
+        if (at) scheduled.push(post.package_id);
       }
+      // Posts scheduled for later can be taken back; posts going out now can't (that was confirmed first).
       toast("success", start
         ? `${done === 1 ? "Scheduled" : `${done} posts scheduled`} — first at ${formatWhen(start)}.`
-        : `${done === 1 ? "Publishing started" : `Publishing ${done} posts`}. Each is marked published once the platform confirms.`);
+        : `${done === 1 ? "Publishing started" : `Publishing ${done} posts`}. Each is marked published once the platform confirms.`,
+        scheduled.length ? {
+          undo: async () => {
+            for (const id of scheduled) await api(`/packages/${id}/unschedule`, { method: "POST" });
+            reload();
+          },
+        } : undefined);
       setTarget(null);
       setSelected([]);
       reload();
@@ -108,7 +117,14 @@ export default function SchedulePage() {
   async function cancel(item: ScheduleItem) {
     try {
       await api(`/packages/${item.package_id}/unschedule`, { method: "POST" });
-      toast("success", item.uploaded ? "Schedule cancelled. The upload stays on YouTube as a private video." : "Schedule cancelled.");
+      const at = item.scheduled_at;
+      const again = !item.uploaded && at && new Date(at).getTime() > Date.now() + 60_000;
+      toast("success", item.uploaded ? "Schedule cancelled. The upload stays on YouTube as a private video." : "Schedule cancelled.", again ? {
+        undo: async () => {
+          await api(`/packages/${item.package_id}/publish`, { method: "POST", body: { scheduled_at: at } });
+          reload();
+        },
+      } : undefined);
       reload();
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not cancel");
@@ -152,7 +168,8 @@ export default function SchedulePage() {
         <SectionHeader title="Upcoming posts" description="Soonest first. Change a time or cancel it here." />
         {groups.length === 0 ? (
           <EmptyState icon={<CalendarClock className="size-5" />} title="Nothing scheduled yet"
-            description={data.ready.length ? "Pick clips below and give them a date and time." : "Once CLIPFORGE has made clips from a video, they appear below, ready to schedule."} />
+            description={data.ready.length ? "Pick clips below and give them a date and time." : "Once CLIPFORGE has made clips from a video, they appear below, ready to schedule."}
+            action={data.ready.length ? undefined : <LinkButton href="/?focus=1" size="sm">Make Shorts from a video</LinkButton>} />
         ) : groups.map((group) => (
           <div key={group.label} className="mt-4 first:mt-1">
             <p className={`mb-1 text-[12px] font-semibold uppercase tracking-wide ${group.label.startsWith("Missed") ? "text-warning" : "text-muted"}`}>{group.label}</p>

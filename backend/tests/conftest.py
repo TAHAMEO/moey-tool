@@ -30,6 +30,9 @@ os.environ.setdefault("CLIPFORGE_LOG_LEVEL", "WARNING")
 os.environ["MEM0_TELEMETRY"] = "False"
 os.environ.setdefault("CLIPFORGE_SHARED_RELAY_CHECK", "false")  # no internet in tests: treat the shared page as online
 os.environ.setdefault("CLIPFORGE_LOCAL_AI_AUTOCONNECT", "false")  # never pick up an Ollama running on the test machine
+# Update checks (services/updates.py) never reach GitHub or PyPI from a test: tests/test_updates.py serves both.
+os.environ.setdefault("CLIPFORGE_UPDATE_URL", "http://127.0.0.1:9/no-update-checks-in-tests")
+os.environ.setdefault("CLIPFORGE_PYPI_URL", "http://127.0.0.1:9/no-pypi-in-tests")
 
 # Shared real model files (downloaded once into the dev data dir) are reused.
 _DEV_MODELS = Path(__file__).resolve().parents[2] / "var" / "models"

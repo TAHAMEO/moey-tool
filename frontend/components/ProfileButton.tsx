@@ -154,8 +154,9 @@ function ProfileDialog({ profile, fallback, save, onClose }: {
 
   function submit() {
     try {
+      const before = profile;
       save({ name: name.trim().slice(0, MAX_NAME) || undefined, photo });
-      toast("success", "Profile saved.");
+      toast("success", "Profile saved.", { undo: () => save(before) });
       onClose();
     } catch {
       toast("error", "Couldn't save your profile in this browser (its storage is full or switched off).");

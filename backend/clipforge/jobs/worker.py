@@ -55,6 +55,8 @@ DEFAULT_SCHEDULES = [
     ("backup-daily", "maintenance.backup", 24 * 3600),
     # Checks every 30 minutes whether Full automation is on and its own interval has passed.
     ("automation-run", "automation.run", 30 * 60),
+    # (0.8) Is a newer CLIPFORGE or yt-dlp out? Skipped while Settings → Advanced → updates is off.
+    ("updates-check", "tools.check_updates", 24 * 3600),
 ]
 
 #: How often running jobs are asked whether the owner pressed Stop or Pause (one small query for all of
@@ -97,6 +99,10 @@ def _worth_running(db, job_type: str) -> bool:
         from ..automation import due
 
         return due(db)
+    if job_type == "tools.check_updates":
+        from ..services import app_settings
+
+        return app_settings.get_section(db, "updates").check_for_updates
     return True
 
 

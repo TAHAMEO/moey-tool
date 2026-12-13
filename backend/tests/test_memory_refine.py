@@ -57,3 +57,16 @@ def test_remember_is_instant_and_queues_refinement(owner_client, monkeypatch, me
     with session_scope() as db:
         job = db.execute(select(Job).where(Job.type == "memory.refine")).scalar_one()
         assert job.payload["verbatim_id"] == res.json()[0]["id"] and job.status == "queued"
+
+
+def test_an_undone_memory_is_not_refined_back(memory, monkeypatch):
+    """0.8: "Remembered." has Undo, which deletes the verbatim copy before the refine job runs."""
+    verbatim = _verbatim(memory)
+    memory.delete(verbatim)
+
+    def no_model(*_args, **_kwargs):
+        raise AssertionError("an undone memory must not reach the model")
+
+    monkeypatch.setattr(memory._memory, "add", no_model)
+    assert memory.refine("My audience is mostly coffee shop owners", verbatim_id=verbatim, user_id="refine-test") == []
+    assert memory.list(user_id="refine-test") == []

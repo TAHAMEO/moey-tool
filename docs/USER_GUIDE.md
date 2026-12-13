@@ -565,6 +565,56 @@ a time, so the new card shows **In line: #2** until the one before it is done.
 - **Clean starts and ends** — clips start where a thought starts and end at the end of a sentence; with
   *Make clips loop* (Shorts) the ending also flows back into the opening.
 
+### Small things that save time (0.8.0)
+
+- **Ctrl+K** (⌘K on a Mac), or *Search or jump to…* at the top of the side bar (the magnifier on a
+  phone), opens the command bar on every page. Type a page, a setting, one of your videos or an action
+  (*pause automation*, *dark mode*, *check for a new version*, *update the downloader*, …) and press
+  Enter. Paste a video link and the first choice is
+  *Make Shorts from this link*: Brain Chat opens and sends it. Anything else can go to Brain Chat as a
+  question, or to the Settings search.
+- **Search in Settings** — the box at the top of Settings. It hides every setting that doesn't mention
+  all the words you type and marks the words in the rest; the list on the left shows only the sections
+  left. Esc or the ✕ clears it.
+- **What to do** — when work fails (a video's card in Brain Chat, the video's own page, a message in the
+  corner), *What to do* says what to try and has a button to the right place, for example *Open
+  Sources* when the downloader needs an update.
+- **Undo** — a message after a change (a setting, a model, a skill, a schedule, a title you picked, a
+  memory, a review, the active strategy, …) has *Undo* for 9 seconds; pointing at the message keeps it
+  open. Undo puts back what was there before. These can't be undone: deleting, *Publish now*,
+  rendering again, *Change…*, the emergency stop, disconnecting an account, changing your password,
+  and *Forget* on a memory of the brain (one that isn't yours). Deleting a video, removing a file from
+  the media library and the emergency stop ask first.
+- **Tell me when work finishes** (Settings → Advanced → *On this computer*; off until you turn it on) —
+  a Windows notification when a video's Shorts are ready or need your review, when a video fails, when
+  an AI model has downloaded and when the downloader is updated, while CLIPFORGE is in the
+  background. With CLIPFORGE in front, a message in the corner says it instead (in Brain Chat the
+  video's card shows it). Turning it on asks the browser's permission. It works while CLIPFORGE is open
+  in a window or tab.
+- **Clip this?** (same place; off until you turn it on) — come back to CLIPFORGE with a YouTube,
+  TikTok, Instagram (or other supported) video link copied and a *Clip this?* button appears;
+  *Make Shorts* sends it to Brain Chat. The browser asks once whether CLIPFORGE may read the clipboard.
+  It is read only when CLIPFORGE comes into view, only checked against video addresses, offered once for
+  each link, and nothing is kept or sent unless you press the button.
+- **New version** — Settings → Advanced shows your version and the newest one, with its notes, a
+  download button and its SHA-256. Owners and admins see a bar at the top when a newer CLIPFORGE is out
+  (*Not now* hides it until the next one). To install: download, close CLIPFORGE and run the installer
+  over it; your videos, settings and accounts stay. CLIPFORGE looks once a day (*Look for a new
+  version once a day*, on): it asks GitHub for the newest version number and PyPI for yt-dlp's.
+  Nothing about you or your videos is sent (the request only says it comes from CLIPFORGE's update
+  check), and nothing is installed by itself.
+- **Downloader** (Settings → Sources) — sites change how their videos load, and a newer yt-dlp usually
+  fixes a link that plays in your browser but fails in CLIPFORGE (the error says so). *Update the
+  downloader* gets the newest yt-dlp from PyPI, checks it against its published checksum and tries it
+  before using it. The copy that came with CLIPFORGE stays: *Use the built-in version* goes back to it.
+- **Time bar** — *Estimate* until this PC has finished a video, then *Based on your PC*.
+- **Long lists stay quick** — thumbnails load as they come into view and a clip's video only when it is
+  near the screen. My Videos draws its first cards at once and the rest right after (with 200 videos the
+  first ones show in about a quarter of a second on our test PC). A long conversation opens at its newest
+  message and loads each job card when you scroll to it.
+- **Empty pages say what to do next** — for example *Make Shorts from a link* on an empty My Videos, *Run
+  now* on Full automation and *New skill* on Skills.
+
 ### Clean cuts, smooth motion, frame rate and framing
 
 - **Check every cut on the audio** (on) — every cut is moved off words into real silence, so no word

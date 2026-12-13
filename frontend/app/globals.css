@@ -249,6 +249,34 @@
   }
 }
 
+/* Long lists (My Videos): cards off screen are not laid out or painted until they come near. */
+/* (0.8) Behind the command bar: dimmed, without the blur of .animate-backdrop. */
+.animate-dim {
+  animation: dim-in 200ms ease-out backwards;
+}
+
+@keyframes dim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dim {
+    animation: none;
+  }
+}
+
+
+/* Search in Settings (components/settings/SettingsSearch.tsx): what doesn't match is hidden, the words are marked. */
+[data-search-hidden] {
+  display: none !important;
+}
+::highlight(cf-search) {
+  background-color: color-mix(in srgb, #ffd400 48%, transparent);
+  color: var(--text);
+}
+
 .skeleton {
   background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in oklab, var(--border) 70%, var(--surface)) 50%, var(--surface-2) 100%);
   background-size: 800px 100%;

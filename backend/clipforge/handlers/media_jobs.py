@@ -132,13 +132,17 @@ def download_job(ctx: JobContext) -> dict:
         short = space.problem(expected)
         return str(short) if short else None
 
+    from ..services import updates
+
     try:
-        result = public_download.download(
-            url, work, max_bytes=settings.max_download_mb * 1024 * 1024,
-            max_seconds=settings.max_source_duration_hours * 3600, cache_dir=settings.data_dir / "cache" / "yt-dlp",
-            on_progress=lambda f, _label, detail=None: ctx.progress(0.02 + 0.93 * f, label="Downloading video",
-                                                                    detail=detail),
-            cancelled=ctx.stopping, room=room)
+        with updates.downloader():  # (0.8) an updated yt-dlp, when the owner pressed Update the downloader
+            result = public_download.download(
+                url, work, max_bytes=settings.max_download_mb * 1024 * 1024,
+                max_seconds=settings.max_source_duration_hours * 3600,
+                cache_dir=settings.data_dir / "cache" / "yt-dlp",
+                on_progress=lambda f, _label, detail=None: ctx.progress(0.02 + 0.93 * f, label="Downloading video",
+                                                                        detail=detail),
+                cancelled=ctx.stopping, room=room)
     except public_download.DownloadError as exc:
         if exc.detail == "cancelled":
             raise _stopped_download(ctx, work) from None

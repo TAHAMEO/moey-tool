@@ -112,3 +112,16 @@ def verify(item_id: uuid.UUID, body: Verification, request: Request, db: Session
     audit(db, "knowledge.verify", user_id=principal.id, target_type="knowledge", target_id=item_id,
           details={"status": body.status}, ip=client_ip(request))
     return {"id": str(item.id), "verification_status": item.verification_status, "confidence": item.confidence}
+
+
+@router.post("/knowledge/{item_id}/undo")
+def undo_verify(item_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
+                principal: Principal = Depends(editor)) -> dict:
+    """Undo of "Mark correct" / "Mark wrong": the answer's status and confidence before it."""
+    try:
+        item = knowledge.undo_verification(db, item_id)
+    except LookupError as exc:
+        raise HTTPException(404, {"code": "not_found", "message": str(exc)}) from exc
+    audit(db, "knowledge.verify_undone", user_id=principal.id, target_type="knowledge", target_id=item_id,
+          ip=client_ip(request))
+    return {"id": str(item.id), "verification_status": item.verification_status, "confidence": item.confidence}

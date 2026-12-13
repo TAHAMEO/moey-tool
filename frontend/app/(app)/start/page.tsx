@@ -32,8 +32,10 @@ export default function GetStartedPage() {
   async function toggle() {
     if (!guide) return;
     try {
-      await setHidden(!guide.hidden);
-      toast("success", guide.hidden ? "The guide shows on Brain Chat again." : "Hidden. It stays here under Get started.");
+      const was = guide.hidden;
+      await setHidden(!was);
+      toast("success", was ? "The guide shows on Brain Chat again." : "Hidden. It stays here under Get started.",
+        { undo: () => setHidden(was) });
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not change it");
     }

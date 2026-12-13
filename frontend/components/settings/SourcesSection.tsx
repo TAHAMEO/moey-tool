@@ -1,6 +1,7 @@
 "use client";
 
 import { Toggle } from "@/components/ui";
+import { DownloaderUpdates } from "@/components/Updates";
 import type { SourceSettings } from "@/lib/types";
 import { Row, SettingsSection, type SectionProps } from "./shared";
 
@@ -18,6 +19,9 @@ export function SourcesSection({ settings, save, editable }: SectionProps) {
           <li>CLIPFORGE never signs in, uses cookies or fakes its location: private, members-only, age-restricted, paid and DRM-protected videos are reported, not worked around.</li>
           <li>Instagram shows many posts only to signed-in users; for those, connect your own account (if it's your Reel) or upload the file.</li>
         </ul>
+      </Row>
+      <Row>
+        <DownloaderUpdates editable={editable} />
       </Row>
     </SettingsSection>
   );

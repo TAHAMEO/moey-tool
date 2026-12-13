@@ -2,7 +2,8 @@
 
 import clsx from "clsx";
 import { ArrowUp, Film, Link2, MessageSquarePlus, Paperclip, PlayCircle, Radio, Scissors, Sparkles, Wand2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BrandMark } from "@/components/brand";
 import { GuideCard, useGuide } from "@/components/GettingStarted";
 import { MessageView } from "@/components/chat/MessageView";
@@ -23,6 +24,26 @@ const SUGGESTIONS = [
   { icon: Wand2, text: "How can I improve my latest clips?" },
   { icon: Scissors, text: "Make clip 1 3 seconds shorter and use karaoke captions" },
 ];
+
+/** What another page asked Brain Chat to do: ?say= puts words in the box (&send=1 sends them), ?focus=1 puts the cursor there. */
+type Incoming = { text: string | null; send: boolean };
+
+function IncomingLink({ onIncoming }: { onIncoming: (incoming: Incoming) => void }) {
+  const params = useSearchParams();
+  const key = params.toString();
+  const latest = useRef(onIncoming);
+  latest.current = onIncoming;
+  useEffect(() => {
+    const said = new URLSearchParams(key);
+    const raw = said.get("say") ?? "";
+    const text = raw.trim() ? raw.trimStart().slice(0, 4000) : null; // "Remember that " keeps its space for typing on
+    if (!text && said.get("focus") !== "1") return;
+    // Taken once: a reload or Back doesn't send it again.
+    window.history.replaceState(window.history.state, "", "/");
+    latest.current({ text, send: Boolean(text) && said.get("send") === "1" });
+  }, [key]);
+  return null;
+}
 
 function detectLinks(text: string): { platform: string; url: string }[] {
   const urls = text.match(/(https?:\/\/[^\s]+|(?:www\.)?(?:youtube\.com|youtu\.be|instagram\.com|drive\.google\.com)\/[^\s]+)/gi) ?? [];
@@ -53,6 +74,12 @@ export default function BrainChatPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const { guide, setHidden } = useGuide();
+  const [listed, setListed] = useState(false);
+  const [incoming, setIncoming] = useState<Incoming | null>(null);
+  /** The conversation whose messages are shown in full (loaded, or made here). */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  /** A conversation this page just made by sending into it: what was sent is shown already. */
+  const madeHere = useRef<string | null>(null);
 
   const loadConversations = useCallback(async () => {
     const list = await api<Conversation[]>("/chat/conversations");
@@ -68,6 +95,8 @@ export default function BrainChatPage() {
       if (list.length) setActive((current) => current ?? list[0].id);
     } catch (err) {
       setConversationsError(err instanceof Error ? err.message : "Could not load your conversations");
+    } finally {
+      setListed(true);
     }
   }, [loadConversations]);
 
@@ -85,6 +114,7 @@ export default function BrainChatPage() {
       setMessagesError(err instanceof Error ? err.message : "Could not load this conversation");
     } finally {
       setLoadingMessages(false);
+      setLoadedFor(conversationId);
     }
   }, []);
 
@@ -94,13 +124,26 @@ export default function BrainChatPage() {
       setMessagesError(null);
       return;
     }
+    if (madeHere.current === active) {
+      // Nothing older to load, and a list loaded now could miss the message on its way and hide it.
+      madeHere.current = null;
+      setLoadedFor(active);
+      return;
+    }
     loadMessages(active);
   }, [active, loadMessages]);
 
-  useEffect(() => {
+  const shownCount = useRef(0);
+  useLayoutEffect(() => {
     // An empty chat opens at the top of the welcome (on a phone it is taller than the screen).
     if (!messages.length && !sending) scrollRef.current?.scrollTo({ top: 0 });
-    else bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    else {
+      // A conversation just opened jumps to its end before it is drawn; a new message slides in. (A smooth
+      // scroll down a long conversation passed every job card, and each one loaded on the way.)
+      const opened = Math.abs(messages.length - shownCount.current) > 2;
+      bottomRef.current?.scrollIntoView({ behavior: opened ? "auto" : "smooth", block: "end" });
+    }
+    shownCount.current = messages.length;
   }, [messages.length, sending]);
 
   useEffect(() => {
@@ -116,21 +159,26 @@ export default function BrainChatPage() {
     if (active) return active;
     const created = await api<Conversation>("/chat/conversations", { body: {} });
     setConversations((c) => [created, ...c]);
+    madeHere.current = created.id;
     setActive(created.id);
     return created.id;
   }
 
-  async function send(event?: React.FormEvent) {
+  /** Sends the box (with its file), or `words` from another page (the box and its file stay as they are). */
+  async function send(event?: React.FormEvent, words?: string) {
     event?.preventDefault();
-    const content = text.trim();
-    if ((!content && !upload?.assetId) || sending) return;
+    const fromBox = words === undefined;
+    const content = (words ?? text).trim();
+    const attachments = fromBox && upload?.assetId ? [upload.assetId] : [];
+    if ((!content && !attachments.length) || sending) return;
     setSending(true);
     const optimistic: Message = { id: `tmp-${Date.now()}`, role: "user", content: content || "(uploaded a file)",
-      meta: { attachments: upload?.assetId ? [upload.assetId] : [] } };
+      meta: { attachments } };
     setMessages((m) => [...m, optimistic]);
-    setText("");
-    const attachments = upload?.assetId ? [upload.assetId] : [];
-    setUpload(null);
+    if (fromBox) {
+      setText("");
+      setUpload(null);
+    }
     try {
       const conversationId = await ensureConversation();
       const reply = await api<Message>(`/chat/conversations/${conversationId}/messages`,
@@ -140,12 +188,27 @@ export default function BrainChatPage() {
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Message failed");
       setMessages((m) => m.filter((msg) => msg.id !== optimistic.id));
-      setText(content);
+      if (fromBox || !text.trim()) setText(content);
     } finally {
       setSending(false);
       inputRef.current?.focus();
     }
   }
+
+  // A link from the command bar or "Clip this?": sent once the conversations are listed and the latest
+  // one is shown (it goes there, like a message typed here; sent sooner, the list arriving after it would
+  // hide it), or put in the box when it should only be read first.
+  useEffect(() => {
+    if (!incoming || !listed || (active && loadedFor !== active)) return;
+    setIncoming(null);
+    if (incoming.text && incoming.send) {
+      void send(undefined, incoming.text);
+      return;
+    }
+    if (incoming.text) setText(incoming.text);
+    inputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request, with the page as it is then
+  }, [incoming, listed, active, loadedFor]);
 
   async function onFile(file: File) {
     uploadAbort.current?.abort();
@@ -182,6 +245,7 @@ export default function BrainChatPage() {
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] lg:h-dvh">
+      <Suspense fallback={null}><IncomingLink onIncoming={setIncoming} /></Suspense>
       <aside className={clsx("absolute z-20 h-full w-72 shrink-0 flex-col border-r border-border bg-surface shadow-pop md:static md:flex md:bg-surface/60 md:shadow-none md:backdrop-blur-xl",
         showList ? "flex" : "hidden")}>
         <div className="flex items-center justify-between px-4 py-4">

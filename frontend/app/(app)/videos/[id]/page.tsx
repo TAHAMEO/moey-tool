@@ -1,10 +1,11 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Clapperboard, ExternalLink, RotateCcw, Trash2, Zap } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Clapperboard, ExternalLink, RotateCcw, Trash2, XCircle, Zap } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { JobCard } from "@/components/chat/JobCard";
+import { WhatToDo } from "@/components/jobs/WhatToDo";
 import { ACCESS_LABELS, AccessBadge, StatusBadge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, ErrorState, LinkButton, Modal, Skeleton, Toggle } from "@/components/ui";
@@ -41,7 +42,12 @@ export default function ProjectPage() {
     try {
       await api("/settings/publishing", { method: "PATCH", body: { force_publish: on } });
       reloadSettings();
-      toast("success", on ? "Force publish is on: tick clips and press Force publish." : "Force publish is off.");
+      toast("success", on ? "Force publish is on: tick clips and press Force publish." : "Force publish is off.", {
+        undo: async () => {
+          await api("/settings/publishing", { method: "PATCH", body: { force_publish: !on } });
+          reloadSettings();
+        },
+      });
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not change Force publish");
     } finally {
@@ -161,6 +167,19 @@ export default function ProjectPage() {
           </div>
         )}
       </div>
+
+      {workflow?.status === "failed" && (
+        <Card className="mb-6 border-danger/30 bg-danger-soft p-4 text-danger">
+          <div className="flex gap-3">
+            <XCircle className="mt-0.5 size-5 shrink-0" aria-hidden />
+            <div className="min-w-0 flex-1 text-[13px]">
+              <p className="font-semibold">This video couldn&apos;t be finished</p>
+              <p className="mt-0.5">{workflow.error?.message ?? "The last run stopped with an error."}</p>
+              {workflow.fix && <WhatToDo fix={workflow.fix} className="mt-2.5" />}
+            </div>
+          </div>
+        </Card>
+      )}
 
       {(project.limitations.length > 0 || (access && !access.capabilities.media)) && (
         <Card className="mb-6 border-warning/40 p-4">
