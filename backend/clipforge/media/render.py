@@ -79,6 +79,8 @@ class EditPlan:
     close_framing: bool = True
     #: 0.7.15: even out the voice before loudnorm, so clips reach the loudness target (VOICE_LEVELER).
     voice_leveling: bool = True
+    #: 0.7.15: the source's picture already shows the spoken words (a text card); set by the reframing step.
+    source_shows_words: bool = False
     music: str | None = None
     music_db: float = -22.0
     fade_s: float = 0.15
@@ -206,7 +208,10 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
         cuts: list[tuple[float, float, str]] = []
-        for a, b in (silences if remove_silences else []):
+        pauses = list(silences) if remove_silences else []
+        if remove_silences and wav is not None:  # 0.7.15: also the pauses the 0.5 s grid misses
+            pauses += cutpoints.fine_pauses(wav, clip_start, clip_end, min_s=min_silence_s)
+        for a, b in pauses:
             a, b = max(a, clip_start + 0.3), min(b, clip_end - 0.3)
             if b - a < min_silence_s:
                 continue
@@ -478,6 +483,7 @@ def _hide_source_subtitles(mezzanine: Path, path: CropPath, plan: EditPlan) -> N
         log.warning("Subtitle detection failed (%s)", exc)
         return
     if band is None:
+        _skip_captions_on_text_card(mezzanine, path, plan)
         return
     changed = source_subtitles.crop_above(path, band)
     if changed:
@@ -485,10 +491,34 @@ def _hide_source_subtitles(mezzanine: Path, path: CropPath, plan: EditPlan) -> N
                           f"{changed} shot(s) framed above them so only CLIPFORGE's captions show")
 
 
+def _skip_captions_on_text_card(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
+    """0.7.15: a video whose picture is the spoken words (an audio interview published as a text
+    card, no person in it) already shows every word; CLIPFORGE's captions only repeated it."""
+    from ..vendor.autoclip.reframe.croppath import Strategy
+    from . import source_subtitles
+
+    if any(seg.strategy == Strategy.TRACK for seg in path.segments):
+        return  # a person is on screen: the words in the picture are something else
+    try:
+        card = source_subtitles.detect_text_card(mezzanine, plan.clip_start, plan.clip_end)
+    except Exception as exc:  # noqa: BLE001 - a detection problem must never block a render
+        log.warning("Text card detection failed (%s)", exc)
+        return
+    if card:
+        plan.burn_captions = False
+        plan.source_shows_words = True  # the words are in the picture: Instagram's rule is met
+        plan.notes.append("the video already shows the spoken words on screen: CLIPFORGE's captions were left "
+                          "out so the words are not shown twice")
+
+
 #: "auto" framing: a source this close to square (width / height) is shown through a wider window …
 SQUARE_RATIO_MAX = 1.3
 #: … and so is a close-up whose face would be wider than this share of the 9:16 window.
 CLOSE_UP_FACE_SHARE = 0.6
+#: 0.7.15: … but only when the face is at least this share of the 9:16 window (or unknown). A small,
+#: seated speaker in a square video does not fill the screen: widening made them smaller still
+#: (face 25 % of the window -> 17 % of the Short), so their shot is cropped like a wide video.
+SQUARE_WIDEN_MIN_FACE = 0.35
 #: The wider window (width / height) for 9:16 output: 4:5, the shape Reels shows feed posts in.
 WIDE_WINDOW_RATIO = 4 / 5
 
@@ -510,7 +540,8 @@ def apply_framing(path: CropPath, plan: EditPlan) -> None:
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
             widened += 1
             continue
-        square = src_w / max(1, src_h) <= SQUARE_RATIO_MAX
+        square = src_w / max(1, src_h) <= SQUARE_RATIO_MAX and (
+            not seg.subject_width or seg.subject_width >= SQUARE_WIDEN_MIN_FACE * seg.width)
         close_up = seg.subject_width > CLOSE_UP_FACE_SHARE * seg.width
         new_w = min(src_w, int(seg.height * WIDE_WINDOW_RATIO) // 2 * 2)
         if not (square or close_up) or new_w <= seg.width:
@@ -1082,7 +1113,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "framing": plan.framing,
         "crop_strategies": sorted({str(s.strategy) for s in path.segments}),
         "crop_segments": len(path.segments),
-        "captions_burned": bool(subtitle_name),
+        "captions_burned": bool(subtitle_name) or plan.source_shows_words,
         "still": str(still_path) if want_still and still_path.exists() else None,
         "caption_style": plan.caption_style,
         "text_hook": plan.hook_text,

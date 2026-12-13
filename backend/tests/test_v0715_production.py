@@ -179,3 +179,35 @@ def test_close_framing_centres_on_the_face_not_on_the_old_window():
     face_x = 0.62 * 1080
     assert abs((seg.keyframes[0].x + seg.width / 2) - face_x) < 2  # the new window is centred on the face
     assert abs(seg.subject_cx - 0.5) < 0.01
+
+
+def test_a_small_speaker_in_a_square_video_is_not_made_smaller():
+    seg = CropSegment(start_s=0, end_s=10, width=608, height=1080, strategy=Strategy.TRACK,
+                      keyframes=[CropKeyframe(t=0, x=236, y=0)])
+    seg.subject_width = 150.0  # 25 % of the 9:16 window: a seated speaker
+    path = CropPath(source_width=1080, source_height=1080, segments=[seg])
+    render.apply_framing(path, render.plan_edits(0, 10, [], [], aspect="9:16", framing="auto"))
+    assert not seg.fit and seg.width == 608
+
+
+def test_a_text_card_video_gets_no_second_set_of_words(monkeypatch, tmp_path):
+    monkeypatch.setattr(render.ffmpeg_tools, "probe", lambda _p: SimpleNamespace(width=1920, height=1080, fps=25.0))
+    monkeypatch.setattr(source_subtitles, "detect_band", lambda *_a, **_k: None)
+    monkeypatch.setattr(source_subtitles, "detect_text_card", lambda *_a, **_k: True)
+    plan = render.plan_edits(0, 10, [], [], aspect="9:16", burn_captions=True)
+    path = CropPath(source_width=1920, source_height=1080,
+                    segments=[CropSegment(start_s=0, end_s=10, width=1920, height=1080, fit=True)])
+    render._hide_source_subtitles(tmp_path / "card.mp4", path, plan)
+    assert plan.burn_captions is False and plan.source_shows_words
+    with_person = render.plan_edits(0, 10, [], [], aspect="9:16", burn_captions=True)
+    render._hide_source_subtitles(tmp_path / "card.mp4", _track_path(0.3), with_person)
+    assert with_person.burn_captions is True
+
+
+def test_frame_one_text_is_a_phrase_that_was_said_in_one_go():
+    from clipforge.shorts import hook as shook
+
+    assert shook.shorten("If you, you have to choose one.") == "CHOOSE ONE"  # no stumble, no glued words
+    assert shook.shorten("Why do 90% of startups fail?") == "WHY DO 90% OF STARTUPS FAIL?"
+    text = shook.shorten("One of the questions I always get from anybody is are you related?")
+    assert text in "ONE OF THE QUESTIONS I ALWAYS GET FROM ANYBODY IS ARE YOU RELATED?"  # consecutive words

@@ -94,6 +94,31 @@ def _hesitation_span(speech: np.ndarray, ia: int, ib: int, guard: int) -> tuple[
     return (before + first) // 2, (last + after) // 2
 
 
+def fine_pauses(wav: Path | None, start_s: float, end_s: float, *, min_s: float) -> list[tuple[float, float]]:
+    """0.7.15: pauses inside a clip at 10 ms resolution (quiet relative to this clip's own speech,
+    as :func:`refine` judges it). The source's pause list is on a 0.5 s grid, so a 0.5-0.9 s pause
+    was usually seen as 0.5 s and never cut. Returns (start, end) source seconds of quiet runs of at
+    least ``min_s``."""
+    if wav is None or not Path(wav).exists() or end_s - start_s < min_s:
+        return []
+    with wave.open(str(wav), "rb") as handle:
+        rate = handle.getframerate()
+    db = _frames_db(ffmpeg_tools.read_wav(wav, start_s, end_s), rate)
+    if db.size < 10:
+        return []
+    floor, peak = float(np.percentile(db, 10)), float(np.percentile(db, 95))
+    quiet = db <= max(floor + 0.35 * (peak - floor), floor + 8.0)
+    spans, run = [], None
+    for i, q in enumerate(np.append(quiet, False)):
+        if q and run is None:
+            run = i
+        elif not q and run is not None:
+            if (i - run) * FRAME_S >= min_s:
+                spans.append((round(start_s + run * FRAME_S, 3), round(start_s + i * FRAME_S, 3)))
+            run = None
+    return spans
+
+
 def refine(wav: Path | None, cuts: list[tuple[float, float]], *, kinds: list[str] | None = None,
            guard_s: float = 0.06, max_shift_s: float = 0.15, min_pause_cut_s: float = 0.25,
            min_speech_cut_s: float = 0.1, context_s: float = 1.5) -> tuple[list[tuple[float, float]], dict]:

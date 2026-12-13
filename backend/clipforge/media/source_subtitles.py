@@ -89,6 +89,46 @@ def detect_band(video: Path, start_s: float, end_s: float, *, samples: int = SAM
     return round(max(0.0, band_top - 0.015), 4)
 
 
+#: A "text card" (the words said, written on a plain background, mid-frame) is recognised when the
+#: changing text is on at least this share of the frames …
+CARD_MIN_PRESENT = 0.5
+#: … and the rest of the picture is nearly empty: at most this share of pixels are fixed edges
+#: (a filmed room or a slide has far more).
+CARD_MAX_STATIC = 0.02
+
+
+def detect_text_card(video: Path, start_s: float, end_s: float, *, samples: int = SAMPLES) -> bool:
+    """0.7.15: True when the picture IS the words being said: changing, centred, bright text in the
+    middle of an otherwise plain frame (an audio interview published as a text card). CLIPFORGE's
+    captions would only repeat it."""
+    import cv2
+
+    span = max(0.5, end_s - start_s)
+    frames = _gray_frames(video, start_s, span, samples)
+    if len(frames) < 4:
+        return False
+    gray = np.stack(frames)
+    edges = np.stack([cv2.Canny(f, 80, 160) > 0 for f in gray])
+    static = np.median(edges.astype(np.uint8), axis=0) > 0
+    bright = np.stack([cv2.dilate((f > 190).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0 for f in gray])
+    text = edges & ~static & bright
+    shown = text.mean(axis=(1, 2)) > 0.002
+    if shown.mean() < CARD_MIN_PRESENT or static.mean() > CARD_MAX_STATIC:
+        return False
+    rows = text.mean(axis=(0, 2))
+    hot = np.flatnonzero(rows > ROW_THRESHOLD)
+    if hot.size == 0:
+        return False
+    height = gray.shape[1]
+    middle = (hot.mean() / height)
+    columns = np.arange(gray.shape[2]) / gray.shape[2]
+    centres = [float((f.sum(axis=0) * columns).sum() / max(1, f.sum())) for f, on in zip(text, shown, strict=True) if on]
+    found = 0.2 < middle < 0.8 and abs(float(np.median(centres)) - 0.5) <= 0.12
+    if found:
+        log.info("The picture is a text card (%.0f%% of the frames show changing text)", shown.mean() * 100)
+    return found
+
+
 def _gray_frames(video: Path, start_s: float, span: float, samples: int) -> list[np.ndarray]:
     """``samples`` small grey frames spread over the span, from ONE FFmpeg run: key frames only when
     there are enough of them (they decode without the frames in between: about 0.3 s for a minute
