@@ -277,7 +277,8 @@ def shorten(sentence: str, max_words: int = 5) -> str:
             span = lowered[i:i + size]
             if span[0] in _EDGE_WORDS or span[-1] in _EDGE_WORDS:
                 continue
-            score = (sum(weight(lw) for lw in span) - 0.15 * size - 0.02 * i  # dense, short, early
+            weights = [weight(lw) for lw in span]
+            score = (sum(weights) - 0.15 * size - 0.02 * i - 0.3 * weights.count(0.0)  # dense, short, early
                      + 0.6 * (i == 0) + 0.6 * (i + size == len(words)))  # a whole clause beats a slice of one
             if score > best_score:
                 best, best_score = words[i:i + size], score
