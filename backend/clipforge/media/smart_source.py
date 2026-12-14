@@ -99,7 +99,7 @@ def frame_rate_is_constant(src: Path, fps: float, *, packets: int = CFR_SAMPLE_P
     return all(abs(gap - step) <= CFR_TOLERANCE * step for gap in gaps)
 
 
-def can_copy(src: Path, info: ProbeResult) -> CopyCheck:
+def can_copy(src: Path, info: ProbeResult, *, max_short: int = 1080) -> CopyCheck:
     """Whether the original video stream can be the edit copy as it is (and why not)."""
     if not info.has_video:
         return CopyCheck(False, "no video")
@@ -111,8 +111,8 @@ def can_copy(src: Path, info: ProbeResult) -> CopyCheck:
         return CopyCheck(False, "the video is rotated")
     if not (info.width and info.height) or info.width % 2 or info.height % 2:
         return CopyCheck(False, "odd picture size")
-    if min(info.width, info.height) > 1080:
-        return CopyCheck(False, "larger than 1080p")
+    if min(info.width, info.height) > max_short:
+        return CopyCheck(False, f"larger than {max_short}p")
     stream = video_details(src)
     if not stream:
         return CopyCheck(False, "video details unreadable")
@@ -130,7 +130,7 @@ def can_copy(src: Path, info: ProbeResult) -> CopyCheck:
         return CopyCheck(False, "frame rate outside 12–60 fps")
     if abs(avg - real) > 0.005 * real or not frame_rate_is_constant(src, real):
         return CopyCheck(False, "variable frame rate")
-    return CopyCheck(True, "H.264, constant frame rate, up to 1080p")
+    return CopyCheck(True, f"H.264, constant frame rate, up to {max_short}p")
 
 
 def copy_mezzanine(src: Path, dest: Path, info: ProbeResult, *, cancelled=None) -> ProbeResult:

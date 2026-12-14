@@ -164,6 +164,9 @@ class ClipSettings(_Section):
     #: frame rate, up to 1080p) instead of re-encoding it — much faster and sharper Shorts; "full" always
     #: re-encodes, as before 0.7.0 (media/smart_source.py).
     prepare_mode: Literal["smart", "full"] = "smart"
+    #: 0.7.15: the edit copy's short side at most this; 1440 keeps more of a 1440p/4K source's
+    #: detail (sharper Shorts) at the cost of a slower preparation and render.
+    edit_copy_max: Literal[1080, 1440] = 1080
     #: Move the 9:16 camera by fractions of a pixel, so slow pans glide instead of stepping (media/smooth_camera.py).
     smooth_camera: bool = True
     #: Encoding of Shorts on the processor: "best" (x264 medium, CRF 18: sharper, a little slower) or

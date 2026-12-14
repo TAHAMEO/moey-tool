@@ -33,6 +33,27 @@ setting, so a creator can turn it off or choose another caption style.
 - Jump cuts: pauses over 0.5 s and single "um"/"uh" words are removed; every cut changes the
   zoom a little (punch-in), so the picture changes every few seconds.
 
+## Motion graphics
+
+| Rule | What CLIPFORGE does | Setting |
+|---|---|---|
+| Show how much is left | A thin bar (about 12 px, accent colour over a dark track) along the top edge fills as the Short plays; the bottom is left to the platform's own bar | Progress bar (ON) |
+| Text that moves | Caption lines pop in; the optional text hook pops from 92% to 100% in 160 ms, with every word already on frame one | (part of the style) |
+| A visual change every few seconds | Punch-in on every jump cut; optional eased push-in on the hook and 6% pacing punch-ins every 2.5–5 s | Subtle zoom on cuts (ON); Motion effects and Pacing (OFF, Settings > Visual) |
+
+## Picture and sound quality
+
+- A 9:16 crop of a landscape video is enlarged about 1.8× (2.5× with close framing). A light
+  sharpening of the brightness, done before the enlargement, brings it nearer the full-resolution
+  picture: +1.8 dB PSNR at 1.3×, +1.1 dB at 1.8×, +0.7 dB at 2.5×. Setting: Sharpen enlarged picture.
+- Constant zooms (pacing, payoff punch-ins) are a crop + lanczos enlargement: sharper than the
+  eased-zoom filter and far cheaper.
+- Shorts are tagged BT.709 (HD colour), so phones show the colours as they are.
+- Sound: rumble under 80 Hz removed and steady background noise gently lowered (at most 12 dB;
+  noise in the pauses 4–5 dB lower in a test), then evened out and set to −14 LUFS; AAC 320 kbps
+  (YouTube recommends 384 kbps for uploads). Settings: Clean up the voice, Even out the voice.
+- Video: H.264 High, CRF 18 (best quality), the source's frame rate, 2-second keyframes, fast start.
+
 ## Hook and length
 
 - The clip starts on a complete thought: openers like "however", "so", "لیکن", "तो" pull in

@@ -108,6 +108,8 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           label="Even out the voice" description="Gently evens out loud and quiet words before the volume is set, so every Short reaches the same loudness on the phone (about -14 LUFS) and quiet words stay clear." />
         <Toggle checked={c.voice_cleanup ?? true} disabled={!editable} onChange={(v) => set({ voice_cleanup: v })}
           label="Clean up the voice" description="Removes low rumble (traffic, air conditioning, handling noise) and gently lowers steady background hiss, so the pauses stay quiet when the voice is evened out." />
+        <Toggle checked={(c.edit_copy_max ?? 1080) === 1440} disabled={!editable} onChange={(v) => set({ edit_copy_max: v ? 1440 : 1080 })}
+          label="Sharper Shorts from 1440p and 4K videos" description="Keeps the working copy of a 1440p or 4K video at 1440p instead of 1080p, so the 9:16 Short needs far less enlarging and keeps more detail. Preparing and rendering take longer and use more memory. No effect on 1080p videos." />
         <Toggle checked={c.sharpen_upscale ?? true} disabled={!editable} onChange={(v) => set({ sharpen_upscale: v })}
           label="Sharpen enlarged picture" description="A 9:16 Short cut from a wide video is enlarged about 1.8 times, which makes it a little soft. A light sharpening brings back the detail (measured: closer to the full-resolution picture), without halos." />
         <Toggle checked={c.progress_bar ?? true} disabled={!editable} onChange={(v) => set({ progress_bar: v })}

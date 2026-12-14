@@ -263,3 +263,14 @@ def test_progress_bar_sharpening_and_voice_cleanup_render(tmp_path):
     probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space",
                             "-of", "csv=p=0", str(out)], check=True, capture_output=True, text=True).stdout.strip()
     assert probe == "bt709"
+
+
+def test_a_1440p_source_can_keep_its_detail_when_asked(tmp_path):
+    from clipforge.media import ffmpeg_tools, smart_source
+
+    info = ffmpeg_tools.ProbeResult(duration_s=1.0, has_video=True, has_audio=True, width=2560, height=1440, fps=30.0,
+                                    video_codec="h264", audio_codec="aac", rotation=0, format_name="mp4", bit_rate=None)
+    assert not smart_source.can_copy(tmp_path / "x.mp4", info).ok  # default: edit copy at most 1080p
+    assert "1080p" in smart_source.can_copy(tmp_path / "x.mp4", info).reason
+    big = ffmpeg_tools.ProbeResult(**{**info.to_dict(), "width": 3840, "height": 2160})
+    assert "1440p" in smart_source.can_copy(tmp_path / "x.mp4", big, max_short=1440).reason

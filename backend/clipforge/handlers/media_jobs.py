@@ -169,7 +169,9 @@ def prepare_job(ctx: JobContext) -> dict:
     mez_info, prepared_by = _prepare_copy(ctx, src, info, mez_path, proxy_path, asr_path), "copy"
     if mez_info is None:  # the classic way: re-encode the edit copy, then proxy and speech audio from it
         prepared_by = "encode"
-        mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.cancelled,
+        with session_scope() as db:
+            max_short = app_settings.get_section(db, "clips").edit_copy_max
+        mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.cancelled, max_short=max_short,
                                                on_progress=lambda f: ctx.progress(0.1 + 0.6 * f))
         if mez_info.has_video and proxy_path:
             ffmpeg_tools.make_proxy(mez_path, proxy_path, mez_info.duration_s, cancelled=ctx.cancelled)
@@ -213,10 +215,10 @@ def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: 
     from ..media import smart_source
 
     with session_scope() as db:
-        mode = app_settings.get_section(db, "clips").prepare_mode
-    if mode != "smart":
+        clips_cfg = app_settings.get_section(db, "clips")
+    if clips_cfg.prepare_mode != "smart":
         return None
-    check = smart_source.can_copy(src, info)
+    check = smart_source.can_copy(src, info, max_short=clips_cfg.edit_copy_max)
     if not check.ok:
         ctx.event(f"Preparing with a fresh encode: {check.reason}", stage="prepare")
         return None

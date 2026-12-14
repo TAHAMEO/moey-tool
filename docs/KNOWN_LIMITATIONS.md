@@ -139,7 +139,11 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   speaker is large; a small speaker is cropped to 9:16 instead. An "um" that runs straight into the
   next word is kept rather than cut (cutting it would clip the word); with *Remove filler words* on,
   it is still left out of the captions. Pauses shorter than *Shorten pauses longer than* (0.5 s by
-  default) are kept: a fast speaker may have few pauses to remove.
+  default) are kept: a fast speaker may have few pauses to remove. *Sharpen enlarged picture* cannot
+  bring back detail that is not in the source: a 1080p landscape video still gives a softer 9:16
+  Short than a 4K one, and the edit copy is at most 1080 on the short side, so a 4K source is also
+  enlarged after cropping. *Motion effects* with *Pacing* add about 30 % to the render time.
+  *Clean up the voice* reduces steady noise (hiss, hum, air conditioning), not music or other voices.
 
 - **0.7.0 speed-ups apply only when they are safe.** *Keep the original picture* only works for H.264
   videos up to 1080p with a steady frame rate (most YouTube and phone videos); HEVC, VP9, AV1, 4K,
