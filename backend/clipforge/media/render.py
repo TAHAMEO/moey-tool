@@ -1216,7 +1216,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
 
 def quality_check(path: Path, *, expected_duration: float, aspect: str, loudness_target: float,
-                  expected_fps: float | None = None) -> dict:
+                  expected_fps: float | None = None, dark_by_design: bool = False) -> dict:
     """Verify the rendered file meets the platform package requirements."""
     out_w, out_h = RATIOS[aspect]
     report: dict = {"checks": [], "passed": True}
@@ -1255,7 +1255,10 @@ def quality_check(path: Path, *, expected_duration: float, aspect: str, loudness
         check("true_peak", peak is not None and peak <= -0.5, f"true peak {peak} dBTP", blocking=False)
         report["loudness"] = loud
     visual = ffmpeg_tools.detect_black_and_freeze(path, info.duration_s)
-    check("black_frames", visual["black_ratio"] < 0.2, f"{visual['black_s']}s black", blocking=False)
+    # A text-on-black card source (EditPlan.source_shows_words) is dark on purpose (0.7.15).
+    check("black_frames", visual["black_ratio"] < 0.2 or dark_by_design,
+          f"{visual['black_s']}s black" + (" (the source is a text-on-black card)" if dark_by_design else ""),
+          blocking=False)
     report["visual"] = visual
     report["probe"] = info.to_dict()
     return report
