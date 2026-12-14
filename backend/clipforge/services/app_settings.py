@@ -126,6 +126,12 @@ class ClipSettings(_Section):
     #: 0.7.15: a gentle compressor before loudness normalisation (single-pass loudnorm alone left
     #: speech 2-3 LU under the -14 LUFS target, held back by its peaks).
     voice_leveling: bool = True
+    #: 0.7.15: light sharpening after a crop is enlarged (a 9:16 crop of a landscape video is 1.8x).
+    sharpen_upscale: bool = True
+    #: 0.7.15: cut rumble and gently reduce steady background noise in the voice.
+    voice_cleanup: bool = True
+    #: 0.7.15: a thin bar along the top that fills as the clip plays (motion graphic).
+    progress_bar: bool = True
     burn_captions: bool = True
     languages: list[str] = Field(default_factory=lambda: ["en"])
     remove_silences: bool = True

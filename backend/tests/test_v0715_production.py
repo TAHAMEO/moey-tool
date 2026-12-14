@@ -219,3 +219,47 @@ def test_um_and_uh_are_left_out_of_the_captions_when_fillers_are_removed():
     shown = [w.text for w in kept if render._norm_word(w.text) not in render.HESITATIONS]
     assert shown == ["would", "you", "tell", "us"]
     assert render.EditPlan.__dataclass_fields__["caption_hide_hesitations"].default is False
+
+
+def test_an_enlarged_crop_is_sharpened_before_it_is_enlarged():
+    assert render.upscale_sharpen(1.0) is None
+    assert render.upscale_sharpen(1.1) is None
+    assert render.upscale_sharpen(1.78) == "unsharp=3:3:0.4:3:3:0"
+
+
+def test_colour_tags_only_for_untagged_or_hd_sources():
+    from clipforge.media import ffmpeg_tools
+
+    base = {"duration_s": 1.0, "has_video": True, "has_audio": True, "width": 1920, "height": 1080, "fps": 30.0,
+                "video_codec": "h264", "audio_codec": "aac", "rotation": 0, "format_name": "mp4", "bit_rate": None}
+    assert "bt709" in ffmpeg_tools.color_tags(ffmpeg_tools.ProbeResult(**base))
+    assert ffmpeg_tools.color_tags(ffmpeg_tools.ProbeResult(**base, color_space="smpte170m")) == []
+
+
+@pytest.mark.slow
+def test_progress_bar_sharpening_and_voice_cleanup_render(tmp_path):
+    src = tmp_path / "src.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=4",
+                    "-f", "lavfi", "-i", "sine=frequency=220:duration=4", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-c:a", "aac", "-shortest", str(src)], check=True, timeout=120)
+    plan = render.plan_edits(0.0, 4.0, [], [], remove_silences=False, aspect="9:16", caption_style="bold_pop",
+                             burn_captions=False, punch_in=False, loudness_lufs=-14.0, music=None, music_db=-22.0,
+                             watermark=None, watermark_position="top_right")
+    plan.progress_bar, plan.fade_in, plan.fade_out = True, False, False
+    out = tmp_path / "clip.mp4"
+    render.render(src, plan, [], out, tmp_path / "work", has_video=True, has_audio=True)
+
+    def row(t: float) -> np.ndarray:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(out), "-frames:v", "1", "-vf", "crop=iw:4:0:2",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
+        return np.frombuffer(raw, dtype=np.uint8).reshape(4, -1, 3)[1]
+
+    def filled(t: float) -> float:  # share of the top row that is the yellow bar
+        px = row(t).astype(int)
+        return float(np.mean((px[:, 0] > 200) & (px[:, 1] > 180) & (px[:, 2] < 90)))
+
+    assert filled(1.0) < filled(3.0)
+    assert 0.12 < filled(1.0) < 0.4 and 0.6 < filled(3.0) < 0.9
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space",
+                            "-of", "csv=p=0", str(out)], check=True, capture_output=True, text=True).stdout.strip()
+    assert probe == "bt709"

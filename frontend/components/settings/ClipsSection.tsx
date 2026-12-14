@@ -106,6 +106,12 @@ export function ClipsSection({ settings, save, editable }: SectionProps) {
           label="Frame far-away speakers closer" description="When the speaker is small in the picture (sitting far from the camera), the Short shows head and shoulders instead of the whole room, without enlarging the picture so much that it gets soft." />
         <Toggle checked={c.voice_leveling ?? true} disabled={!editable} onChange={(v) => set({ voice_leveling: v })}
           label="Even out the voice" description="Gently evens out loud and quiet words before the volume is set, so every Short reaches the same loudness on the phone (about -14 LUFS) and quiet words stay clear." />
+        <Toggle checked={c.voice_cleanup ?? true} disabled={!editable} onChange={(v) => set({ voice_cleanup: v })}
+          label="Clean up the voice" description="Removes low rumble (traffic, air conditioning, handling noise) and gently lowers steady background hiss, so the pauses stay quiet when the voice is evened out." />
+        <Toggle checked={c.sharpen_upscale ?? true} disabled={!editable} onChange={(v) => set({ sharpen_upscale: v })}
+          label="Sharpen enlarged picture" description="A 9:16 Short cut from a wide video is enlarged about 1.8 times, which makes it a little soft. A light sharpening brings back the detail (measured: closer to the full-resolution picture), without halos." />
+        <Toggle checked={c.progress_bar ?? true} disabled={!editable} onChange={(v) => set({ progress_bar: v })}
+          label="Progress bar" description="A thin bar in your accent colour along the top edge that fills as the Short plays, so viewers see how much is left." />
         <Toggle checked={(c.render_quality ?? "best") === "best"} disabled={!editable} onChange={(v) => set({ render_quality: v ? "best" : "balanced" })}
           label="Best picture quality for Shorts" description="Encodes Shorts more carefully on the processor: a clearly sharper picture for a little more time. Turn off to finish Shorts faster. Has no effect when the graphics card encodes." />
         <Toggle checked={c.batched_speech ?? false} disabled={!editable} onChange={(v) => set({ batched_speech: v })}

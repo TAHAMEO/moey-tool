@@ -79,6 +79,12 @@ class EditPlan:
     close_framing: bool = True
     #: 0.7.15: even out the voice before loudnorm, so clips reach the loudness target (VOICE_LEVELER).
     voice_leveling: bool = True
+    #: 0.7.15: a light luma-only sharpen after a crop is enlarged (clips.sharpen_upscale, UPSCALE_SHARPEN).
+    sharpen_upscale: bool = True
+    #: 0.7.15: cut rumble under 80 Hz and gently reduce steady background noise (clips.voice_cleanup).
+    voice_cleanup: bool = True
+    #: 0.7.15: a thin bar that fills as the clip plays (clips.progress_bar).
+    progress_bar: bool = False
     #: 0.7.15: leave "um"/"uh" out of the captions (they are often too short to cut cleanly from the
     #: audio); set with clips.remove_filler_words.
     caption_hide_hesitations: bool = False
@@ -303,6 +309,18 @@ def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], wor
     return EditPlan(clip_start=min(float(s["start_s"]) for s in segments),
                     clip_end=max(float(s["end_s"]) for s in segments), keep=keep,
                     removed_silence_s=round(removed, 2), notes=notes, **options)
+
+
+def upscale_sharpen(scale: float) -> str | None:
+    """0.7.15: a 9:16 crop of a landscape video is enlarged 1.8x (2.5x with close framing), which
+    softens it. A light unsharp on the brightness, applied to the crop BEFORE it is enlarged,
+    brings it back nearer the full-resolution picture. Measured against it on a 1080p interview
+    (PSNR): +1.8 dB at 1.3x, +1.1 dB at 1.8x, +0.7 dB at 2.5x. That is as good as sharpening the
+    enlarged picture (within 0.05 dB) at a third to a sixth of the work; stronger amounts measured
+    worse (halos). Nothing below 1.15x."""
+    if scale < 1.15:
+        return None
+    return "unsharp=3:3:0.4:3:3:0"
 
 
 #: Spoken hesitations, left out of captions when ``EditPlan.caption_hide_hesitations`` is on.
@@ -716,9 +734,20 @@ def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int
         a, b = max(0.0, e.start), min(total, e.end)
         if b - a < 0.2:
             continue
+        if e.attack_s <= 0 and e.release_s <= 0:
+            # 0.7.15: a zoom that holds one size (pacing / payoff punch-ins) is a plain crop of the
+            # window at the focus point, enlarged with lanczos: the same window as ``perspective``
+            # gives, sharper, and at a small fraction of its work (measured 1080x1920: perspective
+            # cubic ~15 ms a frame, crop + scale ~0 ms). Eased zooms keep ``perspective``.
+            zoom = max(1.0, e.scale)
+            cw, ch = max(2, round(out_w / zoom / 2) * 2), max(2, round(out_h / zoom / 2) * 2)
+            zoomed = (f"crop={cw}:{ch}:{round((out_w - cw) * e.focus_x)}:{round((out_h - ch) * e.focus_y)},"
+                      f"scale={out_w}:{out_h}:flags=lanczos")
+        else:
+            zoomed = vmotion.perspective_filter(e, fps=fps, offset_s=a)
         parts.append(f"{current}split=2[mb{n}][ms{n}]")
         parts.append(f"[ms{n}]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB,"
-                     f"{vmotion.perspective_filter(e, fps=fps, offset_s=a)},setsar=1[mz{n}]")
+                     f"{zoomed},setsar=1[mz{n}]")
         parts.append(f"[mb{n}][mz{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[mo{n}]")
         current = f"[mo{n}]"
     return current
@@ -797,11 +826,13 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                     piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
                                             keyframes=seg.keyframes, strategy=seg.strategy)
                     window = f",{segment_crop_filter(piece_seg, relative=True)}"
+                fit_sharpen = upscale_sharpen(min(out_w / max(1, seg.width), out_h / max(1, seg.height)))
+                fit_sharpen = f"{fit_sharpen}," if plan.sharpen_upscale and fit_sharpen else ""
                 parts.append(f"{trim},{rate}{window}[s{n}]")
                 parts += [
                     f"[s{n}]split=2[fb{n}][ff{n}]",
                     f"[fb{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{n}]",
-                    f"[ff{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos[fg{n}]",
+                    f"[ff{n}]{fit_sharpen}scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos[fg{n}]",
                     f"[bg{n}][fg{n}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v{n}]",
                 ]
             else:
@@ -811,6 +842,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                 chain = [rate, *chain] if not interpolate else [*chain, rate]
                 if punched[n]:
                     chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
+                sharpen = upscale_sharpen(out_h * (JUMP_PUNCH_IN if punched[n] else 1.0) / max(1, seg.height))
+                if plan.sharpen_upscale and sharpen:
+                    chain.append(sharpen)
                 chain += [f"scale={out_w}:{out_h}:flags=lanczos", "setsar=1", "format=yuv420p"]
                 parts.append(f"{trim},{','.join(chain)}[v{n}]")
             # Exactly ``frames[n]`` frames: a piece that comes up a frame short repeats its last
@@ -883,9 +917,11 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         parts.append(f"{current}[wm]overlay={x}:{y}[vwm]")
         current = "[vwm]"
     if subtitle_name:
-        parts.append(f"{current}ass=filename={subtitle_name}:fontsdir=fonts[vout]")
-    else:
-        parts.append(f"{current}null[vout]")
+        parts.append(f"{current}ass=filename={subtitle_name}:fontsdir=fonts[vsub]")
+        current = "[vsub]"
+    if has_video and plan.progress_bar and total > 1.0:
+        current = progress_bar_chain(parts, current, out_w, out_h, total, fps=fps, color=plan.caption_accent or "#FFE500")
+    parts.append(f"{current}null[vout]")
     audio_out = ""
     if has_audio:
         speech = "[acat]"
@@ -899,16 +935,43 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         # loudnorm leaves the channel layout open; FFmpeg 6.0 (the Windows build) then can't pick one
         # for the AAC encoder when it re-initialises the graph mid-render ("Cannot select channel
         # layout … format_out"). Naming the output format makes every FFmpeg version agree.
-        leveler = f"{VOICE_LEVELER}," if plan.voice_leveling else ""
+        leveler = (f"{VOICE_CLEANUP}," if plan.voice_cleanup else "") + (f"{VOICE_LEVELER}," if plan.voice_leveling else "")
         parts.append(f"{speech}{leveler}loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,aresample=48000,"
                      f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]")
         audio_out = "[aout]"
     return ";".join(parts), audio_out
 
 
+#: Progress bar (0.7.15): height as a share of the frame height, and the dark track behind it.
+PROGRESS_BAR_H = 0.0065
+PROGRESS_TRACK = "black@0.35"
+
+
+def progress_bar_chain(parts: list[str], current: str, out_w: int, out_h: int, total: float, *, fps: str,
+                       color: str = "#FFE500") -> str:
+    """A thin bar along the top edge that fills from left to right as the clip plays (clips.progress_bar).
+    It sits above the platform's top buttons' row (the top 12 % is kept free of captions, and the bar
+    is only about 12 px of it) and away from the bottom, where the platform draws its own bar."""
+    h = max(6, round(out_h * PROGRESS_BAR_H / 2) * 2)
+    hex_color = (color or "").lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", hex_color):
+        hex_color = "FFE500"
+    parts.append(f"color=c=0x{hex_color}:s={out_w}x{h}:r={fps}:d={total:.3f}[pbar]")
+    parts.append(f"{current}drawbox=x=0:y=0:w=iw:h={h}:color={PROGRESS_TRACK}:t=fill[ptrack]")
+    # Slides in from the left: at time t, t/total of the width is filled.
+    parts.append(f"[ptrack][pbar]overlay=x='-w+w*t/{total:.3f}':y=0:eof_action=pass:shortest=0[vprog]")
+    return "[vprog]"
+
+
 #: 0.7.15 voice leveling: a gentle 3:1 compressor above -24 dB. Measured on an interview: loudnorm
 #: alone gave -16.1 / -17.1 LUFS for a -14 target (its true-peak limit holds the gain back), with
 #: this first -14.8 / -15.0.
+#: 0.7.15 voice clean-up, before the leveler (which would otherwise lift the noise in the pauses
+#: with the quiet words): a high-pass at 80 Hz (rumble, handling noise) and FFT noise reduction of
+#: at most 12 dB that follows the noise. Measured with pink noise added to an interview, after the
+#: whole sound chain: the noise in the pauses 4-5 dB lower (-33.1 -> -37.4 dB), the speech level
+#: unchanged (-10.7 dB); on the clean interview 2 dB lower.
+VOICE_CLEANUP = "highpass=f=80,afftdn=nr=12:nf=-40:tn=1"
 VOICE_LEVELER = "acompressor=threshold=-24dB:ratio=3:attack=10:release=150:makeup=1"
 
 HOOK_STYLE = "TextHook"
@@ -972,7 +1035,9 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     half_block = len(lines) * style.fontsize * 1.2 / 2
     y = max(0.36 * height, min(0.62 * height, y_ratio * height, 0.68 * height - half_block))
     body = r"\N".join(lines)
-    fade = f"\\fad({fade_in_ms},180)"
+    # 0.7.15: the text pops in (92 % -> 100 % in 160 ms) instead of standing still; frame one, which
+    # is the thumbnail on Shorts, already shows every word, nearly full size.
+    fade = f"\\fad({fade_in_ms},180)\\fscx92\\fscy92\\t(0,160,\\fscx100\\fscy100)"
     subs.events.append(pysubs2.SSAEvent(start=pysubs2.make_time(s=start_s), end=pysubs2.make_time(s=start_s + seconds),
                                         style=name, layer=10, text=f"{{\\pos({width // 2},{round(y)}){fade}}}{body}"))
     subs.save(str(ass_path), encoding="utf-8")
@@ -1103,8 +1168,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
     if audio_label:
-        head += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
-    tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
+        # 320k (0.7.15; was 192k): YouTube recommends 384 kbps stereo AAC for uploads, and the
+        # platforms encode the sound once more after upload.
+        head += ["-map", audio_label, "-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
+    tail = [*(ffmpeg_tools.color_tags(ffmpeg_tools.probe(mezzanine)) if has_video else []), "-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
             "-t", f"{length:.4f}", str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)

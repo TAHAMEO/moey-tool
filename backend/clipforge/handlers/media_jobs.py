@@ -530,6 +530,9 @@ def render_job(ctx: JobContext) -> dict:
         plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
         plan.close_framing = clips_cfg.close_framing
         plan.voice_leveling = clips_cfg.voice_leveling
+        plan.sharpen_upscale = clips_cfg.sharpen_upscale
+        plan.voice_cleanup = clips_cfg.voice_cleanup
+        plan.progress_bar = clips_cfg.progress_bar
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
