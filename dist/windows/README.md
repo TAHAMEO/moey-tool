@@ -1,17 +1,31 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.7.0.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.7.15.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.7.0.exe.sha256`. The previous installer, `ClipForge-Setup-0.6.0.exe`, is
-  kept next to it (installing 0.7.0 over it keeps your videos and settings); older ones remain in the
-  git history.
+- SHA-256: see `ClipForge-Setup-0.7.15.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.0.exe` and
+  `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.15 over them keeps your videos and
+  settings); older ones remain in the git history.
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.7.15** was built with `installer/windows/build.sh 0.7.15` from commit 10cfe75 (SHA-256
+ea78cec0f56a0103b71a7b353bc61bf003402bd844b95247ac941f235215acb5). Better-made Shorts (see
+`docs/STYLE_GUIDE.md`): the "Signature" caption style (one line, the spoken word in yellow, at most one
+green word, never on a face, no "um"/"uh"), the speaker tracked and framed closer, subtitles already in the
+video framed out, pauses and "um"s cut on the waveform, an evened-out and cleaned-up voice at −14 LUFS
+(AAC 320 kbps), light sharpening of the enlarged picture, a progress bar, and the founders titled
+"Founder" on About. New switches in Settings → Clips (*Progress bar*, *Sharpen enlarged picture*,
+*Clean up the voice*, *Sharper Shorts from 1440p and 4K videos*, and others). Checked on the app packed
+in this installer (Linux): version 0.7.15 and "Founder, CLIPFORGE" on About, "Co-founder" nowhere, all 13
+menu pages open without an error, the new switches show with their defaults and a change survives a
+reload. Backend suite: 616 passed, 6 skipped; 8 rounds of real-video tests (15/15 clips passed QC in the
+last). **Not yet run on real Windows**: the *Windows installer* workflow runs on GitHub after a push,
+and this build was not pushed.
 
 **0.7.0** was built with `installer/windows/build.sh 0.7.0` from commit 7e71579 (SHA-256
 c7a00dc36c53f9640c9cac5e03a23742d46509dc94b6dc95c7eee9c00745473c). Sharper and faster Shorts, nothing
