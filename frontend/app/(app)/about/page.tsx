@@ -93,7 +93,7 @@ export default function AboutPage() {
               )}
               <div className="min-w-0">
                 <p className="text-xl font-semibold tracking-tight">{name}</p>
-                <p className="text-[14px] font-medium text-primary">Co-founder, CLIPFORGE</p>
+                <p className="text-[14px] font-medium text-primary">Founder, CLIPFORGE</p>
               </div>
             </Card>
           ))}
