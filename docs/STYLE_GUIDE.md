@@ -48,7 +48,6 @@ setting, so a creator can turn it off or choose another caption style.
   picture: +1.8 dB PSNR at 1.3×, +1.1 dB at 1.8×, +0.7 dB at 2.5×. Setting: Sharpen enlarged picture.
 - Constant zooms (pacing, payoff punch-ins) are a crop + lanczos enlargement: sharper than the
   eased-zoom filter and far cheaper.
-- Shorts are tagged BT.709 (HD colour), so phones show the colours as they are.
 - Sound: rumble under 80 Hz removed and steady background noise gently lowered (at most 12 dB;
   noise in the pauses 4–5 dB lower in a test), then evened out and set to −14 LUFS; AAC 320 kbps
   (YouTube recommends 384 kbps for uploads). Settings: Clean up the voice, Even out the voice.

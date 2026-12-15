@@ -1171,7 +1171,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         # 320k (0.7.15; was 192k): YouTube recommends 384 kbps stereo AAC for uploads, and the
         # platforms encode the sound once more after upload.
         head += ["-map", audio_label, "-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
-    tail = [*(ffmpeg_tools.color_tags(ffmpeg_tools.probe(mezzanine)) if has_video else []), "-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
+    # No colour tags (tried in 0.7.15): players already show untagged HD video as BT.709, and tagged
+    # outputs then differed from their JPEG cover frame (6x the colour difference in a test).
+    tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
             "-t", f"{length:.4f}", str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)

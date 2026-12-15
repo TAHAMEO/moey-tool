@@ -136,19 +136,6 @@ def validate_source(info: ProbeResult) -> None:
         raise MediaError("Video resolution is above 8K and not supported.", code="too_large")
 
 
-#: Output colour tags for HD video (0.7.15). Our Shorts were untagged, and some players and phones
-#: then guess the colour matrix from the size; tagged BT.709 they show the colours as they are.
-BT709_TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
-
-
-def color_tags(info: ProbeResult | None) -> list[str]:
-    """BT.709 tags for an output made from ``info``'s picture, when the source is untagged or
-    already BT.709; a source tagged otherwise (an SD BT.601 video) is left as FFmpeg carries it."""
-    if info is None or not info.has_video or info.color_space not in ("", "bt709"):
-        return []
-    return list(BT709_TAGS)
-
-
 def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None, cancelled=None,
                    max_short: int = 1080) -> ProbeResult:
     """Normalise untrusted media into a safe, edit-friendly MP4 (or M4A)."""

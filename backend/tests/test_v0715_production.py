@@ -227,15 +227,6 @@ def test_an_enlarged_crop_is_sharpened_before_it_is_enlarged():
     assert render.upscale_sharpen(1.78) == "unsharp=3:3:0.4:3:3:0"
 
 
-def test_colour_tags_only_for_untagged_or_hd_sources():
-    from clipforge.media import ffmpeg_tools
-
-    base = {"duration_s": 1.0, "has_video": True, "has_audio": True, "width": 1920, "height": 1080, "fps": 30.0,
-                "video_codec": "h264", "audio_codec": "aac", "rotation": 0, "format_name": "mp4", "bit_rate": None}
-    assert "bt709" in ffmpeg_tools.color_tags(ffmpeg_tools.ProbeResult(**base))
-    assert ffmpeg_tools.color_tags(ffmpeg_tools.ProbeResult(**base, color_space="smpte170m")) == []
-
-
 @pytest.mark.slow
 def test_progress_bar_sharpening_and_voice_cleanup_render(tmp_path):
     src = tmp_path / "src.mp4"
@@ -260,9 +251,6 @@ def test_progress_bar_sharpening_and_voice_cleanup_render(tmp_path):
 
     assert filled(1.0) < filled(3.0)
     assert 0.12 < filled(1.0) < 0.4 and 0.6 < filled(3.0) < 0.9
-    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space",
-                            "-of", "csv=p=0", str(out)], check=True, capture_output=True, text=True).stdout.strip()
-    assert probe == "bt709"
 
 
 def test_a_1440p_source_can_keep_its_detail_when_asked(tmp_path):
