@@ -149,10 +149,13 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   speed and energy, words about money or tech, a funny moment); it can pick a calmer or livelier style
   than you would, and you can always choose one yourself. On-screen text is found when it stays put
   through the clip (a name strip, a title); text that moves or changes (a scrolling ticker, a slide
-  show) is not, and a caption may still cover it. Looks (Customize theme) change the app's design
+  show) is not, and a caption may still cover it. Designs and Looks (Customize theme) change the app's design
   through its shared parts (sidebar, cards, buttons, fields, headings); a few small elements keep
   their original shape. A clip whose render failed now says so with the reason and a *Try again*
-  button; the cause itself (memory, a damaged source) still has to be fixed or retried.
+  button; the cause itself (memory, a damaged source) still has to be fixed or retried. The macOS-style
+  and Windows 11 designs imitate those systems' look with CLIPFORGE's own logo (no company logos are
+  used). Transitions only appear where a clip skips content, so a clip cut from one continuous
+  stretch of speech has none.
 
 - **0.7.0 speed-ups apply only when they are safe.** *Keep the original picture* only works for H.264
   videos up to 1080p with a steady frame rate (most YouTube and phone videos); HEVC, VP9, AV1, 4K,

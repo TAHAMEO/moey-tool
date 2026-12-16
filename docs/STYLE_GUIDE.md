@@ -7,7 +7,7 @@ setting, so a creator can turn it off or choose another caption style.
 
 ## Editing styles (0.7.20)
 
-Settings > Video editing > Editing style. A style sets the captions (animation, font, colours,
+Video editing (in the menu, above Schedule) > Editing style. A style sets the captions (animation, font, colours,
 effect, size, letter case), the zooms and pacing, and the progress bar in one click.
 
 | Style | Looks like | Motion | For |
@@ -20,14 +20,34 @@ effect, size, letter case), the zooms and pacing, and the progress bar in one cl
 | Apple Glow | Inter (Apple-style), sentence case, soft white glow, sky-blue spoken word | subtle zooms | Minimal, aesthetic, tech |
 | Lightning Neon | Righteous, electric-blue glow that flickers in with each line | normal zooms, fast pacing | Hype, tech, night |
 
+0.7.20 also adds, from what is trending in Shorts now (bold-yellow captions are saturating; "dynamic
+minimal" is rising; Montserrat ExtraBold, Poppins and Roboto Black read best; no thin or script fonts
+for main captions):
+
+| Style | Looks like | Motion | For |
+|---|---|---|---|
+| Apple Motion | Inter, sentence case; each word fades in from a soft blur; key words soft blue | subtle push-ins, blur transitions + soft whoosh, no progress bar | Product, tech, premium |
+| Dynamic Minimal | Small Montserrat, words one by one, one lime key word | subtle zooms, pacing | Modern creators, commentary |
+| Pill Box | Black Poppins on a white box, spoken word pink | subtle zooms | Lifestyle, storytime, food |
+| Documentary | Oswald, small, understated | no zooms, dips to black | Interviews, history |
+| Comic Pop | Bangers, yellow and red, big pops | strong zooms, pacing, white flash + whoosh | Memes, reactions |
+| Karaoke Sweep | Montserrat, each word fills green | normal zooms | Music, quotes |
+| Storytime Marker | Permanent Marker, sentence case, coral | subtle zooms | Vlogs, personal stories |
+
+**Transitions** happen only where the clip jumps over skipped content (at least 1.2 s of the source),
+never on a removed pause, at most one every 5 s, never in the first or last second: a white flash, a
+quick dip to black, or a soft blur, with an optional synthesized whoosh well under the voice.
+**Colour boost** (off by default) lifts contrast and colour a little.
+
 Auto's rules: a funny moment or fast, lively speech → High Energy; money / business / how-to talk →
 Bold Creator; a conversation or calm, slow speech → Clean Podcast; tech or design talk → Apple Glow;
 otherwise Signature. *Add style* takes a small JSON file with the same fields (*Download a style file
 to edit* gives an example); a wrong font, colour or effect is refused with the reason.
 
-**Captions** (Settings > Video editing > Captions) change any part of the style: 10 bundled fonts
+**Captions** (Video editing > Captions) change any part of the style: 10 bundled fonts
 (Anton, Bebas Neue, Poppins Black, Poppins ExtraBold, Inter, Luckiest Guy, Bangers, Archivo Black,
-Lilita One, Righteous; all open licences), the text / spoken-word / key-word colours, the effect
+Lilita One, Righteous, Montserrat ExtraBold, Roboto Black, Manrope ExtraBold, Outfit Bold, Oswald Bold,
+Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all open licences), the text / spoken-word / key-word colours, the effect
 (outline, soft shadow, soft glow, neon glow, lightning), size and letter case. A font change keeps the
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.

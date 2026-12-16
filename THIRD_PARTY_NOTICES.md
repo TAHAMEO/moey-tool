@@ -13,8 +13,9 @@ anywhere in CLIPFORGE.
 | FFmpeg (system package in the Docker image) | GPL-2.0-or-later (Ubuntu builds with `--enable-gpl`, libx264) | Run as a separate program, not linked. If you **distribute** the Docker image, you must also offer the corresponding source of the GPL packages it contains — Ubuntu publishes them (`apt-get source ffmpeg x264`) |
 | psycopg 3 | LGPL-3.0 | Used unmodified as a separately installed, replaceable library |
 | sharp / libvips (Next.js image optimisation) | Apache-2.0 / LGPL-3.0-or-later | Prebuilt, dynamically loaded library, unmodified |
-| Fonts Anton, Inter, Bebas Neue, Poppins, Bangers, Archivo Black, Lilita One, Righteous (`backend/clipforge/assets/fonts/`) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
-| Font Luckiest Guy (`backend/clipforge/assets/fonts/`) | Apache License 2.0 | Licence text in `LuckiestGuy-LICENSE.txt` |
+| Fonts Anton, Inter, Bebas Neue, Poppins, Bangers, Archivo Black, Lilita One, Righteous, Montserrat, Roboto, Manrope, Outfit, Oswald, Space Grotesk, Caveat Brush, Bowlby One, Titan One (`backend/clipforge/assets/fonts/`; Montserrat, Roboto, Manrope, Outfit, Oswald and Space Grotesk as single-weight files made from the variable originals) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
+| Fonts Luckiest Guy and Permanent Marker (`backend/clipforge/assets/fonts/`) | Apache License 2.0 | Licence text in `LuckiestGuy-LICENSE.txt` and `PermanentMarker-LICENSE.txt` |
+| Style preview pictures (`frontend/public/style-previews/`) | Public domain (US National Park Service interview footage) | Frames rendered by CLIPFORGE |
 | caniuse-lite (browser data used by Next.js) | CC-BY-4.0 | Attribution: Alexis Deveria and contributors, caniuse.com |
 | Test image `backend/tests/fixtures/astronaut.jpg` | Public domain (NASA) | See `backend/tests/fixtures/NOTICE.md` |
 
@@ -36,6 +37,16 @@ libass caption builder.
 - Lilita One — Copyright (c) 2011 Juan Montoreano, OFL-1.1
 - Righteous — Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI), OFL-1.1
 - Luckiest Guy — by Astigmatic, Apache License 2.0 (from Google Fonts)
+- Montserrat — Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git), OFL-1.1
+- Roboto — Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic), OFL-1.1
+- Manrope — Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope), OFL-1.1
+- Outfit — Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts), OFL-1.1
+- Oswald — Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont), OFL-1.1
+- Space Grotesk — Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk), OFL-1.1
+- Caveat Brush — Copyright 2015 Google Inc., OFL-1.1
+- Bowlby One — Copyright (c) 2011 by vernon adams, OFL-1.1
+- Titan One — Copyright (c) 2011, Rodrigo Fuenzalida, OFL-1.1
+- Permanent Marker — by Font Diner, Apache License 2.0 (from Google Fonts)
   (also used in the web app via `@fontsource-variable/inter`)
 
 ## Services and programs used at runtime
