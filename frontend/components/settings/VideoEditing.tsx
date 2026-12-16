@@ -1,0 +1,348 @@
+"use client";
+
+import clsx from "clsx";
+import { Check, Download, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { useToast } from "@/components/toast";
+import { Button, ErrorState, Field, Input, Select, Skeleton, Toggle } from "@/components/ui";
+import { useResource } from "@/lib/hooks";
+import type { ClipSettings, EditStyle, StyleCatalog } from "@/lib/types";
+import { Advanced, Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
+
+/** Settings > Video editing (0.7.20): the editing style, the captions, the cuts and the picture & sound. */
+
+const FALLBACK_COLOURS = { text: "#FFFFFF", highlight: "#FFE500", keyword: "#3CF07A" };
+
+/** @font-face rules for the bundled caption fonts, so previews show the real fonts. */
+function FontFaces({ catalog }: { catalog: StyleCatalog }) {
+  const css = catalog.fonts.map((f) =>
+    `@font-face{font-family:"cf-${f.key}";src:url("/api/settings/styles/fonts/${f.file}") format("truetype");font-display:swap;}`).join("");
+  return <style>{css}</style>;
+}
+
+/** A caption sample drawn like the Short: the chosen font, colours, effect and letter case. */
+function CaptionPreview({ look, className }: {
+  look: { font?: string; text?: string; highlight?: string; keyword?: string; effect?: string; case?: string; glow?: string };
+  className?: string;
+}) {
+  const upper = look.case !== "sentence";
+  const words = upper ? ["WE", "MADE", "300%"] : ["We", "made", "300%"];
+  const glowColour = look.glow ?? (look.effect === "neon" ? look.highlight : look.effect === "lightning" ? "#38BDF8" : "#FFFFFF");
+  const glow = look.effect === "glow" || look.effect === "neon" || look.effect === "lightning"
+    ? `0 0 10px ${glowColour}, 0 0 22px ${glowColour}` : "";
+  const shadow = look.effect === "shadow" ? "0 6px 10px rgba(0,0,0,.65)" : "";
+  const outline = "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000";
+  const textShadow = [outline, shadow, glow].filter(Boolean).join(", ");
+  return (
+    <div className={clsx("relative flex aspect-[9/12] items-end justify-center overflow-hidden rounded-xl bg-gradient-to-b from-slate-700 via-slate-800 to-slate-950 pb-[22%]", className)}>
+      <div className="absolute inset-x-[30%] top-[16%] aspect-square rounded-full bg-slate-500/40" aria-hidden />
+      <div className="absolute inset-x-[18%] top-[48%] h-[40%] rounded-t-[40%] bg-slate-500/30" aria-hidden />
+      <p className={clsx("relative z-10 flex flex-wrap justify-center gap-x-[0.3em] gap-y-1 px-2 text-center text-[17px] leading-none", look.effect === "lightning" && "animate-pulse")}
+        style={{ fontFamily: look.font ? `"cf-${look.font}", Anton, sans-serif` : "Anton, sans-serif", textShadow }}>
+        <span style={{ color: look.text ?? FALLBACK_COLOURS.text }}>{words[0]}</span>
+        <span style={{ color: look.highlight ?? FALLBACK_COLOURS.highlight, transform: "scale(1.12)", display: "inline-block" }}>{words[1]}</span>
+        <span style={{ color: look.keyword ?? FALLBACK_COLOURS.keyword }}>{words[2]}</span>
+      </p>
+    </div>
+  );
+}
+
+function styleLook(s: EditStyle) {
+  return { font: s.font, text: s.text_color, highlight: s.highlight_color, keyword: s.keyword_color, effect: s.effect, case: s.case, glow: s.glow_color };
+}
+
+function motionLabel(s: EditStyle) {
+  const parts = [];
+  if (s.motion && s.motion !== "off") parts.push(`${s.motion} zooms`);
+  if (s.pacing) parts.push("fast pacing");
+  if (s.progress_bar) parts.push("progress bar");
+  return parts.join(" · ");
+}
+
+// ------------------------------------------------------------------------------------------------ style
+export function StyleSection({ settings, save, editable }: SectionProps) {
+  const toast = useToast();
+  const c = settings.clips;
+  const { data: catalog, error, reload } = useResource<StyleCatalog>("/settings/styles");
+  const file = useRef<HTMLInputElement>(null);
+  const current = c.edit_style ?? "auto";
+  const custom = c.custom_styles ?? [];
+
+  async function choose(key: string) {
+    if (editable && key !== current) await save("clips", { edit_style: key });
+  }
+
+  async function upload(f: File) {
+    try {
+      const spec = JSON.parse(await f.text()) as EditStyle;
+      if (!spec || typeof spec !== "object" || !spec.name) throw new Error("The file needs at least a \"name\".");
+      const { key: _key, builtin: _builtin, ...clean } = spec;
+      const ok = await save("clips", { custom_styles: [...custom.filter((s) => s.name !== clean.name), clean] });
+      if (ok) { toast("success", `Style “${clean.name}” added.`); reload(); }
+    } catch (err) {
+      toast("error", err instanceof SyntaxError ? "That file is not a style file (JSON)." : err instanceof Error ? err.message : "Could not add the style");
+    }
+  }
+
+  async function remove(style: EditStyle) {
+    const left = custom.filter((s) => s.id !== style.id);
+    const ok = await save("clips", { custom_styles: left, ...(current === style.key ? { edit_style: "auto" } : {}) });
+    if (ok) reload();
+  }
+
+  function downloadTemplate() {
+    if (!catalog) return;
+    const blob = new Blob([JSON.stringify(catalog.template, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement("a"), { href: url, download: "clipforge-style.json" });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <SettingsSection id="style" title="Editing style"
+      description="How your Shorts look and move: captions, fonts, colours, zooms and pacing in one click. Auto looks at each clip and picks the style that suits it.">
+      <Row>
+        {!catalog && error && <ErrorState compact title="Couldn't load the styles" message={error} onRetry={reload} />}
+        {!catalog && !error && <div className="grid gap-3 sm:grid-cols-3"><Skeleton className="h-56" /><Skeleton className="h-56" /><Skeleton className="h-56" /></div>}
+        {catalog && (
+          <>
+            <FontFaces catalog={catalog} />
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="radiogroup" aria-label="Editing style">
+              <StyleCard selected={current === "auto"} disabled={!editable} onSelect={() => choose("auto")}
+                name="Auto" icon={<Wand2 className="size-4" />}
+                description="Looks at every clip (energy, topic, a conversation or a joke) and picks the best style for it. The reason is shown on each clip."
+                preview={<div className="grid aspect-[9/12] grid-cols-2 gap-1 overflow-hidden rounded-xl">
+                  {catalog.styles.filter((s) => s.builtin).slice(1, 5).map((s) => <CaptionPreview key={s.key} look={styleLook(s)} className="aspect-auto !pb-[14%] [&_p]:!text-[9px]" />)}
+                </div>} />
+              {catalog.styles.map((s) => (
+                <StyleCard key={s.key} selected={current === s.key} disabled={!editable} onSelect={() => choose(s.key!)}
+                  name={s.name} description={s.description ?? ""} detail={motionLabel(s)}
+                  preview={<CaptionPreview look={styleLook(s)} />}
+                  onRemove={!s.builtin && editable ? () => remove(s) : undefined} />
+              ))}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <input ref={file} type="file" accept="application/json,.json" className="hidden"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
+              <Button size="sm" variant="secondary" icon={<Upload className="size-3.5" />} disabled={!editable} onClick={() => file.current?.click()}>
+                Add style
+              </Button>
+              <Button size="sm" variant="ghost" icon={<Download className="size-3.5" />} onClick={downloadTemplate}>Download a style file to edit</Button>
+              <p className="text-[12px] text-muted">A style is a small .json file: name, font, colours, effect, zooms and pacing. Edit the example and add it back.</p>
+            </div>
+          </>
+        )}
+      </Row>
+    </SettingsSection>
+  );
+}
+
+function StyleCard({ selected, disabled, onSelect, name, description, detail, preview, icon, onRemove }: {
+  selected: boolean; disabled: boolean; onSelect: () => void; name: string; description: string; detail?: string;
+  preview: React.ReactNode; icon?: React.ReactNode; onRemove?: () => void;
+}) {
+  return (
+    <div className={clsx("group relative rounded-2xl border p-2.5 transition-all",
+      selected ? "border-primary bg-primary-soft shadow-[0_0_0_3px_var(--primary-soft)]" : "border-border hover:-translate-y-0.5 hover:bg-surface-2")}>
+      <button role="radio" aria-checked={selected} disabled={disabled} onClick={onSelect} className="block w-full text-left disabled:cursor-not-allowed">
+        {preview}
+        <div className="mt-2.5 flex items-center gap-1.5 px-0.5">
+          {icon ?? <Sparkles className="size-4 text-primary" />}
+          <p className={clsx("text-[13px] font-semibold", selected && "text-primary")}>{name}</p>
+          {selected && <Check className="ml-auto size-4 text-primary" />}
+        </div>
+        <p className="mt-0.5 px-0.5 text-[12px] leading-snug text-muted">{description}</p>
+        {detail && <p className="mt-1 px-0.5 text-[11px] font-medium text-faint">{detail}</p>}
+      </button>
+      {onRemove && (
+        <button onClick={onRemove} aria-label={`Remove ${name}`}
+          className="absolute right-3 top-3 rounded-lg bg-black/50 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100">
+          <Trash2 className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ captions
+function ColourField({ label, value, fallback, onChange, disabled }: {
+  label: string; value: string; fallback: string; onChange: (v: string) => void; disabled: boolean;
+}) {
+  return (
+    <Field label={label} hint={value ? undefined : "from the style"}>
+      {(id) => (
+        <div className="flex items-center gap-2">
+          <input id={id} type="color" value={value || fallback} disabled={disabled} onChange={(e) => onChange(e.target.value.toUpperCase())}
+            className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface p-1 disabled:opacity-60" />
+          {value ? <button className="text-[12px] text-muted underline-offset-2 hover:underline" disabled={disabled} onClick={() => onChange("")}>Use the style&apos;s</button>
+            : <span className="font-mono text-[12px] text-faint">{fallback}</span>}
+        </div>
+      )}
+    </Field>
+  );
+}
+
+export function CaptionsSection({ settings, save, editable }: SectionProps) {
+  const c = settings.clips;
+  const set = (patch: Partial<ClipSettings>) => save("clips", patch);
+  const { data: catalog } = useResource<StyleCatalog>("/settings/styles");
+  const style = catalog?.styles.find((s) => s.key === c.edit_style) ?? catalog?.styles[0];
+  const look = {
+    font: c.caption_font || style?.font, text: c.caption_text_color || style?.text_color,
+    highlight: c.caption_highlight_color || style?.highlight_color || settings.brand.accent_color,
+    keyword: c.caption_keyword_color || style?.keyword_color,
+    effect: c.caption_effect && c.caption_effect !== "style" ? c.caption_effect : style?.effect,
+    case: c.caption_case && c.caption_case !== "style" ? c.caption_case : style?.case,
+  };
+  const pick = <T extends string>(v: T | undefined) => v ?? ("style" as T);
+  return (
+    <SettingsSection id="captions" title="Captions"
+      description="Change any part of the style's captions: the font, the colours, a glow. Leave a choice on “Style” to keep what the editing style uses.">
+      <Row className="grid gap-5 lg:grid-cols-[180px_1fr]">
+        <div className="space-y-2">
+          {catalog && <FontFaces catalog={catalog} />}
+          <CaptionPreview look={look} />
+          <p className="text-center text-[11px] text-faint">Preview{c.edit_style === "auto" || !c.edit_style ? " (Auto picks the style per clip)" : ""}</p>
+        </div>
+        <div className="space-y-4">
+          <Toggle checked={c.burn_captions} disabled={!editable} onChange={(v) => set({ burn_captions: v })}
+            label="Show captions in the video" description="Needed for Instagram Reels and TikTok. Off: only a caption file is made." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Font">
+              <Select value={c.caption_font ?? ""} onChange={(v) => set({ caption_font: v })} options={[
+                { value: "", label: "Style's font" },
+                ...(catalog?.fonts ?? []).map((f) => ({ value: f.key, label: `${f.family} — ${f.description}` }))]} />
+            </Field>
+            <Field label="Effect">
+              <Select value={pick(c.caption_effect)} onChange={(v) => set({ caption_effect: v as ClipSettings["caption_effect"] })} options={[
+                { value: "style", label: "Style's effect" },
+                ...(catalog?.effects ?? []).map((e) => ({ value: e.key, label: e.label }))]} />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <ColourField label="Text" value={c.caption_text_color ?? ""} fallback={style?.text_color ?? FALLBACK_COLOURS.text} disabled={!editable} onChange={(v) => set({ caption_text_color: v })} />
+            <ColourField label="Spoken word" value={c.caption_highlight_color ?? ""} fallback={style?.highlight_color ?? settings.brand.accent_color} disabled={!editable} onChange={(v) => set({ caption_highlight_color: v })} />
+            <ColourField label="Key words" value={c.caption_keyword_color ?? ""} fallback={style?.keyword_color ?? FALLBACK_COLOURS.keyword} disabled={!editable} onChange={(v) => set({ caption_keyword_color: v })} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Size" group>
+              <Chips value={[pick(c.caption_size)]} disabled={!editable} onChange={(v) => v.length && set({ caption_size: v[v.length - 1] as ClipSettings["caption_size"] })}
+                options={[{ value: "style", label: "Style" }, { value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }]} />
+            </Field>
+            <Field label="Letters" group>
+              <Chips value={[pick(c.caption_case)]} disabled={!editable} onChange={(v) => v.length && set({ caption_case: v[v.length - 1] as ClipSettings["caption_case"] })}
+                options={[{ value: "style", label: "Style" }, { value: "upper", label: "CAPITALS" }, { value: "sentence", label: "Sentence case" }]} />
+            </Field>
+          </div>
+        </div>
+      </Row>
+      <Advanced>
+        <Field label="Animation" hint="how the words appear">
+          <Select value={pick(c.caption_animation)} onChange={(v) => set({ caption_animation: v as ClipSettings["caption_animation"] })} options={[
+            { value: "style", label: "Style's animation" },
+            ...(catalog?.animations ?? []).map((a) => ({ value: a.key, label: a.label }))]} />
+        </Field>
+        <Field label="Spoken / caption language" hint="codes such as en, ur, hi — or auto to detect the spoken language">
+          <Input defaultValue={c.languages.join(", ")} disabled={!editable}
+            onBlur={(e) => {
+              const langs = e.target.value.split(",").map((l) => l.trim().toLowerCase()).filter(Boolean);
+              if (langs.length && langs.join(",") !== c.languages.join(",")) set({ languages: langs });
+            }} />
+        </Field>
+        {settings.shorts && (
+          <Toggle checked={settings.shorts.seo_transcript} disabled={!editable} onChange={(v) => save("shorts", { seo_transcript: v })}
+            label="Save each clip's transcript" description="A .txt of everything said in the clip, kept next to the SRT and VTT for search, titles and descriptions." />
+        )}
+      </Advanced>
+    </SettingsSection>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ cuts
+export function CutsSection({ settings, save, editable }: SectionProps) {
+  const c = settings.clips;
+  const set = (patch: Partial<ClipSettings>) => save("clips", patch);
+  return (
+    <SettingsSection id="clips" title="Clips and cuts" description="How many Shorts, how long, and what is cut out. You can override them per video in Brain Chat, e.g. “make 3 clips under 30 seconds”.">
+      <Row className="grid gap-4 sm:grid-cols-3">
+        <NumberField label="Clips per video" value={c.default_count} min={1} max={30} disabled={!editable} onCommit={(v) => set({ default_count: v })} />
+        <NumberField label="Shortest" value={c.min_seconds} min={3} max={180} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_seconds: v })} />
+        <NumberField label="Longest" value={c.max_seconds} min={5} max={900} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_seconds: v })} />
+      </Row>
+      <Row>
+        <Field label="Formats" group>
+          <Chips value={c.aspects} disabled={!editable} onChange={(aspects) => aspects.length && set({ aspects })} options={[
+            { value: "9:16", label: "Vertical 9:16" }, { value: "1:1", label: "Square 1:1" }, { value: "16:9", label: "Landscape 16:9" }]} />
+        </Field>
+      </Row>
+      <Row className="space-y-4">
+        <Toggle checked={c.remove_silences} disabled={!editable} onChange={(v) => set({ remove_silences: v })}
+          label="Cut long pauses" description="Removes dead air but keeps natural breathing room. Every cut is checked on the audio, so no word is clipped." />
+        <Toggle checked={c.remove_filler_words} disabled={!editable} onChange={(v) => set({ remove_filler_words: v })}
+          label="Cut “um” and “uh”" description="Removes hesitation sounds (English, Hindi, Urdu) and keeps them out of the captions." />
+        <Toggle checked={c.punch_in_zoom} disabled={!editable} onChange={(v) => set({ punch_in_zoom: v })}
+          label="Zoom a little on every cut" description="A gentle punch-in hides jump cuts and keeps the picture alive." />
+      </Row>
+      <Advanced>
+        {c.remove_silences && (
+          <NumberField label="Cut pauses longer than" value={c.min_silence_to_cut_s} min={0.2} max={5} step={0.1} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_silence_to_cut_s: v })} />
+        )}
+        <NumberField label="Shortest piece between cuts" value={c.min_piece_s ?? 0.8} min={0.3} max={3} step={0.1} suffix="sec" disabled={!editable}
+          onCommit={(v) => set({ min_piece_s: v })} />
+        <Toggle checked={c.learn_from_ratings ?? true} disabled={!editable} onChange={(v) => set({ learn_from_ratings: v })}
+          label="Learn from my 👍 / 👎" description="New clips are picked with what you liked and disliked before. See what was learned in the Learning Center." />
+      </Advanced>
+    </SettingsSection>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ picture & sound
+export function PictureSoundSection({ settings, save, editable, hardwareNote }: SectionProps & { hardwareNote?: React.ReactNode }) {
+  const c = settings.clips;
+  const set = (patch: Partial<ClipSettings>) => save("clips", patch);
+  return (
+    <SettingsSection id="picture" title="Picture and sound"
+      description="Every Short is framed on the speaker, sharpened, and its voice cleaned up and evened out to phone loudness. These are always on.">
+      <Row className="space-y-4">
+        <Toggle checked={c.progress_bar ?? true} disabled={!editable} onChange={(v) => set({ progress_bar: v })}
+          label="Progress bar" description="A thin bar in your accent colour along the top that fills as the Short plays. Some styles turn it off." />
+        <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}
+          label="Background music from my library" description="Only tracks you uploaded and confirmed you hold the rights to. The music ducks under the voice." />
+        {c.use_licensed_music && (
+          <NumberField label="Music volume" value={c.music_volume_db} min={-40} max={-6} step={1} suffix="dB" disabled={!editable} onCommit={(v) => set({ music_volume_db: v })} />
+        )}
+      </Row>
+      <Advanced>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Framing" hint="square videos and close-ups in 9:16">
+            <Select value={c.framing ?? "auto"} onChange={(v) => set({ framing: v as ClipSettings["framing"] })} options={[
+              { value: "auto", label: "Auto — square videos and close-ups get a wider window" },
+              { value: "fill", label: "Fill the screen (crop)" },
+              { value: "fit", label: "Whole frame over a blurred background" }]} />
+          </Field>
+          <Field label="Frame rate" hint="the platforms play at most 60 fps">
+            <Select value={c.output_fps ?? "source"} onChange={(v) => set({ output_fps: v as ClipSettings["output_fps"] })} options={[
+              { value: "source", label: "Same as the video (up to 60 fps)" }, { value: "30", label: "30 fps" },
+              { value: "60", label: "60 fps — smoothest on phones" },
+              { value: "90", label: "90 fps — for your own screens; uploads get a 60 fps copy" }]} />
+          </Field>
+        </div>
+        {(c.output_fps === "60" || c.output_fps === "90") && (
+          <Toggle checked={c.frame_interpolation === "motion"} disabled={!editable} onChange={(v) => set({ frame_interpolation: v ? "motion" : "off" })}
+            label="Create in-between frames" description="New frames are made from the motion. Much slower to render, and fast movement can smear." />
+        )}
+        <Toggle checked={(c.render_quality ?? "best") === "best"} disabled={!editable} onChange={(v) => set({ render_quality: v ? "best" : "balanced" })}
+          label="Best picture quality" description="Encodes more carefully on the processor: sharper, a little slower. No effect when the graphics card encodes." />
+        <Toggle checked={(c.edit_copy_max ?? 1080) === 1440} disabled={!editable} onChange={(v) => set({ edit_copy_max: v ? 1440 : 1080 })}
+          label="Sharper Shorts from 1440p and 4K videos" description="Works from a 1440p copy instead of 1080p: more detail, but slower and more memory." />
+        <NumberField label="Loudness" value={c.loudness_lufs} min={-30} max={-8} step={0.5} suffix="LUFS" disabled={!editable} onCommit={(v) => set({ loudness_lufs: v })} />
+        <Toggle checked={c.use_gpu ?? true} disabled={!editable} onChange={(v) => set({ use_gpu: v })}
+          label="Use the graphics card" description="Faster when your PC has a graphics card that works for video (NVIDIA, Intel or AMD) or speech (NVIDIA). Tested first; the processor takes over if anything goes wrong." />
+        {hardwareNote}
+        <Toggle checked={c.batched_speech ?? false} disabled={!editable} onChange={(v) => set({ batched_speech: v })}
+          label="Faster speech recognition (test)" description="About twice as fast on Urdu but with more mistakes there; on English as accurate but hardly faster." />
+      </Advanced>
+    </SettingsSection>
+  );
+}
