@@ -34,6 +34,9 @@ const DESIGNS: { id: Visual; name: string; line: string }[] = [
   { id: "glass", name: "Liquid Glass", line: "Everything is frosted glass over a colourful wallpaper: a floating glass menu, glass cards and pill buttons." },
   { id: "studio", name: "Studio", line: "A dark pro editor: the menu becomes a bar across the top, dense square panels and orange accents." },
   { id: "minimal", name: "Minimal", line: "Clean and neutral like Apple Notes: a slim icon rail instead of the menu, white cards, black buttons, no glow." },
+  { id: "macos", name: "macOS style", line: "Like a Mac app: window buttons, a frosted grey sidebar, the system font, system blue and soft Mac shadows." },
+  { id: "fluent", name: "Windows 11", line: "Like Windows 11 Fluent: a Mica background, Segoe UI, square-ish controls and the blue accent bar." },
+  { id: "terminal", name: "Terminal", line: "A green-on-black hacker console: monospace everywhere, dashed outlines, glowing text and scan lines." },
 ];
 
 /** A small picture of a design's layout. */
@@ -47,6 +50,26 @@ function DesignSwatch({ id }: { id: Visual }) {
         </div>
         <div className="grid grid-cols-3 gap-1.5 p-2">
           {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="h-11 rounded-[3px] border border-[#262a34] bg-[#14161c]" />)}
+        </div>
+      </div>
+    );
+  }
+  if (id === "macos" || id === "fluent" || id === "terminal") {
+    const t = {
+      macos: { bg: "#ececec", side: "rgba(228,228,233,.95)", card: "bg-white rounded-lg shadow-sm border border-black/10", btn: "#007aff", bar: "#007aff", dots: true },
+      fluent: { bg: "#f3f3f3", side: "#eef0f4", card: "bg-[#fbfbfb] rounded-md border border-black/10", btn: "#005fb8", bar: "#005fb8", dots: false },
+      terminal: { bg: "#050805", side: "#030603", card: "bg-[#0a100a] border border-dashed border-[#1f5a2a]", btn: "#33ff66", bar: "#33ff66", dots: false },
+    }[id];
+    return (
+      <div aria-hidden className="relative flex h-36 overflow-hidden rounded-xl border border-border" style={{ background: t.bg }}>
+        <div className="flex w-[26%] flex-col gap-1.5 p-2" style={{ background: t.side }}>
+          {t.dots && <span className="mb-1 flex gap-1">{["#ff5f57", "#febc2e", "#28c840"].map((c) => <span key={c} className="size-1.5 rounded-full" style={{ background: c }} />)}</span>}
+          {[0, 1, 2, 3].map((i) => <span key={i} className="h-1.5 rounded-sm" style={{ background: i === 1 ? t.bar : id === "terminal" ? "#1f5a2a" : "rgba(0,0,0,.15)" }} />)}
+        </div>
+        <div className="flex flex-1 flex-col gap-2 p-3">
+          <span className={clsx("h-2.5 w-1/2", id === "terminal" ? "bg-[#33ff66]" : "rounded bg-black/60")} />
+          <span className={clsx("flex-1", t.card)} />
+          <span className={clsx("h-5 w-16 self-end", id === "terminal" ? "" : "rounded-md")} style={{ background: t.btn }} />
         </div>
       </div>
     );

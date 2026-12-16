@@ -617,3 +617,320 @@
 :root[data-visual="minimal"] .cf-link[aria-current="page"] .cf-ni svg {
   color: #09090b;
 }
+
+/* =====================================================================================================
+ * 0.7.20 — macOS-style, Windows 11 Fluent and Terminal designs (no company logos: CLIPFORGE keeps its own).
+ * ===================================================================================================== */
+
+/* ------------------------------------------------------------------ macOS-style */
+:root[data-visual="macos"] {
+  --bg: #ececec;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --border: #dcdcdf;
+  --text: #1d1d1f;
+  --muted: #5e5e63;
+  --faint: #7a7a80;
+  --primary: #007aff;
+  --primary-hover: #0066d6;
+  --primary-soft: rgba(0, 122, 255, 0.12);
+  --primary-fg: #ffffff;
+  --brand-1: #007aff;
+  --brand-2: #007aff;
+  --brand-3: #007aff;
+  --glass-card: #ffffff;
+  --glass-border: #dcdcdf;
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
+  --glow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  --ink-top: rgba(232, 232, 236, 0.86);
+  --ink-bottom: rgba(225, 225, 230, 0.86);
+  --ink-primary: #007aff;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", "Segoe UI", sans-serif;
+}
+:root[data-visual="macos"][data-theme="dark"] {
+  --bg: #1e1e1e;
+  --surface: #2a2a2c;
+  --surface-2: #323234;
+  --border: #3d3d40;
+  --text: #f5f5f7;
+  --muted: #a8a8ad;
+  --faint: #8c8c92;
+  --primary: #0a84ff;
+  --primary-soft: rgba(10, 132, 255, 0.2);
+  --glass-card: #2a2a2c;
+  --glass-border: #3d3d40;
+  --ink-top: rgba(44, 44, 48, 0.88);
+  --ink-bottom: rgba(38, 38, 42, 0.88);
+}
+:root[data-visual="macos"] body {
+  font-family: var(--font-sans);
+}
+:root[data-visual="macos"] .cf-side,
+:root[data-visual="macos"] .cf-side-inner {
+  background: linear-gradient(180deg, var(--ink-top), var(--ink-bottom)) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(180%);
+}
+:root[data-visual="macos"] .cf-side {
+  border-right: 1px solid var(--border);
+}
+:root[data-visual="macos"]:not([data-theme="dark"]) .cf-side {
+  --text: #1d1d1f;
+  --muted: #4a4a4f;
+  --faint: #86868b;
+  --surface-2: rgba(0, 0, 0, 0.06);
+  --border: rgba(0, 0, 0, 0.1);
+  color: var(--text);
+  color-scheme: light;
+}
+/* the window buttons, drawn above the brand */
+:root[data-visual="macos"] .cf-side-inner::before {
+  content: "";
+  display: block;
+  height: 12px;
+  margin: -6px 0 16px 8px;
+  background:
+    radial-gradient(circle at 6px 6px, #ff5f57 5.5px, transparent 6px),
+    radial-gradient(circle at 26px 6px, #febc2e 5.5px, transparent 6px),
+    radial-gradient(circle at 46px 6px, #28c840 5.5px, transparent 6px);
+  background-repeat: no-repeat;
+}
+:root[data-visual="macos"] .cf-link {
+  border-radius: 6px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+:root[data-visual="macos"] .cf-link[aria-current="page"] {
+  background: rgba(0, 0, 0, 0.08) !important;
+}
+:root[data-visual="macos"][data-theme="dark"] .cf-link[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+:root[data-visual="macos"] .cf-link > span[aria-hidden].absolute {
+  display: none;
+}
+:root[data-visual="macos"] .cf-ni {
+  border-radius: 5px;
+}
+:root[data-visual="macos"] .glass-card {
+  border-radius: 12px;
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 24px -16px rgba(0, 0, 0, 0.25);
+}
+:root[data-visual="macos"] .press,
+:root[data-visual="macos"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="macos"] main select,
+:root[data-visual="macos"] main textarea {
+  border-radius: 7px;
+}
+:root[data-visual="macos"] .press.bg-brand {
+  background: var(--primary);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+:root[data-visual="macos"] main h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* ------------------------------------------------------------------ Windows 11 Fluent */
+:root[data-visual="fluent"] {
+  --bg: #f3f3f3;
+  --surface: #ffffff;
+  --surface-2: #f9f9f9;
+  --border: #e5e5e5;
+  --text: #1b1b1b;
+  --muted: #5d5d5d;
+  --faint: #767676;
+  --primary: #005fb8;
+  --primary-hover: #0067c0;
+  --primary-soft: rgba(0, 95, 184, 0.1);
+  --primary-fg: #ffffff;
+  --brand-1: #005fb8;
+  --brand-2: #005fb8;
+  --brand-3: #005fb8;
+  --glass-card: #fbfbfb;
+  --glass-border: #e5e5e5;
+  --aurora-1: rgba(0, 120, 212, 0.1);
+  --aurora-2: rgba(180, 160, 255, 0.08);
+  --aurora-3: transparent;
+  --glow: none;
+  --ink-top: #eef0f4;
+  --ink-bottom: #eef0f4;
+  --ink-primary: #005fb8;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Inter Variable", system-ui, sans-serif;
+}
+:root[data-visual="fluent"][data-theme="dark"] {
+  --bg: #202020;
+  --surface: #2b2b2b;
+  --surface-2: #323232;
+  --border: #3a3a3a;
+  --text: #ffffff;
+  --muted: #c5c5c5;
+  --faint: #a0a0a0;
+  --primary: #60cdff;
+  --primary-soft: rgba(96, 205, 255, 0.14);
+  --primary-fg: #000000;
+  --glass-card: #2b2b2b;
+  --glass-border: #3a3a3a;
+  --ink-top: #1c1c1c;
+  --ink-bottom: #1c1c1c;
+}
+:root[data-visual="fluent"] body {
+  font-family: var(--font-sans);
+}
+:root[data-visual="fluent"] .cf-side,
+:root[data-visual="fluent"] .cf-side-inner {
+  background: var(--ink-top) !important;
+}
+:root[data-visual="fluent"]:not([data-theme="dark"]) .cf-side {
+  --text: #1b1b1b;
+  --muted: #424242;
+  --faint: #6b6b6b;
+  --surface-2: rgba(0, 0, 0, 0.05);
+  --border: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+  color-scheme: light;
+}
+:root[data-visual="fluent"] .cf-link {
+  border-radius: 4px;
+}
+:root[data-visual="fluent"] .cf-link[aria-current="page"] {
+  background: rgba(0, 0, 0, 0.05) !important;
+}
+:root[data-visual="fluent"][data-theme="dark"] .cf-link[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+:root[data-visual="fluent"] .cf-link > span[aria-hidden].absolute {
+  background: var(--primary);
+  inset: 10px auto 10px 0;
+  width: 3px;
+}
+:root[data-visual="fluent"] .glass-card {
+  border-radius: 8px;
+  background: var(--glass-card);
+  border-color: var(--border);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+:root[data-visual="fluent"] .press,
+:root[data-visual="fluent"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="fluent"] main select,
+:root[data-visual="fluent"] main textarea {
+  border-radius: 4px;
+}
+:root[data-visual="fluent"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="fluent"] main select {
+  border-bottom: 2px solid var(--faint);
+}
+:root[data-visual="fluent"] .press.bg-brand {
+  background: var(--primary);
+  box-shadow: none;
+}
+:root[data-visual="fluent"] .cf-ni {
+  border-radius: 4px;
+}
+:root[data-visual="fluent"] main h1 {
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ Terminal */
+:root[data-visual="terminal"] {
+  --bg: #050805;
+  --surface: #0a100a;
+  --surface-2: #0f180f;
+  --border: #1f5a2a;
+  --text: #b8ffc4;
+  --muted: #6fdc85;
+  --faint: #4fae63;
+  --primary: #33ff66;
+  --primary-hover: #66ff8c;
+  --primary-soft: rgba(51, 255, 102, 0.12);
+  --primary-fg: #031003;
+  --brand-1: #33ff66;
+  --brand-2: #22cc55;
+  --brand-3: #00e5ff;
+  --glass-card: #0a100a;
+  --glass-border: #1f5a2a;
+  --aurora-1: rgba(51, 255, 102, 0.08);
+  --aurora-2: transparent;
+  --aurora-3: rgba(0, 229, 255, 0.05);
+  --glow: 0 0 14px rgba(51, 255, 102, 0.35);
+  --ink-top: #030603;
+  --ink-bottom: #030603;
+  --ink-primary: #33ff66;
+  --font-sans: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  color-scheme: dark;
+}
+:root[data-visual="terminal"] body {
+  font-family: var(--font-sans);
+}
+:root[data-visual="terminal"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px);
+}
+:root[data-visual="terminal"] .cf-side,
+:root[data-visual="terminal"] .cf-side-inner {
+  background: #030603 !important;
+}
+:root[data-visual="terminal"] .cf-side {
+  border-right: 1px dashed #1f5a2a;
+  --text: #b8ffc4;
+  --muted: #6fdc85;
+  --faint: #4fae63;
+}
+:root[data-visual="terminal"] .cf-link {
+  border-radius: 0;
+}
+:root[data-visual="terminal"] .cf-link::before {
+  content: ">";
+  color: var(--faint);
+  margin-right: -4px;
+}
+:root[data-visual="terminal"] .cf-link[aria-current="page"] {
+  background: rgba(51, 255, 102, 0.12) !important;
+  color: #33ff66;
+  text-shadow: 0 0 8px rgba(51, 255, 102, 0.6);
+}
+:root[data-visual="terminal"] .cf-link > span[aria-hidden].absolute {
+  display: none;
+}
+:root[data-visual="terminal"] .cf-ni {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #33ff66;
+}
+:root[data-visual="terminal"] .glass-card {
+  border-radius: 0;
+  border: 1px dashed #1f5a2a;
+  background: rgba(10, 16, 10, 0.92);
+  box-shadow: none;
+}
+:root[data-visual="terminal"] .press,
+:root[data-visual="terminal"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="terminal"] main select,
+:root[data-visual="terminal"] main textarea {
+  border-radius: 0;
+}
+:root[data-visual="terminal"] .press.bg-brand {
+  background: #33ff66;
+  color: #031003;
+  box-shadow: 0 0 14px rgba(51, 255, 102, 0.45);
+}
+:root[data-visual="terminal"] main h1,
+:root[data-visual="terminal"] main h2 {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #33ff66;
+  text-shadow: 0 0 10px rgba(51, 255, 102, 0.45);
+}
+:root[data-visual="terminal"] main h1::before {
+  content: "$ ";
+  color: var(--faint);
+}
