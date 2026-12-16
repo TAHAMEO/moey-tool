@@ -39,6 +39,19 @@ never on a removed pause, at most one every 5 s, never in the first or last seco
 quick dip to black, or a soft blur, with an optional synthesized whoosh well under the voice.
 **Colour boost** (off by default) lifts contrast and colour a little.
 
+**Sound effects** (Video editing > Picture and sound): *Auto* follows the editing style and the video.
+A whoosh (or a brighter swish with a flash) on each transition, a pop when the text hook lands, a
+short "drop" on a number or a very strong word, a rising tone just before the answer to a question, a
+ding on the re-hook line, a soft impact on an emphasis zoom. At most one every 2.5 s, two of a kind and
+six per clip, well under the voice (−16 dB, adjustable). Calm styles get none or only soft ones.
+Sounds: synthesized by FFmpeg, plus Kenney's "Interface Sounds" (CC0); your own (Settings > Media
+library, "Sound effect", named whoosh / pop / ding / impact / riser / click) replace them.
+
+**Keyword icons** (motion graphics): when a concept is said (money 💰, time ⏰, an idea 💡, growth 📈,
+a warning ⚠️, love ❤️, food 🍔, a win 🏆, shock 😱 … 32 in all), its 3D icon rises in just above the
+caption line, holds 1.4 s and fades; one every 4 s at most, five per clip, never during the text hook.
+Icons: Google's Noto Emoji 3D (open licence).
+
 Auto's rules: a funny moment or fast, lively speech → High Energy; money / business / how-to talk →
 Bold Creator; a conversation or calm, slow speech → Clean Podcast; tech or design talk → Apple Glow;
 otherwise Signature. *Add style* takes a small JSON file with the same fields (*Download a style file
