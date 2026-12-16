@@ -502,6 +502,11 @@ def _render_job(ctx: JobContext) -> dict:
                               .order_by(LibraryItem.created_at.desc())).scalars().first()
             if item is not None and item.asset_id:
                 library["music_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
+        # 0.7.20: the owner's own sound effects (media library, kind "sfx", rights confirmed)
+        sfx_items = [(str(_local(db.get(MediaAsset, i.asset_id).storage_key)), i.title or "", list(i.tags or []))
+                     for i in db.execute(select(LibraryItem).where(LibraryItem.kind == "sfx",
+                                                                   LibraryItem.rights_confirmed.is_(True))
+                                         .order_by(LibraryItem.created_at.desc())).scalars() if i.asset_id]
         options = {**library, **options}
     paths = _source_paths(source_id)
     words = load_words(source_id)
@@ -575,8 +580,15 @@ def _render_job(ctx: JobContext) -> dict:
         plan.voice_cleanup = clips_cfg.voice_cleanup
         plan.progress_bar = clips_cfg.progress_bar if spec.progress_bar is None else spec.progress_bar and clips_cfg.progress_bar
         plan.caption_look, plan.edit_style = caption_look, style.key
-        plan.transition = spec.transition or "none"
-        plan.transition_sound = bool(spec.transition_sound)
+        plan.transition = (spec.transition or "none") if clips_cfg.transitions == "auto" else (
+            "none" if clips_cfg.transitions == "off" else clips_cfg.transitions)
+        from ..media import sfx as sfx_mod
+
+        plan.sfx_level = {"off": "none", "transitions": "transitions"}.get(
+            clips_cfg.sound_effects, spec.sfx or ("transitions" if spec.transition_sound else "none"))
+        plan.sfx_db = clips_cfg.sfx_volume_db
+        plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))
+        plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
         plan.notes.append(f"editing style: {style.reason}")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))

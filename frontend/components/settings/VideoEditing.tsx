@@ -64,6 +64,8 @@ function motionLabel(s: EditStyle) {
   if (s.motion && s.motion !== "off") parts.push(`${s.motion} zooms`);
   if (s.pacing) parts.push("fast pacing");
   if (s.transition && s.transition !== "none") parts.push(`${s.transition} transitions${s.transition_sound ? " + whoosh" : ""}`);
+  if (s.sfx && s.sfx !== "none") parts.push(s.sfx === "full" ? "sound effects" : "soft sound effects");
+  if (s.icons) parts.push("keyword icons");
   if (s.progress_bar) parts.push("progress bar");
   return parts.join(" · ");
 }
@@ -314,6 +316,26 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
     <SettingsSection id="picture" title="Picture and sound"
       description="Every Short is framed on the speaker, sharpened, and its voice cleaned up and evened out to phone loudness. These are always on.">
       <Row className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Sound effects" hint="follow the style and the video">
+            <Select value={c.sound_effects ?? "auto"} onChange={(v) => set({ sound_effects: v as ClipSettings["sound_effects"] })} options={[
+              { value: "auto", label: "Auto — whoosh, pop, ding and impact where the video needs them" },
+              { value: "transitions", label: "Only a whoosh on transitions" },
+              { value: "off", label: "Off" }]} />
+          </Field>
+          <Field label="Transitions" hint="only where a clip skips ahead">
+            <Select value={c.transitions ?? "auto"} onChange={(v) => set({ transitions: v as ClipSettings["transitions"] })} options={[
+              { value: "auto", label: "Auto — the editing style's" }, { value: "flash", label: "White flash" },
+              { value: "dip", label: "Quick dip to black" }, { value: "blur", label: "Soft blur" }, { value: "off", label: "Off — plain cuts" }]} />
+          </Field>
+        </div>
+        <Field label="Keyword icons" hint="motion graphics that explain what is said">
+          <Select value={c.keyword_icons ?? "auto"} onChange={(v) => set({ keyword_icons: v as ClipSettings["keyword_icons"] })} options={[
+            { value: "auto", label: "Auto — when the editing style uses them" },
+            { value: "on", label: "Always — 💰 for money, ⏰ for time, 💡 for an idea … above the captions" },
+            { value: "off", label: "Off" }]} />
+        </Field>
+        <p className="text-[12px] text-muted">Your own sounds: add them in Settings → Media library as “Sound effect”, named or tagged whoosh, pop, ding, impact, riser or click. They replace the built-in ones.</p>
         <Toggle checked={c.progress_bar ?? true} disabled={!editable} onChange={(v) => set({ progress_bar: v })}
           label="Progress bar" description="A thin bar in your accent colour along the top that fills as the Short plays. Some styles turn it off." />
         <Toggle checked={c.color_boost ?? false} disabled={!editable} onChange={(v) => set({ color_boost: v })}
@@ -347,6 +369,7 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
           label="Best picture quality" description="Encodes more carefully on the processor: sharper, a little slower. No effect when the graphics card encodes." />
         <Toggle checked={(c.edit_copy_max ?? 1080) === 1440} disabled={!editable} onChange={(v) => set({ edit_copy_max: v ? 1440 : 1080 })}
           label="Sharper Shorts from 1440p and 4K videos" description="Works from a 1440p copy instead of 1080p: more detail, but slower and more memory." />
+        <NumberField label="Sound effects volume" value={c.sfx_volume_db ?? -16} min={-30} max={-6} step={1} suffix="dB" disabled={!editable} onCommit={(v) => set({ sfx_volume_db: v })} />
         <NumberField label="Loudness" value={c.loudness_lufs} min={-30} max={-8} step={0.5} suffix="LUFS" disabled={!editable} onCommit={(v) => set({ loudness_lufs: v })} />
         <Toggle checked={c.use_gpu ?? true} disabled={!editable} onChange={(v) => set({ use_gpu: v })}
           label="Use the graphics card" description="Faster when your PC has a graphics card that works for video (NVIDIA, Intel or AMD) or speech (NVIDIA). Tested first; the processor takes over if anything goes wrong." />

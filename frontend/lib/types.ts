@@ -365,6 +365,7 @@ export type EditStyle = {
   effect?: string; size?: "small" | "medium" | "large"; case?: "upper" | "sentence";
   punch_in?: boolean; motion?: "off" | "subtle" | "normal" | "strong"; pacing?: boolean; progress_bar?: boolean;
   transition?: "none" | "flash" | "dip" | "blur"; transition_sound?: boolean; box_color?: string;
+  sfx?: "none" | "soft" | "full"; icons?: boolean;
 };
 export type StyleCatalog = {
   styles: EditStyle[]; fonts: { key: string; family: string; file: string; description: string }[];
@@ -384,6 +385,8 @@ export type ClipSettings = {
   caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning";
   caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
   custom_styles?: EditStyle[]; color_boost?: boolean;
+  sound_effects?: "auto" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
+  keyword_icons?: "auto" | "on" | "off";
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;

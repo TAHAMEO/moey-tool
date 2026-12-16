@@ -92,8 +92,22 @@ class EditPlan:
     edit_style: str = ""
     #: 0.7.20: transition where the clip jumps over skipped content: "none", "flash", "dip", "blur".
     transition: str = "none"
-    #: 0.7.20: a soft synthesized whoosh under each transition (the editing style's sfx).
+    #: 0.7.20: a soft synthesized whoosh under each transition (kept for older callers: same as
+    #: sfx_level "transitions").
     transition_sound: bool = False
+    #: 0.7.20 sound effects (media/sfx.py): "none", "transitions", "soft" (+ hook pop) or "full"
+    #: (+ re-hook ding, emphasis impact); their level; the owner's own sounds by effect name.
+    sfx_level: str = "none"
+    sfx_db: float = -16.0
+    sfx_library: dict = field(default_factory=dict)
+    #: The effects the render placed (filled by build_filtergraph), for the clip's details.
+    sfx_used: list = field(default_factory=list)
+    #: 0.7.20: keyword icons (media/icons.py) and the ones placed, for the clip's details.
+    keyword_icons: bool = False
+    icons_used: list = field(default_factory=list)
+    #: What is said that a sound can follow (filled by render): "numbers" (a number or a strong word
+    #: is said) and "answers" (the answer to a question starts), output seconds.
+    sfx_moments: dict = field(default_factory=dict)
     #: 0.7.20: a light contrast and colour lift (clips.color_boost).
     color_boost: bool = False
     #: 0.7.15: leave "um"/"uh" out of the captions (they are often too short to cut cleanly from the
@@ -332,6 +346,21 @@ def upscale_sharpen(scale: float) -> str | None:
     if scale < 1.15:
         return None
     return "unsharp=3:3:0.4:3:3:0"
+
+
+def sound_moments(words: list, power: dict | None) -> dict:
+    """0.7.20: what is said that a sound effect can follow: when a number or a very strong word
+    (power score >= 0.85: the topic word, a strong emotion) is said, and when the answer to a
+    question starts (the word after one ending in "?", within 3 s)."""
+    numbers, answers = [], []
+    for i, w in enumerate(words):
+        text = w.text.strip()
+        core = text.lower().strip(".,!?;:\"'")
+        if any(ch.isdigit() for ch in core) or (power or {}).get(core, 0.0) >= 0.85:
+            numbers.append(round(w.start, 3))
+        if text.endswith("?") and i + 1 < len(words) and words[i + 1].start - w.end <= 3.0:
+            answers.append(round(words[i + 1].start, 3))
+    return {"numbers": numbers, "answers": answers}
 
 
 #: Spoken hesitations, left out of captions when ``EditPlan.caption_hide_hesitations`` is on.
@@ -783,8 +812,7 @@ def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int
     return current
 
 
-#: 0.7.20: the transition whoosh's level (well under the voice), and the colour boost.
-WHOOSH_DB = -15
+#: 0.7.20: the colour boost.
 COLOR_BOOST = "eq=contrast=1.05:saturation=1.12:gamma=1.02"
 
 #: 0.7.20 transitions: (filter, seconds before the cut, seconds after it).
@@ -854,7 +882,8 @@ def _smooth_crop(plan: EditPlan, segment: CropSegment, path: CropPath, interpola
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
-                      source_fps: float | None = None, piece_inputs: bool = False) -> tuple[str, str]:
+                      source_fps: float | None = None, piece_inputs: bool = False,
+                      sfx_inputs: dict[str, int] | None = None, icons: list | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it).
@@ -983,6 +1012,13 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         ([f"fade=t=out:st={fade_out_at:.3f}:d={plan.fade_s}"] if plan.fade_out else [])
     parts.append(f"{current}{','.join(fades) or 'null'}[vfade]")
     current = "[vfade]"
+    if has_video and icons:
+        from . import icons as icon_mod
+
+        out_w_, out_h_ = RATIOS[plan.aspect]
+        icon_parts, current = icon_mod.overlay_parts([i for i, _, _ in icons], [x for _, x, _ in icons], current,
+                                                     out_w=out_w_, out_h=out_h_, tops=[t for _, _, t in icons])
+        parts += icon_parts
     if watermark_index is not None:
         margin = 40
         x = {"top_left": f"{margin}", "bottom_left": f"{margin}"}.get(plan.watermark_position, f"W-w-{margin}")
@@ -1010,17 +1046,23 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         # for the AAC encoder when it re-initialises the graph mid-render ("Cannot select channel
         # layout … format_out"). Naming the output format makes every FFmpeg version agree.
         leveler = (f"{VOICE_CLEANUP}," if plan.voice_cleanup else "") + (f"{VOICE_LEVELER}," if plan.voice_leveling else "")
-        if plan.transition_sound and cut_times:
-            # 0.7.20: a soft whoosh (band-limited pink noise with a quick swell) centred on each
-            # transition, mixed after the voice clean-up (which would remove it) and before loudnorm.
+        from . import sfx
+
+        level = plan.sfx_level if plan.sfx_level != "none" else ("transitions" if plan.transition_sound else "none")
+        effects = sfx.plan_effects(
+            level=level, total_s=total, transitions=cut_times, hook=bool(plan.hook_text),
+            rehooks=[float(o.get("start", 0.0)) for o in plan.overlays],
+            emphasis=[float(m.get("start", 0.0)) for m in (plan.motion or []) if m.get("kind") == "punch_in"],
+            library=plan.sfx_library, numbers=plan.sfx_moments.get("numbers"), answers=plan.sfx_moments.get("answers"),
+            transition_kind=plan.transition) if has_video else []
+        if effects:
+            # 0.7.20: the effects are mixed after the voice clean-up (which would take them out as
+            # noise) and before loudnorm, well under the voice.
+            plan.sfx_used = [{"at": e.at, "name": e.name, "own": bool(e.path)} for e in effects]
+            fx_parts, fx_labels = sfx.filter_parts(effects, plan.sfx_db, sfx_inputs or {})
             parts.append(f"{speech}{leveler}anull[prefx]")
-            for n, c in enumerate(cut_times):
-                start = max(0.0, c - 0.22)
-                parts.append(f"anoisesrc=c=pink:r=48000:a=0.35:d=0.45,highpass=f=350,lowpass=f=5200,"
-                             f"afade=t=in:d=0.2:curve=exp,afade=t=out:st=0.2:d=0.25,volume={WHOOSH_DB}dB,"
-                             f"aformat=sample_rates=48000:channel_layouts=stereo,adelay={round(start * 1000)}:all=1[wh{n}]")
-            labels = "".join(f"[wh{n}]" for n in range(len(cut_times)))
-            parts.append(f"[prefx]{labels}amix=inputs={len(cut_times) + 1}:normalize=0:duration=first[withfx]")
+            parts += fx_parts
+            parts.append(f"[prefx]{''.join(fx_labels)}amix=inputs={len(fx_labels) + 1}:normalize=0:duration=first[withfx]")
             speech, leveler = "[withfx]", ""
         parts.append(f"{speech}{leveler}loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,aresample=48000,"
                      f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]")
@@ -1242,6 +1284,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if has_video:
         snap_to_frames(plan, ffmpeg_tools.probe(mezzanine))
     out_words = remap_words(words, plan.keep)
+    if plan.sfx_level in ("soft", "full"):
+        plan.sfx_moments = sound_moments(out_words, plan.caption_power)
     cap_words = ([w for w in out_words if _norm_word(w.text) not in HESITATIONS]
                  if plan.caption_hide_hesitations else out_words)
     subtitle_name = None
@@ -1289,6 +1333,21 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                     overlay["seconds"], width=out_w, height=out_h,
                                     accent=plan.caption_accent or "#FFE500", y_ratio=overlay.get("y", 0.42),
                                     fade_in_ms=120, font=str(plan.caption_look.get("font") or ""))
+    icon_plan: list = []
+    if has_video and plan.keyword_icons and out_words:
+        from . import icons as icon_mod
+
+        busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
+        busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        chosen = icon_mod.plan_icons(cap_words if plan.burn_captions else out_words, output_length(plan, path), busy=busy)
+        if chosen:
+            import pysubs2
+
+            subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path is not None and ass_path.exists() else None
+            for icon in chosen:
+                top = caption_top_during(subs, icon.at, icon.at + icon_mod.SHOW_S, out_h) if subs else None
+                icon_plan.append((icon, top if top is not None else out_h * 0.66))
+            plan.icons_used = [{"at": i.at, "concept": i.concept} for i, _ in icon_plan]
     if ass_path is not None:
         cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass_path, vcaptions.FONT_DIR)
     pieces = _pieces(plan, path)
@@ -1316,6 +1375,20 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         inputs += ["-stream_loop", "-1", "-i", plan.music]
         music_index = next_index
         next_index += 1
+    icon_indices: list[int] = []
+    for icon, _top in icon_plan:
+        inputs += ["-loop", "1", "-framerate", _rate(plan.fps), "-t", "1.6", "-i", icon.path]
+        icon_indices.append(next_index)
+        next_index += 1
+    sfx_inputs: dict[str, int] = {}
+    if has_audio and (plan.sfx_level != "none" or plan.transition_sound):
+        from . import sfx as sfx_mod
+
+        for sound in sorted(set(plan.sfx_library.values()) | set(sfx_mod.bundled_paths())):
+            if Path(sound).exists():
+                inputs += ["-i", sound]
+                sfx_inputs[sound] = next_index
+                next_index += 1
     broll_indices: list[int] = []
     if has_video:
         usable = [b for b in plan.broll if b.get("path") and Path(b["path"]).exists()]
@@ -1332,7 +1405,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
                                            music_index=music_index, still_at=still_at if want_still else None,
                                            broll_indices=broll_indices, source_fps=source_fps,
-                                           piece_inputs=piece_inputs)
+                                           piece_inputs=piece_inputs, sfx_inputs=sfx_inputs,
+                                           icons=[(i, idx, top) for (i, top), idx in zip(icon_plan, icon_indices, strict=True)])
     length = output_length(plan, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
@@ -1372,6 +1446,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "zoom_windows": plan.zoom_windows,
         "power_words": power_words,
         "edit_style": plan.edit_style,
+        "sound_effects": plan.sfx_used,
+        "icons": plan.icons_used,
+        "transition": plan.transition,
         "edit_style_reason": next((n.removeprefix("editing style: ") for n in plan.notes if n.startswith("editing style: ")), ""),
         "motion": plan.motion,
         "layout": split_layout(plan),

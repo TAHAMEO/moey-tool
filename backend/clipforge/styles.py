@@ -60,6 +60,11 @@ class StyleSpec(BaseModel):
     transition: Literal["none", "flash", "dip", "blur"] | None = None
     #: 0.7.20: a soft whoosh under each transition.
     transition_sound: bool | None = None
+    #: 0.7.20: sound effects with "auto": "none", "soft" (whoosh on transitions, pop on the hook text)
+    #: or "full" (also a ding on the re-hook and an impact on emphasis zooms).
+    sfx: Literal["none", "soft", "full"] | None = None
+    #: 0.7.20: keyword icons (motion graphics that explain what is said) with "auto".
+    icons: bool | None = None
     #: 0.7.20: the colour of the box behind the words ("boxed" captions; e.g. white for black text).
     box_color: str | None = None
 
@@ -97,40 +102,40 @@ PRESETS: dict[str, StyleSpec] = {
         id="signature", name="Signature",
         description="The CLIPFORGE look: one bold line at a time, the spoken word pops in yellow, key words in green.",
         caption_style="signature", font="anton", effect="none", case="upper",
-        punch_in=True, motion="off", pacing=False, progress_bar=True),
+        punch_in=True, motion="off", pacing=False, progress_bar=True, sfx="none"),
     "bold_creator": StyleSpec(
         id="bold_creator", name="Bold Creator",
         description="Heavy rounded capitals, yellow spoken word, green key words, a punch-in every few seconds. "
                     "Business, money and education creators.",
         caption_style="signature", font="poppins_black", highlight_color="#FFE500", keyword_color="#22C55E",
-        effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True),
+        effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True, sfx="soft", transition="dip", icons=True),
     "high_energy": StyleSpec(
         id="high_energy", name="High Energy",
         description="Playful cartoon font, words pop in one by one, strong zooms and fast pacing. "
                     "Gaming, challenges and reactions.",
         caption_style="word_pop", font="luckiest", highlight_color="#FFE500", keyword_color="#FF3B30",
-        effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True),
+        effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True, sfx="full", transition="flash", icons=True),
     "clean_podcast": StyleSpec(
         id="clean_podcast", name="Clean Podcast",
         description="Calm sentence-case captions with a soft shadow; the spoken word in warm yellow; subtle zooms only. "
                     "Interviews and podcasts.",
         caption_style="signature", font="poppins", text_color="#FFFFFF", highlight_color="#FFD60A",
         keyword_color="#FFD60A", effect="shadow", size="medium", case="sentence", punch_in=True, motion="subtle",
-        pacing=False, progress_bar=False),
+        pacing=False, progress_bar=False, sfx="none"),
     "apple_glow": StyleSpec(
         id="apple_glow", name="Apple Glow",
         description="Apple-style clean font with a soft white glow; the spoken word in sky blue; gentle push-ins. "
                     "Minimal, aesthetic and tech.",
         caption_style="signature", font="inter", text_color="#FFFFFF", highlight_color="#5AC8FA",
         keyword_color="#FFD60A", effect="glow", size="medium", case="sentence", punch_in=True, motion="subtle",
-        pacing=False, progress_bar=True),
+        pacing=False, progress_bar=True, sfx="soft"),
     "lightning_neon": StyleSpec(
         id="lightning_neon", name="Lightning Neon",
         description="Retro-futuristic font with an electric blue glow that flickers in with each line. "
                     "Hype, tech and night-time energy.",
         caption_style="signature", font="righteous", text_color="#FFFFFF", highlight_color="#38BDF8",
         keyword_color="#F472B6", effect="lightning", size="medium", case="upper", punch_in=True, motion="normal",
-        pacing=True, progress_bar=True),
+        pacing=True, progress_bar=True, sfx="full", transition="flash"),
     # 0.7.20, second set: what is trending in Shorts now (research notes in docs/STYLE_GUIDE.md)
     "apple_motion": StyleSpec(
         id="apple_motion", name="Apple Motion",
@@ -138,49 +143,49 @@ PRESETS: dict[str, StyleSpec] = {
                     "blue, gentle push-ins and blurred transitions. Premium, calm, product and tech.",
         caption_style="smooth", font="inter", text_color="#FFFFFF", highlight_color="#FFFFFF", keyword_color="#64D2FF",
         effect="shadow", size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False,
-        progress_bar=False, transition="blur", transition_sound=True),
+        progress_bar=False, transition="blur", transition_sound=True, sfx="soft"),
     "dynamic_minimal": StyleSpec(
         id="dynamic_minimal", name="Dynamic Minimal",
         description="The 2026 successor of the bold yellow look: small clean words that appear one by one, white with "
                     "one lime key word, quick pacing. Modern creators, education, commentary.",
         caption_style="word_pop", font="montserrat", text_color="#FFFFFF", highlight_color="#FFFFFF",
         keyword_color="#A3E635", effect="shadow", size="small", case="sentence", punch_in=True, motion="subtle",
-        pacing=True, progress_bar=True, transition="none"),
+        pacing=True, progress_bar=True, transition="none", sfx="soft", icons=True),
     "pill_box": StyleSpec(
         id="pill_box", name="Pill Box",
         description="Black words on a white box, like TikTok's text style; the spoken word in pink. Lifestyle, "
                     "storytime, beauty and food.",
         caption_style="boxed", font="poppins", text_color="#111111", highlight_color="#FF2D78", box_color="#FFFFFF",
         effect="none", size="small", case="sentence", punch_in=True, motion="subtle", pacing=False, progress_bar=True,
-        transition="none"),
+        transition="none", sfx="soft", icons=True),
     "documentary": StyleSpec(
         id="documentary", name="Documentary",
         description="Understated condensed captions low in the frame, no zooms, quick dips to black between moments. "
                     "Interviews, history and serious topics.",
         caption_style="signature", font="oswald", text_color="#F5F5F5", highlight_color="#FFFFFF", keyword_color="#F5F5F5",
         effect="shadow", size="small", case="upper", punch_in=False, motion="off", pacing=False, progress_bar=False,
-        transition="dip"),
+        transition="dip", sfx="none"),
     "comic_pop": StyleSpec(
         id="comic_pop", name="Comic Pop",
         description="Comic-book captions with big pops, yellow and red, a white flash between moments and strong zooms. "
                     "Memes, reactions and funny moments.",
         caption_style="kinetic", font="bangers", text_color="#FFE500", highlight_color="#FF3B30", keyword_color="#FFFFFF",
         effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True,
-        transition="flash", transition_sound=True),
+        transition="flash", transition_sound=True, sfx="full", icons=True),
     "karaoke_sweep": StyleSpec(
         id="karaoke_sweep", name="Karaoke Sweep",
         description="Each word fills with green exactly as it is spoken, in heavy Montserrat. Music, quotes and "
                     "motivational clips.",
         caption_style="karaoke_fill", font="montserrat", text_color="#FFFFFF", highlight_color="#22C55E",
         effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=False, progress_bar=True,
-        transition="none"),
+        transition="none", sfx="none"),
     "storytime": StyleSpec(
         id="storytime", name="Storytime Marker",
         description="Hand-written marker captions in sentence case, the spoken word in coral. Vlogs, personal stories "
                     "and day-in-the-life.",
         caption_style="signature", font="permanent_marker", text_color="#FFFFFF", highlight_color="#FF7A59",
         keyword_color="#FFD60A", effect="shadow", size="medium", case="sentence", punch_in=True, motion="subtle",
-        pacing=False, progress_bar=True, transition="none"),
+        pacing=False, progress_bar=True, transition="none", sfx="soft", icons=True),
 }
 
 #: Words that mark a money / how-to / education clip (the Bold Creator look).

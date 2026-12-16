@@ -134,6 +134,14 @@ class ClipSettings(_Section):
     caption_case: Literal["style", "upper", "sentence"] = "style"
     #: 0.7.20: a light contrast and colour lift on every Short (off: the source's own colours).
     color_boost: bool = False
+    #: 0.7.20: sound effects (media/sfx.py): "auto" follows the editing style and the video,
+    #: "transitions" only a whoosh on transitions, "off" none; and their level.
+    sound_effects: Literal["auto", "transitions", "off"] = "auto"
+    sfx_volume_db: float = Field(-16.0, ge=-30, le=-6)
+    #: 0.7.20: transitions where a clip skips content: "auto" (the editing style's), "off", or one kind.
+    transitions: Literal["auto", "off", "flash", "dip", "blur"] = "auto"
+    #: 0.7.20: keyword icons (media/icons.py): "auto" (the editing style's), "on" or "off".
+    keyword_icons: Literal["auto", "on", "off"] = "auto"
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
 

@@ -173,3 +173,95 @@ def test_a_flash_and_whoosh_render_at_a_skipped_moment(tmp_path):
 
     assert mean_luma(4.02) > mean_luma(2.0) + 60  # the white flash at the cut
     assert out.exists() and render.quality_check(out, expected_duration=9.0, aspect="9:16", loudness_target=-14)["passed"]
+
+
+def test_sound_effects_follow_the_edit_and_never_crowd():
+    from clipforge.media import sfx
+
+    full = sfx.plan_effects(level="full", total_s=30, transitions=[4.0, 5.0, 20.0], hook=True, rehooks=[22.0],
+                            emphasis=[12.0, 13.0])
+    names = [(e.at, e.name) for e in full]
+    assert (0.05, "pop") in names and (4.0, "whoosh") in names and (20.0, "whoosh") in names
+    assert all(b.at - a.at >= sfx.SPACING_S for a, b in zip(full, full[1:], strict=False))  # 5.0 and 22.0 dropped
+    assert {e.name for e in full} >= {"pop", "whoosh", "impact"} and len(full) <= sfx.MAX_PER_CLIP
+    assert [e.name for e in sfx.plan_effects(level="transitions", total_s=30, transitions=[4.0], hook=True,
+                                             rehooks=[], emphasis=[9.0])] == ["whoosh"]
+    assert sfx.plan_effects(level="none", total_s=30, transitions=[4.0], hook=True, rehooks=[], emphasis=[]) == []
+    own = sfx.library_sounds([("/x/whoosh1.wav", "My Whoosh", []), ("/x/b.wav", "boom", ["impact"])])
+    assert own == {"whoosh": "/x/whoosh1.wav", "impact": "/x/b.wav"}
+    with_own = sfx.plan_effects(level="soft", total_s=30, transitions=[4.0], hook=False, rehooks=[], emphasis=[],
+                                library=own)
+    assert with_own[0].path == "/x/whoosh1.wav"
+
+
+@pytest.mark.parametrize("name", ["whoosh", "pop", "ding", "impact", "riser", "click"])
+def test_every_built_in_sound_effect_is_made_by_ffmpeg(name):
+    import subprocess
+
+    from clipforge.media import sfx
+
+    recipe = sfx.RECIPES[name][0]
+    out = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", recipe, "-f", "s16le", "-ac", "1", "-"],
+                         capture_output=True, timeout=60)
+    assert out.returncode == 0 and len(out.stdout) > 400, out.stderr[-300:]
+
+
+@pytest.mark.slow
+def test_sound_effects_are_heard_at_their_moments(tmp_path):
+    import subprocess
+
+    import numpy as np
+
+    from clipforge.media import render
+
+    src = tmp_path / "src.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x204060:s=1280x720:r=30:d=12",
+                    "-f", "lavfi", "-i", "sine=frequency=220:duration=12:sample_rate=48000,volume=0.05", "-c:v", "libx264",
+                    "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(src)], check=True, timeout=120)
+
+    def make(level: str):
+        plan = render.plan_edits(0.0, 12.0, [], [], remove_silences=False, aspect="9:16", caption_style="signature",
+                                 burn_captions=False, punch_in=False, loudness_lufs=-14.0, music=None, music_db=-22.0,
+                                 watermark=None, watermark_position="top_right")
+        plan.keep = [(0.0, 4.0), (7.0, 12.0)]
+        plan.transition, plan.sfx_level, plan.voice_cleanup = "dip", level, False
+        plan.hook_text, plan.hook_text_s = "BIG NEWS", 1.0
+        plan.fade_in = plan.fade_out = False
+        out = tmp_path / f"{level}.mp4"
+        decisions = render.render(src, plan, [], out, tmp_path / "work", has_video=True, has_audio=True)
+        pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-f", "s16le", "-ac", "1", "-ar", "8000", "-"],
+                             capture_output=True, check=True).stdout
+        return decisions, np.frombuffer(pcm, np.int16).astype(float) / 32768
+
+    with_fx, a = make("soft")
+    _, b = make("none")
+    assert [e["name"] for e in with_fx["sound_effects"]] == ["pop", "whoosh"]
+
+    def change(at: float) -> float:  # how different the two mixes are around a moment
+        i, j = max(0, int((at - 0.15) * 8000)), int((at + 0.15) * 8000)
+        return float(np.sqrt(np.mean((a[i:j] - b[i:j]) ** 2)))
+
+    assert change(0.1) > 3 * change(2.5) and change(4.0) > 3 * change(2.5)
+
+
+def test_keyword_icons_follow_what_is_said():
+    from clipforge.media import icons
+    from clipforge.vendor.autoclip.transcript import Word
+
+    text = "So I made a lot of money that year and it took me three hours every day but the idea was simple".split()
+    words = [Word(t, i * 0.5, i * 0.5 + 0.4) for i, t in enumerate(text)]
+    chosen = icons.plan_icons(words, 30.0)
+    assert [c.concept for c in chosen][:2] == ["money", "time"]
+    assert all(b.at - a.at >= icons.SPACING_S for a, b in zip(chosen, chosen[1:], strict=False))
+    assert all(icons.path_for(icons.CONCEPTS[c.concept][0]).exists() for c in chosen)
+    # nothing during the text hook
+    assert all(c.at > 3.0 for c in icons.plan_icons(words, 30.0, busy=[(0.0, 3.0)]))
+    parts, label = icons.overlay_parts(chosen[:1], [3], "[v]", out_w=1080, out_h=1920, tops=[1300.0])
+    assert label == "[io0]" and "overlay=" in parts[1] and "fade=t=in" in parts[0]
+
+
+def test_every_icon_file_is_there():
+    from clipforge.media import icons
+
+    missing = [c for c, (code, _) in icons.CONCEPTS.items() if not icons.path_for(code).exists()]
+    assert not missing
