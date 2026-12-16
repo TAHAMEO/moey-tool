@@ -81,5 +81,5 @@ def test_captions_move_off_on_screen_text_and_hooks_stay_above_captions(tmp_path
     hook = next(e for e in subs.events if e.style.startswith(render.HOOK_STYLE))
     y = float(hook.text.split("\\pos(")[1].split(",")[1].split(")")[0])
     caption_top = render.caption_top_during(subs, 0.0, 1.5, 1920)
-    half = subs.styles[hook.style].fontsize * 1.2 / 2 * len("BORN IN 1978".split("\\N"))
+    half = subs.styles[hook.style].fontsize * 1.2 / 2 * len(["BORN IN 1978"])
     assert y + half <= caption_top
