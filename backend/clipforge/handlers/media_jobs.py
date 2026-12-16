@@ -575,6 +575,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.voice_cleanup = clips_cfg.voice_cleanup
         plan.progress_bar = clips_cfg.progress_bar if spec.progress_bar is None else spec.progress_bar and clips_cfg.progress_bar
         plan.caption_look, plan.edit_style = caption_look, style.key
+        plan.transition = spec.transition or "none"
         plan.notes.append(f"editing style: {style.reason}")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
         if shorts_plan.get("reorder"):

@@ -39,8 +39,10 @@ SAMPLES = 12
 MIN_PRESENT = 0.33
 
 
-def detect_band(video: Path, start_s: float, end_s: float, *, samples: int = SAMPLES) -> float | None:
-    """The top of a burned-in subtitle band as a share of the frame height, or None."""
+def detect_band(video: Path, start_s: float, end_s: float, *, samples: int = SAMPLES,
+                search_from: float = SEARCH_FROM) -> float | None:
+    """The top of a burned-in subtitle band as a share of the frame height, or None. ``search_from``
+    (0.7.20): how far down the search starts (lower values also find subtitles placed higher)."""
     import cv2
 
     span = max(0.5, end_s - start_s)
@@ -54,7 +56,7 @@ def detect_band(video: Path, start_s: float, end_s: float, *, samples: int = SAM
     changing = edges & ~static
     bright = np.stack([cv2.dilate((f > 190).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0 for f in gray])
     text = changing & bright
-    first = int(height * (SEARCH_FROM - 0.08))  # a little above, to see whether the band starts there
+    first = int(height * (search_from - 0.08))  # a little above, to see whether the band starts there
     rows = text[:, first:, :].mean(axis=(0, 2))
     hot = np.flatnonzero(rows > ROW_THRESHOLD)
     if hot.size == 0:
@@ -72,7 +74,7 @@ def detect_band(video: Path, start_s: float, end_s: float, *, samples: int = SAM
     top, bottom = max(runs, key=lambda r: r[1] - r[0])
     if (bottom - top) / height > MAX_BAND or bottom - top < 3:
         return None
-    if first + top < height * SEARCH_FROM:
+    if first + top < height * search_from:
         return None  # it reaches up into the picture: a moving object, not a line of text
     band = text[:, first + top:first + bottom + 1, :]
     shown = band.mean(axis=(1, 2)) > ROW_THRESHOLD / 2

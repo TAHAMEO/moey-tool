@@ -5,14 +5,17 @@ from __future__ import annotations
 
 from typing import Literal
 
-CaptionStyleName = Literal["signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic", "word_pop", "highlight"]
+CaptionStyleName = Literal["signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic", "word_pop", "highlight",
+                           "smooth"]
 CAPTION_STYLES: tuple[str, ...] = CaptionStyleName.__args__
 #: Plain-language names (Brain Chat, assistant).
 STYLE_NAMES = {"signature": "signature", "bold_pop": "bold pop", "karaoke_fill": "karaoke", "clean_lower": "clean lower-third", "boxed": "boxed",
-               "kinetic": "kinetic", "word_pop": "word pop", "highlight": "highlighter"}
+               "kinetic": "kinetic", "word_pop": "word pop", "highlight": "highlighter",
+               "smooth": "smooth (Apple-style)"}
 #: Chat phrases -> style, most specific first.
 STYLE_PATTERNS: tuple[tuple[str, str], ...] = (
     ("signature", r"\bsignature\b|house style|clipforge style"),
+    ("smooth", r"\bsmooth\b|apple|clean motion"),
     ("word_pop", r"word[- ]by[- ]word|word[- ]pop|pop[- ]in"),
     ("highlight", r"\bhighlighter\b|\bmarker\b|\bhighlight(ed)? (words?|captions?|style)\b"),
     ("kinetic", r"kinetic|animated captions"),

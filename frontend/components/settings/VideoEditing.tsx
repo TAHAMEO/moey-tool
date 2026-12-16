@@ -34,9 +34,8 @@ function CaptionPreview({ look, className }: {
   const outline = "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000";
   const textShadow = [outline, shadow, glow].filter(Boolean).join(", ");
   return (
-    <div className={clsx("relative flex aspect-[9/12] items-end justify-center overflow-hidden rounded-xl bg-gradient-to-b from-slate-700 via-slate-800 to-slate-950 pb-[22%]", className)}>
-      <div className="absolute inset-x-[30%] top-[16%] aspect-square rounded-full bg-slate-500/40" aria-hidden />
-      <div className="absolute inset-x-[18%] top-[48%] h-[40%] rounded-t-[40%] bg-slate-500/30" aria-hidden />
+    <div className={clsx("relative flex aspect-[9/16] items-end justify-center overflow-hidden rounded-xl bg-slate-900 bg-cover bg-center pb-[30%]", className)}
+      style={{ backgroundImage: "url(/style-previews/sample.webp)" }}>
       <p className={clsx("relative z-10 flex flex-wrap justify-center gap-x-[0.3em] gap-y-1 px-2 text-center text-[17px] leading-none", look.effect === "lightning" && "animate-pulse")}
         style={{ fontFamily: look.font ? `"cf-${look.font}", Anton, sans-serif` : "Anton, sans-serif", textShadow }}>
         <span style={{ color: look.text ?? FALLBACK_COLOURS.text }}>{words[0]}</span>
@@ -44,6 +43,15 @@ function CaptionPreview({ look, className }: {
         <span style={{ color: look.keyword ?? FALLBACK_COLOURS.keyword }}>{words[2]}</span>
       </p>
     </div>
+  );
+}
+
+/** A real frame of a Short made in this style (rendered by CLIPFORGE from a public-domain interview). */
+function StylePicture({ styleKey, large }: { styleKey: string; large?: boolean }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={`/style-previews/${styleKey}.webp`} alt="" loading="lazy"
+      className={clsx("w-full object-cover", large ? "aspect-[9/16] rounded-xl" : "h-full")} />
   );
 }
 
@@ -112,13 +120,13 @@ export function StyleSection({ settings, save, editable }: SectionProps) {
               <StyleCard selected={current === "auto"} disabled={!editable} onSelect={() => choose("auto")}
                 name="Auto" icon={<Wand2 className="size-4" />}
                 description="Looks at every clip (energy, topic, a conversation or a joke) and picks the best style for it. The reason is shown on each clip."
-                preview={<div className="grid aspect-[9/12] grid-cols-2 gap-1 overflow-hidden rounded-xl">
-                  {catalog.styles.filter((s) => s.builtin).slice(1, 5).map((s) => <CaptionPreview key={s.key} look={styleLook(s)} className="aspect-auto !pb-[14%] [&_p]:!text-[9px]" />)}
+                preview={<div className="grid aspect-[9/16] grid-cols-2 gap-1 overflow-hidden rounded-xl">
+                  {["bold_creator", "apple_motion", "comic_pop", "pill_box"].map((k) => <StylePicture key={k} styleKey={k} />)}
                 </div>} />
               {catalog.styles.map((s) => (
                 <StyleCard key={s.key} selected={current === s.key} disabled={!editable} onSelect={() => choose(s.key!)}
                   name={s.name} description={s.description ?? ""} detail={motionLabel(s)}
-                  preview={<CaptionPreview look={styleLook(s)} />}
+                  preview={s.builtin ? <StylePicture styleKey={s.key!} large /> : <CaptionPreview look={styleLook(s)} />}
                   onRemove={!s.builtin && editable ? () => remove(s) : undefined} />
               ))}
             </div>

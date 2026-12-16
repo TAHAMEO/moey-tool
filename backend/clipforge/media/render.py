@@ -90,6 +90,8 @@ class EditPlan:
     caption_look: dict = field(default_factory=dict)
     #: 0.7.20: the editing style used (styles.resolve), for the clip's details.
     edit_style: str = ""
+    #: 0.7.20: transition where the clip jumps over skipped content: "none", "flash", "dip", "blur".
+    transition: str = "none"
     #: 0.7.15: leave "um"/"uh" out of the captions (they are often too short to cut cleanly from the
     #: audio); set with clips.remove_filler_words.
     caption_hide_hesitations: bool = False
@@ -777,6 +779,42 @@ def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int
     return current
 
 
+#: 0.7.20 transitions: (filter, seconds before the cut, seconds after it).
+TRANSITIONS = {
+    "flash": ("drawbox=x=0:y=0:w=iw:h=ih:color=white@0.75:t=fill", 0.0, 0.07),
+    "dip": ("drawbox=x=0:y=0:w=iw:h=ih:color=black@0.55:t=fill", 0.04, 0.06),
+    "blur": ("boxblur=luma_radius=14:luma_power=1:chroma_radius=10:chroma_power=1", 0.06, 0.1),
+}
+#: A transition only where the clip skips at least this much of the source (a removed pause stays a
+#: plain cut), and at most one every this many seconds, never in the first or last second.
+TRANSITION_MIN_SKIP_S = 1.2
+TRANSITION_SPACING_S = 5.0
+
+
+def transition_times(pieces: list, frames: list[int], fps: float) -> list[float]:
+    """Output times of the cuts that jump over skipped content (or go back in time, a reordered
+    clip), for transitions."""
+    times, t, last = [], 0.0, -TRANSITION_SPACING_S
+    total = sum(frames) / fps
+    for n in range(len(pieces) - 1):
+        t += frames[n] / fps
+        skip = pieces[n + 1][0] - pieces[n][1]
+        if (skip >= TRANSITION_MIN_SKIP_S or skip < -0.05) and 1.0 <= t <= total - 1.0 and t - last >= TRANSITION_SPACING_S:
+            times.append(round(t, 3))
+            last = t
+    return times
+
+
+def transition_chain(parts: list[str], current: str, times: list[float], kind: str) -> str:
+    """0.7.20: a short flash, dip to black or blur around each cut in ``times``."""
+    if not times:
+        return current
+    effect, before, after = TRANSITIONS[kind]
+    window = "+".join(f"between(t,{max(0.0, c - before):.3f},{c + after:.3f})" for c in times)
+    parts.append(f"{current}{effect}:enable='{window}'[vtr]")
+    return "[vtr]"
+
+
 def broll_chain(parts: list[str], current: str, placements: list[dict], indices: list[int], out_w: int,
                 out_h: int, *, fps: str | float = FPS) -> str:
     """B-roll cutaways over the edit (the dialogue audio is untouched): each library clip is
@@ -921,6 +959,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             current = f"[zo{n}]"
     if has_video and plan.motion:
         current = motion_chain(parts, current, plan.motion, out_w, out_h, total, fps=plan.fps)
+    if has_video and plan.transition in TRANSITIONS:
+        current = transition_chain(parts, current, transition_times(pieces, frames, plan.fps), plan.transition)
     if still_at is not None:
         t0 = max(0.0, min(still_at, total - 0.25))
         parts.append(f"{current}split=2[vmain][vstill]")
@@ -1121,7 +1161,7 @@ def apply_caption_look(style: vcaptions.CaptionStyle, look: dict | None) -> vcap
     font = vcaptions.FONTS.get(str(look.get("font") or ""))
     size = style.size_ratio
     if font and font[1] != style.font_file:
-        changes.update(font=font[0], font_file=font[1])
+        changes.update(font=font[0], font_file=font[1], bold=look.get("font") in vcaptions.BOLD_FONTS)
         # the same visible capital height as the preset's own font (fonts differ a lot: Anton's
         # capitals are 0.86 of the size, Poppins' 0.71), at most 25 % larger
         old_cap, new_cap = vcaptions.cap_height(style.font_file), vcaptions.cap_height(font[1])
@@ -1138,6 +1178,11 @@ def apply_caption_look(style: vcaptions.CaptionStyle, look: dict | None) -> vcap
         size = round(size * CAPTION_SIZES[look["size"]], 4)
     if size != style.size_ratio:
         changes["size_ratio"] = size
+    box = str(look.get("box_color") or "")
+    if _HEX.fullmatch(box):
+        # libass draws an opaque box (BorderStyle 3) in the outline colour, as wide as the outline
+        changes.update(box_colour=box.upper(), boxed=True, box_alpha=0, outline=box.upper(),
+                       outline_width=max(style.outline_width, 9.0))
     if look.get("case") in ("upper", "sentence"):
         changes["all_caps"] = look["case"] == "upper"
     return dataclasses.replace(style, **changes) if changes else style
@@ -1198,8 +1243,11 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         if has_video and split_layout(plan) is None and plan.caption_face_aware:
             from . import source_subtitles
 
-            try:  # 0.7.20: on-screen text that stays put is kept clear too
+            try:  # 0.7.20: on-screen text that stays put, and the source's own subtitles, are kept clear too
                 regions = source_subtitles.detect_text_regions(mezzanine, plan.clip_start, plan.clip_end)
+                band = source_subtitles.detect_band(mezzanine, plan.clip_start, plan.clip_end, search_from=0.55)
+                if band is not None:
+                    regions.append((band, 1.0, 0.12, 0.88))
             except Exception as exc:  # noqa: BLE001 - placement polish must never block a render
                 log.warning("On-screen text check failed (%s)", exc)
                 regions = []

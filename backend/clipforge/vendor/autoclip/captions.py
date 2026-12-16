@@ -122,7 +122,20 @@ FONTS: dict[str, tuple[str, str, str]] = {
     "archivo": ("Archivo Black", "ArchivoBlack-Regular.ttf", "Wide and strong: statements and quotes"),
     "lilita": ("Lilita One", "LilitaOne-Regular.ttf", "Soft and round: lifestyle and kids-friendly"),
     "righteous": ("Righteous", "Righteous-Regular.ttf", "Retro-futuristic: neon and glow looks"),
+    # 0.7.20, second set (static weights made from the Google Fonts originals)
+    "montserrat": ("Montserrat ExtraBold", "Montserrat-ExtraBold.ttf", "The most used Shorts caption font: clean and heavy"),
+    "roboto": ("Roboto Black", "Roboto-Black.ttf", "Neutral and very readable: any topic"),
+    "manrope": ("Manrope ExtraBold", "Manrope-ExtraBold.ttf", "Modern and smooth: Apple-like clean motion"),
+    "outfit": ("Outfit Bold", "Outfit-Bold.ttf", "Geometric and friendly: lifestyle and tech"),
+    "oswald": ("Oswald Bold", "Oswald-Bold.ttf", "Condensed and strong: sports and news"),
+    "space_grotesk": ("Space Grotesk Bold", "SpaceGrotesk-Bold.ttf", "Techy and editorial: AI, startups, design"),
+    "permanent_marker": ("Permanent Marker", "PermanentMarker-Regular.ttf", "Hand-written marker: personal and fun"),
+    "caveat_brush": ("Caveat Brush", "CaveatBrush-Regular.ttf", "Brush hand-writing: vlogs and storytime"),
+    "bowlby": ("Bowlby One", "BowlbyOne-Regular.ttf", "Extra heavy: big statements and memes"),
+    "titan": ("Titan One", "TitanOne-Regular.ttf", "Bubbly and round: kids, food and fun"),
 }
+#: Fonts drawn with bold on (the others are already as heavy as they should be: faux-bold would smear them).
+BOLD_FONTS = {"anton", "poppins_black", "poppins", "inter"}
 
 #: CLIPFORGE 0.7.20: caption effects. Glow-type effects draw a blurred, coloured copy of each line
 #: under it (a second layer), so the words stay sharp and readable on top.
@@ -258,6 +271,26 @@ PRESETS: dict[str, CaptionStyle] = {
         scale_percent=112,
         max_words=4,
         emphasis_colour="#3CF07A",
+    ),
+    # CLIPFORGE 0.7.20: Apple-style clean motion: sentence case, no heavy outline, each word fades
+    # in from a soft blur as it is spoken; the line glides in.
+    "smooth": CaptionStyle(
+        key="smooth",
+        label="Smooth",
+        description="Clean words that fade in from a soft blur as they are spoken, like Apple's motion graphics.",
+        font="Inter",
+        font_file="Inter-Variable.ttf",
+        size_ratio=0.056,
+        primary="#FFFFFF",
+        accent="#FFFFFF",
+        outline_width=1.6,
+        shadow=4.0,
+        all_caps=False,
+        margin_v_ratio=0.25,
+        animation="smooth",
+        scale_percent=100,
+        max_words=5,
+        effect="shadow",
     ),
     "boxed": CaptionStyle(
         key="boxed",
@@ -402,6 +435,9 @@ def build_ass(
             subs.events.extend(_kinetic_events(group, style, time_offset_s, set(power)))
         elif style.animation == "reveal":
             subs.events.extend(_reveal_events(group, style, time_offset_s))
+        elif style.animation == "smooth":
+            power = emphasis([w.text for w in group.words]) if emphasis else []
+            subs.events.extend(_smooth_events(group, style, time_offset_s, set(power)))
         elif style.animation == "highlight":
             power = emphasis([w.text for w in group.words]) if emphasis else []
             subs.events.extend(_highlight_events(group, style, time_offset_s, set(power)))
@@ -648,6 +684,31 @@ def _reveal_events(group: CaptionGroup, style: CaptionStyle, offset: float) -> l
                 rendered.append(f"{{{accent}}}{text}{{\\r}}")
             else:
                 rendered.append(text)
+        end = word.end if active + 1 < len(group.words) else group.end
+        next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
+        events.append(_event(word.start, max(end, next_start), " ".join(rendered), offset))
+    return events
+
+
+def _smooth_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.7.20 ("smooth", Apple-style motion): words not yet spoken are invisible (the line
+    never reflows); the spoken word fades in from a soft blur over 220 ms while growing 94 -> 100 %;
+    the clip's key words keep the emphasis colour; the first word glides the whole line in."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}" if style.accent and style.accent != style.primary else ""
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+    events: list[pysubs2.SSAEvent] = []
+    for active, word in enumerate(group.words):
+        rendered: list[str] = []
+        for index, other in enumerate(group.words):
+            text = _text_of(other, style)
+            keyword = emphasis if index in power else ""
+            if index > active:
+                rendered.append(f"{{\\alpha&HFF&}}{text}{{\\r}}")
+            elif index == active:
+                fade = "\\alpha&HFF&\\blur6\\fscx94\\fscy94\\t(0,220,\\alpha&H00&\\blur0\\fscx100\\fscy100)"
+                rendered.append(f"{{{keyword or accent}{fade}}}{text}{{\\r}}")
+            else:
+                rendered.append(f"{{{keyword}}}{text}{{\\r}}" if keyword else text)
         end = word.end if active + 1 < len(group.words) else group.end
         next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
         events.append(_event(word.start, max(end, next_start), " ".join(rendered), offset))

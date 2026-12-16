@@ -4,7 +4,7 @@ export const APPEARANCE_KEY = "cf-appearance";
 /** The person's own background pictures, kept apart from the choices because they are large. */
 export const WALLPAPERS_KEY = "cf-wallpapers";
 
-export const VISUALS = ["clipforge", "spatial", "aurora", "rise", "ignite", "sunshine", "custom", "photo"] as const;
+export const VISUALS = ["clipforge", "spatial", "aurora", "rise", "ignite", "sunshine", "custom", "photo", "glass", "studio", "minimal"] as const;
 // Tiles, glass, tinted and mono are iOS 26's Default, Clear, Tinted and Dark icon looks.
 export const ICON_STYLES = ["tiles", "glass", "tinted", "mono", "line", "bold", "light", "duotone", "gradient", "classic"] as const;
 export const FONTS = ["inter", "geist", "jakarta"] as const;

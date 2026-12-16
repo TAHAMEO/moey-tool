@@ -55,6 +55,11 @@ class StyleSpec(BaseModel):
     motion: Intensity | Literal["off"] | None = None
     pacing: bool | None = None
     progress_bar: bool | None = None
+    #: 0.7.20: what happens where the clip jumps over skipped content: a white flash, a quick dip to
+    #: black, a soft blur, or nothing (jump cuts on removed pauses always stay plain cuts).
+    transition: Literal["none", "flash", "dip", "blur"] | None = None
+    #: 0.7.20: the colour of the box behind the words ("boxed" captions; e.g. white for black text).
+    box_color: str | None = None
 
     @field_validator("caption_style")
     @classmethod
@@ -77,7 +82,7 @@ class StyleSpec(BaseModel):
             raise ValueError(f"effect must be one of {', '.join(vcaptions.FONT_EFFECTS)}")
         return value
 
-    @field_validator("text_color", "highlight_color", "keyword_color", "glow_color")
+    @field_validator("text_color", "highlight_color", "keyword_color", "glow_color", "box_color")
     @classmethod
     def _hex(cls, value: str | None) -> str | None:
         if value is not None and not _HEX.fullmatch(value):
@@ -124,6 +129,56 @@ PRESETS: dict[str, StyleSpec] = {
         caption_style="signature", font="righteous", text_color="#FFFFFF", highlight_color="#38BDF8",
         keyword_color="#F472B6", effect="lightning", size="medium", case="upper", punch_in=True, motion="normal",
         pacing=True, progress_bar=True),
+    # 0.7.20, second set: what is trending in Shorts now (research notes in docs/STYLE_GUIDE.md)
+    "apple_motion": StyleSpec(
+        id="apple_motion", name="Apple Motion",
+        description="Clean Apple-style motion graphics: sentence-case words fade in from a soft blur, key words in soft "
+                    "blue, gentle push-ins and blurred transitions. Premium, calm, product and tech.",
+        caption_style="smooth", font="inter", text_color="#FFFFFF", highlight_color="#FFFFFF", keyword_color="#64D2FF",
+        effect="shadow", size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False,
+        progress_bar=False, transition="blur"),
+    "dynamic_minimal": StyleSpec(
+        id="dynamic_minimal", name="Dynamic Minimal",
+        description="The 2026 successor of the bold yellow look: small clean words that appear one by one, white with "
+                    "one lime key word, quick pacing. Modern creators, education, commentary.",
+        caption_style="word_pop", font="montserrat", text_color="#FFFFFF", highlight_color="#FFFFFF",
+        keyword_color="#A3E635", effect="shadow", size="small", case="sentence", punch_in=True, motion="subtle",
+        pacing=True, progress_bar=True, transition="none"),
+    "pill_box": StyleSpec(
+        id="pill_box", name="Pill Box",
+        description="Black words on a white box, like TikTok's text style; the spoken word in pink. Lifestyle, "
+                    "storytime, beauty and food.",
+        caption_style="boxed", font="poppins", text_color="#111111", highlight_color="#FF2D78", box_color="#FFFFFF",
+        effect="none", size="small", case="sentence", punch_in=True, motion="subtle", pacing=False, progress_bar=True,
+        transition="none"),
+    "documentary": StyleSpec(
+        id="documentary", name="Documentary",
+        description="Understated condensed captions low in the frame, no zooms, quick dips to black between moments. "
+                    "Interviews, history and serious topics.",
+        caption_style="signature", font="oswald", text_color="#F5F5F5", highlight_color="#FFFFFF", keyword_color="#F5F5F5",
+        effect="shadow", size="small", case="upper", punch_in=False, motion="off", pacing=False, progress_bar=False,
+        transition="dip"),
+    "comic_pop": StyleSpec(
+        id="comic_pop", name="Comic Pop",
+        description="Comic-book captions with big pops, yellow and red, a white flash between moments and strong zooms. "
+                    "Memes, reactions and funny moments.",
+        caption_style="kinetic", font="bangers", text_color="#FFE500", highlight_color="#FF3B30", keyword_color="#FFFFFF",
+        effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True,
+        transition="flash"),
+    "karaoke_sweep": StyleSpec(
+        id="karaoke_sweep", name="Karaoke Sweep",
+        description="Each word fills with green exactly as it is spoken, in heavy Montserrat. Music, quotes and "
+                    "motivational clips.",
+        caption_style="karaoke_fill", font="montserrat", text_color="#FFFFFF", highlight_color="#22C55E",
+        effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=False, progress_bar=True,
+        transition="none"),
+    "storytime": StyleSpec(
+        id="storytime", name="Storytime Marker",
+        description="Hand-written marker captions in sentence case, the spoken word in coral. Vlogs, personal stories "
+                    "and day-in-the-life.",
+        caption_style="signature", font="permanent_marker", text_color="#FFFFFF", highlight_color="#FF7A59",
+        keyword_color="#FFD60A", effect="shadow", size="medium", case="sentence", punch_in=True, motion="subtle",
+        pacing=False, progress_bar=True, transition="none"),
 }
 
 #: Words that mark a money / how-to / education clip (the Bold Creator look).
@@ -131,6 +186,10 @@ _CREATOR_WORDS = re.compile(r"\b(money|business|sales?|clients?|income|profit|re
                             r"mistakes?|strategy|how to|secret|framework|invest\w*|million|\$\d)", re.IGNORECASE)
 _TECH_WORDS = re.compile(r"\b(ai|app|iphone|apple|tech|software|code|design|setup|productivity|aesthetic)\b",
                          re.IGNORECASE)
+
+
+_STORY_WORDS = re.compile(r"\b(i remember|when i was|my (mom|mother|dad|father|family|friend|wife|husband)|"
+                          r"growing up|one day|story|i grew up|as a kid)\b", re.IGNORECASE)
 
 
 @dataclass
@@ -176,7 +235,9 @@ def auto_pick(text: str, *, duration_s: float, scores: dict | None = None, mode:
     if speakers >= 2 or (rate <= 2.2 and energy < 0.5):
         return "clean_podcast", "a conversation" if speakers >= 2 else f"calm, unhurried speech ({rate:.1f} words/s)"
     if len(_TECH_WORDS.findall(text)) >= 2:
-        return "apple_glow", "tech or design talk"
+        return "apple_motion", "tech or design talk"
+    if len(_STORY_WORDS.findall(text)) >= 3:
+        return "storytime", "a personal story"
     return "signature", "a typical talking clip"
 
 
@@ -192,7 +253,7 @@ def resolve(choice: str, custom: list[dict] | None, *, text: str = "", duration_
     spec = styles[key]
     look = {k: v for k, v in {"font": spec.font, "text_color": spec.text_color, "highlight_color": spec.highlight_color,
                               "keyword_color": spec.keyword_color, "glow_color": spec.glow_color, "effect": spec.effect,
-                              "size": spec.size, "case": spec.case}.items() if v}
+                              "size": spec.size, "case": spec.case, "box_color": spec.box_color}.items() if v}
     return StyleChoice(key=key, spec=spec, reason=reason, look=look)
 
 

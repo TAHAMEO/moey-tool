@@ -1,14 +1,12 @@
 "use client";
 
 import clsx from "clsx";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AccountsSection } from "@/components/settings/AccountsSection";
 import { AutomationSection, UISection } from "@/components/settings/AutomationSection";
-import { BrandSection, HardwareNote, HooksSection } from "@/components/settings/ClipsSection";
-import { CaptionsSection, CutsSection, PictureSoundSection, StyleSection } from "@/components/settings/VideoEditing";
+import { BrandSection } from "@/components/settings/ClipsSection";
 import { DataSection } from "@/components/settings/DataSection";
-import { EditorialSection } from "@/components/settings/EditorialSection";
-import { VisualSection } from "@/components/settings/VisualSection";
 import { LibrarySection } from "@/components/settings/LibrarySection";
 import { LiveSection } from "@/components/settings/LiveSection";
 import { PublishingSection } from "@/components/settings/PublishingSection";
@@ -23,10 +21,6 @@ import type { AllSettings } from "@/lib/types";
 
 /** 0.7.20: grouped, the video editing first; each section keeps its rarely-changed settings under "Advanced settings". */
 const GROUPS: { title: string; sections: { id: string; label: string }[] }[] = [
-  { title: "Video editing", sections: [
-    { id: "style", label: "Editing style" }, { id: "captions", label: "Captions" }, { id: "clips", label: "Clips and cuts" },
-    { id: "picture", label: "Picture and sound" }, { id: "hooks", label: "Hooks and growth" },
-    { id: "editorial", label: "What to clip" }, { id: "visual", label: "Split-screen and B-roll" }] },
   { title: "Publishing", sections: [
     { id: "publishing", label: "Publishing" }, { id: "connections", label: "Accounts" }, { id: "brand", label: "Brand" }] },
   { title: "Sources", sections: [
@@ -44,7 +38,7 @@ export default function SettingsPage() {
   const { can, me } = useAuth();
   const { data: settings, error, reload } = useResource<AllSettings>("/settings");
   const save = useSettingsSaver(reload);
-  const [active, setActive] = useState("style");
+  const [active, setActive] = useState("publishing");
   const editable = can("admin");
 
   // Result of an OAuth round-trip (the backend redirects here with ?connected= or ?connection_error=).
@@ -101,14 +95,13 @@ export default function SettingsPage() {
           ))}
         </nav>
         <div className="min-w-0 space-y-10">
-          <GroupTitle>Video editing</GroupTitle>
-          <StyleSection {...props} />
-          <CaptionsSection {...props} />
-          <CutsSection {...props} />
-          <PictureSoundSection {...props} hardwareNote={<HardwareNote on={settings.clips.use_gpu ?? true} />} />
-          <HooksSection {...props} />
-          <EditorialSection {...props} />
-          <VisualSection {...props} />
+          <Link href="/editing" className="glass-card flex items-center justify-between gap-3 rounded-2xl border p-4 transition-colors hover:border-primary/40">
+            <span>
+              <span className="block text-[14px] font-semibold">Video editing has its own page now</span>
+              <span className="block text-[13px] text-muted">Editing style, captions, fonts, cuts, picture and sound, hooks: in the menu, above Schedule.</span>
+            </span>
+            <span className="text-[13px] font-medium text-primary">Open Video editing →</span>
+          </Link>
           <GroupTitle>Publishing</GroupTitle>
           <PublishingSection {...props} />
           <AccountsSection />

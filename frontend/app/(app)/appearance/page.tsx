@@ -29,6 +29,56 @@ const STYLES: Look[] = [
     ink: ["#16133b", "#0a0a1c"], brand: ["#4f46e5", "#7c3aed", "#c026d3"] },
 ];
 
+/** 0.7.20: designs that change the layout itself, not only the colours. */
+const DESIGNS: { id: Visual; name: string; line: string }[] = [
+  { id: "glass", name: "Liquid Glass", line: "Everything is frosted glass over a colourful wallpaper: a floating glass menu, glass cards and pill buttons." },
+  { id: "studio", name: "Studio", line: "A dark pro editor: the menu becomes a bar across the top, dense square panels and orange accents." },
+  { id: "minimal", name: "Minimal", line: "Clean and neutral like Apple Notes: a slim icon rail instead of the menu, white cards, black buttons, no glow." },
+];
+
+/** A small picture of a design's layout. */
+function DesignSwatch({ id }: { id: Visual }) {
+  if (id === "studio") {
+    return (
+      <div aria-hidden className="relative h-36 overflow-hidden rounded-xl border border-border bg-[#0b0c10]">
+        <div className="flex h-7 items-center gap-1.5 border-b border-[#262a34] bg-[#101217] px-2">
+          <span className="size-3 rounded-sm bg-[#ff7a1a]" />
+          {[28, 22, 30, 18, 24].map((w, i) => <span key={i} className="h-1.5 rounded-sm" style={{ width: w, background: i === 1 ? "#ff7a1a" : "#3a3f4b" }} />)}
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 p-2">
+          {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="h-11 rounded-[3px] border border-[#262a34] bg-[#14161c]" />)}
+        </div>
+      </div>
+    );
+  }
+  if (id === "minimal") {
+    return (
+      <div aria-hidden className="relative flex h-36 overflow-hidden rounded-xl border border-border bg-[#fafafa]">
+        <div className="flex w-7 flex-col items-center gap-2 border-r border-[#e4e4e7] bg-white py-2">
+          {[0, 1, 2, 3, 4].map((i) => <span key={i} className={clsx("size-2.5 rounded-[3px]", i === 1 ? "bg-[#18181b]" : "bg-[#d4d4d8]")} />)}
+        </div>
+        <div className="flex flex-1 flex-col gap-2 p-3">
+          <span className="h-2.5 w-1/2 rounded bg-[#18181b]" />
+          <span className="flex-1 rounded-lg border border-[#e4e4e7] bg-white" />
+          <span className="h-5 w-16 self-end rounded-md bg-[#18181b]" />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div aria-hidden className="relative h-36 overflow-hidden rounded-xl border border-border"
+      style={{ background: "radial-gradient(50% 60% at 15% 20%, rgba(43,107,255,.7), transparent 70%), radial-gradient(45% 55% at 85% 15%, rgba(255,95,162,.6), transparent 70%), radial-gradient(60% 50% at 60% 100%, rgba(0,210,190,.6), transparent 70%), #e9ecf7" }}>
+      <div className="absolute inset-y-2 left-2 flex w-[24%] flex-col gap-1.5 rounded-2xl border border-white/70 bg-white/40 p-2 backdrop-blur-md">
+        {[0, 1, 2, 3].map((i) => <span key={i} className={clsx("h-1.5 rounded-full", i === 1 ? "bg-[#2b6bff]" : "bg-black/15")} />)}
+      </div>
+      <div className="absolute bottom-2 left-[32%] right-2 top-2 flex flex-col gap-2">
+        <span className="flex-1 rounded-2xl border border-white/75 bg-white/45 backdrop-blur-md" />
+        <span className="h-5 w-16 self-end rounded-full bg-[#2b6bff]" />
+      </div>
+    </div>
+  );
+}
+
 const MOODS: (Look & { mood: string })[] = [
   { id: "rise", name: "Hopeful", mood: "Feeling low", line: "Calm paper: a light warm sidebar, borderless cards with soft shadows and gentle type. A sunrise rises from below.",
     bg: "#eef1f8", glows: ["rgba(59,91,219,.5)", "rgba(120,100,220,.3)", "rgba(255,146,72,.7)"],
@@ -102,6 +152,16 @@ export default function AppearancePage() {
         description="Make CLIPFORGE feel like yours: a look for the mood you're in, your own picture, the icons, the font and how things move. It changes as you click, and stays on this computer."
         action={<Button variant="secondary" icon={<RotateCcw className="size-4" />} disabled={isDefault} onClick={() => update(null)}>Back to default</Button>}
       />
+
+      <Section title="Design" description="A whole new design for the app: the layout, the menu, the cards, the buttons and the colours all change.">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {DESIGNS.map((d) => (
+            <Option key={d.id} active={a.visual === d.id} onPick={() => update({ visual: d.id })} title={d.name} line={d.line}>
+              <DesignSwatch id={d.id} />
+            </Option>
+          ))}
+        </div>
+      </Section>
 
       <Section title="Look" description="The colours and the light behind every page. Each one works in light and dark mode.">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
