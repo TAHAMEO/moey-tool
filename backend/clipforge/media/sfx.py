@@ -49,6 +49,8 @@ NAMES = tuple(RECIPES) + tuple(k for k in BUNDLED if k not in RECIPES)
 #: At most one effect every this many seconds, and this many per clip.
 SPACING_S = 2.5
 MAX_PER_CLIP = 6
+#: At most this many of one kind of moment per clip (a sound that keeps repeating gets annoying).
+MAX_PER_MOMENT = {"number": 2, "emphasis": 2, "question": 2, "rehook": 1, "hook": 1}
 #: Which moments get an effect, per intensity ("soft": only transitions and the hook text).
 LEVELS = {"none": set(), "transitions": {"transition"}, "soft": {"transition", "hook", "number"},
           "full": {"transition", "hook", "rehook", "emphasis", "number", "question"}}
@@ -82,11 +84,15 @@ def plan_effects(*, level: str, total_s: float, transitions: list[float], hook: 
     moments += [(t, "emphasis", 4) for t in emphasis if "emphasis" in wanted]
     moments += [(t, "number", 5) for t in (numbers or []) if "number" in wanted]
     chosen: list[Effect] = []
+    counts: dict[str, int] = {}
     for at, moment, _ in sorted(moments, key=lambda m: (m[2], m[0])):
         if not 0 <= at < total_s - 0.3 or len(chosen) >= MAX_PER_CLIP:
             continue
         if any(abs(at - e.at) < SPACING_S for e in chosen):
             continue
+        if counts.get(moment, 0) >= MAX_PER_MOMENT.get(moment, MAX_PER_CLIP):
+            continue
+        counts[moment] = counts.get(moment, 0) + 1
         name = TRANSITION_SOUND.get(transition_kind, "whoosh") if moment == "transition" else KIND_FOR[moment]
         own = (library or {}).get(name)
         bundled = SFX_DIR / BUNDLED[name] if name in BUNDLED and (SFX_DIR / BUNDLED[name]).exists() else None

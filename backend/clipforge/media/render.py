@@ -353,11 +353,13 @@ def sound_moments(words: list, power: dict | None) -> dict:
     (power score >= 0.85: the topic word, a strong emotion) is said, and when the answer to a
     question starts (the word after one ending in "?", within 3 s)."""
     numbers, answers = [], []
+    seen: set[str] = set()
     for i, w in enumerate(words):
         text = w.text.strip()
         core = text.lower().strip(".,!?;:\"'")
-        if any(ch.isdigit() for ch in core) or (power or {}).get(core, 0.0) >= 0.85:
+        if (any(ch.isdigit() for ch in core) or (power or {}).get(core, 0.0) >= 0.85) and core not in seen:
             numbers.append(round(w.start, 3))
+            seen.add(core)
         if text.endswith("?") and i + 1 < len(words) and words[i + 1].start - w.end <= 3.0:
             answers.append(round(words[i + 1].start, 3))
     return {"numbers": numbers, "answers": answers}
@@ -1058,7 +1060,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         if effects:
             # 0.7.20: the effects are mixed after the voice clean-up (which would take them out as
             # noise) and before loudnorm, well under the voice.
-            plan.sfx_used = [{"at": e.at, "name": e.name, "own": bool(e.path)} for e in effects]
+            plan.sfx_used = [{"at": e.at, "name": e.name,
+                              "source": "yours" if e.path and Path(e.path).parent != sfx.SFX_DIR
+                              else "bundled" if e.path else "made by CLIPFORGE"} for e in effects]
             fx_parts, fx_labels = sfx.filter_parts(effects, plan.sfx_db, sfx_inputs or {})
             parts.append(f"{speech}{leveler}anull[prefx]")
             parts += fx_parts
