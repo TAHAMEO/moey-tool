@@ -132,6 +132,8 @@ class ClipSettings(_Section):
     caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning"] = "style"
     caption_size: Literal["style", "small", "medium", "large"] = "style"
     caption_case: Literal["style", "upper", "sentence"] = "style"
+    #: 0.7.20: a light contrast and colour lift on every Short (off: the source's own colours).
+    color_boost: bool = False
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
 

@@ -63,6 +63,7 @@ function motionLabel(s: EditStyle) {
   const parts = [];
   if (s.motion && s.motion !== "off") parts.push(`${s.motion} zooms`);
   if (s.pacing) parts.push("fast pacing");
+  if (s.transition && s.transition !== "none") parts.push(`${s.transition} transitions${s.transition_sound ? " + whoosh" : ""}`);
   if (s.progress_bar) parts.push("progress bar");
   return parts.join(" · ");
 }
@@ -315,6 +316,8 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
       <Row className="space-y-4">
         <Toggle checked={c.progress_bar ?? true} disabled={!editable} onChange={(v) => set({ progress_bar: v })}
           label="Progress bar" description="A thin bar in your accent colour along the top that fills as the Short plays. Some styles turn it off." />
+        <Toggle checked={c.color_boost ?? false} disabled={!editable} onChange={(v) => set({ color_boost: v })}
+          label="Colour boost" description="A light lift of contrast and colour, so a flat or grey video looks fresher on the phone. Off keeps the source's own colours." />
         <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}
           label="Background music from my library" description="Only tracks you uploaded and confirmed you hold the rights to. The music ducks under the voice." />
         {c.use_licensed_music && (

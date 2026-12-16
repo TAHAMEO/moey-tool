@@ -92,6 +92,10 @@ class EditPlan:
     edit_style: str = ""
     #: 0.7.20: transition where the clip jumps over skipped content: "none", "flash", "dip", "blur".
     transition: str = "none"
+    #: 0.7.20: a soft synthesized whoosh under each transition (the editing style's sfx).
+    transition_sound: bool = False
+    #: 0.7.20: a light contrast and colour lift (clips.color_boost).
+    color_boost: bool = False
     #: 0.7.15: leave "um"/"uh" out of the captions (they are often too short to cut cleanly from the
     #: audio); set with clips.remove_filler_words.
     caption_hide_hesitations: bool = False
@@ -779,6 +783,10 @@ def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int
     return current
 
 
+#: 0.7.20: the transition whoosh's level (well under the voice), and the colour boost.
+WHOOSH_DB = -15
+COLOR_BOOST = "eq=contrast=1.05:saturation=1.12:gamma=1.02"
+
 #: 0.7.20 transitions: (filter, seconds before the cut, seconds after it).
 TRANSITIONS = {
     "flash": ("drawbox=x=0:y=0:w=iw:h=ih:color=white@0.75:t=fill", 0.0, 0.07),
@@ -907,7 +915,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                 sharpen = upscale_sharpen(out_h * (JUMP_PUNCH_IN if punched[n] else 1.0) / max(1, seg.height))
                 if plan.sharpen_upscale and sharpen:
                     chain.append(sharpen)
-                chain += [f"scale={out_w}:{out_h}:flags=lanczos", "setsar=1", "format=yuv420p"]
+                chain += [f"scale={out_w}:{out_h}:flags=lanczos", *([COLOR_BOOST] if plan.color_boost else []), "setsar=1",
+                          "format=yuv420p"]
                 parts.append(f"{trim},{','.join(chain)}[v{n}]")
             # Exactly ``frames[n]`` frames: a piece that comes up a frame short repeats its last
             # frame (never the next piece's), a longer one is cut.
@@ -959,8 +968,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             current = f"[zo{n}]"
     if has_video and plan.motion:
         current = motion_chain(parts, current, plan.motion, out_w, out_h, total, fps=plan.fps)
-    if has_video and plan.transition in TRANSITIONS:
-        current = transition_chain(parts, current, transition_times(pieces, frames, plan.fps), plan.transition)
+    cut_times = transition_times(pieces, frames, plan.fps) if has_video and plan.transition in TRANSITIONS else []
+    if cut_times:
+        current = transition_chain(parts, current, cut_times, plan.transition)
     if still_at is not None:
         t0 = max(0.0, min(still_at, total - 0.25))
         parts.append(f"{current}split=2[vmain][vstill]")
@@ -1000,6 +1010,18 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         # for the AAC encoder when it re-initialises the graph mid-render ("Cannot select channel
         # layout … format_out"). Naming the output format makes every FFmpeg version agree.
         leveler = (f"{VOICE_CLEANUP}," if plan.voice_cleanup else "") + (f"{VOICE_LEVELER}," if plan.voice_leveling else "")
+        if plan.transition_sound and cut_times:
+            # 0.7.20: a soft whoosh (band-limited pink noise with a quick swell) centred on each
+            # transition, mixed after the voice clean-up (which would remove it) and before loudnorm.
+            parts.append(f"{speech}{leveler}anull[prefx]")
+            for n, c in enumerate(cut_times):
+                start = max(0.0, c - 0.22)
+                parts.append(f"anoisesrc=c=pink:r=48000:a=0.35:d=0.45,highpass=f=350,lowpass=f=5200,"
+                             f"afade=t=in:d=0.2:curve=exp,afade=t=out:st=0.2:d=0.25,volume={WHOOSH_DB}dB,"
+                             f"aformat=sample_rates=48000:channel_layouts=stereo,adelay={round(start * 1000)}:all=1[wh{n}]")
+            labels = "".join(f"[wh{n}]" for n in range(len(cut_times)))
+            parts.append(f"[prefx]{labels}amix=inputs={len(cut_times) + 1}:normalize=0:duration=first[withfx]")
+            speech, leveler = "[withfx]", ""
         parts.append(f"{speech}{leveler}loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,aresample=48000,"
                      f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]")
         audio_out = "[aout]"

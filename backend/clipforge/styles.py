@@ -58,6 +58,8 @@ class StyleSpec(BaseModel):
     #: 0.7.20: what happens where the clip jumps over skipped content: a white flash, a quick dip to
     #: black, a soft blur, or nothing (jump cuts on removed pauses always stay plain cuts).
     transition: Literal["none", "flash", "dip", "blur"] | None = None
+    #: 0.7.20: a soft whoosh under each transition.
+    transition_sound: bool | None = None
     #: 0.7.20: the colour of the box behind the words ("boxed" captions; e.g. white for black text).
     box_color: str | None = None
 
@@ -136,7 +138,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "blue, gentle push-ins and blurred transitions. Premium, calm, product and tech.",
         caption_style="smooth", font="inter", text_color="#FFFFFF", highlight_color="#FFFFFF", keyword_color="#64D2FF",
         effect="shadow", size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False,
-        progress_bar=False, transition="blur"),
+        progress_bar=False, transition="blur", transition_sound=True),
     "dynamic_minimal": StyleSpec(
         id="dynamic_minimal", name="Dynamic Minimal",
         description="The 2026 successor of the bold yellow look: small clean words that appear one by one, white with "
@@ -164,7 +166,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "Memes, reactions and funny moments.",
         caption_style="kinetic", font="bangers", text_color="#FFE500", highlight_color="#FF3B30", keyword_color="#FFFFFF",
         effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True,
-        transition="flash"),
+        transition="flash", transition_sound=True),
     "karaoke_sweep": StyleSpec(
         id="karaoke_sweep", name="Karaoke Sweep",
         description="Each word fills with green exactly as it is spoken, in heavy Montserrat. Music, quotes and "

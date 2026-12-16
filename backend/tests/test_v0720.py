@@ -131,3 +131,45 @@ def test_caption_look_font_colours_effect_and_glow_layer():
     assert glow and len(glow) == len(main)
     assert all(e.layer == 0 and e.text.startswith("{\\blur") for e in glow) and all(e.layer == 1 for e in main)
     assert subs.styles[glow[0].style].primarycolor.a == 255  # the glow copy has no fill of its own
+
+
+def test_transitions_only_where_content_is_skipped():
+    from clipforge.media import render
+
+    pieces = [(0.0, 4.0, None), (4.3, 9.0, None), (12.5, 18.0, None), (18.2, 30.0, None)]  # skips: 0.3, 3.5, 0.2
+    frames = [round((b - a) * 30) for a, b, _ in pieces]
+    times = render.transition_times(pieces, frames, 30.0)
+    assert len(times) == 1 and abs(times[0] - (4.0 + 4.7)) < 0.05  # only the 3.5 s skip
+    parts: list[str] = []
+    assert render.transition_chain(parts, "[v]", times, "flash") == "[vtr]" and "between(t," in parts[0]
+    assert render.transition_chain([], "[v]", [], "flash") == "[v]"
+
+
+@pytest.mark.slow
+def test_a_flash_and_whoosh_render_at_a_skipped_moment(tmp_path):
+    import subprocess
+
+    import numpy as np
+
+    from clipforge.media import render
+
+    src = tmp_path / "src.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x204060:s=1280x720:r=30:d=12",
+                    "-f", "lavfi", "-i", "sine=frequency=220:duration=12:sample_rate=48000", "-c:v", "libx264",
+                    "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(src)], check=True, timeout=120)
+    plan = render.plan_edits(0.0, 12.0, [], [], remove_silences=False, aspect="9:16", caption_style="signature",
+                             burn_captions=False, punch_in=False, loudness_lufs=-14.0, music=None, music_db=-22.0,
+                             watermark=None, watermark_position="top_right")
+    plan.keep = [(0.0, 4.0), (7.0, 12.0)]  # 3 s skipped: one transition at 4.0 s
+    plan.transition, plan.transition_sound, plan.color_boost = "flash", True, True
+    plan.fade_in = plan.fade_out = False
+    out = tmp_path / "clip.mp4"
+    render.render(src, plan, [], out, tmp_path / "work", has_video=True, has_audio=True)
+
+    def mean_luma(t: float) -> float:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(out), "-frames:v", "1", "-vf", "scale=90:160",
+                              "-f", "rawvideo", "-pix_fmt", "gray", "-"], check=True, capture_output=True).stdout
+        return float(np.frombuffer(raw, np.uint8).mean())
+
+    assert mean_luma(4.02) > mean_luma(2.0) + 60  # the white flash at the cut
+    assert out.exists() and render.quality_check(out, expected_duration=9.0, aspect="9:16", loudness_target=-14)["passed"]
