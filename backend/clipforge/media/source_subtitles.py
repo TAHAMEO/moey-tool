@@ -129,6 +129,50 @@ def detect_text_card(video: Path, start_s: float, end_s: float, *, samples: int 
     return found
 
 
+#: On-screen text that stays put (a name strip, a title, a channel name): a box of fixed edges, as
+#: tall as a line of text, much wider than tall, densely filled with strokes.
+TEXT_MIN_H, TEXT_MAX_H = 0.012, 0.09
+TEXT_MIN_W = 0.05
+TEXT_MIN_DENSITY = 0.18
+TEXT_MIN_STROKES = 0.25
+
+
+def detect_text_regions(video: Path, start_s: float, end_s: float, *, samples: int = SAMPLES) -> list[tuple[float, float, float, float]]:
+    """0.7.20: lines of text that stay on screen through the clip (a lower-third name strip, a
+    title, a channel name), as ``(top, bottom, left, right)`` shares of the frame. Captions are then
+    placed off them (before, they were written over them: text over text).
+
+    A line of fixed text is a box of edges that are there on most frames, 1-9 % of the height
+    tall, at least 2.5 times as wide, filled with strokes (edge density >= 0.18 and >= 0.25
+    light/dark changes per pixel along a row). Measured: a drawn name strip found exactly; the NPS
+    interviews (a wood-panelled room) gave nothing."""
+    import cv2
+
+    span = max(0.5, end_s - start_s)
+    frames = _gray_frames(video, start_s, span, samples)
+    if len(frames) < 4:
+        return []
+    gray = np.stack(frames)
+    height, width = gray.shape[1:]
+    edges = np.stack([cv2.Canny(f, 80, 160) > 0 for f in gray])
+    static = (edges.mean(axis=0) >= 0.6).astype(np.uint8)
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(3, int(width * 0.02)), 3))
+    closed = cv2.morphologyEx(static, cv2.MORPH_CLOSE, kernel)
+    count, _, stats, _ = cv2.connectedComponentsWithStats(closed)
+    found = []
+    for i in range(1, count):
+        x, y, w, h, _ = stats[i]
+        if not (TEXT_MIN_H * height <= h <= TEXT_MAX_H * height and w >= TEXT_MIN_W * width and w >= 2.5 * h):
+            continue
+        box = static[y:y + h, x:x + w]
+        strokes = np.abs(np.diff(box.astype(np.int8), axis=1)).sum(axis=1).max() / w
+        if box.mean() >= TEXT_MIN_DENSITY and strokes >= TEXT_MIN_STROKES:
+            found.append((round(y / height, 4), round((y + h) / height, 4), round(x / width, 4), round((x + w) / width, 4)))
+    if found:
+        log.info("On-screen text found: %s", found)
+    return found
+
+
 def _gray_frames(video: Path, start_s: float, span: float, samples: int) -> list[np.ndarray]:
     """``samples`` small grey frames spread over the span, from ONE FFmpeg run: key frames only when
     there are enough of them (they decode without the frames in between: about 0.3 s for a minute

@@ -357,47 +357,66 @@ CAPTION_SAFE_BOTTOM = 0.20
 CAPTION_SAFE_TOP = 0.12
 
 
-def caption_placement(plan: EditPlan, path: CropPath, default_margin: float):
+def caption_placement(plan: EditPlan, path: CropPath, default_margin: float,
+                      text_regions: list[tuple[float, float, float, float]] | None = None):
     """0.7.15: where each caption line goes so it stays off faces. Returns ``f(start, end, block) ->
     margin | None`` on the output timeline (margin = distance from the bottom, share of the height).
 
-    The face band of each shot (from the reframer) is mapped onto the output frame. A line that would
-    cover a face moves just below the chin when that stays above the platforms' buttons, else just
-    above the head; when neither fits it stays where it was."""
+    The face band of each shot (from the reframer) is mapped onto the output frame. 0.7.20: so is
+    on-screen text that stays put (``text_regions``, source shares, from
+    source_subtitles.detect_text_regions) where it crosses the caption's width. A line that would
+    cover either moves to the nearest free place (just below or above it) inside the platforms'
+    safe zone; when there is none it stays where it was."""
     out_w, out_h = RATIOS[plan.aspect]
-    spans = []  # (out_start, out_end, top, bottom) in output shares of the height
+    spans = []  # (out_start, out_end, top, bottom) obstacles in output shares of the height
     out_t = 0.0
+    sw, sh = max(1, path.source_width), max(1, path.source_height)
     for a, b in plan.keep:
         ra, rb = a - plan.clip_start, b - plan.clip_start
         for seg in path.segments:
             pa, pb = max(ra, seg.start_s), min(rb, seg.end_s)
             if pb - pa <= 0.05:
                 continue
+            shown_h = min(1.0, out_w * seg.height / max(1, seg.width) / out_h) if seg.fit else 1.0
+
+            def to_out(top: float, bottom: float, shown_h: float = shown_h) -> tuple[float, float]:
+                return (1 - shown_h) / 2 + top * shown_h, (1 - shown_h) / 2 + bottom * shown_h
+
             if seg.subject_bottom > seg.subject_top:
-                top, bottom = seg.subject_top, seg.subject_bottom
-                if seg.fit:  # the window is shown whole, centred over the blurred fill
-                    shown_h = min(1.0, out_w * seg.height / max(1, seg.width) / out_h)
-                    top, bottom = (1 - shown_h) / 2 + top * shown_h, (1 - shown_h) / 2 + bottom * shown_h
-                spans.append((out_t + pa - ra, out_t + pb - ra, top, bottom))
+                spans.append((out_t + pa - ra, out_t + pb - ra, *to_out(seg.subject_top, seg.subject_bottom)))
+            if text_regions:
+                kx = sum(k.x for k in seg.keyframes) / len(seg.keyframes) if seg.keyframes else 0.0
+                ky = sum(k.y for k in seg.keyframes) / len(seg.keyframes) if seg.keyframes else 0.0
+                for top, bottom, left, right in text_regions:
+                    # into the window's shares
+                    wl, wr = (left * sw - kx) / max(1, seg.width), (right * sw - kx) / max(1, seg.width)
+                    wt, wb = (top * sh - ky) / max(1, seg.height), (bottom * sh - ky) / max(1, seg.height)
+                    if wr <= 0.1 or wl >= 0.9 or wb <= 0 or wt >= 1:
+                        continue  # outside the window, or beside the caption
+                    spans.append((out_t + pa - ra, out_t + pb - ra, *to_out(max(0.0, wt), min(1.0, wb))))
         out_t += b - a
 
     def place(start: float, end: float, block: float) -> float | None:
-        faces = [(t, b) for s0, s1, t, b in spans if s0 < end and s1 > start]
-        if not faces:
+        obstacles = [(t - 0.01, b + 0.01) for s0, s1, t, b in spans if s0 < end and s1 > start]
+        if not obstacles:
             return None
-        face_top, face_bottom = min(t for t, _ in faces), max(b for _, b in faces)
-        line_bottom = 1 - default_margin
-        line_top = line_bottom - block
-        if line_bottom <= face_top or line_top >= face_bottom:
-            return None  # already clear of the face
-        below = face_bottom + 0.015 + block
-        if below <= 1 - CAPTION_SAFE_BOTTOM:
-            return round(1 - below, 4)
-        above = face_top - 0.015
-        if above - block >= CAPTION_SAFE_TOP:
-            return round(1 - above, 4)
-        return None
 
+        def free(bottom: float) -> bool:
+            top = bottom - block
+            return (top >= CAPTION_SAFE_TOP and bottom <= 1 - CAPTION_SAFE_BOTTOM
+                    and all(bottom <= t or top >= b for t, b in obstacles))
+
+        default_bottom = 1 - default_margin
+        if all(default_bottom <= t or default_bottom - block >= b for t, b in obstacles):
+            return None  # already clear
+        candidates = [b + 0.005 + block for _, b in obstacles] + [t - 0.005 for t, _ in obstacles]
+        options = sorted((abs(c - default_bottom), c) for c in candidates if free(c))
+        if not options:
+            return None
+        place.moved += 1
+        return round(1 - options[0][1], 4)
+
+    place.moved = 0
     return place
 
 
@@ -1034,6 +1053,11 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     # Middle third, and the whole block above the captions (which start about 68 % down).
     half_block = len(lines) * style.fontsize * 1.2 / 2
     y = max(0.36 * height, min(0.62 * height, y_ratio * height, 0.68 * height - half_block))
+    # 0.7.20: never on the caption lines shown at the same time (they may have moved up, off a face
+    # or off on-screen text): the text sits above the highest of them.
+    caption_top = caption_top_during(subs, start_s, start_s + seconds, height)
+    if caption_top is not None and y + half_block > caption_top - 0.015 * height:
+        y = max(0.13 * height + half_block, caption_top - 0.015 * height - half_block)
     body = r"\N".join(lines)
     # 0.7.15: the text pops in (92 % -> 100 % in 160 ms) instead of standing still; frame one, which
     # is the thumbnail on Shorts, already shows every word, nearly full size.
@@ -1042,6 +1066,23 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
                                         style=name, layer=10, text=f"{{\\pos({width // 2},{round(y)}){fade}}}{body}"))
     subs.save(str(ass_path), encoding="utf-8")
     return ass_path
+
+
+def caption_top_during(subs, start_s: float, end_s: float, height: int) -> float | None:
+    """The top (pixels from the top) of the highest caption line shown between ``start_s`` and
+    ``end_s``, or None when no caption is shown then."""
+    tops = []
+    for event in subs.events:
+        if not event.style.startswith(vcaptions.STYLE_NAME):
+            continue
+        if event.end / 1000 <= start_s or event.start / 1000 >= end_s:
+            continue
+        style = subs.styles.get(event.style)
+        if style is None:
+            continue
+        margin = event.marginv or style.marginv
+        tops.append(height - margin - style.fontsize * 1.25)
+    return min(tops) if tops else None
 
 
 def set_rtl(ass_path: Path) -> None:
@@ -1105,10 +1146,20 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             emphasis = scaptions.emphasis(scores, strict=style.animation == "signature")
             for group in vcaptions.group_words(cap_words, max_words=style.max_words):
                 power_words += [group.words[i].text.strip(".,!?;:\"'") for i in emphasis([w.text for w in group.words])]
-        placement = (caption_placement(plan, path, style.margin_v_ratio)
-                     if has_video and split_layout(plan) is None and plan.caption_face_aware else None)
+        placement = None
+        if has_video and split_layout(plan) is None and plan.caption_face_aware:
+            from . import source_subtitles
+
+            try:  # 0.7.20: on-screen text that stays put is kept clear too
+                regions = source_subtitles.detect_text_regions(mezzanine, plan.clip_start, plan.clip_end)
+            except Exception as exc:  # noqa: BLE001 - placement polish must never block a render
+                log.warning("On-screen text check failed (%s)", exc)
+                regions = []
+            placement = caption_placement(plan, path, style.margin_v_ratio, text_regions=regions)
         ass_path = vcaptions.write_ass(workspace / "captions.ass", cap_words, style, width=out_w, height=out_h,
                                        emphasis=emphasis, placement=placement)
+        if placement is not None and placement.moved:
+            plan.notes.append(f"{placement.moved} caption line(s) moved off a face or on-screen text")
         if style.font in ("Noto Naskh Arabic",):
             set_rtl(ass_path)
     if plan.hook_text:

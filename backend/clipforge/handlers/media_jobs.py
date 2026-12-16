@@ -441,6 +441,25 @@ def load_analysis(source_id: uuid.UUID) -> dict:
 
 @handler("media.render", queue="media")
 def render_job(ctx: JobContext) -> dict:
+    """0.7.20: a render that fails marks its clip "failed" with the reason, so the app shows it
+    (with Re-render) instead of "Rendering…" for ever; a new attempt puts it back to "selected"."""
+    clip_id = uuid.UUID(ctx.payload["clip_id"])
+    with session_scope() as db:
+        clip = db.get(Clip, clip_id)
+        if clip is not None and clip.status == "failed":
+            clip.status = "selected"
+    try:
+        return _render_job(ctx)
+    except Exception as exc:
+        with session_scope() as db:
+            clip = db.get(Clip, clip_id)
+            if clip is not None and clip.status != "rendered":
+                clip.status = "failed"
+                clip.shorts = {**(clip.shorts or {}), "render_error": str(exc)[:500]}
+        raise
+
+
+def _render_job(ctx: JobContext) -> dict:
     clip_id = uuid.UUID(ctx.payload["clip_id"])
     options = ctx.payload.get("options", {})
     with session_scope() as db:

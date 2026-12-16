@@ -223,6 +223,8 @@ export type ClipShorts = {
   retention_plan?: { at: number | null; text: string | null; text_kind: "own_words" | "framing" | null; zoom: [number, number] | null;
                      changes: string[]; skipped: string | null };
   first_frame_text?: string;
+  /** 0.7.20: why the render failed (the clip's status is then "failed"). */
+  render_error?: string;
   packaging_variants?: PackagingVariant[];
   seo?: { transcript_asset_id: string; keyword: string; keywords: string[]; words: number };
   originality_flags?: Record<string, { flagged: boolean; max_similarity: number; reasons: string[]; compared: number;

@@ -351,6 +351,16 @@ def render_node(state: VideoState, config) -> VideoState:
         for cid in state["clip_ids"]
     ], label="Rendering clips")
     failed = [k for k, o in outcomes.items() if not o.ok]
+    if failed:
+        # 0.7.20: a clip whose render failed is marked so (with the reason): before, it kept its
+        # "selected" status with no video, and the app showed "Rendering…" on it for ever.
+        with session_scope() as db:
+            for key in failed:
+                clip = db.get(Clip, uuid.UUID(key.removeprefix("render-")))
+                if clip is not None and clip.status != "rendered":
+                    error = outcomes[key].error or {}
+                    clip.status = "failed"
+                    clip.shorts = {**(clip.shorts or {}), "render_error": str(error.get("message") or error)[:500]}
     if len(failed) == len(outcomes):
         _fail(state, "Rendering failed for every clip: " + str(next(iter(outcomes.values())).error), code="render")
     notes = [f"{len(failed)} clip(s) failed to render"] if failed else []

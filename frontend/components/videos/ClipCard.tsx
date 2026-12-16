@@ -69,6 +69,15 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
           ) : (
             <div className="flex aspect-[9/16] items-center justify-center p-6 text-center text-[13px] text-white/60">
               {clip.status === "candidate" ? "Moment identified from the transcript — no media was available to render it."
+                : clip.status === "failed" ? (
+                  <span className="space-y-3">
+                    <span className="block font-medium text-white/80">This Short couldn&apos;t be made.</span>
+                    {clip.shorts?.render_error && <span className="block text-[12px] text-white/50">{clip.shorts.render_error}</span>}
+                    {can("editor") && (
+                      <Button size="sm" variant="secondary" onClick={() => void rerender()}>Try again</Button>
+                    )}
+                  </span>
+                )
                 : expired ? "The files of this clip were removed by storage clean-up. Use Adjust → Re-render to recreate them (possible while its source video is still kept, see Settings → Data)."
                 : "Rendering…"}
             </div>
