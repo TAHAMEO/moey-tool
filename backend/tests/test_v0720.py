@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import uuid
 from types import SimpleNamespace
 
@@ -182,7 +183,7 @@ def test_sound_effects_follow_the_edit_and_never_crowd():
                             emphasis=[12.0, 13.0])
     names = [(e.at, e.name) for e in full]
     assert (0.05, "pop") in names and (4.0, "whoosh") in names and (20.0, "whoosh") in names
-    assert all(b.at - a.at >= sfx.SPACING_S for a, b in zip(full, full[1:], strict=False))  # 5.0 and 22.0 dropped
+    assert all(b.at - a.at >= sfx.SPACING_S for a, b in itertools.pairwise(full))  # 5.0 and 22.0 dropped
     assert {e.name for e in full} >= {"pop", "whoosh", "impact"} and len(full) <= sfx.MAX_PER_CLIP
     assert [e.name for e in sfx.plan_effects(level="transitions", total_s=30, transitions=[4.0], hook=True,
                                              rehooks=[], emphasis=[9.0])] == ["whoosh"]
@@ -202,7 +203,7 @@ def test_every_built_in_sound_effect_is_made_by_ffmpeg(name):
 
     recipe = sfx.RECIPES[name][0]
     out = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", recipe, "-f", "s16le", "-ac", "1", "-"],
-                         capture_output=True, timeout=60)
+                         check=False, capture_output=True, timeout=60)
     assert out.returncode == 0 and len(out.stdout) > 400, out.stderr[-300:]
 
 
@@ -248,11 +249,11 @@ def test_keyword_icons_follow_what_is_said():
     from clipforge.media import icons
     from clipforge.vendor.autoclip.transcript import Word
 
-    text = "So I made a lot of money that year and it took me three hours every day but the idea was simple".split()
+    text = ["So", "I", "made", "a", "lot", "of", "money", "that", "year", "and", "it", "took", "me", "three", "hours", "every", "day", "but", "the", "idea", "was", "simple"]
     words = [Word(t, i * 0.5, i * 0.5 + 0.4) for i, t in enumerate(text)]
     chosen = icons.plan_icons(words, 30.0)
     assert [c.concept for c in chosen][:2] == ["money", "time"]
-    assert all(b.at - a.at >= icons.SPACING_S for a, b in zip(chosen, chosen[1:], strict=False))
+    assert all(b.at - a.at >= icons.SPACING_S for a, b in itertools.pairwise(chosen))
     assert all(icons.path_for(icons.CONCEPTS[c.concept][0]).exists() for c in chosen)
     # nothing during the text hook
     assert all(c.at > 3.0 for c in icons.plan_icons(words, 30.0, busy=[(0.0, 3.0)]))
