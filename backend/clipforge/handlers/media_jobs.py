@@ -529,7 +529,9 @@ def _render_job(ctx: JobContext) -> dict:
 
     style = edit_styles.resolve(options.get("edit_style") or project.request.get("edit_style") or clips_cfg.edit_style,
                                 clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
-                                mode=clip_mode)
+                                mode=clip_mode,
+                                speakers=len({w.get("speaker") for w in words
+                                              if w.get("speaker") is not None and start <= w["start"] < end}) or 1)
     owner_look = {"font": clips_cfg.caption_font, "text_color": clips_cfg.caption_text_color,
                   "highlight_color": clips_cfg.caption_highlight_color, "keyword_color": clips_cfg.caption_keyword_color,
                   "effect": clips_cfg.caption_effect, "size": clips_cfg.caption_size, "case": clips_cfg.caption_case}
