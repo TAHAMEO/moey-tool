@@ -18,25 +18,25 @@ type Look = {
 };
 
 const STYLES: Look[] = [
-  { id: "clipforge", name: "ClipForge", line: "The original: indigo to magenta on soft white.",
+  { id: "clipforge", name: "ClipForge", line: "The original: a dark sidebar, glass cards and soft rounded corners in indigo to magenta.",
     bg: "#f5f5fa", glows: ["rgba(91,71,224,.38)", "rgba(192,38,211,.28)", "rgba(14,165,233,.2)"],
     ink: ["#12132b", "#0b0b18"], brand: ["#5b47e0", "#7c3aed", "#c026d3"] },
-  { id: "spatial", name: "Spatial", line: "Apple Vision Pro: frosted glass floating over soft light.",
+  { id: "spatial", name: "Spatial", line: "Apple Vision Pro: a floating frosted sidebar, very round glass cards and pill buttons.",
     bg: "#eceff5", glows: ["rgba(10,132,255,.5)", "rgba(191,90,242,.38)", "rgba(255,176,110,.5)"],
     ink: ["#1c2131", "#0e1118"], brand: ["#0a6cdf", "#5e5ce6", "#a43fd6"] },
-  { id: "aurora", name: "Aurora", line: "Northern lights: colours that slowly flow behind every page.",
+  { id: "aurora", name: "Aurora", line: "Northern lights: a full-colour sidebar, cards with a glowing gradient edge, gradient headings.",
     bg: "#f6f5fb", glows: ["rgba(99,91,255,.6)", "rgba(255,105,180,.55)", "rgba(0,212,255,.55)"],
     ink: ["#16133b", "#0a0a1c"], brand: ["#4f46e5", "#7c3aed", "#c026d3"] },
 ];
 
 const MOODS: (Look & { mood: string })[] = [
-  { id: "rise", name: "Hopeful", mood: "Feeling low", line: "A calm blue night with a warm sunrise rising from below. Quiet now, brighter ahead.",
+  { id: "rise", name: "Hopeful", mood: "Feeling low", line: "Calm paper: a light warm sidebar, borderless cards with soft shadows and gentle type. A sunrise rises from below.",
     bg: "#eef1f8", glows: ["rgba(59,91,219,.5)", "rgba(120,100,220,.3)", "rgba(255,146,72,.7)"],
     ink: ["#141b38", "#0a0e1f"], brand: ["#364fc7", "#4c6ef5", "#d9480f"] },
-  { id: "ignite", name: "Fired up", mood: "Motivated", line: "Fire colours and a stronger pulse, for days you want to get it all done.",
+  { id: "ignite", name: "Fired up", mood: "Motivated", line: "Bold and editorial: square corners, thick outlines, hard shadows and uppercase headings in fire colours.",
     bg: "#fbf6f2", glows: ["rgba(255,94,0,.5)", "rgba(224,49,49,.4)", "rgba(255,190,60,.55)"],
     ink: ["#2a1208", "#140906"], brand: ["#c2255c", "#e03131", "#d9480f"] },
-  { id: "sunshine", name: "Sunshine", mood: "Happy", line: "Sunny yellow, pink and mint that float about. Light and playful.",
+  { id: "sunshine", name: "Sunshine", mood: "Happy", line: "Playful: a sunny sidebar, bubbly round cards, pill buttons and round icons.",
     bg: "#fffaf3", glows: ["rgba(255,196,40,.65)", "rgba(255,105,180,.5)", "rgba(52,211,153,.5)"],
     ink: ["#2a1022", "#150a12"], brand: ["#db2777", "#ea580c", "#c2410c"] },
 ];
@@ -248,23 +248,37 @@ function LookCard({ look, active, onPick, badge }: { look: Look; active: boolean
 function Swatch({ look, badge }: { look: Look; badge?: string }) {
   const [g1, g2, g3] = look.glows;
   const glass = look.id === "spatial";
+  // 0.7.20: each look is a whole design; the small picture shows its sidebar and card shapes too.
+  const lightSide = look.id === "rise" || look.id === "sunshine";
+  const side = look.id === "rise" ? "linear-gradient(180deg,#fffaf1,#fdf1e3)" : look.id === "sunshine" ? "linear-gradient(180deg,#fff6c9,#ffe9a3)"
+    : look.id === "aurora" ? `linear-gradient(165deg, ${look.brand[0]}, ${look.brand[1]} 55%, ${look.brand[2]})`
+      : `linear-gradient(180deg, ${look.ink[0]}, ${look.ink[1]})`;
+  const card = {
+    spatial: "rounded-2xl border border-white/70 bg-white/45 backdrop-blur-md shadow-lg",
+    aurora: "rounded-xl border border-violet-400/70 bg-white/85 shadow-[0_6px_16px_-8px_rgba(124,58,237,.6)]",
+    rise: "rounded-xl bg-white shadow-[0_6px_16px_-8px_rgba(120,70,30,.35)]",
+    ignite: "rounded-none border-2 border-black bg-white shadow-[3px_3px_0_#000]",
+    sunshine: "rounded-2xl border-2 border-pink-300/60 bg-white/90",
+  }[look.id as string] ?? "rounded-lg border border-black/5 bg-white/85";
   return (
     <div className="relative h-36 overflow-hidden rounded-xl border border-border" style={{ background: look.bg }}>
       <div aria-hidden className="absolute -inset-[20%] transition-transform duration-[1600ms] ease-[var(--ease-apple)] group-hover:translate-x-[4%] group-hover:rotate-3 group-hover:scale-110"
         style={{ background: `radial-gradient(60% 60% at 20% 15%, ${g1}, transparent 70%), radial-gradient(55% 55% at 90% 25%, ${g2}, transparent 70%), radial-gradient(70% 55% at 55% 105%, ${g3}, transparent 70%)` }} />
-      <div aria-hidden className="absolute inset-y-0 left-0 flex w-[24%] flex-col gap-1.5 p-2" style={{ background: `linear-gradient(180deg, ${look.ink[0]}, ${look.ink[1]})` }}>
+      <div aria-hidden className={clsx("absolute left-0 flex w-[24%] flex-col gap-1.5 p-2", glass ? "inset-y-2 left-2 rounded-2xl" : "inset-y-0",
+        look.id === "ignite" && "border-r-[3px]")}
+        style={{ background: side, borderColor: look.brand[0] }}>
         <span className="mb-1 size-3 rounded-[4px]" style={{ background: `linear-gradient(135deg, ${look.brand[0]}, ${look.brand[2]})` }} />
         {[0, 1, 2, 3, 4].map((i) => (
-          <span key={i} className="h-1.5 rounded-full" style={{ background: i === 1 ? look.brand[1] : "rgba(255,255,255,.18)", width: i === 1 ? "90%" : `${70 - i * 6}%` }} />
+          <span key={i} className={clsx("h-1.5", look.id === "ignite" ? "rounded-none" : "rounded-full")} style={{ background: i === 1 ? (lightSide ? look.brand[0] : look.id === "aurora" ? "rgba(255,255,255,.85)" : look.brand[1]) : lightSide ? "rgba(0,0,0,.14)" : "rgba(255,255,255,.18)", width: i === 1 ? "90%" : `${70 - i * 6}%` }} />
         ))}
       </div>
       <div aria-hidden className="absolute bottom-3 left-[30%] right-3 top-3 flex flex-col gap-2">
         <span className="h-2.5 w-1/2 rounded-full bg-black/60" />
-        <span className={clsx("flex-1 rounded-lg border p-2", glass ? "border-white/70 bg-white/45 backdrop-blur-md" : "border-black/5 bg-white/85")}>
+        <span className={clsx("flex-1 p-2", card)}>
           <span className="block h-1.5 w-3/4 rounded-full bg-black/15" />
           <span className="mt-1.5 block h-1.5 w-1/2 rounded-full bg-black/10" />
         </span>
-        <span className="h-5 w-16 self-end rounded-md shadow-sm" style={{ background: `linear-gradient(135deg, ${look.brand[0]}, ${look.brand[1]} 52%, ${look.brand[2]})` }} />
+        <span className={clsx("h-5 w-16 self-end shadow-sm", look.id === "ignite" ? "rounded-none shadow-[2px_2px_0_#000]" : glass || look.id === "sunshine" ? "rounded-full" : "rounded-md")} style={{ background: `linear-gradient(135deg, ${look.brand[0]}, ${look.brand[1]} 52%, ${look.brand[2]})` }} />
       </div>
       {badge && (
         <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur">{badge}</span>
