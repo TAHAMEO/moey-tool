@@ -12,6 +12,8 @@ it's why event counts look high relative to word counts.
 
 from __future__ import annotations
 
+import functools
+
 import logging
 import re
 from dataclasses import dataclass, field
@@ -97,10 +99,42 @@ class CaptionStyle:
     #: CLIPFORGE 0.7.15: colour of the clip's power words while they are not being spoken
     #: ("signature" style). None keeps them white.
     emphasis_colour: str | None = None
+    #: CLIPFORGE 0.7.20: "none" | "shadow" | "glow" | "neon" | "lightning" (see FONT_EFFECTS).
+    effect: str = "none"
+    #: Colour of the glow ("glow", "neon", "lightning"); None picks one from the effect.
+    glow_colour: str | None = None
 
     @property
     def font_path(self) -> Path:
         return FONT_DIR / self.font_file
+
+
+#: CLIPFORGE 0.7.20: caption fonts bundled in assets/fonts (all SIL OFL 1.1, Luckiest Guy Apache 2.0):
+#: key -> (family name, file, what it suits).
+FONTS: dict[str, tuple[str, str, str]] = {
+    "anton": ("Anton", "Anton-Regular.ttf", "Tall and bold: the CLIPFORGE Signature look"),
+    "bebas": ("Bebas Neue", "BebasNeue-Regular.ttf", "Tall, clean capitals: news and documentary"),
+    "poppins_black": ("Poppins Black", "Poppins-Black.ttf", "Heavy and round: business and education creators"),
+    "poppins": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", "Friendly and bold: podcasts and vlogs"),
+    "inter": ("Inter", "Inter-Variable.ttf", "Apple-style clean sans: minimal and aesthetic"),
+    "luckiest": ("Luckiest Guy", "LuckiestGuy-Regular.ttf", "Playful cartoon: gaming and high energy"),
+    "bangers": ("Bangers", "Bangers-Regular.ttf", "Comic-book: reactions and funny moments"),
+    "archivo": ("Archivo Black", "ArchivoBlack-Regular.ttf", "Wide and strong: statements and quotes"),
+    "lilita": ("Lilita One", "LilitaOne-Regular.ttf", "Soft and round: lifestyle and kids-friendly"),
+    "righteous": ("Righteous", "Righteous-Regular.ttf", "Retro-futuristic: neon and glow looks"),
+}
+
+#: CLIPFORGE 0.7.20: caption effects. Glow-type effects draw a blurred, coloured copy of each line
+#: under it (a second layer), so the words stay sharp and readable on top.
+FONT_EFFECTS = {
+    "none": "Outline only",
+    "shadow": "Soft drop shadow",
+    "glow": "Soft white glow",
+    "neon": "Neon glow in the highlight colour",
+    "lightning": "Electric blue glow that flickers in with each line",
+}
+#: Glow colour when the style sets none.
+EFFECT_GLOW = {"glow": "#FFFFFF", "lightning": "#38BDF8"}
 
 
 PRESETS: dict[str, CaptionStyle] = {
@@ -397,8 +431,37 @@ def build_ass(
             if margin is not None:
                 for event in events:
                     event.marginv = round(height * margin)
+        if style.effect in ("glow", "neon", "lightning"):
+            _add_glow(subs, events, style, scale)
 
     return subs
+
+
+def _add_glow(subs: pysubs2.SSAFile, events: list[pysubs2.SSAEvent], style: CaptionStyle, scale: float) -> None:
+    """CLIPFORGE 0.7.20: a blurred copy of each caption event under it (layer 0): its fill is
+    transparent and its wide outline is the glow colour, so only the glow shows around the words.
+    "lightning" flickers in on the first event of each line."""
+    colour = style.glow_colour or (style.accent if style.effect == "neon" else EFFECT_GLOW.get(style.effect, "#FFFFFF"))
+    blur = round(10 * scale, 1)
+    for index, event in enumerate(events):
+        name = f"{event.style}Glow"
+        if name not in subs.styles:
+            glow = subs.styles[event.style].copy()
+            glow.primarycolor = hex_to_ass(style.primary, alpha=255)
+            glow.secondarycolor = hex_to_ass(style.primary, alpha=255)
+            glow.outlinecolor = hex_to_ass(colour, alpha=60)
+            glow.outline = style.outline_width * scale + 9 * scale
+            glow.shadow = 0
+            glow.borderstyle = 1
+            subs.styles[name] = glow
+        tags = f"\\blur{blur}"
+        if style.effect == "lightning" and index == 0:
+            tags += "\\3a&HFF&\\t(0,60,\\3a&H20&)\\t(60,110,\\3a&HC0&)\\t(110,170,\\3a&H30&)\\t(170,260,\\3a&H50&)"
+        copy = event.copy()
+        copy.style, copy.layer = name, 0
+        copy.text = "{" + tags + "}" + event.text.replace("{\\r}", "{\\r\\blur" + str(blur) + "}")
+        event.layer = 1
+        subs.events.append(copy)
 
 
 #: Average width of a character as a share of the font size (capitals of the condensed display
@@ -406,12 +469,41 @@ def build_ass(
 _CHAR_WIDTH = {"Anton": 0.47, "Inter": 0.56}
 
 
+@functools.lru_cache(maxsize=32)
+def char_width(font_file: str, caps: bool) -> float | None:
+    """CLIPFORGE 0.7.20: the average advance of a letter as a share of the font size, measured on the
+    bundled font file (capitals, or mixed case), so lines fit with every font."""
+    try:
+        from PIL import ImageFont
+
+        font = ImageFont.truetype(str(FONT_DIR / font_file), 200)
+        sample = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if caps else "the quick brown fox jumps over lazy dog THE"
+        return font.getlength(sample) / len(sample) / 200
+    except Exception:
+        return None
+
+
+@functools.lru_cache(maxsize=32)
+def cap_height(font_file: str) -> float | None:
+    """CLIPFORGE 0.7.20: the height of a capital letter as a share of the font size (Anton 0.86,
+    Poppins 0.71), so a caption keeps the same visible size whichever font is picked."""
+    try:
+        from PIL import ImageFont
+
+        top, bottom = ImageFont.truetype(str(FONT_DIR / font_file), 1000).getbbox("H")[1::2]
+        return (bottom - top) / 1000
+    except Exception:
+        return None
+
+
 def line_chars(style: CaptionStyle, *, width: int, height: int) -> int:
     """CLIPFORGE 0.7.15: how many characters fit on one caption line, the spoken word's pop included."""
     fontsize = height * style.size_ratio
     usable = width - 2 * round(height * 0.03) - 2 * style.outline_width * height / REFERENCE_HEIGHT
     grow = max(100, style.scale_percent) / 100
-    per_char = fontsize * _CHAR_WIDTH.get(style.font, 0.52) * (1.0 if style.all_caps or style.font in _CHAR_WIDTH else 0.95)
+    measured = char_width(style.font_file, style.all_caps) if style.font not in _CHAR_WIDTH else None
+    per_char = fontsize * (measured or _CHAR_WIDTH.get(style.font, 0.52)) * (
+        1.0 if measured or style.all_caps or style.font in _CHAR_WIDTH else 0.95)
     return max(6, int(usable / (per_char * (1 + (grow - 1) / 2))))
 
 
@@ -425,7 +517,7 @@ def _build_ass_style(style: CaptionStyle, *, height: int, scale: float) -> pysub
     ass_style.backcolor = hex_to_ass(style.box_colour, alpha=style.box_alpha)
     ass_style.bold = style.bold
     ass_style.outline = style.outline_width * scale
-    ass_style.shadow = style.shadow * scale
+    ass_style.shadow = (max(style.shadow, 5.0) if style.effect == "shadow" else style.shadow) * scale
     # BorderStyle 3 draws an opaque box using backcolor instead of an outline.
     ass_style.borderstyle = 3 if style.boxed else 1
     ass_style.alignment = pysubs2.Alignment.BOTTOM_CENTER

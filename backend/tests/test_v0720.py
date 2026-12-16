@@ -83,3 +83,51 @@ def test_captions_move_off_on_screen_text_and_hooks_stay_above_captions(tmp_path
     caption_top = render.caption_top_during(subs, 0.0, 1.5, 1920)
     half = subs.styles[hook.style].fontsize * 1.2 / 2 * len(["BORN IN 1978"])
     assert y + half <= caption_top
+
+
+def test_auto_picks_a_style_from_the_clip_and_says_why():
+    from clipforge import styles
+
+    assert styles.resolve("auto", [], text="a b c", duration_s=10, mode="funny").key == "high_energy"
+    money = "The biggest mistake with money in business is pricing. Here are three tips for more clients."
+    assert styles.resolve("auto", [], text=money, duration_s=20).key == "bold_creator"
+    calm = " ".join(["word"] * 30)
+    choice = styles.resolve("auto", [], text=calm, duration_s=20, scores={"energy": 0.3})
+    assert choice.key == "clean_podcast" and "calm" in choice.reason
+    assert styles.resolve("lightning_neon", [], text="x").look["effect"] == "lightning"
+    # an uploaded style is used by its key; the owner's own caption choices win over the style's
+    custom = [{"id": "mine", "name": "Mine", "font": "bebas", "highlight_color": "#FF00AA"}]
+    pick = styles.resolve("custom:mine", custom)
+    assert pick.look == {"font": "bebas", "highlight_color": "#FF00AA"}
+    assert styles.merge_look(pick.look, {"font": "", "effect": "neon", "size": "style"}) == {
+        "font": "bebas", "highlight_color": "#FF00AA", "effect": "neon"}
+
+
+def test_a_broken_style_file_is_refused():
+    from clipforge.services.app_settings import ClipSettings
+
+    with pytest.raises(ValueError):
+        ClipSettings(custom_styles=[{"name": "x", "font": "comic-sans"}])
+    with pytest.raises(ValueError):
+        ClipSettings(custom_styles=[{"name": "x", "highlight_color": "yellow"}])
+    assert ClipSettings(custom_styles=[{"name": "My Look!"}]).custom_styles[0]["id"] == "my_look"
+
+
+def test_caption_look_font_colours_effect_and_glow_layer():
+    from clipforge.media import render
+    from clipforge.vendor.autoclip import captions as vc
+    from clipforge.vendor.autoclip.transcript import Word
+
+    base = vc.PRESETS["signature"]
+    look = render.apply_caption_look(base, {"font": "poppins_black", "highlight_color": "#5ac8fa", "effect": "glow",
+                                            "size": "large", "case": "sentence"})
+    assert look.font == "Poppins Black" and look.accent == "#5AC8FA" and look.effect == "glow" and not look.all_caps
+    assert look.size_ratio > base.size_ratio  # bigger: same visible capitals as Anton, then "large"
+    assert render.apply_caption_look(base, {"font": "nope", "text_color": "red"}) == base
+    words = [Word("we", 0.0, 0.3), Word("made", 0.3, 0.6), Word("money", 0.6, 1.0)]
+    subs = vc.build_ass(words, look, width=1080, height=1920)
+    glow = [e for e in subs.events if e.style.endswith("Glow")]
+    main = [e for e in subs.events if not e.style.endswith("Glow")]
+    assert glow and len(glow) == len(main)
+    assert all(e.layer == 0 and e.text.startswith("{\\blur") for e in glow) and all(e.layer == 1 for e in main)
+    assert subs.styles[glow[0].style].primarycolor.a == 255  # the glow copy has no fill of its own

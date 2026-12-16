@@ -470,6 +470,7 @@ def _render_job(ctx: JobContext) -> dict:
         start, end, rank, hook = clip.start_s, clip.end_s, clip.rank, clip.hook
         # CLIPFORGE 2.0: an editorial timeline (segments in play order) decides the cut.
         timeline = (clip.editorial or {}).get("segments") or None
+        clip_text, clip_mode = clip.transcript_text or clip.hook or "", (clip.editorial or {}).get("mode") or "standard"
         clips_cfg = app_settings.get_section(db, "clips")
         shorts_cfg = app_settings.get_section(db, "shorts")
         platforms = project.request.get("platforms") or app_settings.get_section(db, "publishing").platforms
@@ -523,6 +524,23 @@ def _render_job(ctx: JobContext) -> dict:
     shorts_plan = shorts_stage(words, analyses, start, end, has_video=paths["has_video"], scores=scores, cfg=shorts_cfg,
                                platforms=list(platforms), ab_arm=ab_arm, learned_band=learned_band)
     start, end = shorts_plan["start"], shorts_plan["end"]
+    # 0.7.20: the editing style (look, motion, pacing, progress bar), chosen or picked by Auto.
+    from .. import styles as edit_styles
+
+    style = edit_styles.resolve(options.get("edit_style") or project.request.get("edit_style") or clips_cfg.edit_style,
+                                clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
+                                mode=clip_mode)
+    owner_look = {"font": clips_cfg.caption_font, "text_color": clips_cfg.caption_text_color,
+                  "highlight_color": clips_cfg.caption_highlight_color, "keyword_color": clips_cfg.caption_keyword_color,
+                  "effect": clips_cfg.caption_effect, "size": clips_cfg.caption_size, "case": clips_cfg.caption_case}
+    caption_look = edit_styles.merge_look(style.look, owner_look)
+    spec = style.spec
+    if spec.motion is not None or spec.pacing is not None:
+        visual_cfg = visual_cfg.model_copy(update={
+            **({"motion_effects": spec.motion != "off"} if spec.motion is not None else {}),
+            **({"motion_intensity": spec.motion} if spec.motion not in (None, "off") else {}),
+            **({"pacing": spec.pacing} if spec.pacing is not None else {})})
+    style_caption = (clips_cfg.caption_animation if clips_cfg.caption_animation != "style" else spec.caption_style)
     results = []
     for n, aspect in enumerate(aspects):
         if aspect in done:
@@ -534,9 +552,9 @@ def _render_job(ctx: JobContext) -> dict:
             min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
             remove_hesitations=options.get("remove_filler_words", clips_cfg.remove_filler_words),
             caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
-            or project.request.get("caption_style") or clips_cfg.caption_style,
+            or project.request.get("caption_style") or style_caption or clips_cfg.caption_style,
             burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
-            punch_in=clips_cfg.punch_in_zoom, loudness_lufs=clips_cfg.loudness_lufs,
+            punch_in=clips_cfg.punch_in_zoom if spec.punch_in is None else spec.punch_in, loudness_lufs=clips_cfg.loudness_lufs,
             music=options.get("music_path"), music_db=clips_cfg.music_volume_db,
             watermark=options.get("watermark_path"), watermark_position=brand.watermark_position,
             caption_accent=brand.accent_color, wav=asr_wav, min_piece_s=clips_cfg.min_piece_s, fps=fps,
@@ -553,7 +571,9 @@ def _render_job(ctx: JobContext) -> dict:
         plan.voice_leveling = clips_cfg.voice_leveling
         plan.sharpen_upscale = clips_cfg.sharpen_upscale
         plan.voice_cleanup = clips_cfg.voice_cleanup
-        plan.progress_bar = clips_cfg.progress_bar
+        plan.progress_bar = clips_cfg.progress_bar if spec.progress_bar is None else spec.progress_bar and clips_cfg.progress_bar
+        plan.caption_look, plan.edit_style = caption_look, style.key
+        plan.notes.append(f"editing style: {style.reason}")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])

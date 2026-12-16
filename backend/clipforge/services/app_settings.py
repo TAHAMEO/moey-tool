@@ -7,6 +7,7 @@ disable a safety control.
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -117,6 +118,53 @@ class ClipSettings(_Section):
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
     #: 0.7.15: "signature" is the house style (docs/STYLE_GUIDE.md); a saved choice is kept.
     caption_style: CaptionStyleName = "signature"
+    #: 0.7.20: the editing style (clipforge/styles.py): "auto" picks one per clip; a preset key
+    #: ("signature", "bold_creator", "high_energy", "clean_podcast", "apple_glow", "lightning_neon")
+    #: or "custom:<id>" for an uploaded one.
+    edit_style: str = Field("auto", max_length=80)
+    #: 0.7.20: the owner's own caption look over the style ("style" / "" = the style decides).
+    caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
+                               "word_pop", "highlight"] = "style"
+    caption_font: str = Field("", max_length=40)
+    caption_text_color: str = Field("", max_length=7)
+    caption_highlight_color: str = Field("", max_length=7)
+    caption_keyword_color: str = Field("", max_length=7)
+    caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning"] = "style"
+    caption_size: Literal["style", "small", "medium", "large"] = "style"
+    caption_case: Literal["style", "upper", "sentence"] = "style"
+    #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
+    custom_styles: list[dict] = Field(default_factory=list, max_length=30)
+
+    @field_validator("caption_font")
+    @classmethod
+    def _font(cls, value: str) -> str:
+        from ..vendor.autoclip.captions import FONTS
+
+        if value and value not in FONTS:
+            raise ValueError(f"caption_font must be one of {', '.join(FONTS)} (or empty for the style's font)")
+        return value
+
+    @field_validator("caption_text_color", "caption_highlight_color", "caption_keyword_color")
+    @classmethod
+    def _colour(cls, value: str) -> str:
+        if value and not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+            raise ValueError("colours are written like #FFE500 (or empty for the style's colour)")
+        return value.upper()
+
+    @field_validator("custom_styles")
+    @classmethod
+    def _styles(cls, value: list[dict]) -> list[dict]:
+        from ..styles import StyleSpec, slug
+
+        out, seen = [], set()
+        for raw in value:
+            spec = StyleSpec(**raw)
+            spec.id = spec.id or slug(spec.name)
+            if spec.id in seen:
+                raise ValueError(f"two styles share the id {spec.id!r}")
+            seen.add(spec.id)
+            out.append(spec.model_dump(exclude_none=True))
+        return out
     #: 0.7.15: move a caption line off the speaker's face (below the chin, or above the head).
     caption_face_aware: bool = True
     #: 0.7.15: when the source already has subtitles in the picture, frame the Short above them.

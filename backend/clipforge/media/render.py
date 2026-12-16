@@ -85,6 +85,11 @@ class EditPlan:
     voice_cleanup: bool = True
     #: 0.7.15: a thin bar that fills as the clip plays (clips.progress_bar).
     progress_bar: bool = False
+    #: 0.7.20: the caption look chosen by the editing style and the owner (font key, text_color,
+    #: highlight_color, keyword_color, effect, size, case); see apply_caption_look.
+    caption_look: dict = field(default_factory=dict)
+    #: 0.7.20: the editing style used (styles.resolve), for the clip's details.
+    edit_style: str = ""
     #: 0.7.15: leave "um"/"uh" out of the captions (they are often too short to cut cleanly from the
     #: audio); set with clips.remove_filler_words.
     caption_hide_hesitations: bool = False
@@ -1013,18 +1018,20 @@ def wrap_hook(text: str, max_lines: int = 3) -> list[str]:
 
 
 def add_text_hook(ass_path: Path, text: str, seconds: float, *, width: int, height: int, accent: str,
-                  y_ratio: float = 0.42) -> Path:
+                  y_ratio: float = 0.42, font: str = "") -> Path:
     """Add the frame-one text hook to the clip's .ass file (created if captions are off): big,
     white on a heavy black outline, centred in the middle third, visible from the very first frame."""
     # One or two words are the thumbnail on Shorts: much bigger than a sentence-long hook.
     size = 0.11 if len(text.split()) <= 2 else 0.075
     return add_overlay_text(ass_path, text, 0.0, seconds, width=width, height=height, accent=accent, y_ratio=y_ratio,
-                            max_size_ratio=size)
+                            max_size_ratio=size, font=font)
 
 
 def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, *, width: int, height: int,
-                     accent: str, y_ratio: float = 0.42, fade_in_ms: int = 0, max_size_ratio: float = 0.075) -> Path:
-    """Bold on-screen text (text hook, re-hook) in the middle third, above the caption zone."""
+                     accent: str, y_ratio: float = 0.42, fade_in_ms: int = 0, max_size_ratio: float = 0.075,
+                     font: str = "") -> Path:
+    """Bold on-screen text (text hook, re-hook) in the middle third, above the caption zone. ``font``
+    (0.7.20): a vendor.autoclip.captions.FONTS key, so the hook matches the editing style's captions."""
     import pysubs2
 
     subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path.exists() else pysubs2.SSAFile()
@@ -1033,10 +1040,13 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     style = pysubs2.SSAStyle()
     from .speech import font_for
 
-    style.fontname = (font_for(text) or ("Anton", ""))[0]
+    family, file = vcaptions.FONTS.get(font, ("Anton", "Anton-Regular.ttf", ""))[:2]
+    script = font_for(text)
+    style.fontname = script[0] if script else family
     longest = max(len(line) for line in lines)
-    # Anton capitals are about half an em wide: fit the longest line into 86 % of the width.
-    style.fontsize = round(min(height * max_size_ratio, width * 0.86 / (longest * 0.5)))
+    # Fit the longest line into 86 % of the width (Anton capitals are about half an em wide).
+    per_char = 0.5 if script or family == "Anton" else (vcaptions.char_width(file, True) or 0.6)
+    style.fontsize = round(min(height * max_size_ratio, width * 0.86 / (longest * per_char)))
     style.primarycolor = vcaptions.hex_to_ass("#FFFFFF")
     style.secondarycolor = vcaptions.hex_to_ass(accent)
     style.outlinecolor = vcaptions.hex_to_ass("#000000")
@@ -1096,6 +1106,43 @@ def set_rtl(ass_path: Path) -> None:
     subs.save(str(ass_path), encoding="utf-8")
 
 
+#: Caption size choices, as a factor of the style's own size.
+CAPTION_SIZES = {"small": 0.85, "medium": 1.0, "large": 1.15}
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+def apply_caption_look(style: vcaptions.CaptionStyle, look: dict | None) -> vcaptions.CaptionStyle:
+    """0.7.20: the owner's / the editing style's caption choices over a preset: font, colours of the
+    text, of the spoken word and of the key words, effect (shadow, glow, neon, lightning), size and
+    letter case. Unknown or empty values keep the preset's own."""
+    if not look:
+        return style
+    changes: dict = {}
+    font = vcaptions.FONTS.get(str(look.get("font") or ""))
+    size = style.size_ratio
+    if font and font[1] != style.font_file:
+        changes.update(font=font[0], font_file=font[1])
+        # the same visible capital height as the preset's own font (fonts differ a lot: Anton's
+        # capitals are 0.86 of the size, Poppins' 0.71), at most 25 % larger
+        old_cap, new_cap = vcaptions.cap_height(style.font_file), vcaptions.cap_height(font[1])
+        if old_cap and new_cap:
+            size = round(size * min(1.25, old_cap / new_cap), 4)
+    for key, attr in (("text_color", "primary"), ("highlight_color", "accent"), ("keyword_color", "emphasis_colour"),
+                      ("glow_color", "glow_colour")):
+        value = str(look.get(key) or "")
+        if _HEX.fullmatch(value) and (attr != "accent" or style.accent):
+            changes[attr] = value.upper()
+    if look.get("effect") in vcaptions.FONT_EFFECTS:
+        changes["effect"] = look["effect"]
+    if look.get("size") in CAPTION_SIZES:
+        size = round(size * CAPTION_SIZES[look["size"]], 4)
+    if size != style.size_ratio:
+        changes["size_ratio"] = size
+    if look.get("case") in ("upper", "sentence"):
+        changes["all_caps"] = look["case"] == "upper"
+    return dataclasses.replace(style, **changes) if changes else style
+
+
 def caption_style_for(plan: EditPlan, text: str = "") -> vcaptions.CaptionStyle:
     """The preset caption style, with the brand accent colour on the highlighted word. Hindi
     (Devanagari) and Urdu (Arabic script) captions switch to a bundled Noto font that has their
@@ -1105,6 +1152,7 @@ def caption_style_for(plan: EditPlan, text: str = "") -> vcaptions.CaptionStyle:
     style = vcaptions.get_style(plan.caption_style)
     if plan.caption_accent and style.accent:  # presets without a highlight stay plain
         style = dataclasses.replace(style, accent=plan.caption_accent)
+    style = apply_caption_look(style, plan.caption_look)
     script_font = font_for(text) if text else None
     if script_font:
         style = dataclasses.replace(style, font=script_font[0], font_file=script_font[1], all_caps=False)
@@ -1165,12 +1213,12 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if plan.hook_text:
         ass_path = add_text_hook(ass_path or workspace / "captions.ass", plan.hook_text, plan.hook_text_s,
                                  width=out_w, height=out_h, accent=plan.caption_accent or "#FFE500",
-                                 y_ratio=plan.hook_text_y)
+                                 y_ratio=plan.hook_text_y, font=str(plan.caption_look.get("font") or ""))
     for overlay in plan.overlays:
         ass_path = add_overlay_text(ass_path or workspace / "captions.ass", overlay["text"], overlay["start"],
                                     overlay["seconds"], width=out_w, height=out_h,
                                     accent=plan.caption_accent or "#FFE500", y_ratio=overlay.get("y", 0.42),
-                                    fade_in_ms=120)
+                                    fade_in_ms=120, font=str(plan.caption_look.get("font") or ""))
     if ass_path is not None:
         cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass_path, vcaptions.FONT_DIR)
     pieces = _pieces(plan, path)

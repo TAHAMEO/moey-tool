@@ -1,0 +1,201 @@
+"""Editing styles (0.7.20): one click sets how a Short looks and moves.
+
+A style bundles what video editors change together for a kind of Short: the caption animation,
+font, colours and effect, the zooms and pacing, the progress bar. They are drawn from what is
+common in Shorts now (see docs/STYLE_GUIDE.md):
+
+* **Signature**: the CLIPFORGE house look (bold one-line captions, spoken word in yellow).
+* **Bold Creator**: heavy rounded capitals, yellow and green key words, a punch-in every few
+  seconds: the business / education creator look.
+* **High Energy**: playful cartoon font popping in word by word, strong zooms and fast pacing:
+  gaming, challenges, reactions.
+* **Clean Podcast**: calm sentence-case captions with a soft shadow, subtle zooms only:
+  interviews and podcasts.
+* **Apple Glow**: Apple-style clean font with a soft white glow and gentle push-ins: minimal,
+  aesthetic, tech.
+* **Lightning Neon**: retro-futuristic font with an electric blue glow that flickers in: hype,
+  tech, night-time energy.
+
+``auto`` looks at each clip (how fast and how loud it is spoken, whether it is funny, a
+conversation, or about money and how-to) and picks one of them; the reason is kept on the clip.
+Owners can also upload their own style (a JSON file with the same fields, see ``StyleSpec``).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from .vendor.autoclip import captions as vcaptions
+
+Intensity = Literal["subtle", "normal", "strong"]
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+class StyleSpec(BaseModel):
+    """One editing style. Every field except ``name`` is optional: what is left out keeps the
+    owner's settings. Also the format of an uploaded style file."""
+
+    id: str = Field("", max_length=60)
+    name: str = Field(..., min_length=1, max_length=60)
+    description: str = Field("", max_length=300)
+    caption_style: str | None = None
+    font: str | None = None
+    text_color: str | None = None
+    highlight_color: str | None = None
+    keyword_color: str | None = None
+    glow_color: str | None = None
+    effect: str | None = None
+    size: Literal["small", "medium", "large"] | None = None
+    case: Literal["upper", "sentence"] | None = None
+    punch_in: bool | None = None
+    motion: Intensity | Literal["off"] | None = None
+    pacing: bool | None = None
+    progress_bar: bool | None = None
+
+    @field_validator("caption_style")
+    @classmethod
+    def _known_style(cls, value: str | None) -> str | None:
+        if value is not None and value not in vcaptions.PRESETS:
+            raise ValueError(f"caption_style must be one of {', '.join(vcaptions.PRESETS)}")
+        return value
+
+    @field_validator("font")
+    @classmethod
+    def _known_font(cls, value: str | None) -> str | None:
+        if value is not None and value not in vcaptions.FONTS:
+            raise ValueError(f"font must be one of {', '.join(vcaptions.FONTS)}")
+        return value
+
+    @field_validator("effect")
+    @classmethod
+    def _known_effect(cls, value: str | None) -> str | None:
+        if value is not None and value not in vcaptions.FONT_EFFECTS:
+            raise ValueError(f"effect must be one of {', '.join(vcaptions.FONT_EFFECTS)}")
+        return value
+
+    @field_validator("text_color", "highlight_color", "keyword_color", "glow_color")
+    @classmethod
+    def _hex(cls, value: str | None) -> str | None:
+        if value is not None and not _HEX.fullmatch(value):
+            raise ValueError("colours are written like #FFE500")
+        return value.upper() if value else value
+
+
+PRESETS: dict[str, StyleSpec] = {
+    "signature": StyleSpec(
+        id="signature", name="Signature",
+        description="The CLIPFORGE look: one bold line at a time, the spoken word pops in yellow, key words in green.",
+        caption_style="signature", font="anton", effect="none", case="upper",
+        punch_in=True, motion="off", pacing=False, progress_bar=True),
+    "bold_creator": StyleSpec(
+        id="bold_creator", name="Bold Creator",
+        description="Heavy rounded capitals, yellow spoken word, green key words, a punch-in every few seconds. "
+                    "Business, money and education creators.",
+        caption_style="signature", font="poppins_black", highlight_color="#FFE500", keyword_color="#22C55E",
+        effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True),
+    "high_energy": StyleSpec(
+        id="high_energy", name="High Energy",
+        description="Playful cartoon font, words pop in one by one, strong zooms and fast pacing. "
+                    "Gaming, challenges and reactions.",
+        caption_style="word_pop", font="luckiest", highlight_color="#FFE500", keyword_color="#FF3B30",
+        effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True),
+    "clean_podcast": StyleSpec(
+        id="clean_podcast", name="Clean Podcast",
+        description="Calm sentence-case captions with a soft shadow; the spoken word in warm yellow; subtle zooms only. "
+                    "Interviews and podcasts.",
+        caption_style="signature", font="poppins", text_color="#FFFFFF", highlight_color="#FFD60A",
+        keyword_color="#FFD60A", effect="shadow", size="medium", case="sentence", punch_in=True, motion="subtle",
+        pacing=False, progress_bar=False),
+    "apple_glow": StyleSpec(
+        id="apple_glow", name="Apple Glow",
+        description="Apple-style clean font with a soft white glow; the spoken word in sky blue; gentle push-ins. "
+                    "Minimal, aesthetic and tech.",
+        caption_style="signature", font="inter", text_color="#FFFFFF", highlight_color="#5AC8FA",
+        keyword_color="#FFD60A", effect="glow", size="medium", case="sentence", punch_in=True, motion="subtle",
+        pacing=False, progress_bar=True),
+    "lightning_neon": StyleSpec(
+        id="lightning_neon", name="Lightning Neon",
+        description="Retro-futuristic font with an electric blue glow that flickers in with each line. "
+                    "Hype, tech and night-time energy.",
+        caption_style="signature", font="righteous", text_color="#FFFFFF", highlight_color="#38BDF8",
+        keyword_color="#F472B6", effect="lightning", size="medium", case="upper", punch_in=True, motion="normal",
+        pacing=True, progress_bar=True),
+}
+
+#: Words that mark a money / how-to / education clip (the Bold Creator look).
+_CREATOR_WORDS = re.compile(r"\b(money|business|sales?|clients?|income|profit|revenue|marketing|tips?|steps?|"
+                            r"mistakes?|strategy|how to|secret|framework|invest\w*|million|\$\d)", re.IGNORECASE)
+_TECH_WORDS = re.compile(r"\b(ai|app|iphone|apple|tech|software|code|design|setup|productivity|aesthetic)\b",
+                         re.IGNORECASE)
+
+
+@dataclass
+class StyleChoice:
+    """The style a clip is made with: its spec, and why it was chosen."""
+
+    key: str
+    spec: StyleSpec
+    reason: str
+    look: dict = field(default_factory=dict)
+
+
+def all_styles(custom: list[dict] | None = None) -> dict[str, StyleSpec]:
+    """The built-in styles, then the owner's uploaded ones (keys ``custom:<id>``)."""
+    styles = dict(PRESETS)
+    for raw in custom or []:
+        try:
+            spec = StyleSpec(**raw)
+        except Exception:  # noqa: BLE001, S112 - a broken saved style is skipped, never fatal
+            continue
+        styles[f"custom:{spec.id or slug(spec.name)}"] = spec
+    return styles
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:40] or "style"
+
+
+def auto_pick(text: str, *, duration_s: float, scores: dict | None = None, mode: str = "standard",
+              speakers: int = 1) -> tuple[str, str]:
+    """The style for a clip when the owner chose Auto, and why. Rules (in order): a funny moment or
+    fast, excited speech -> High Energy; money / how-to / education talk -> Bold Creator; a
+    conversation or calm, slow speech -> Clean Podcast; tech or design talk -> Apple Glow; else the
+    Signature look."""
+    scores = scores or {}
+    words = len(text.split())
+    rate = words / max(1.0, duration_s)
+    energy = float(scores.get("energy", scores.get("emotion", 0.5)) or 0.5)
+    if mode == "funny" or (rate >= 3.3 and energy >= 0.6):
+        return "high_energy", f"fast, lively speech ({rate:.1f} words/s)" if mode != "funny" else "a funny moment"
+    if len(_CREATOR_WORDS.findall(text)) >= 2:
+        return "bold_creator", "money, business or how-to talk"
+    if speakers >= 2 or (rate <= 2.2 and energy < 0.5):
+        return "clean_podcast", "a conversation" if speakers >= 2 else f"calm, unhurried speech ({rate:.1f} words/s)"
+    if len(_TECH_WORDS.findall(text)) >= 2:
+        return "apple_glow", "tech or design talk"
+    return "signature", "a typical talking clip"
+
+
+def resolve(choice: str, custom: list[dict] | None, *, text: str = "", duration_s: float = 30.0,
+            scores: dict | None = None, mode: str = "standard", speakers: int = 1) -> StyleChoice:
+    """The style a clip is made with (``choice`` is "auto", a preset key or "custom:<id>")."""
+    styles = all_styles(custom)
+    if choice == "auto" or choice not in styles:
+        key, why = auto_pick(text, duration_s=duration_s, scores=scores, mode=mode, speakers=speakers)
+        reason = f"Auto: {styles[key].name} for {why}" if choice == "auto" else f"{styles[key].name} (style {choice!r} not found)"
+    else:
+        key, reason = choice, f"{styles[choice].name} (chosen in Settings)"
+    spec = styles[key]
+    look = {k: v for k, v in {"font": spec.font, "text_color": spec.text_color, "highlight_color": spec.highlight_color,
+                              "keyword_color": spec.keyword_color, "glow_color": spec.glow_color, "effect": spec.effect,
+                              "size": spec.size, "case": spec.case}.items() if v}
+    return StyleChoice(key=key, spec=spec, reason=reason, look=look)
+
+
+def merge_look(style_look: dict, owner: dict) -> dict:
+    """The owner's own caption choices (Settings > Captions) win over the style's."""
+    return {**style_look, **{k: v for k, v in owner.items() if v not in (None, "", "style")}}

@@ -28,6 +28,42 @@ def get_settings_all(db: Session = Depends(get_db, scope="function"), _: Princip
     return app_settings.get_all(db)
 
 
+@router.get("/settings/styles")
+def editing_styles(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """0.7.20: the editing styles (built-in and uploaded), caption fonts, effects and animations, for
+    Settings > Video editing; plus a template for a style file."""
+    from ... import styles
+    from ...media.caption_styles import STYLE_NAMES
+    from ...vendor.autoclip import captions as vcaptions
+
+    clips = app_settings.get_section(db, "clips")
+    return {
+        "styles": [{"key": key, "builtin": not key.startswith("custom:"), **spec.model_dump(exclude_none=True)}
+                   for key, spec in styles.all_styles(clips.custom_styles).items()],
+        "fonts": [{"key": key, "family": family, "file": file, "description": note}
+                  for key, (family, file, note) in vcaptions.FONTS.items()],
+        "effects": [{"key": key, "label": label} for key, label in vcaptions.FONT_EFFECTS.items()],
+        "animations": [{"key": key, "label": label} for key, label in STYLE_NAMES.items()],
+        "template": styles.StyleSpec(name="My style", description="What this style is for",
+                                     **{k: v for k, v in styles.PRESETS["bold_creator"].model_dump().items()
+                                        if k not in ("id", "name", "description")}).model_dump(exclude_none=True),
+    }
+
+
+@router.get("/settings/styles/fonts/{file}")
+def style_font(file: str, _: Principal = Depends(viewer)):
+    """A bundled caption font (for the style previews in Settings)."""
+    from fastapi.responses import FileResponse
+
+    from ...vendor.autoclip import captions as vcaptions
+
+    files = {f for _, f, _ in vcaptions.FONTS.values()}
+    if file not in files:
+        raise HTTPException(404, {"code": "not_found", "message": "No such font."})
+    return FileResponse(vcaptions.FONT_DIR / file, media_type="font/ttf",
+                        headers={"Cache-Control": "public, max-age=604800"})
+
+
 @router.get("/settings/hardware")
 def hardware_status(_: Principal = Depends(viewer)) -> dict:
     """What encodes Shorts and recognises speech on this PC: the graphics card or the processor, and why."""
