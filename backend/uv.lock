@@ -303,7 +303,7 @@ wheels = [
 
 [[package]]
 name = "clipforge"
-version = "0.7.15"
+version = "0.7.20"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

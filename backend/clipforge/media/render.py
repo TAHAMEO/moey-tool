@@ -1301,6 +1301,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "overlays": plan.overlays,
         "zoom_windows": plan.zoom_windows,
         "power_words": power_words,
+        "edit_style": plan.edit_style,
+        "edit_style_reason": next((n.removeprefix("editing style: ") for n in plan.notes if n.startswith("editing style: ")), ""),
         "motion": plan.motion,
         "layout": split_layout(plan),
         "broll": [{k: v for k, v in b.items() if k != "path"} for b in plan.broll],

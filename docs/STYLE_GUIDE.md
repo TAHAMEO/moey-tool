@@ -5,6 +5,33 @@ guides and analyses of short-form clips (OpusClip's caption and 13.5M-clip studi
 Submagic, Riverside, Reap's safe-zone guide, CapCut's hook guides). Every point below is a
 setting, so a creator can turn it off or choose another caption style.
 
+## Editing styles (0.7.20)
+
+Settings > Video editing > Editing style. A style sets the captions (animation, font, colours,
+effect, size, letter case), the zooms and pacing, and the progress bar in one click.
+
+| Style | Looks like | Motion | For |
+|---|---|---|---|
+| Auto (default) | Picks one of the styles below for each clip and says why on the clip | — | Everything |
+| Signature | Anton, one bold line, spoken word yellow, key words green | punch-in on cuts | Talking clips |
+| Bold Creator | Poppins Black capitals, yellow / green, soft shadow | normal zooms, fast pacing | Business, money, how-to |
+| High Energy | Luckiest Guy, words pop in one by one, large | strong zooms, fast pacing | Gaming, challenges, reactions |
+| Clean Podcast | Poppins ExtraBold, sentence case, warm yellow, soft shadow | subtle zooms, no progress bar | Interviews, podcasts |
+| Apple Glow | Inter (Apple-style), sentence case, soft white glow, sky-blue spoken word | subtle zooms | Minimal, aesthetic, tech |
+| Lightning Neon | Righteous, electric-blue glow that flickers in with each line | normal zooms, fast pacing | Hype, tech, night |
+
+Auto's rules: a funny moment or fast, lively speech → High Energy; money / business / how-to talk →
+Bold Creator; a conversation or calm, slow speech → Clean Podcast; tech or design talk → Apple Glow;
+otherwise Signature. *Add style* takes a small JSON file with the same fields (*Download a style file
+to edit* gives an example); a wrong font, colour or effect is refused with the reason.
+
+**Captions** (Settings > Video editing > Captions) change any part of the style: 10 bundled fonts
+(Anton, Bebas Neue, Poppins Black, Poppins ExtraBold, Inter, Luckiest Guy, Bangers, Archivo Black,
+Lilita One, Righteous; all open licences), the text / spoken-word / key-word colours, the effect
+(outline, soft shadow, soft glow, neon glow, lightning), size and letter case. A font change keeps the
+same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
+words stay sharp. The text hook uses the same font as the captions.
+
 ## Captions
 
 | Rule | What CLIPFORGE does | Setting |
@@ -14,6 +41,7 @@ setting, so a creator can turn it off or choose another caption style.
 | Follow the voice | The word being spoken turns yellow (#FFE500) and grows a little (112%) | (part of the style) |
 | Colour only what matters | At most one word per line is green (#3CF07A), and only when it clearly carries the line: a number, a strong emotion, the topic word, a rare word | (part of the style) |
 | New line = small motion | Each line pops in (88% → 100% in 90 ms) with a 60 ms fade | (part of the style) |
+| Never on text already in the picture | A name strip, title or channel name that stays on screen is found, and the caption line moves to the nearest free place; a text hook always sits above the caption line shown with it | (with Keep captions off faces) |
 | Never on a face | Captions sit at about 74% of the height; when a face is there they move below the chin, or above the head | Keep captions off faces |
 | Platform safe zone | Never in the bottom 20% (buttons, description) or the top 12% | (automatic) |
 | One set of captions | Subtitles already burned into the source are framed out; on a "text on black" card that already shows the words, CLIPFORGE adds no captions | Hide subtitles that are already in the video |

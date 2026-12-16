@@ -1,6 +1,6 @@
 {
   "name": "clipforge-frontend",
-  "version": "0.7.15",
+  "version": "0.7.20",
   "private": true,
   "scripts": {
     "dev": "next dev --port 3000",

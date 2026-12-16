@@ -145,6 +145,15 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   enlarged after cropping. *Motion effects* with *Pacing* add about 30 % to the render time.
   *Clean up the voice* reduces steady noise (hiss, hum, air conditioning), not music or other voices.
 
+- **0.7.20 styles and on-screen text have limits.** *Auto* picks a style from simple signals (speech
+  speed and energy, words about money or tech, a funny moment); it can pick a calmer or livelier style
+  than you would, and you can always choose one yourself. On-screen text is found when it stays put
+  through the clip (a name strip, a title); text that moves or changes (a scrolling ticker, a slide
+  show) is not, and a caption may still cover it. Looks (Customize theme) change the app's design
+  through its shared parts (sidebar, cards, buttons, fields, headings); a few small elements keep
+  their original shape. A clip whose render failed now says so with the reason and a *Try again*
+  button; the cause itself (memory, a damaged source) still has to be fixed or retried.
+
 - **0.7.0 speed-ups apply only when they are safe.** *Keep the original picture* only works for H.264
   videos up to 1080p with a steady frame rate (most YouTube and phone videos); HEVC, VP9, AV1, 4K,
   10-bit and variable-frame-rate videos are encoded as before. *Smooth camera* applies to single-crop

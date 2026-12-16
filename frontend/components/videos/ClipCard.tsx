@@ -129,6 +129,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
               </Badge>
               {render.edits.removed_silence_s ? <Badge>{render.edits.removed_silence_s.toFixed(1)}s dead air removed</Badge> : null}
               {render.edits.crop_strategies?.includes("track") && <Badge>Face-tracked framing</Badge>}
+              {render.edits.edit_style_reason && <Badge tone="primary">Style: {render.edits.edit_style_reason}</Badge>}
             </div>
           )}
 

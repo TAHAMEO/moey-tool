@@ -101,6 +101,8 @@ export type Render = {
   subtitles: { passed?: boolean; issues?: { type: string; detail: string }[]; review_words?: { word: string; reason: string; time: number }[]; max_cps?: number; misspelled?: string[]; language?: string };
   edits: {
     removed_silence_s?: number; crop_strategies?: string[]; punch_in_cuts?: number; notes?: string[];
+    /** 0.7.20: the editing style used, and why (Auto's reason). */
+    edit_style?: string; edit_style_reason?: string;
     motion?: { kind: string; start: number; end: number; scale: number; reason: string }[];
     layout?: { kind: string; reason?: string; coverage?: number } | null;
     broll?: { start: number; end: number; title: string; reason: string; match: number }[];

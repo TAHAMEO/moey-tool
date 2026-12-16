@@ -13,7 +13,8 @@ anywhere in CLIPFORGE.
 | FFmpeg (system package in the Docker image) | GPL-2.0-or-later (Ubuntu builds with `--enable-gpl`, libx264) | Run as a separate program, not linked. If you **distribute** the Docker image, you must also offer the corresponding source of the GPL packages it contains — Ubuntu publishes them (`apt-get source ffmpeg x264`) |
 | psycopg 3 | LGPL-3.0 | Used unmodified as a separately installed, replaceable library |
 | sharp / libvips (Next.js image optimisation) | Apache-2.0 / LGPL-3.0-or-later | Prebuilt, dynamically loaded library, unmodified |
-| Fonts Anton and Inter (`backend/clipforge/assets/fonts/`) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
+| Fonts Anton, Inter, Bebas Neue, Poppins, Bangers, Archivo Black, Lilita One, Righteous (`backend/clipforge/assets/fonts/`) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
+| Font Luckiest Guy (`backend/clipforge/assets/fonts/`) | Apache License 2.0 | Licence text in `LuckiestGuy-LICENSE.txt` |
 | caniuse-lite (browser data used by Next.js) | CC-BY-4.0 | Attribution: Alexis Deveria and contributors, caniuse.com |
 | Test image `backend/tests/fixtures/astronaut.jpg` | Public domain (NASA) | See `backend/tests/fixtures/NOTICE.md` |
 
@@ -28,6 +29,13 @@ libass caption builder.
 
 - Anton — Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont), OFL-1.1
 - Inter — Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter), OFL-1.1
+- Bebas Neue — Copyright © 2010 by Dharma Type, OFL-1.1
+- Poppins — Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins), OFL-1.1
+- Bangers — Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers), OFL-1.1
+- Archivo Black — Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack), OFL-1.1
+- Lilita One — Copyright (c) 2011 Juan Montoreano, OFL-1.1
+- Righteous — Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI), OFL-1.1
+- Luckiest Guy — by Astigmatic, Apache License 2.0 (from Google Fonts)
   (also used in the web app via `@fontsource-variable/inter`)
 
 ## Services and programs used at runtime

@@ -153,7 +153,8 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                             "edits": {k: (r.edit_decisions or {}).get(k) for k in ("removed_silence_s", "crop_strategies",
                                                                                    "punch_in_cuts", "notes", "kept_intervals",
                                                                                    "motion", "layout", "broll", "visual",
-                                                                                   "caption_style")}})
+                                                                                   "caption_style", "edit_style",
+                                                                                   "edit_style_reason")}})
         packages = []
         for pkg in db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip.id)).scalars():
             pubs = []
