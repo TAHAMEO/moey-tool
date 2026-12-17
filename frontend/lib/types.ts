@@ -190,6 +190,7 @@ export type Clip = {
   /** The owner's verdict: 1 = 👍, -1 = 👎, null = not rated. */
   rating?: number | null;
   rating_reason?: string | null;
+  adjust?: ClipAdjust;
 };
 
 export type EditorialSegment = {
@@ -386,7 +387,7 @@ export type ClipSettings = {
   caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
   custom_styles?: EditStyle[]; color_boost?: boolean;
   sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
-  keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off";
+  keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; explainer_cards?: "auto" | "on" | "off"; focus_blur?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off";
   animation_kinds?: ("counter" | "check" | "cross" | "arrow_up" | "arrow_down" | "step" | "burst")[]; text_behind?: "auto" | "on" | "off"; bottom_blur?: "auto" | "on" | "off";
   bottom_fade?: "auto" | "on" | "off"; behind_text_color?: string;
 };
@@ -630,4 +631,12 @@ export type DayReport = {
   upcoming: { title: string; platform: string; platform_name: string; at: string; project_id: string }[];
   automation: { enabled: boolean; runs: number; picked: { title: string; topic: string; rights: string; project_id: string | null }[];
     notes: string[]; failed: { at: string; why: string }[] };
+};
+
+/** 0.7.40: one clip's own editing over the project's ("Adjust" on the clip). */
+export type ClipAdjust = {
+  edit_style?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
+  text_behind?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off"; keyword_icons?: "auto" | "on" | "off";
+  explainer_cards?: "auto" | "on" | "off"; sound_effects?: "auto" | "full" | "soft" | "transitions" | "off";
+  transitions?: "auto" | "off" | "flash" | "dip" | "blur"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";
 };

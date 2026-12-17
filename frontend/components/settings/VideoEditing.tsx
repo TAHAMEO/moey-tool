@@ -506,6 +506,13 @@ export function AnimationsSection({ settings, save, editable }: SectionProps) {
             { value: "auto", label: "Auto (up to 3)" }, { value: "more", label: "More (up to 6)" }, { value: "off", label: "Off" }]} />
         </Field>
       </Row>
+      <Row>
+        <Field label="Explainer cards (generated B-roll)" hint="a 2-second cut-away: the frame blurs, a big icon of what is said pops in with the word; the voice keeps playing">
+          <Select value={c.explainer_cards ?? "auto"} onChange={(v) => set({ explainer_cards: v as ClipSettings["explainer_cards"] })} options={[
+            { value: "auto", label: "Auto — when the editing style uses them (Bold Creator, Documentary, Podcast Cinema …)" },
+            { value: "on", label: "Always — up to two a clip" }, { value: "off", label: "Off" }]} />
+        </Field>
+      </Row>
       {mode !== "off" && (
         <Row>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

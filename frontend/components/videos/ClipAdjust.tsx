@@ -1,0 +1,73 @@
+"use client";
+
+import { RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { useToast } from "@/components/toast";
+import { Button, Field, Input, Select } from "@/components/ui";
+import { api } from "@/lib/api";
+import { useResource } from "@/lib/hooks";
+import type { Clip, ClipAdjust, StyleCatalog } from "@/lib/types";
+
+const ONOFF = [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" }, { value: "on", label: "On" }, { value: "off", label: "Off" }];
+
+/** 0.7.40: Adjust one clip: its bounds, editing style and add-ons, then make it again. The other clips keep theirs. */
+export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => void }) {
+  const toast = useToast();
+  const { data: catalog } = useResource<StyleCatalog>("/settings/styles");
+  const [start, setStart] = useState(clip.start_s.toFixed(1));
+  const [end, setEnd] = useState(clip.end_s.toFixed(1));
+  const [adj, setAdj] = useState<ClipAdjust>(clip.adjust ?? {});
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<ClipAdjust>) => setAdj({ ...adj, ...patch });
+  const pick = <K extends keyof ClipAdjust>(key: K, label: string, options: { value: string; label: string }[]) => (
+    <Field label={label}>
+      <Select value={(adj[key] as string) ?? ""} onChange={(v) => set({ [key]: (v || undefined) as ClipAdjust[K] })} options={options} />
+    </Field>
+  );
+
+  async function save() {
+    setBusy(true);
+    try {
+      const adjust = Object.fromEntries(Object.entries({
+        edit_style: null, camera_moves: null, focus_blur: null, text_behind: null, animations: null, keyword_icons: null,
+        explainer_cards: null, sound_effects: null, transitions: null, bottom_blur: null, bottom_fade: null, ...adj,
+      }).map(([k, v]) => [k, v ?? null]));
+      await api(`/clips/${clip.id}`, { method: "PATCH", body: { start_s: Number(start), end_s: Number(end), adjust } });
+      toast("success", "Making this clip again with your changes.");
+      onDone();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not update the clip");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 space-y-4 rounded-xl border border-border p-4">
+      <p className="text-[12px] text-muted">Only this clip changes; the others keep their look. Empty = as the project.</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label="Start (s)"><Input inputMode="decimal" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
+        <Field label="End (s)"><Input inputMode="decimal" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
+        <Field label="Editing style">
+          <Select value={adj.edit_style ?? ""} onChange={(v) => set({ edit_style: v || undefined })} options={[
+            { value: "", label: "As the project" }, { value: "auto", label: "Auto — picked for this clip" },
+            ...(catalog?.styles ?? []).map((s) => ({ value: s.key ?? s.id ?? s.name, label: s.name }))]} />
+        </Field>
+        {pick("camera_moves", "Camera", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
+          { value: "podcast", label: "Podcast drift" }, { value: "still", label: "Still" }])}
+        {pick("focus_blur", "Focus moments", ONOFF)}
+        {pick("text_behind", "Words behind the speaker", ONOFF)}
+        {pick("animations", "Animations", [{ value: "", label: "As the project" }, { value: "auto", label: "Auto (up to 3)" },
+          { value: "more", label: "More (up to 6)" }, { value: "off", label: "Off" }])}
+        {pick("explainer_cards", "Explainer cards (B-roll)", ONOFF)}
+        {pick("keyword_icons", "Keyword icons", ONOFF)}
+        {pick("sound_effects", "Sound effects", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
+          { value: "full", label: "Full" }, { value: "soft", label: "Soft" }, { value: "transitions", label: "Transitions only" }, { value: "off", label: "Off" }])}
+        {pick("transitions", "Transitions", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
+          { value: "flash", label: "White flash" }, { value: "dip", label: "Dip to black" }, { value: "blur", label: "Soft blur" }, { value: "off", label: "Off" }])}
+        {pick("bottom_fade", "Dark fade at the bottom", ONOFF)}
+      </div>
+      <Button icon={<RefreshCw className="size-4" />} loading={busy} onClick={save}>Make this clip again</Button>
+    </div>
+  );
+}

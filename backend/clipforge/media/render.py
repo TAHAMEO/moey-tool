@@ -117,6 +117,9 @@ class EditPlan:
     icons_used: list = field(default_factory=list)
     #: 0.7.20: 2D animations that follow the dialogue (media/animations.py): off / auto / more.
     animations: str = "off"
+    #: 0.7.40: generated explainer cards (cut-aways: blurred frame, big icon, the word; media/explainer.py)
+    explainer_cards: bool = False
+    cards_used: list = field(default_factory=list)
     animation_kinds: list = field(default_factory=list)
     animations_used: list = field(default_factory=list)
     #: What is said that a sound can follow (filled by render): "numbers" (a number or a strong word
@@ -967,7 +970,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
                       source_fps: float | None = None, piece_inputs: bool = False,
-                      sfx_inputs: dict[str, int] | None = None, icons: list | None = None) -> tuple[str, str]:
+                      sfx_inputs: dict[str, int] | None = None, icons: list | None = None,
+                      cards: list | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it).
@@ -1100,6 +1104,13 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         current = bottom_blur_chain(parts, current, out_w, out_h, total, fps=fps)
     if has_video and plan.bottom_fade:
         current = bottom_fade_chain(parts, current, out_w, out_h, total, fps=fps)
+    if has_video and cards:
+        from . import explainer
+
+        out_w_, out_h_ = RATIOS[plan.aspect]
+        card_graph, current = explainer.card_parts([c for c, _ in cards], [x for _, x in cards], current,
+                                                   out_w=out_w_, out_h=out_h_)
+        parts += card_graph
     if has_video and icons:
         from . import icons as icon_mod
 
@@ -1453,6 +1464,19 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                     accent=plan.caption_accent or "#FFE500", y_ratio=overlay.get("y", 0.42),
                                     fade_in_ms=120, font=str(plan.caption_look.get("font") or ""),
                                     avoid=faces_during(overlay["start"], overlay["start"] + overlay["seconds"]))
+    card_plan: list = []
+    if has_video and plan.explainer_cards and out_words and not plan.source_shows_words and split_layout(plan) is None:
+        from . import explainer
+
+        busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
+        busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        card_plan = explainer.plan_cards(cap_words if plan.burn_captions else out_words, output_length(plan, path), busy=busy)
+        if card_plan:
+            ass_path = explainer.add_labels(ass_path or workspace / "captions.ass", card_plan, width=out_w, height=out_h,
+                                            accent=plan.caption_accent or "#FFE500",
+                                            font=vcaptions.FONTS.get(str(plan.caption_look.get("font") or ""),
+                                                                     ("Anton",))[0])
+            plan.cards_used = [{"at": c.at, "concept": c.concept, "word": c.word} for c in card_plan]
     icon_plan: list = []
     # (not on a text-card video: its picture already shows the words)
     if has_video and plan.keyword_icons and out_words and not plan.source_shows_words:
@@ -1460,7 +1484,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        busy += [(c.at - 0.5, c.at + 2.5) for c in card_plan]
         chosen = icon_mod.plan_icons(cap_words if plan.burn_captions else out_words, output_length(plan, path), busy=busy)
+        chosen = [i for i in chosen if i.concept not in {c.concept for c in card_plan}]  # a card already showed it
         if chosen:
             import pysubs2
 
@@ -1474,7 +1500,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
-        busy += [(i.at, i.at + 1.4) for i, _ in icon_plan]
+        busy += [(i.at, i.at + 1.4) for i, _ in icon_plan] + [(c.at - 0.3, c.at + 2.3) for c in card_plan]
         chosen_anims = anim_mod.plan(cap_words if plan.burn_captions else out_words, output_length(plan, path),
                                      level=plan.animations, kinds=plan.animation_kinds or None, busy=busy,
                                      power=plan.caption_power)
@@ -1518,6 +1544,11 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         inputs += ["-stream_loop", "-1", "-i", plan.music]
         music_index = next_index
         next_index += 1
+    card_indices: list[int] = []
+    for card in card_plan:
+        inputs += ["-loop", "1", "-framerate", _rate(plan.fps), "-t", "2.0", "-i", card.path]
+        card_indices.append(next_index)
+        next_index += 1
     icon_indices: list[int] = []
     for icon, _top in icon_plan:
         inputs += ["-loop", "1", "-framerate", _rate(plan.fps), "-t", "1.6", "-i", icon.path]
@@ -1549,7 +1580,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            music_index=music_index, still_at=still_at if want_still else None,
                                            broll_indices=broll_indices, source_fps=source_fps,
                                            piece_inputs=piece_inputs, sfx_inputs=sfx_inputs,
-                                           icons=[(i, idx, top) for (i, top), idx in zip(icon_plan, icon_indices, strict=True)])
+                                           icons=[(i, idx, top) for (i, top), idx in zip(icon_plan, icon_indices, strict=True)],
+                                           cards=list(zip(card_plan, card_indices, strict=True)))
     length = output_length(plan, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
@@ -1576,6 +1608,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        # never on an explainer card (the person is cut out and put back sharp: it would show through)
+        busy += [(c["at"] - 0.3, c["at"] + 2.3) for c in plan.cards_used]
         power = plan.caption_power or _power_of(cap_words or out_words)
         items = (behind_text.pick_words(cap_words or out_words, power, output_length(plan, path), busy=busy)
                  if plan.text_behind else [])
@@ -1619,6 +1653,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "sound_effects": plan.sfx_used,
         "icons": plan.icons_used,
         "animations": plan.animations_used,
+        "explainer_cards": plan.cards_used,
         "text_behind": plan.behind_used,
         "focus_blur": (plan.behind_used or {}).get("focus") if isinstance(plan.behind_used, dict) else None,
         "transition": plan.transition,

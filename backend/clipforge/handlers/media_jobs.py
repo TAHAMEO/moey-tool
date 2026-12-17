@@ -472,6 +472,12 @@ def _render_job(ctx: JobContext) -> dict:
         timeline = (clip.editorial or {}).get("segments") or None
         clip_text, clip_mode = clip.transcript_text or clip.hook or "", (clip.editorial or {}).get("mode") or "standard"
         clips_cfg = app_settings.get_section(db, "clips")
+        # 0.7.40: this clip's own adjustments (Adjust on the clip) over the project's settings
+        adjust = dict((clip.features or {}).get("adjust") or {})
+        adjust.update(options.get("adjust") or {})
+        overrides = {k: v for k, v in adjust.items() if k != "edit_style" and k in type(clips_cfg).model_fields}
+        if overrides:
+            clips_cfg = clips_cfg.model_copy(update=overrides)
         shorts_cfg = app_settings.get_section(db, "shorts")
         # 0.7.40: the length the project asked for (Auto: as long as the engaging part, up to the
         # platforms' limit; a number: about that long) steers where the clip ends.
@@ -542,7 +548,8 @@ def _render_job(ctx: JobContext) -> dict:
     # 0.7.20: the editing style (look, motion, pacing, progress bar), chosen or picked by Auto.
     from .. import styles as edit_styles
 
-    style = edit_styles.resolve(options.get("edit_style") or project.request.get("edit_style") or clips_cfg.edit_style,
+    style = edit_styles.resolve(options.get("edit_style") or adjust.get("edit_style") or project.request.get("edit_style")
+                                or clips_cfg.edit_style,
                                 clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
                                 mode=clip_mode,
                                 speakers=len({w.get("speaker") for w in words
@@ -604,6 +611,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.sfx_db = clips_cfg.sfx_volume_db
         plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))
         plan.focus_blur = clips_cfg.focus_blur == "on" or (clips_cfg.focus_blur == "auto" and bool(spec.focus_blur))
+        plan.explainer_cards = clips_cfg.explainer_cards == "on" or (clips_cfg.explainer_cards == "auto" and bool(spec.cards))
         plan.animations = clips_cfg.animations
         plan.animation_kinds = list(clips_cfg.animation_kinds)
         plan.text_behind = clips_cfg.text_behind == "on" or (clips_cfg.text_behind == "auto" and bool(spec.text_behind))

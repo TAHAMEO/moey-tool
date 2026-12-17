@@ -37,12 +37,29 @@ log = logging.getLogger(__name__)
 router = APIRouter(tags=["projects"])
 
 
+class ClipAdjust(BaseModel):
+    """0.7.40: one clip's own editing, over the project's (Adjust on the clip). None = as the project."""
+    model_config = {"extra": "forbid"}
+    edit_style: str | None = Field(None, max_length=80)
+    camera_moves: Literal["auto", "podcast", "still"] | None = None
+    focus_blur: Literal["auto", "on", "off"] | None = None
+    text_behind: Literal["auto", "on", "off"] | None = None
+    animations: Literal["auto", "more", "off"] | None = None
+    keyword_icons: Literal["auto", "on", "off"] | None = None
+    explainer_cards: Literal["auto", "on", "off"] | None = None
+    sound_effects: Literal["auto", "full", "soft", "transitions", "off"] | None = None
+    transitions: Literal["auto", "off", "flash", "dip", "blur"] | None = None
+    bottom_blur: Literal["auto", "on", "off"] | None = None
+    bottom_fade: Literal["auto", "on", "off"] | None = None
+
+
 class ClipEdit(BaseModel):
     start_s: float | None = Field(None, ge=0)
     end_s: float | None = Field(None, gt=0)
     title: str | None = Field(None, max_length=300)
     caption_style: CaptionStyleName | None = None
     burn_captions: bool | None = None
+    adjust: ClipAdjust | None = None
     rerender: bool = True
 
 
@@ -179,7 +196,8 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "hook_score": clip.hook_score, "loop_score": clip.loop_score, "shorts": clip.shorts or {},
                           "transcript_url": _asset_url(((clip.shorts or {}).get("seo") or {}).get("transcript_asset_id")),
                           "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial,
-                          "rating": clip.rating, "rating_reason": clip.rating_reason})
+                          "rating": clip.rating, "rating_reason": clip.rating_reason,
+                          "adjust": (clip.features or {}).get("adjust") or {}})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
     return {**_project_summary(db, project), "instruction": project.instruction, "request": project.request,
             "limitations": project.limitations, "errors": project.errors,
@@ -199,6 +217,7 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     try:
         job = clip_edits.edit_clip(db, clip, start_s=body.start_s, end_s=body.end_s, title=body.title,
                                    caption_style=body.caption_style, burn_captions=body.burn_captions,
+                                   adjust=body.adjust.model_dump() if body.adjust else None,
                                    rerender=body.rerender, user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc

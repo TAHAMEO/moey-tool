@@ -190,7 +190,8 @@ def _drift(inputs: MotionInputs, effects: list[MotionEffect], taken: list[tuple[
     scale = round(1 + (push - 1) * 0.7, 4)
     for a, b in itertools.pairwise(points):
         a, b = a + 0.05, b - 0.02
-        if b - a < 3.0 or not _free(a, b, taken):
+        # a drift may run right up to the cut that ends the one before (the cut is the change)
+        if b - a < 3.0 or any(x < b and a < y for x, y in taken):
             continue
         release = _release(b, cuts, dur, b - a)
         effects.append(MotionEffect(kind="push_in", start=round(a, 3), end=round(b, 3), scale=scale,

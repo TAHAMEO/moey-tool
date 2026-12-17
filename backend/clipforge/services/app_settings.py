@@ -161,6 +161,8 @@ class ClipSettings(_Section):
     # cuts); "still": it holds; "auto": the editing style decides. Focus: the background blurs (the
     # speaker stays sharp) on the strongest lines, a couple per clip.
     camera_moves: Literal["auto", "podcast", "still"] = "auto"
+    # 0.7.40: generated explainer cards (cut-aways: the frame blurred, a big icon of the concept, the word)
+    explainer_cards: Literal["auto", "on", "off"] = "auto"
     focus_blur: Literal["auto", "on", "off"] = "auto"
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)

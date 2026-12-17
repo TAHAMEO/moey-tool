@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, Scissors, XCircle } from "lucide-react";
 import { useState } from "react";
+import { ClipAdjustPanel } from "./ClipAdjust";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
@@ -149,17 +150,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
             )}
           </div>
 
-          {editing && (
-            <div className="mt-3 grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-4">
-              <Field label="Start (s)"><Input inputMode="decimal" value={edit.start} onChange={(e) => setEdit({ ...edit, start: e.target.value })} /></Field>
-              <Field label="End (s)"><Input inputMode="decimal" value={edit.end} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></Field>
-              <Field label="Captions"><Select value={edit.style} onChange={(v) => setEdit({ ...edit, style: v })} options={[
-                { value: "", label: "Keep style" }, { value: "signature", label: "Signature" }, { value: "bold_pop", label: "Bold pop" }, { value: "karaoke_fill", label: "Karaoke" },
-                { value: "clean_lower", label: "Clean" }, { value: "boxed", label: "Boxed" }, { value: "kinetic", label: "Kinetic" },
-                { value: "word_pop", label: "Word pop" }, { value: "highlight", label: "Highlighter" }]} /></Field>
-              <div className="flex items-end"><Button size="sm" className="w-full" onClick={rerender}>Re-render</Button></div>
-            </div>
-          )}
+          {editing && <ClipAdjustPanel clip={clip} onDone={() => { setEditing(false); onChanged(); }} />}
 
           <button onClick={() => setDetails(!details)} className="mt-4 flex items-center gap-1 text-[12px] font-medium text-muted hover:text-text">
             Score breakdown & transcript <ChevronDown className={clsx("size-3.5 transition-transform", details && "rotate-180")} />

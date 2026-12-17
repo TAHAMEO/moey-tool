@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import time
 
 from sqlalchemy import select
@@ -126,7 +127,8 @@ def test_words_behind_redraw_only_their_stretches_and_copy_the_rest(tmp_path):
 
     assert frame(out, 1.0) == frame(src, 1.0) and frame(out, 11.0) == frame(src, 11.0)  # copied untouched
     assert frame(out, 3.0) != frame(src, 3.0)  # the word is drawn
-    assert subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-f", "null", "-"], capture_output=True, text=True).stderr == ""
+    assert subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-f", "null", "-"], check=False, capture_output=True,
+                          text=True).stderr == ""
 
 
 def test_new_caption_animations_and_styles():
@@ -145,3 +147,72 @@ def test_new_caption_animations_and_styles():
         assert body.count("Dialogue:") >= 5 and mark in body
     for key in ("punch_word", "typewriter_story", "hollow_pop"):
         assert styles.resolve(key, [], text="x", duration_s=30, scores={}).spec.caption_style in captions.PRESETS
+
+
+# --- 0.7.40 --------------------------------------------------------------------------------------
+
+def test_overlay_text_moves_off_the_face():
+    from clipforge.media import render
+
+    # face from 0.30 to 0.55 of the height; the hook wanted 0.42 (on the face)
+    y = render.free_text_y(0.42, 0.05, [(0.30, 0.55)], top=0.1, bottom=0.66)
+    assert not (0.30 - 0.05 < y < 0.55 + 0.05)
+    assert render.free_text_y(0.42, 0.05, [], top=0.1, bottom=0.66) == 0.42
+
+
+def test_length_modes():
+    from clipforge.services.app_settings import ClipSettings, length_request
+
+    auto = length_request(ClipSettings(), ["youtube"])
+    assert auto == {"min_seconds": 20.0, "max_seconds": 179.0, "length_mode": "auto"}
+    assert length_request(ClipSettings(), ["youtube", "instagram"])["max_seconds"] == 90.0
+    thirty = length_request(ClipSettings(length_mode="30"))
+    assert thirty["target_seconds"] == 30 and thirty["min_seconds"] <= 30 <= thirty["max_seconds"]
+    assert length_request(ClipSettings(), min_s=10, max_s=25)["length_mode"] == "custom"
+
+
+def test_selection_without_a_preferred_length_in_auto():
+    from clipforge.media import highlights
+
+    req = highlights.SelectionRequest(count=3, min_s=20, max_s=179, length_free=True)
+    assert req.length_free
+
+
+def test_podcast_drift_fills_still_stretches():
+    from clipforge.visual import motion
+
+    words = [{"text": f"w{i}", "start": i * 0.4, "end": i * 0.4 + 0.3} for i in range(60)]
+    inputs = motion.MotionInputs(duration=24.0, words=words, cuts=[8.0, 16.0], roles=[], existing_changes=[], blocked=[])
+    effects, report = motion.plan(inputs, intensity="subtle", pacing=False, role_effects=False, drift=True)
+    assert report["drifts"] == 3 and all(e.kind == "push_in" and e.scale > 1.0 for e in effects)
+    assert motion.plan(inputs, pacing=False, role_effects=False)[0] == []
+
+
+def test_explainer_cards_and_focus_moments():
+    from clipforge.media import behind_text, explainer
+    from clipforge.vendor.autoclip.transcript import Word
+
+    text = ["so", "we", "talked", "a", "lot", "that", "day", "and", "then", "the", "money", "came", "in", "and", "we", "were", "happy", "and", "it", "took", "a", "long", "time", "but", "the", "idea", "was", "simple", "and", "the", "family", "loved", "it", "in", "the", "end"]
+    words = [Word(t, i * 0.5, i * 0.5 + 0.4) for i, t in enumerate(text)]
+    cards = explainer.plan_cards(words, 30.0)
+    assert 1 <= len(cards) <= explainer.MAX_PER_CLIP
+    assert all(b.at - a.at >= explainer.SPACING_S for a, b in itertools.pairwise(cards))
+    parts, label = explainer.card_parts(cards, [5 + n for n in range(len(cards))], "[v]", out_w=1080, out_h=1920)
+    assert label.startswith("[xo") and any("boxblur" in p for p in parts)
+    focus = behind_text.pick_focus(words, {"money": 0.9, "family": 0.95}, 30.0)
+    assert focus and all(b - a > 2 for a, b in focus)
+    graph = behind_text._graph("a.ass", 1080, 1920, "", focus=[(4.0, 7.0, 0.5)])
+    assert "gblur=sigma=14" in graph and "crop=iw:" in graph
+
+
+def test_clip_adjust_is_kept_and_applied(monkeypatch):
+    from clipforge.api.routes.projects import ClipAdjust
+
+    a = ClipAdjust(edit_style="podcast_cinema", camera_moves="podcast", explainer_cards="on")
+    assert a.model_dump(exclude_none=True) == {"edit_style": "podcast_cinema", "camera_moves": "podcast",
+                                               "explainer_cards": "on"}
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        ClipAdjust(camera_moves="crazy")
