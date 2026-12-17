@@ -1,17 +1,26 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.7.20.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.7.30.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.7.20.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.15.exe`,
-  `ClipForge-Setup-0.7.0.exe` and `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.20 over them keeps
+- SHA-256: see `ClipForge-Setup-0.7.30.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.20.exe`, `ClipForge-Setup-0.7.15.exe`,
+  `ClipForge-Setup-0.7.0.exe` and `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.30 over them keeps
   your videos and settings); older ones remain in the git history.
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.7.30** was built with `installer/windows/build.sh 0.7.30` from commit 9c806ed (SHA-256
+4d011e88e7080150358e25a0b4af60f47fde8c734c71497802168599bf394f14). Pause, resume and cancel a video from its card
+in the chat (a pause stops the download or render at once; resume carries on); four more caption motions (Bounce,
+Typewriter, One word, Hollow fill) and three editing styles (Punch Word, Typewriter Story, Hollow Pop); a Sound
+section where every built-in sound can be played; words behind the speaker redrawn only where they appear; the
+About page tells the story of why CLIPFORGE exists. Checked on the app packed in this installer (Linux): version
+0.7.30, all pages open without an error, sounds play from Settings. Backend suite: 648 passed, 6 skipped; 15 rounds
+of real-video tests (the last: 6/6 clips passed QC). **Not yet run on real Windows**: this build was not pushed.
 
 **0.7.20** was built with `installer/windows/build.sh 0.7.20` from commit d582b99 (SHA-256
 df8573c80a869dc50399c1095b2fd41ae643a023784e59f53a86b24ce74ade4b). Video editing gets its own page (above
