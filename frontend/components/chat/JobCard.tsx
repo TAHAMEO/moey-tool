@@ -45,7 +45,7 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
   const current = stepIndex(job.label);
   const failed = job.status === "failed" || job.status === "cancelled";
   const access = project?.access;
-  const accessLimited = access && !access.capabilities.media && finished;
+  const accessLimited = access?.capabilities && !access.capabilities.media && finished;
 
   async function retry() {
     setBusy(true);

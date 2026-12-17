@@ -162,7 +162,7 @@ export default function ProjectPage() {
         )}
       </div>
 
-      {(project.limitations.length > 0 || (access && !access.capabilities.media)) && (
+      {(project.limitations.length > 0 || (access?.capabilities && !access.capabilities.media)) && (
         <Card className="mb-6 border-warning/40 p-4">
           <div className="flex gap-3">
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning" />
@@ -171,7 +171,7 @@ export default function ProjectPage() {
               <ul className="mt-1.5 space-y-1 text-muted">
                 {[...new Set([...(project.limitations ?? []), ...(access?.reasons ?? [])])].map((line) => <li key={line}>{line}</li>)}
               </ul>
-              {access && access.alternatives.length > 0 && (
+              {access && (access.alternatives?.length ?? 0) > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {access.alternatives.map((alt) => (
                     <Link key={alt.action} href={alt.href} className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[12px] hover:border-primary hover:text-primary">{alt.label}</Link>
@@ -183,7 +183,7 @@ export default function ProjectPage() {
         </Card>
       )}
 
-      {access?.method === "public_download" && access.capabilities.media && (
+      {access?.method === "public_download" && access.capabilities?.media && (
         <Card className="mb-6 p-4 text-[13px]">
           <p className="text-muted">
             <span className="font-medium text-text">Downloaded from the public {platformName(access.platform)} video with yt-dlp.</span>{" "}
@@ -247,7 +247,7 @@ export default function ProjectPage() {
               <ul className="mt-1 space-y-1">
                 {access.checks.map((c, i) => <li key={i}><span className="font-mono text-faint">{c.check}</span> — {c.result}</li>)}
               </ul>
-              <p className="mt-2 text-faint">Method: {access.method ?? "none"} · capabilities: {Object.entries(access.capabilities).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}</p>
+              <p className="mt-2 text-faint">Method: {access.method ?? "none"} · capabilities: {Object.entries(access.capabilities ?? {}).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"}</p>
             </>
           )}
           {workflow && <JobTimeline jobId={workflow.id} />}
