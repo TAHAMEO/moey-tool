@@ -625,3 +625,83 @@ export function SoundSection({ settings, save, editable }: SectionProps) {
     </SettingsSection>
   );
 }
+
+// ------------------------------------------------------------------------------------------------ colour
+type Look = NonNullable<ClipSettings["color_look"]>;
+const LOOK_CARDS: { key: Look; label: string; hint: string }[] = [
+  { key: "auto", label: "Auto", hint: "the editing style's look" }, { key: "none", label: "None", hint: "corrected only" },
+  { key: "cinematic", label: "Cinematic", hint: "teal shadows, warm skin" }, { key: "warm", label: "Warm", hint: "golden, friendly" },
+  { key: "cool", label: "Cool", hint: "clean, techy" }, { key: "moody", label: "Moody", hint: "deeper, quieter colours" },
+  { key: "vivid", label: "Vivid", hint: "punchy, energetic" }, { key: "film", label: "Film", hint: "soft contrast, filmic" },
+  { key: "bw", label: "Black & white", hint: "timeless" }, { key: "vintage", label: "Vintage", hint: "faded, nostalgic" },
+];
+
+function Slider({ label, value, onChange, disabled }: { label: string; value: number; onChange: (v: number) => void; disabled?: boolean }) {
+  const [v, setV] = useState(value);
+  return (
+    <label className="block">
+      <span className="flex justify-between text-[13px] font-medium"><span>{label}</span><span className="tabular-nums text-muted">{v > 0 ? "+" : ""}{Math.round(v * 100)}</span></span>
+      <input type="range" min={-100} max={100} step={5} value={Math.round(v * 100)} disabled={disabled}
+        onChange={(e) => setV(Number(e.target.value) / 100)} onPointerUp={() => onChange(v)} onKeyUp={() => onChange(v)}
+        className="mt-1 w-full accent-[var(--primary)]" />
+    </label>
+  );
+}
+
+/** 0.7.50: Colour — correction measured on each clip, a creative look or your own LUT, and sliders. */
+export function ColorSection({ settings, save, editable }: SectionProps) {
+  const c = settings.clips;
+  const set = (patch: Partial<ClipSettings>) => save("clips", patch);
+  const { data: library } = useResource<{ id: string; kind: string; title: string }[]>("/library");
+  const luts = (library ?? []).filter((i) => i.kind === "lut");
+  const look = c.color_look ?? "auto";
+  return (
+    <SettingsSection id="color" title="Colour"
+      description="Like a colourist: first the picture is corrected (only what it needs, measured on each clip), then a look is laid on top.">
+      <Row className="space-y-4">
+        <Toggle checked={c.color_correct ?? true} disabled={!editable} onChange={(v) => set({ color_correct: v })}
+          label="Auto correct" description="Fixes exposure, black and white points, a colour cast, dark badly lit scenes and flat or over-strong colours — each only when the clip needs it, and only part of the way." />
+        <Toggle checked={c.auto_sharpen ?? true} disabled={!editable} onChange={(v) => set({ auto_sharpen: v })}
+          label="Sharpen soft pictures" description="A gentle sharpen when a clip is soft (out of focus or heavily compressed); sharp clips are left alone." />
+      </Row>
+      <Row>
+        <Field label="Look" group>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {LOOK_CARDS.map((l) => (
+              <button key={l.key} type="button" disabled={!editable || !!c.color_lut} onClick={() => set({ color_look: l.key })} aria-pressed={look === l.key}
+                className={clsx("overflow-hidden rounded-xl border text-left transition-all disabled:opacity-50", look === l.key ? "border-primary ring-2 ring-primary/30" : "border-border hover:border-primary/40")}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/color-previews/${l.key === "auto" ? "cinematic" : l.key}.webp`} alt="" className="aspect-[4/5] w-full object-cover object-top" />
+                <div className="p-2"><div className="text-[12px] font-semibold">{l.label}</div><div className="text-[11px] text-muted">{l.hint}</div></div>
+              </button>
+            ))}
+          </div>
+        </Field>
+      </Row>
+      <Row className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={`Look strength: ${Math.round((c.color_look_strength ?? 0.6) * 100)} %`}>
+            {(id) => (
+              <input id={id} type="range" min={0} max={100} step={5} defaultValue={Math.round((c.color_look_strength ?? 0.6) * 100)} disabled={!editable}
+                onPointerUp={(e) => set({ color_look_strength: Number((e.target as HTMLInputElement).value) / 100 })}
+                onKeyUp={(e) => set({ color_look_strength: Number((e.target as HTMLInputElement).value) / 100 })}
+                className="mt-2 w-full accent-[var(--primary)]" />
+            )}
+          </Field>
+          <Field label="Your LUT" hint={luts.length ? "replaces the look" : "add .cube files in Settings → Media library"}>
+            <Select value={c.color_lut ?? ""} onChange={(v) => set({ color_lut: v })} options={[{ value: "", label: "None" }, ...luts.map((l) => ({ value: l.id, label: l.title || "LUT" }))]} />
+          </Field>
+        </div>
+      </Row>
+      <Advanced>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Slider label="Exposure" value={c.color_exposure ?? 0} disabled={!editable} onChange={(v) => set({ color_exposure: v })} />
+          <Slider label="Contrast" value={c.color_contrast ?? 0} disabled={!editable} onChange={(v) => set({ color_contrast: v })} />
+          <Slider label="Saturation" value={c.color_saturation ?? 0} disabled={!editable} onChange={(v) => set({ color_saturation: v })} />
+          <Slider label="Temperature (warm ← → cool)" value={c.color_temperature ?? 0} disabled={!editable} onChange={(v) => set({ color_temperature: v })} />
+          <Slider label="Tint (green ← → magenta)" value={c.color_tint ?? 0} disabled={!editable} onChange={(v) => set({ color_tint: v })} />
+        </div>
+      </Advanced>
+    </SettingsSection>
+  );
+}

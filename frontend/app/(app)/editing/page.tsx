@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { HardwareNote, HooksSection } from "@/components/settings/ClipsSection";
 import { EditorialSection } from "@/components/settings/EditorialSection";
 import { useSettingsSaver } from "@/components/settings/shared";
-import { AnimationsSection, BackgroundSection, SoundSection, CaptionsSection, CutsSection, FontMotionSection, PictureSoundSection, StyleSection } from "@/components/settings/VideoEditing";
+import { AnimationsSection, BackgroundSection, ColorSection, SoundSection, CaptionsSection, CutsSection, FontMotionSection, PictureSoundSection, StyleSection } from "@/components/settings/VideoEditing";
 import { VisualSection } from "@/components/settings/VisualSection";
 import { ErrorState, PageHeader, Skeleton } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -15,7 +15,7 @@ import type { AllSettings } from "@/lib/types";
 /** 0.7.20: Video editing, its own page (above Schedule): how every Short is cut, captioned and styled. */
 const SECTIONS = [
   { id: "style", label: "Editing style" }, { id: "captions", label: "Font style" }, { id: "motion", label: "Font motion" },
-  { id: "background", label: "Camera and background" }, { id: "animations", label: "Animations" }, { id: "sound", label: "Sound" }, { id: "picture", label: "Icons, transitions" },
+  { id: "background", label: "Camera and background" }, { id: "color", label: "Colour" }, { id: "animations", label: "Animations" }, { id: "sound", label: "Sound" }, { id: "picture", label: "Icons, transitions" },
   { id: "clips", label: "Clips and cuts" }, { id: "hooks", label: "Hooks and growth" },
   { id: "editorial", label: "What to clip" }, { id: "visual", label: "Split-screen and B-roll" },
 ];
@@ -69,6 +69,7 @@ export default function EditingPage() {
           <CaptionsSection {...props} />
           <FontMotionSection {...props} />
           <BackgroundSection {...props} />
+          <ColorSection {...props} />
           <AnimationsSection {...props} />
           <SoundSection {...props} />
           <PictureSoundSection {...props} hardwareNote={<HardwareNote on={settings.clips.use_gpu ?? true} />} />

@@ -14,6 +14,7 @@ import { Row, SettingsSection } from "./shared";
 const KINDS = [
   { value: "music", label: "Music", accept: ".mp3,.m4a,.wav,.aac,.flac,.ogg" },
   { value: "sfx", label: "Sound effect", accept: ".mp3,.m4a,.wav,.ogg" },
+  { value: "lut", label: "Colour LUT (.cube)", accept: ".cube" },
   { value: "broll", label: "B-roll video", accept: ".mp4,.mov,.webm,.mkv" },
   { value: "logo", label: "Logo / watermark (PNG)", accept: ".png" },
   { value: "master", label: "Original master of one of my videos", accept: ".mp4,.mov,.mkv,.webm,.m4v" },
