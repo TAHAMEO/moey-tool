@@ -274,9 +274,7 @@ def test_plan_then_review_improves_the_edit():
     from clipforge import styles
     from clipforge.shorts import production_plan as pplan
 
-    text = ("so I was walking home that day and it was raining. I thought about my father for a long time. "
-            "we never really talked much. I remember the old house and the kitchen and the radio. "
-            "and that's why I call him every sunday now.").split()
+    text = ["so", "I", "was", "walking", "home", "that", "day", "and", "it", "was", "raining.", "I", "thought", "about", "my", "father", "for", "a", "long", "time.", "we", "never", "really", "talked", "much.", "I", "remember", "the", "old", "house", "and", "the", "kitchen", "and", "the", "radio.", "and", "that's", "why", "I", "call", "him", "every", "sunday", "now."]
     words = [{"text": t, "start": i * 0.62, "end": i * 0.62 + 0.5} for i, t in enumerate(text)]
     spec = styles.resolve("signature", [], text="").spec
     plan = pplan.make(words, 0.0, words[-1]["end"], style="signature", style_spec=spec,
@@ -321,3 +319,44 @@ def test_lut_files_are_checked(tmp_path):
     assert grading.valid_cube(cube)
     cube.write_text("LUT_3D_SIZE 2\n0 0 0\n")
     assert not grading.valid_cube(cube)
+
+
+def test_pexels_stock_broll_search_pick_and_cache(tmp_path):
+    import httpx
+
+    from clipforge.visual import stock
+
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        assert request.headers["Authorization"] == "KEY"
+        return httpx.Response(200, json={"videos": [
+            {"id": 7, "duration": 12, "url": "https://www.pexels.com/video/7/", "user": {"name": "Ann"},
+             "video_files": [{"id": 1, "file_type": "video/mp4", "width": 2160, "height": 3840, "link": "https://videos.pexels.com/a"},
+                             {"id": 2, "file_type": "video/mp4", "width": 1080, "height": 1920, "link": "https://videos.pexels.com/b"},
+                             {"id": 3, "file_type": "video/mp4", "width": 1920, "height": 1080, "link": "https://videos.pexels.com/c"}]},
+            {"id": 8, "duration": 90, "video_files": []}]})
+
+    got = []
+    src = stock.PexelsSource("KEY", tmp_path, client=httpx.Client(transport=httpx.MockTransport(handler)),
+                             download=lambda url, dest: (got.append(url), dest.write_bytes(b"x")))
+    clips = src.search("coffee", limit=2)
+    assert [c.id for c in clips] == ["pexels:7"] and got == ["https://videos.pexels.com/b"]  # the 1080 x 1920 file
+    assert "pexels" in clips[0].tags and (tmp_path / "pexels-7-2.json").exists()
+    src.search("coffee", limit=2)
+    assert len(got) == 1  # cached
+    assert stock.queries("We roasted coffee beans in the mountains every morning")
+    assert stock.fetch_for_clip("coffee mountains", "KEY", tmp_path, source=src)
+
+
+def test_stock_key_is_saved_encrypted(owner_client):
+    assert owner_client.get("/api/settings/stock-key").json()["set"] is False
+    r = owner_client.put("/api/settings/stock-key", json={"api_key": "abcdef1234567890"})
+    assert r.status_code == 200 and r.json()["set"] and "abcdef1234567890" not in r.text
+    from clipforge.api.routes.settings import stock_key
+    from clipforge.db.base import session_scope
+
+    with session_scope() as db:
+        assert stock_key(db) == "abcdef1234567890"
+    assert owner_client.put("/api/settings/stock-key", json={"api_key": ""}).json() == {"set": False}

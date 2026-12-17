@@ -555,6 +555,12 @@ def _render_job(ctx: JobContext) -> dict:
         visual_cfg = app_settings.get_section(db, "visual")
         visual_request = dict(project.request.get("visual") or {})
         broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
+        stock_key = None
+        if visual_cfg.broll_stock:
+            from ..api.routes.settings import stock_key as _stock_key
+
+            stock_key = _stock_key(db)
+            visual_cfg = visual_cfg.model_copy(update={"broll": True})
         if clips_cfg.use_licensed_music:
             item = db.execute(select(LibraryItem).where(LibraryItem.kind == "music", LibraryItem.rights_confirmed.is_(True))
                               .order_by(LibraryItem.created_at.desc())).scalars().first()
@@ -568,6 +574,13 @@ def _render_job(ctx: JobContext) -> dict:
         options = {**library, **options}
     paths = _source_paths(source_id)
     words = load_words(source_id)
+    if stock_key and paths["has_video"]:
+        # 0.7.50: stock B-roll from Pexels for what this clip says (downloaded once, kept in a cache)
+        from ..visual import stock
+
+        ctx.progress(0.02, label="Finding B-roll", stage="broll", message="Searching Pexels for B-roll")
+        said = " ".join(w["text"] for w in words if start <= w["start"] < end)
+        broll_library = [*broll_library, *stock.fetch_for_clip(said, stock_key, get_settings().data_dir / "cache" / "pexels")]
     analyses = load_analysis(source_id)
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]

@@ -1,6 +1,10 @@
 "use client";
 
-import { Toggle } from "@/components/ui";
+import { useState } from "react";
+import { useToast } from "@/components/toast";
+import { Button, Input, Toggle } from "@/components/ui";
+import { api } from "@/lib/api";
+import { useResource } from "@/lib/hooks";
 import type { VisualSettings } from "@/lib/types";
 import { Advanced, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
@@ -16,6 +20,9 @@ export function VisualSection({ settings, save, editable }: SectionProps) {
           label="Split-screen for two people" description="When two people are on screen together for most of a clip, each gets half of the vertical frame, with captions on the divider." />
         <Toggle checked={v.broll} disabled={!editable} onChange={(x) => set({ broll: x })}
           label="B-roll from my media library" description="Cutaways that match what is being said, from clips you uploaded and hold the rights to. The voice keeps playing underneath." />
+        <Toggle checked={v.broll_stock ?? false} disabled={!editable} onChange={(x) => set({ broll_stock: x })}
+          label="B-roll from Pexels (free stock videos)" description="Each clip's key words are searched on Pexels and matching videos are downloaded once and cut in. Pexels' licence allows free use without credit. Needs your free Pexels API key (pexels.com/api)." />
+        {v.broll_stock && <StockKey editable={editable} />}
       </Row>
       <Advanced>
         <NumberField label="Most of the clip covered by B-roll" value={Math.round(v.broll_max_share * 100)} min={5} max={60} suffix="%" disabled={!editable} onCommit={(x) => set({ broll_max_share: x / 100 })} />
@@ -24,5 +31,36 @@ export function VisualSection({ settings, save, editable }: SectionProps) {
           label="Suggest B-roll ideas" description="Lists moments that would benefit from a visual you don't have yet, with a short search prompt. Nothing is generated." />
       </Advanced>
     </SettingsSection>
+  );
+}
+
+function StockKey({ editable }: { editable: boolean }) {
+  const toast = useToast();
+  const { data, reload } = useResource<{ set: boolean; hint: string | null }>("/settings/stock-key");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save(value: string) {
+    setBusy(true);
+    try {
+      await api("/settings/stock-key", { method: "PUT", body: { api_key: value } });
+      toast("success", value ? "Pexels key saved (encrypted)." : "Pexels key removed.");
+      setKey("");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not save the key");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border p-3">
+      <label className="min-w-[240px] flex-1 text-[13px] font-medium">
+        Pexels API key {data?.set && <span className="font-normal text-success">· saved {data.hint}</span>}
+        <Input type="password" autoComplete="off" value={key} disabled={!editable} placeholder={data?.set ? "Replace the saved key" : "Paste your key"}
+          onChange={(e) => setKey(e.target.value)} className="mt-1" />
+      </label>
+      <Button size="sm" disabled={!editable || !key.trim()} loading={busy} onClick={() => save(key.trim())}>Save key</Button>
+      {data?.set && <Button size="sm" variant="ghost" disabled={!editable} onClick={() => save("")}>Remove</Button>}
+    </div>
   );
 }

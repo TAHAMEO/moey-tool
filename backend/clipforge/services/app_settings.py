@@ -377,6 +377,9 @@ class VisualSettings(_Section):
     broll_min_match: float = Field(0.65, ge=0.2, le=0.95)
     #: Suggest B-roll prompts for lines that would benefit from a visual nobody supplied.
     broll_prompts: bool = True
+    # 0.7.50: B-roll from Pexels' free stock videos for what is said (needs your free Pexels API key,
+    # saved encrypted under Settings → Video editing; downloaded once into a cache)
+    broll_stock: bool = False
 
 
 class AutomationSettings(_Section):

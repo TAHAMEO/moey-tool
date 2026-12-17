@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ...db.base import get_db
 from ...db.models import AIUsage, AuditLog
 from ...providers.hub import ModelHub
+from ...security.audit import audit
 from ...services import app_settings, control
 from ..deps import Principal, admin, client_ip, viewer
 
@@ -62,6 +63,55 @@ def style_font(file: str, _: Principal = Depends(viewer)):
         raise HTTPException(404, {"code": "not_found", "message": "No such font."})
     return FileResponse(vcaptions.FONT_DIR / file, media_type="font/ttf",
                         headers={"Cache-Control": "public, max-age=604800"})
+
+
+class StockKey(BaseModel):
+    api_key: str = Field("", max_length=200)
+
+
+STOCK_PURPOSE = "stock:pexels"
+
+
+def stock_key(db: Session) -> str | None:
+    """0.7.50: the owner's Pexels API key (encrypted at rest), or None."""
+    from ...db.models import Secret
+    from ...security.crypto import read_secret
+
+    row = db.execute(select(Secret).where(Secret.purpose == STOCK_PURPOSE)).scalars().first()
+    return read_secret(db, row.id) if row is not None else None
+
+
+@router.get("/settings/stock-key")
+def get_stock_key(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    from ...db.models import Secret
+
+    row = db.execute(select(Secret).where(Secret.purpose == STOCK_PURPOSE)).scalars().first()
+    return {"set": row is not None, "hint": (row.hint if row is not None else None)}
+
+
+@router.put("/settings/stock-key")
+def put_stock_key(body: StockKey, request: Request, db: Session = Depends(get_db, scope="function"),
+                  principal: Principal = Depends(admin)) -> dict:
+    """Save (or with an empty key, remove) the Pexels API key."""
+    from ...db.models import Secret
+    from ...security.crypto import SecretsUnavailable, mask, store_secret, update_secret
+
+    row = db.execute(select(Secret).where(Secret.purpose == STOCK_PURPOSE)).scalars().first()
+    key = body.api_key.strip()
+    if not key:
+        if row is not None:
+            db.delete(row)
+        audit(db, "settings.stock_key", user_id=principal.id, details={"removed": True}, ip=client_ip(request))
+        return {"set": False}
+    try:
+        if row is None:
+            store_secret(db, STOCK_PURPOSE, key, hint=mask(key))
+        else:
+            update_secret(db, row, key, hint=mask(key))
+    except SecretsUnavailable as exc:
+        raise HTTPException(500, {"code": "secrets", "message": "Server has no encryption key configured."}) from exc
+    audit(db, "settings.stock_key", user_id=principal.id, details={"set": True}, ip=client_ip(request))
+    return {"set": True, "hint": mask(key)}
 
 
 @router.get("/settings/sounds")

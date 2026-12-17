@@ -208,7 +208,7 @@ export type Chapter = {
 };
 export type VisualSettings = {
   motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto";
-  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean;
+  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean; broll_stock?: boolean;
 };
 export type EditorialSettings = {
   default_mode: "standard" | "perfect30" | "funny"; chapters: boolean; min_chapter_s: number; use_llm: boolean;
