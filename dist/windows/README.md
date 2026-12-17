@@ -1,17 +1,31 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.7.15.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.7.20.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.7.15.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.0.exe` and
-  `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.15 over them keeps your videos and
-  settings); older ones remain in the git history.
+- SHA-256: see `ClipForge-Setup-0.7.20.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.15.exe`,
+  `ClipForge-Setup-0.7.0.exe` and `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.20 over them keeps
+  your videos and settings); older ones remain in the git history.
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.7.20** was built with `installer/windows/build.sh 0.7.20` from commit d582b99 (SHA-256
+df8573c80a869dc50399c1095b2fd41ae643a023784e59f53a86b24ce74ade4b). Video editing gets its own page (above
+Schedule): editing styles with Auto and your own style files, 20 caption fonts with glow / neon / lightning /
+glass effects, font motion (Apple smooth, Rise), words behind the speaker (placed where the head hides least,
+only the bottom of the letters tucked behind it), bottom blur and dark fade, sound effects (Kenney CC0, or
+your own), keyword icons (Noto Emoji), transitions, **Animations** that follow the words (counter, tick,
+cross, arrows, step badge, burst) and clips that **end when the moment is over**. New whole-app designs in
+Appearance (Glass, Studio, Minimal, macOS-style, Fluent, Terminal). Clips that fail to render show
+"Failed" with a Try again button instead of staying on "Rendering…". Checked on the app packed in this
+installer (Linux): version 0.7.20, the menu pages open, the Animations section shows and a change survives
+a reload. Backend suite: all passed except the 4 tests of "off by default" stages, which were updated for
+the new default-on moment step and then passed; 14 rounds of real-video tests (the last: 7/7 clips passed
+QC). **Not yet run on real Windows**: this build was not pushed.
 
 **0.7.15** was built with `installer/windows/build.sh 0.7.15` from commit 10cfe75 (SHA-256
 ea78cec0f56a0103b71a7b353bc61bf003402bd844b95247ac941f235215acb5). Better-made Shorts (see
