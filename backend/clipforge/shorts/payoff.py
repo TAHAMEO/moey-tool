@@ -46,9 +46,15 @@ def _after(words: list[dict], t: float) -> list[dict]:
 def _sentence_containing(words: list[dict], t: float) -> tuple[float, str] | None:
     """End and text of the sentence that is being spoken at ``t`` (None between sentences)."""
     for sent in tu.sentences(words):
-        if sent.start < t - 0.05 < sent.end:
+        if sent.start + 0.05 < t < sent.end - 0.1:  # really mid-sentence (a cut in the pause after it is fine)
             return sent.end, sent.text
     return None
+
+
+def _after_end(words: list[dict], end: float) -> float:
+    """A cut just after ``end``, inside the pause, never into the next word."""
+    nxt = next((w["start"] for w in words if w["start"] >= end - 1e-6 and w["end"] > end + 1e-6), None)
+    return round(min(end + 0.15, (nxt - 0.02) if nxt is not None else end + 0.15), 3)
 
 
 def _next_sentence(words: list[dict], t: float) -> tuple[float, float, str] | None:
@@ -102,17 +108,17 @@ def complete(words: list[dict], start: float, end: float, *, scenes: list[dict] 
         last = [w for w in words if w["end"] <= t + 0.05 and w["end"] > start]
         dangling = bool(last) and (tu.tokens(last[-1]["text"]) or [""])[-1] in DANGLING
         if inside and inside[0] <= limit:
-            t, moved = inside[0] + 0.15, True
+            t, moved = _after_end(words, inside[0]), True
             plan.changes.append("finished the last sentence")
         elif dangling or (last and not END_PUNCT.search(last[-1]["text"])):
             nxt = _next_sentence(words, t)
             if nxt and nxt[0] - t < 1.0 and nxt[1] <= limit:
-                t, moved = nxt[1] + 0.15, True
+                t, moved = _after_end(words, nxt[1]), True
                 plan.changes.append("finished the thought it was in the middle of")
         nxt = _next_sentence(words, t)
         if nxt and nxt[0] - t < 1.5 and nxt[1] <= limit and (CARRY_ON.search(nxt[2]) or
                                                              (REACTION.search(nxt[2]) and nxt[1] - nxt[0] < 2.5)):
-            t, moved = nxt[1] + 0.15, True
+            t, moved = _after_end(words, nxt[1]), True
             plan.changes.append(f"kept the line that carries the moment: \"{nxt[2][:40]}\"")
         react = _reaction_end(events or [], t)
         if react and t + 0.3 < react <= limit:

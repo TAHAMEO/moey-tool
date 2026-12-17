@@ -857,8 +857,9 @@ def shorts_stage(words: list[dict], analyses: dict, start: float, end: float, *,
             source_end = max(source_end or 0.0, max(float(s.get("end", 0.0)) for s in scenes))
         moment = spayoff.complete(words, out["start"], out["end"], scenes=scenes, events=events, visual=visual,
                                   max_s=max(cfg.max_s, max_s), source_end=source_end)
-        out["end"] = max(out["end"], moment.end)
-        out["record"]["moment"] = moment.to_dict()
+        if moment.end > out["end"]:
+            out["end"] = moment.end
+            out["record"]["moment"] = moment.to_dict()
     span_text = " ".join(w["text"] for w in words if w["end"] > out["start"] + 1e-6 and w["start"] < out["end"] - 1e-6)
     if cfg.kinetic_captions and span_text:
         from ..shorts import captions as scaptions

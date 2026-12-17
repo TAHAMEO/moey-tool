@@ -190,4 +190,6 @@ def test_p3_is_off_by_default():
     assert not (cfg.adaptive_length or cfg.alternate_hooks or cfg.alternate_hooks_apply) and cfg.ab_test == "off"
     words = words_for(TIP)
     out = shorts_stage(words, {}, 0.0, 30.0, has_video=False, scores={}, cfg=cfg, platforms=["youtube"])
+    moment = out["record"].pop("moment", None)  # 0.7.20 (on by default): a cut mid-sentence finishes the sentence
     assert (out["plan_options"], out["record"]) == ({}, {})
+    assert moment is None or (30.0 < out["end"] < 32.0 and "finished the last sentence" in moment["changes"])
