@@ -266,3 +266,23 @@ def test_every_icon_file_is_there():
 
     missing = [c for c, (code, _) in icons.CONCEPTS.items() if not icons.path_for(code).exists()]
     assert not missing
+
+
+def test_words_behind_the_speaker_are_the_strong_ones_spaced_out():
+    from clipforge.media import behind_text
+    from clipforge.vendor.autoclip.transcript import Word
+
+    words = [Word(t, i * 0.6, i * 0.6 + 0.5) for i, t in enumerate(
+        ["my", "favorite", "memory", "is", "the", "homecoming", "in", "1978", "with", "my", "whole", "family", "at", "church"])]
+    power = {"favorite": 0.7, "memory": 0.8, "homecoming": 0.9, "family": 0.75, "church": 0.7}
+    items = behind_text.pick_words(words, power, 30.0)
+    assert items[0][1] == "FAVORITE" and all(b[0] - a[0] >= behind_text.SPACING_S for a, b in itertools.pairwise(items))
+    assert all(len(w) >= 3 for _, w in items)
+
+
+def test_bottom_blur_is_a_masked_merge_of_a_blurred_copy():
+    from clipforge.media import render
+
+    parts: list[str] = []
+    label = render.bottom_blur_chain(parts, "[v]", 1080, 1920, 20.0, fps="30")
+    assert label == "[vbb]" and any("maskedmerge" in p for p in parts) and any("geq=lum" in p for p in parts)

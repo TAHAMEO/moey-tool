@@ -66,6 +66,8 @@ function motionLabel(s: EditStyle) {
   if (s.transition && s.transition !== "none") parts.push(`${s.transition} transitions${s.transition_sound ? " + whoosh" : ""}`);
   if (s.sfx && s.sfx !== "none") parts.push(s.sfx === "full" ? "sound effects" : "soft sound effects");
   if (s.icons) parts.push("keyword icons");
+  if (s.text_behind) parts.push("words behind the speaker");
+  if (s.bottom_blur) parts.push("bottom blur");
   if (s.progress_bar) parts.push("progress bar");
   return parts.join(" · ");
 }
@@ -327,6 +329,19 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
             <Select value={c.transitions ?? "auto"} onChange={(v) => set({ transitions: v as ClipSettings["transitions"] })} options={[
               { value: "auto", label: "Auto — the editing style's" }, { value: "flash", label: "White flash" },
               { value: "dip", label: "Quick dip to black" }, { value: "blur", label: "Soft blur" }, { value: "off", label: "Off — plain cuts" }]} />
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Words behind the speaker" hint="huge key words, the person in front">
+            <Select value={c.text_behind ?? "auto"} onChange={(v) => set({ text_behind: v as ClipSettings["text_behind"] })} options={[
+              { value: "auto", label: "Auto — when the editing style uses it" },
+              { value: "on", label: "Always — the strongest words appear behind the person" },
+              { value: "off", label: "Off" }]} />
+          </Field>
+          <Field label="Soft blur at the bottom" hint="draws the eye up, steadies the captions">
+            <Select value={c.bottom_blur ?? "auto"} onChange={(v) => set({ bottom_blur: v as ClipSettings["bottom_blur"] })} options={[
+              { value: "auto", label: "Auto — when the editing style uses it" },
+              { value: "on", label: "Always" }, { value: "off", label: "Off" }]} />
           </Field>
         </div>
         <Field label="Keyword icons" hint="motion graphics that explain what is said">

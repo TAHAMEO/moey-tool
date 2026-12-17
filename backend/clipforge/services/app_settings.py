@@ -142,6 +142,10 @@ class ClipSettings(_Section):
     transitions: Literal["auto", "off", "flash", "dip", "blur"] = "auto"
     #: 0.7.20: keyword icons (media/icons.py): "auto" (the editing style's), "on" or "off".
     keyword_icons: Literal["auto", "on", "off"] = "auto"
+    #: 0.7.20: big key words behind the speaker, and a soft blur rising from the bottom of the frame:
+    #: "auto" (the editing style's), "on" or "off".
+    text_behind: Literal["auto", "on", "off"] = "auto"
+    bottom_blur: Literal["auto", "on", "off"] = "auto"
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
 

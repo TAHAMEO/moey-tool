@@ -102,6 +102,11 @@ class EditPlan:
     sfx_library: dict = field(default_factory=dict)
     #: The effects the render placed (filled by build_filtergraph), for the clip's details.
     sfx_used: list = field(default_factory=list)
+    #: 0.7.20: big key words behind the speaker (media/behind_text.py), and a soft blur that rises
+    #: from the bottom of the frame (draws the eye up to the speaker, and steadies the captions).
+    text_behind: bool = False
+    behind_used: dict = field(default_factory=dict)
+    bottom_blur: bool = False
     #: 0.7.20: keyword icons (media/icons.py) and the ones placed, for the clip's details.
     keyword_icons: bool = False
     icons_used: list = field(default_factory=list)
@@ -346,6 +351,12 @@ def upscale_sharpen(scale: float) -> str | None:
     if scale < 1.15:
         return None
     return "unsharp=3:3:0.4:3:3:0"
+
+
+def _power_of(words: list) -> dict:
+    from ..shorts import captions as scaptions
+
+    return scaptions.power_scores(" ".join(w.text for w in words))
 
 
 def sound_moments(words: list, power: dict | None) -> dict:
@@ -829,6 +840,25 @@ TRANSITION_MIN_SKIP_S = 1.2
 TRANSITION_SPACING_S = 5.0
 
 
+#: 0.7.20 bottom focus blur: from this height down the picture blurs (fully from BLUR_FULL down)
+#: and darkens a little, so the eye goes up to the speaker and the captions read steadily.
+BLUR_FROM, BLUR_FULL = 0.70, 0.90
+
+
+def bottom_blur_chain(parts: list[str], current: str, out_w: int, out_h: int, total: float, *, fps: str) -> str:
+    """A soft blur rising from the bottom of the frame: a blurred, slightly darker copy merged in
+    through a still gradient mask (made once, then repeated, so it costs little)."""
+    a, b = round(out_h * BLUR_FROM), round(out_h * BLUR_FULL)
+    parts.append(f"{current}split=2[bbsharp][bbsoft]")
+    parts.append("[bbsoft]boxblur=luma_radius=18:luma_power=2:chroma_radius=12:chroma_power=2,"
+                 "eq=brightness=-0.05[bbblur]")
+    parts.append(f"color=c=black:s={out_w}x{out_h}:r={fps}:d=0.1,format=gray,"
+                 f"geq=lum='if(lt(Y,{a}),0,if(gt(Y,{b}),255,255*(Y-{a})/{b - a}))',"
+                 f"loop=loop=-1:size=1,trim=duration={total + 0.5:.3f},setpts=N/({fps})/TB[bbmask]")
+    parts.append("[bbsharp][bbblur][bbmask]maskedmerge[vbb]")
+    return "[vbb]"
+
+
 def transition_times(pieces: list, frames: list[int], fps: float) -> list[float]:
     """Output times of the cuts that jump over skipped content (or go back in time, a reordered
     clip), for transitions."""
@@ -1014,6 +1044,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         ([f"fade=t=out:st={fade_out_at:.3f}:d={plan.fade_s}"] if plan.fade_out else [])
     parts.append(f"{current}{','.join(fades) or 'null'}[vfade]")
     current = "[vfade]"
+    if has_video and plan.bottom_blur:
+        current = bottom_blur_chain(parts, current, out_w, out_h, total, fps=fps)
     if has_video and icons:
         from . import icons as icon_mod
 
@@ -1432,6 +1464,20 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                   duration_s=length, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
+    if has_video and plan.text_behind and not plan.source_shows_words and split_layout(plan) is None:
+        from . import behind_text
+
+        items = behind_text.pick_words(cap_words or out_words, plan.caption_power or _power_of(cap_words or out_words),
+                                       output_length(plan, path))
+        if items:
+            try:
+                layered = out_path.with_name(out_path.stem + "_behind" + out_path.suffix)
+                font = vcaptions.FONTS.get(str(plan.caption_look.get("font") or ""), ("Anton",))[0]
+                plan.behind_used = behind_text.apply(out_path, items, layered, workspace / "behind", font=font)
+                layered.replace(out_path)
+            except Exception as exc:  # noqa: BLE001 - the layered words are polish; the Short is already made
+                log.warning("Text behind the speaker failed (%s); the Short is kept without it", exc)
+                plan.notes.append("text behind the speaker was skipped (the person could not be cut out)")
     return {
         "aspect": plan.aspect,
         "output_size": [out_w, out_h],
@@ -1453,6 +1499,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "edit_style": plan.edit_style,
         "sound_effects": plan.sfx_used,
         "icons": plan.icons_used,
+        "text_behind": plan.behind_used,
         "transition": plan.transition,
         "edit_style_reason": next((n.removeprefix("editing style: ") for n in plan.notes if n.startswith("editing style: ")), ""),
         "motion": plan.motion,

@@ -588,6 +588,8 @@ def _render_job(ctx: JobContext) -> dict:
             clips_cfg.sound_effects, spec.sfx or ("transitions" if spec.transition_sound else "none"))
         plan.sfx_db = clips_cfg.sfx_volume_db
         plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))
+        plan.text_behind = clips_cfg.text_behind == "on" or (clips_cfg.text_behind == "auto" and bool(spec.text_behind))
+        plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))
         plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
         plan.notes.append(f"editing style: {style.reason}")
