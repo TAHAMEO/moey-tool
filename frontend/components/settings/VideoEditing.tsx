@@ -431,8 +431,8 @@ export function BackgroundSection({ settings, save, editable }: SectionProps) {
   const opts = [{ value: "auto", label: "Auto — when the editing style uses it" }, { value: "on", label: "Always" }, { value: "off", label: "Off" }];
   const colour = c.behind_text_color ?? "auto";
   return (
-    <SettingsSection id="background" title="Background effects"
-      description="Effects that sit behind the speaker or under the captions. The speaker always stays whole and in front.">
+    <SettingsSection id="background" title="Camera and background"
+      description="How the camera moves, and effects that sit behind the speaker or under the captions. The speaker always stays whole, sharp and in front.">
       <Row className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Words behind the speaker" hint="huge key words, the person cut out in front">
@@ -449,6 +449,17 @@ export function BackgroundSection({ settings, save, editable }: SectionProps) {
                   : <span className="text-[12px] text-faint">Auto: white on dark, black on light</span>}
               </div>
             )}
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Camera" hint="how the frame moves between cuts">
+            <Select value={c.camera_moves ?? "auto"} onChange={(v) => set({ camera_moves: v as ClipSettings["camera_moves"] })} options={[
+              { value: "auto", label: "Auto — the editing style's" },
+              { value: "podcast", label: "Podcast — eases slowly in on the speaker, resets on cuts" },
+              { value: "still", label: "Still — holds the frame (zooms only on cuts and key lines)" }]} />
+          </Field>
+          <Field label="Focus moments" hint="background blurs, the speaker stays sharp">
+            <Select value={c.focus_blur ?? "auto"} onChange={(v) => set({ focus_blur: v as ClipSettings["focus_blur"] })} options={opts} />
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">

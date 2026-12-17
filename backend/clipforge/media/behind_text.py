@@ -233,19 +233,72 @@ def _place(video: Path, masks: list[Path], face_top: float | None, colour: str) 
     return centre, covered, scale, colour
 
 
-def _graph(subtitle_name: str, width: int, height: int, tuck: str, offset: float = 0.0) -> str:
+FOCUS_SIGMA = 14
+FOCUS_FADE_S = 0.35
+
+
+def _graph(subtitle_name: str, width: int, height: int, tuck: str, offset: float = 0.0,
+           focus: list[tuple] | None = None) -> str:
     # The mask is made generous (a soft confidence counts as the person, then grown by a few pixels)
     # so no edge of the hair, a shoulder or a hand is ever drawn over: the person always stays whole.
     # The person goes back on top as a cut-out with the mask as its alpha (every colour plane follows
     # it; a grey mask in maskedmerge left the words' colour faintly in the face). ``offset``: where a
-    # piece starts in the Short, so the words keep their times.
+    # piece starts in the Short, so the words keep their times. ``focus`` (0.7.40): windows where the
+    # background softly blurs (fading in and out) while the person stays sharp in front.
     shift = f"setpts=PTS-STARTPTS+{offset:.6f}/TB," if offset else ""
-    return (f"[0:v]{shift}split=2[txt][orig];[txt]ass=filename={subtitle_name}:fontsdir=fonts[withtext];"
-            f"[1:v]{shift}format=gray,lut=y='if(gt(val,70),255,val*3)',dilation,dilation,dilation,"
+    focus = [f for f in (focus or []) if f[1] - f[0] > 2 * FOCUS_FADE_S]
+    if focus:
+        layers = "".join(f"[f{n}]" for n in range(len(focus)))
+        parts = [f"[0:v]{shift}split={len(focus) + 2}[base][orig]{layers}"]
+        current = "[base]"
+        for n, f in enumerate(focus):
+            a, b = f[0], f[1]
+            # Only above the captions (already in the Short): they, the icons and the animations stay
+            # sharp. The blurred band ends in three softer steps, so there is no hard line.
+            limit = f[2] if len(f) > 2 else 0.5
+            hb = max(8, round(limit * height / 2) * 2)
+            feather = max(2, round(0.02 * height / 2) * 2)
+            parts.append(f"[f{n}]gblur=sigma={FOCUS_SIGMA},format=yuva420p,"
+                         f"fade=t=in:st={a:.3f}:d={FOCUS_FADE_S}:alpha=1,"
+                         f"fade=t=out:st={b - FOCUS_FADE_S:.3f}:d={FOCUS_FADE_S}:alpha=1,split=3[fa{n}][fm{n}][fz{n}]")
+            parts.append(f"[fa{n}]crop=iw:{hb - 2 * feather}:0:0[fA{n}]")
+            parts.append(f"[fm{n}]crop=iw:{feather}:0:{hb - 2 * feather},colorchannelmixer=aa=0.6[fM{n}]")
+            parts.append(f"[fz{n}]crop=iw:{feather}:0:{hb - feather},colorchannelmixer=aa=0.25[fZ{n}]")
+            parts.append(f"{current}[fA{n}]overlay=0:0:enable='between(t,{a:.3f},{b:.3f})':format=yuv420[g{n}a]")
+            parts.append(f"[g{n}a][fM{n}]overlay=0:{hb - 2 * feather}:enable='between(t,{a:.3f},{b:.3f})':format=yuv420[g{n}b]")
+            parts.append(f"[g{n}b][fZ{n}]overlay=0:{hb - feather}:enable='between(t,{a:.3f},{b:.3f})':format=yuv420[bg{n}]")
+            current = f"[bg{n}]"
+        parts.append(f"{current}ass=filename={subtitle_name}:fontsdir=fonts[withtext]")
+        head = ";".join(parts) + ";"
+    else:
+        head = f"[0:v]{shift}split=2[txt][orig];[txt]ass=filename={subtitle_name}:fontsdir=fonts[withtext];"
+    return (head + f"[1:v]{shift}format=gray,lut=y='if(gt(val,70),255,val*3)',dilation,dilation,dilation,"
             f"scale={width}:{height}:flags=bicubic,{tuck}gblur=sigma=2[m];"
             f"[orig]format=yuva420p[origa];[origa][m]alphamerge[person];"
             f"[withtext][person]overlay=0:0:format=yuv420,format=yuv420p" + (",setpts=PTS-STARTPTS" if offset else "")
             + "[v]")
+
+
+def pick_focus(words: list, power: dict | None, total_s: float, busy: list[tuple[float, float]] | None = None,
+               *, most: int = 2, seconds: float = 2.6, spacing: float = 9.0) -> list[tuple[float, float]]:
+    """0.7.40: the moments to pull focus on (background blurs, the speaker stays sharp): the lines that
+    carry the clip's strongest words, a couple per clip, far apart, off the hook."""
+    picked: list[tuple[float, float]] = []
+    scored = []
+    for w in words:
+        key = w.text.strip().strip(".,!?;:\"'").lower()
+        score = (power or {}).get(key, 0.0)
+        if score >= 0.75 and 3.0 <= w.start <= total_s - seconds - 0.5:
+            scored.append((score, float(w.start)))
+    for _score, at in sorted(scored, reverse=True):
+        a, b = max(0.0, at - 0.3), at - 0.3 + seconds
+        if any(x - 0.3 < b and a < y + 0.3 for x, y in busy or []):
+            continue
+        if all(abs(a - pa) >= spacing for pa, _ in picked):
+            picked.append((round(a, 2), round(b, 2)))
+        if len(picked) >= most:
+            break
+    return sorted(picked)
 
 
 def _tuck(centre: float, covered: float | None, scale: float, face_top: float | None, height: int) -> str:
@@ -267,12 +320,13 @@ def keyframes(video: Path) -> list[float]:
     return sorted({round(float(x), 6) for x in vals if x and x != "N/A"})
 
 
-def windows(items: list[tuple[float, str]], keys: list[float], duration: float) -> list[tuple[float, float]]:
-    """The stretches to redraw: each word's time, widened to the keyframes around it (so everything
-    else is copied untouched), overlapping ones merged."""
+def windows(items: list[tuple[float, str]], keys: list[float], duration: float,
+            focus: list[tuple] | None = None) -> list[tuple[float, float]]:
+    """The stretches to redraw: each word's time (and focus moment), widened to the keyframes around it
+    (so everything else is copied untouched), overlapping ones merged."""
     spans: list[list[float]] = []
-    for at, _ in sorted(items):
-        a, b = at - 0.05, at + SHOW_S + 0.1
+    wanted = sorted([(at - 0.05, at + SHOW_S + 0.1) for at, _ in items] + [(f[0] - 0.05, f[1] + 0.05) for f in focus or []])
+    for a, b in wanted:
         start = max((k for k in keys if k <= a + 1e-6), default=0.0)
         end = min((k for k in keys if k >= b - 1e-6), default=duration)
         if spans and start <= spans[-1][1] + 1e-6:
@@ -290,7 +344,8 @@ def _frames(video: Path) -> int:
 
 
 def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *, font: str, font_file: str,
-               colour: str, face_top: float | None, encode: list[str]) -> dict | None:
+               colour: str, face_top: float | None, encode: list[str],
+               focus: list[tuple] | None = None) -> dict | None:
     """0.7.30: redraw only the stretches with a word (from keyframe to keyframe, encoded exactly like the
     Short) and copy the rest untouched: about twice as fast, and most of the Short is never encoded twice.
     None when it can't be done cleanly (the caller then redraws the whole Short)."""
@@ -299,7 +354,7 @@ def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Pat
     keys = keyframes(video)
     if len(keys) < 2:
         return None
-    spans = windows(items, keys, info.duration_s)
+    spans = windows(items, keys, info.duration_s, focus)
     if not spans or sum(b - a for a, b in spans) > 0.8 * info.duration_s:
         return None  # nearly all of it: one pass is simpler
     pieces_dir = work / "pieces"
@@ -344,7 +399,9 @@ def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Pat
             lines.append(f"file '{part.resolve()}'")
         piece = pieces_dir / f"drawn{n}.ts"
         ffmpeg_tools.run(["-i", str(cut[n].resolve()), "-i", str(masks[n].resolve()), "-filter_complex",
-                          _graph(subtitle_name, width, height, tuck, offset=a), "-map", "[v]", *plain,
+                          _graph(subtitle_name, width, height, tuck, offset=a,
+                                 focus=[(max(f[0], a), min(f[1], b), *f[2:]) for f in focus or [] if f[0] < b and f[1] > a]),
+                          "-map", "[v]", *plain,
                           "-fps_mode", "passthrough", "-frames:v", str(frames_in(a, b)), "-bsf:v", "h264_mp4toannexb",
                           "-f", "mpegts", str(piece.resolve())], duration_s=b - a, cwd=cwd)
         lines.append(f"file '{piece.resolve()}'")
@@ -369,12 +426,12 @@ def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Pat
         return None
     return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3),
             "covered": round(covered, 3) if covered is not None else None, "scale": scale, "tucked": bool(tuck),
-            "colour": colour, "redrawn_s": round(sum(b - a for a, b in spans), 2)}
+            "colour": colour, "redrawn_s": round(sum(b - a for a, b in spans), 2), "focus": focus or []}
 
 
 def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *, font: str = "Anton",
           font_file: str = "Anton-Regular.ttf", colour: str = "auto", face_top: float | None = None,
-          crf: int = 16, encode: list[str] | None = None) -> dict:
+          crf: int = 16, encode: list[str] | None = None, focus: list[tuple] | None = None) -> dict:
     """Draw ``items`` behind the person in ``video``; writes ``out``. ``face_top``: the top of the
     face (share of the height), so the words stay above it: only hair may cover them, never the face.
     ``encode``: the encoder arguments the Short was made with (the processor's); with them only the
@@ -383,7 +440,7 @@ def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *,
     if encode:
         try:
             done = _in_pieces(video, items, out, work, font=font, font_file=font_file, colour=colour,
-                              face_top=face_top, encode=encode)
+                              face_top=face_top, encode=encode, focus=focus)
             if done is not None:
                 return done
         except Exception as exc:  # noqa: BLE001 - the whole-Short pass below still makes it
@@ -401,7 +458,7 @@ def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *,
     cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass, vcaptions.FONT_DIR)
     tuck = _tuck(centre, covered, scale, face_top, height)
     ffmpeg_tools.run(["-i", str(video.resolve()), "-i", str(mask.resolve()), "-filter_complex",
-                      _graph(subtitle_name, width, height, tuck),
+                      _graph(subtitle_name, width, height, tuck, focus=focus),
                       "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
                       "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
                       str(out.resolve())], duration_s=info.duration_s, cwd=cwd)

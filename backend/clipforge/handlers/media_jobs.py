@@ -546,7 +546,10 @@ def _render_job(ctx: JobContext) -> dict:
                                 clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
                                 mode=clip_mode,
                                 speakers=len({w.get("speaker") for w in words
-                                              if w.get("speaker") is not None and start <= w["start"] < end}) or 1)
+                                              if w.get("speaker") is not None and start <= w["start"] < end}) or 1,
+                                video=edit_styles.video_pick(
+                                    " ".join(w["text"] for w in words), duration_s=(words[-1]["end"] if words else 60.0),
+                                    speakers=len({w.get("speaker") for w in words if w.get("speaker") is not None}) or 1))
     owner_look = {"font": clips_cfg.caption_font, "text_color": clips_cfg.caption_text_color,
                   "highlight_color": clips_cfg.caption_highlight_color, "keyword_color": clips_cfg.caption_keyword_color,
                   "effect": clips_cfg.caption_effect, "size": clips_cfg.caption_size, "case": clips_cfg.caption_case}
@@ -557,6 +560,8 @@ def _render_job(ctx: JobContext) -> dict:
             **({"motion_effects": spec.motion != "off"} if spec.motion is not None else {}),
             **({"motion_intensity": spec.motion} if spec.motion not in (None, "off") else {}),
             **({"pacing": spec.pacing} if spec.pacing is not None else {})})
+    drift = clips_cfg.camera_moves == "podcast" or (clips_cfg.camera_moves == "auto" and spec.camera == "drift")
+    visual_cfg = visual_cfg.model_copy(update={"camera_drift": drift})
     style_caption = (clips_cfg.caption_animation if clips_cfg.caption_animation != "style" else spec.caption_style)
     results = []
     for n, aspect in enumerate(aspects):
@@ -598,6 +603,7 @@ def _render_job(ctx: JobContext) -> dict:
             clips_cfg.sound_effects, spec.sfx or ("transitions" if spec.transition_sound else "none"))
         plan.sfx_db = clips_cfg.sfx_volume_db
         plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))
+        plan.focus_blur = clips_cfg.focus_blur == "on" or (clips_cfg.focus_blur == "auto" and bool(spec.focus_blur))
         plan.animations = clips_cfg.animations
         plan.animation_kinds = list(clips_cfg.animation_kinds)
         plan.text_behind = clips_cfg.text_behind == "on" or (clips_cfg.text_behind == "auto" and bool(spec.text_behind))

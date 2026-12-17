@@ -112,7 +112,7 @@ def _emotional(text: str) -> bool:
 
 # ------------------------------------------------------------------ planning
 def plan(inputs: MotionInputs, *, intensity: str = "subtle", pacing: bool = True,
-         role_effects: bool = True) -> tuple[list[MotionEffect], dict]:
+         role_effects: bool = True, drift: bool = False) -> tuple[list[MotionEffect], dict]:
     """Effects in time order and a pacing report."""
     push, punch, pace_scale = INTENSITY.get(intensity, INTENSITY["subtle"])
     dur = inputs.duration
@@ -173,8 +173,33 @@ def plan(inputs: MotionInputs, *, intensity: str = "subtle", pacing: bool = True
     report: dict = {}
     if pacing:
         report = _pace(inputs, effects, add, pace_scale, cuts)
+    if drift:
+        report["drifts"] = _drift(inputs, effects, taken, cuts, push, focus)
     effects.sort(key=lambda e: e.start)
     return effects, report
+
+
+def _drift(inputs: MotionInputs, effects: list[MotionEffect], taken: list[tuple[float, float]], cuts: list[float],
+           push: float, focus) -> int:
+    """0.7.40 ("podcast" camera): the camera is never quite still. Every stretch of a shot left without
+    an effect (3 s or more) drifts slowly in on the speaker, about half the hook's push, eased; it
+    resets on the next cut, like a podcast camera operator easing in during an answer."""
+    dur = inputs.duration
+    points = sorted({0.0, dur, *cuts, *(t for a, b in taken for t in (a, b))})
+    added = 0
+    scale = round(1 + (push - 1) * 0.7, 4)
+    for a, b in itertools.pairwise(points):
+        a, b = a + 0.05, b - 0.02
+        if b - a < 3.0 or not _free(a, b, taken):
+            continue
+        release = _release(b, cuts, dur, b - a)
+        effects.append(MotionEffect(kind="push_in", start=round(a, 3), end=round(b, 3), scale=scale,
+                                    attack_s=round(max(0.0, b - a - release), 3), release_s=release,
+                                    focus_y=round(focus(a, b), 3),
+                                    reason=f"camera: slow drift in on the speaker over {b - a:.1f}s"))
+        taken.append((a, b))
+        added += 1
+    return added
 
 
 def _changes(inputs: MotionInputs, effects: list[MotionEffect], cuts: list[float]) -> list[float]:

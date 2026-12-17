@@ -105,6 +105,8 @@ class EditPlan:
     #: 0.7.20: big key words behind the speaker (media/behind_text.py), and a soft blur that rises
     #: from the bottom of the frame (draws the eye up to the speaker, and steadies the captions).
     text_behind: bool = False
+    #: 0.7.40: "focus" moments: the background blurs (the speaker stays sharp) on the strongest lines.
+    focus_blur: bool = False
     behind_used: dict = field(default_factory=dict)
     #: the big words' colour: "auto" (against the background) or #RRGGBB
     behind_color: str = "auto"
@@ -1568,14 +1570,19 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                   duration_s=length, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
-    if has_video and plan.text_behind and not plan.source_shows_words and split_layout(plan) is None:
+    if (has_video and (plan.text_behind or plan.focus_blur) and not plan.source_shows_words
+            and split_layout(plan) is None):
         from . import behind_text
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
-        items = behind_text.pick_words(cap_words or out_words, plan.caption_power or _power_of(cap_words or out_words),
-                                       output_length(plan, path), busy=busy)
-        if items:
+        power = plan.caption_power or _power_of(cap_words or out_words)
+        items = (behind_text.pick_words(cap_words or out_words, power, output_length(plan, path), busy=busy)
+                 if plan.text_behind else [])
+        focus = (behind_text.pick_focus(cap_words or out_words, power, output_length(plan, path),
+                                        busy=busy + [(at - 0.2, at + behind_text.SHOW_S) for at, _ in items])
+                 if plan.focus_blur else [])
+        if items or focus:
             try:
                 layered = out_path.with_name(out_path.stem + "_behind" + out_path.suffix)
                 family, file = vcaptions.FONTS.get(str(plan.caption_look.get("font") or ""), ("Anton", "Anton-Regular.ttf"))[:2]
@@ -1585,7 +1592,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                     "-r", _rate(plan.fps), "-g", str(round(plan.fps * 2))]
                 plan.behind_used = behind_text.apply(out_path, items, layered, workspace / "behind", font=family,
                                                      font_file=file, colour=plan.behind_color,
-                                                     face_top=face_top_out(plan, path), encode=same)
+                                                     face_top=face_top_out(plan, path), encode=same, focus=focus)
                 layered.replace(out_path)
             except Exception as exc:  # noqa: BLE001 - the layered words are polish; the Short is already made
                 log.warning("Text behind the speaker failed (%s); the Short is kept without it", exc)
@@ -1613,6 +1620,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "icons": plan.icons_used,
         "animations": plan.animations_used,
         "text_behind": plan.behind_used,
+        "focus_blur": (plan.behind_used or {}).get("focus") if isinstance(plan.behind_used, dict) else None,
         "transition": plan.transition,
         "edit_style_reason": next((n.removeprefix("editing style: ") for n in plan.notes if n.startswith("editing style: ")), ""),
         "motion": plan.motion,

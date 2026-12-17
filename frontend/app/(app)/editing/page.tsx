@@ -15,7 +15,7 @@ import type { AllSettings } from "@/lib/types";
 /** 0.7.20: Video editing, its own page (above Schedule): how every Short is cut, captioned and styled. */
 const SECTIONS = [
   { id: "style", label: "Editing style" }, { id: "captions", label: "Font style" }, { id: "motion", label: "Font motion" },
-  { id: "background", label: "Background effects" }, { id: "animations", label: "Animations" }, { id: "sound", label: "Sound" }, { id: "picture", label: "Icons, transitions" },
+  { id: "background", label: "Camera and background" }, { id: "animations", label: "Animations" }, { id: "sound", label: "Sound" }, { id: "picture", label: "Icons, transitions" },
   { id: "clips", label: "Clips and cuts" }, { id: "hooks", label: "Hooks and growth" },
   { id: "editorial", label: "What to clip" }, { id: "visual", label: "Split-screen and B-roll" },
 ];

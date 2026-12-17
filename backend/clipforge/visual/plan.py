@@ -105,7 +105,7 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
     if not has_video:
         out.notes.append("audio-only source: no visual effects")
         return out
-    want = {"motion": cfg.motion_effects, "pacing": cfg.pacing, "split": cfg.split_screen == "auto",
+    want = {"motion": cfg.motion_effects or getattr(cfg, "camera_drift", False), "pacing": cfg.pacing, "split": cfg.split_screen == "auto",
                "broll": cfg.broll, **{k: bool(v) for k, v in (request or {}).items() if k in ("motion", "pacing", "split", "broll")}}
     keep = list(plan.keep)
     duration = sum(b - a for a, b in keep)
@@ -151,7 +151,7 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
                                           focus_y=_focus_fn(visual, keep),
                                           energy=_energy_fn(analyses.get("audio_profile") or {}, keep))
             effects, report = vmotion.plan(inputs, intensity=cfg.motion_intensity, pacing=want["pacing"],
-                                           role_effects=want["motion"])
+                                           role_effects=cfg.motion_effects, drift=getattr(cfg, "camera_drift", False))
             out.motion, out.pacing = effects, report
     return out
 

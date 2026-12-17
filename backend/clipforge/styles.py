@@ -70,6 +70,9 @@ class StyleSpec(BaseModel):
     bottom_blur: bool | None = None
     #: 0.7.20: a soft dark fade rising from the bottom (with "auto").
     bottom_fade: bool | None = None
+    #: 0.7.40: the camera drifts slowly in on the speaker ("drift") or holds ("still"); focus pulls.
+    camera: Literal["drift", "still"] | None = None
+    focus_blur: bool | None = None
     #: 0.7.20: the colour of the box behind the words ("boxed" captions; e.g. white for black text).
     box_color: str | None = None
 
@@ -107,7 +110,7 @@ PRESETS: dict[str, StyleSpec] = {
         id="signature", name="Signature",
         description="The CLIPFORGE look: one bold line at a time, the spoken word pops in yellow, key words in green.",
         caption_style="signature", font="anton", effect="none", case="upper",
-        punch_in=True, motion="off", pacing=False, progress_bar=True, sfx="none"),
+        punch_in=True, motion="off", pacing=False, progress_bar=True, sfx="none", camera="drift"),
     "bold_creator": StyleSpec(
         id="bold_creator", name="Bold Creator",
         description="Heavy rounded capitals, yellow spoken word, green key words, a punch-in every few seconds. "
@@ -126,7 +129,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "Interviews and podcasts.",
         caption_style="signature", font="poppins", text_color="#FFFFFF", highlight_color="#FFD60A",
         keyword_color="#FFD60A", effect="shadow", size="medium", case="sentence", punch_in=True, motion="subtle",
-        pacing=False, progress_bar=False, sfx="none", bottom_blur=True),
+        pacing=False, progress_bar=False, sfx="none", bottom_blur=True, camera="drift", focus_blur=True),
     "apple_glow": StyleSpec(
         id="apple_glow", name="Apple Glow",
         description="Apple-style clean font with a soft white glow; the spoken word in sky blue; gentle push-ins. "
@@ -148,7 +151,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "blue, gentle push-ins and blurred transitions. Premium, calm, product and tech.",
         caption_style="smooth", font="inter", text_color="#FFFFFF", highlight_color="#FFFFFF", keyword_color="#64D2FF",
         effect="shadow", size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False,
-        progress_bar=False, transition="blur", transition_sound=True, sfx="soft", bottom_blur=True),
+        progress_bar=False, transition="blur", transition_sound=True, sfx="soft", bottom_blur=True, camera="drift"),
     "dynamic_minimal": StyleSpec(
         id="dynamic_minimal", name="Dynamic Minimal",
         description="The 2026 successor of the bold yellow look: small clean words that appear one by one, white with "
@@ -169,7 +172,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "Interviews, history and serious topics.",
         caption_style="signature", font="oswald", text_color="#F5F5F5", highlight_color="#FFFFFF", keyword_color="#F5F5F5",
         effect="shadow", size="small", case="upper", punch_in=False, motion="off", pacing=False, progress_bar=False,
-        transition="dip", sfx="none", bottom_blur=True),
+        transition="dip", sfx="none", bottom_blur=True, camera="drift", focus_blur=True),
     "comic_pop": StyleSpec(
         id="comic_pop", name="Comic Pop",
         description="Comic-book captions with big pops, yellow and red, a white flash between moments and strong zooms. "
@@ -190,14 +193,14 @@ PRESETS: dict[str, StyleSpec] = {
                     "and day-in-the-life.",
         caption_style="signature", font="permanent_marker", text_color="#FFFFFF", highlight_color="#FF7A59",
         keyword_color="#FFD60A", effect="shadow", size="medium", case="sentence", punch_in=True, motion="subtle",
-        pacing=False, progress_bar=True, transition="none", sfx="soft", icons=True),
+        pacing=False, progress_bar=True, transition="none", sfx="soft", icons=True, camera="drift", focus_blur=True),
     "apple_glass": StyleSpec(
         id="apple_glass", name="Apple Glass",
         description="Clean Apple-style words on a frosted glass panel, fading in smoothly; soft blue key words, a soft "
                     "blur at the bottom, gentle push-ins. Product, tech and lifestyle.",
         caption_style="smooth", font="inter", text_color="#0B0B0F", highlight_color="#0B0B0F", keyword_color="#0A84FF",
         effect="glass", size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False,
-        progress_bar=False, transition="blur", sfx="soft", bottom_blur=True),
+        progress_bar=False, transition="blur", sfx="soft", bottom_blur=True, camera="drift", focus_blur=True),
     "rise_up": StyleSpec(
         id="rise_up", name="Rise Up",
         description="Heavy Montserrat words that rise up out of the line as they are spoken, yellow then white, a "
@@ -211,7 +214,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "bold captions below, a soft blur rising from the bottom. Podcasts, interviews, talking heads.",
         caption_style="signature", font="anton", highlight_color="#FFE500", keyword_color="#FFFFFF", effect="shadow",
         size="medium", case="upper", punch_in=True, motion="subtle", pacing=False, progress_bar=True,
-        transition="none", sfx="soft", text_behind=True, bottom_blur=True),
+        transition="none", sfx="soft", text_behind=True, bottom_blur=True, camera="drift"),
     # 0.7.30: three more of the most-used clipping looks.
     "punch_word": StyleSpec(
         id="punch_word", name="Punch Word",
@@ -226,7 +229,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "confessions, documentary moments.",
         caption_style="typewriter", font="inter", highlight_color="#FFFFFF", keyword_color="#FFD166", effect="shadow",
         size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False, progress_bar=True,
-        transition="dip", sfx="soft", bottom_fade=True),
+        transition="dip", sfx="soft", bottom_fade=True, camera="drift", focus_blur=True),
     "hollow_pop": StyleSpec(
         id="hollow_pop", name="Hollow Pop",
         description="Outlined capitals that fill with colour word by word, bouncy zooms and icons. Lifestyle, "
@@ -234,6 +237,13 @@ PRESETS: dict[str, StyleSpec] = {
         caption_style="hollow", font="montserrat", highlight_color="#FFFFFF", keyword_color="#3CF07A", effect="none",
         size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True,
         transition="blur", sfx="soft", icons=True),
+    "podcast_cinema": StyleSpec(
+        id="podcast_cinema", name="Podcast Cinema",
+        description="Like a filmed podcast: the camera eases slowly in on whoever speaks, the background softly "
+                    "blurs on the big lines, clean words fade in. Podcasts, interviews, conversations.",
+        caption_style="smooth", font="inter", highlight_color="#FFFFFF", keyword_color="#FFD166", effect="shadow",
+        size="medium", case="sentence", punch_in=True, motion="subtle", pacing=False, progress_bar=True,
+        transition="none", sfx="soft", camera="drift", focus_blur=True, bottom_fade=True),
 }
 
 #: Words that mark a money / how-to / education clip (the Bold Creator look).
@@ -289,8 +299,10 @@ def auto_pick(text: str, *, duration_s: float, scores: dict | None = None, mode:
         return "high_energy", f"fast, lively speech ({rate:.1f} words/s)" if mode != "funny" else "a funny moment"
     if len(_CREATOR_WORDS.findall(text)) >= 2:
         return "bold_creator", "money, business or how-to talk"
-    if speakers >= 2 or (rate <= 2.2 and energy < 0.5):
-        return "clean_podcast", "a conversation" if speakers >= 2 else f"calm, unhurried speech ({rate:.1f} words/s)"
+    if speakers >= 2:
+        return "podcast_cinema", "a conversation (filmed-podcast camera: eases in, focus pulls on the big lines)"
+    if rate <= 2.2 and energy < 0.5:
+        return "clean_podcast", f"calm, unhurried speech ({rate:.1f} words/s)"
     if len(_TECH_WORDS.findall(text)) >= 2:
         return "apple_motion", "tech or design talk"
     if len(_STORY_WORDS.findall(text)) >= 3:
@@ -300,12 +312,22 @@ def auto_pick(text: str, *, duration_s: float, scores: dict | None = None, mode:
     return "signature", "a typical talking clip"
 
 
+def video_pick(text: str, *, duration_s: float, speakers: int = 1) -> tuple[str, str] | None:
+    """0.7.40: what the whole video is (a podcast, a lesson, a story …), for clips whose own words
+    don't say: the clip is edited the way the video as a whole calls for. None for a typical talk."""
+    key, why = auto_pick(text, duration_s=duration_s, speakers=speakers)
+    return None if key == "signature" else (key, f"the whole video: {why}")
+
+
 def resolve(choice: str, custom: list[dict] | None, *, text: str = "", duration_s: float = 30.0,
-            scores: dict | None = None, mode: str = "standard", speakers: int = 1) -> StyleChoice:
+            scores: dict | None = None, mode: str = "standard", speakers: int = 1,
+            video: tuple[str, str] | None = None) -> StyleChoice:
     """The style a clip is made with (``choice`` is "auto", a preset key or "custom:<id>")."""
     styles = all_styles(custom)
     if choice == "auto" or choice not in styles:
         key, why = auto_pick(text, duration_s=duration_s, scores=scores, mode=mode, speakers=speakers)
+        if key == "signature" and video is not None:
+            key, why = video
         reason = f"Auto: {styles[key].name} for {why}" if choice == "auto" else f"{styles[key].name} (style {choice!r} not found)"
     else:
         key, reason = choice, f"{styles[choice].name} (chosen in Settings)"

@@ -157,6 +157,11 @@ class ClipSettings(_Section):
     behind_text_color: str = Field("auto", max_length=7)
     bottom_blur: Literal["auto", "on", "off"] = "auto"
     bottom_fade: Literal["auto", "on", "off"] = "auto"
+    # 0.7.40: the camera. "podcast": it drifts slowly in on the speaker during each shot (and resets on
+    # cuts); "still": it holds; "auto": the editing style decides. Focus: the background blurs (the
+    # speaker stays sharp) on the strongest lines, a couple per clip.
+    camera_moves: Literal["auto", "podcast", "still"] = "auto"
+    focus_blur: Literal["auto", "on", "off"] = "auto"
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
 
@@ -340,6 +345,9 @@ class VisualSettings(_Section):
     #: Eased push-in on the hook, punch-in on the payoff/reaction, one emphasis punch-in.
     motion_effects: bool = False
     motion_intensity: Literal["subtle", "normal", "strong"] = "subtle"
+    # 0.7.40: the camera between effects: "drift" eases slowly in on the speaker during each shot
+    # (podcast camera); "still" holds.
+    camera_drift: bool = False
     #: A visual change every 2.5-5 s where the content calls for it (tighter framing cuts in).
     pacing: bool = False
     #: Two people on screen together -> one above the other in 9:16.
