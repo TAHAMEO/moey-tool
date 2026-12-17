@@ -79,6 +79,22 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.7.40
+
+- The text hook and re-hook lines are placed off the speaker's face on the output frame (they used to
+  sit in the middle third, where a close-up's face is).
+- Clip length "Auto": each clip is the whole engaging part (no preferred length; up to 179 s for
+  YouTube, 90 s when Instagram is a target), or about 20/30/45/60 s, or a custom range.
+- Camera: "Podcast" drifts slowly in on the speaker through each shot and resets on the cut; "Focus
+  moments" blur the background above the captions (the speaker stays sharp) on the strongest lines.
+  All zooms of a clip run in one filter (a podcast clip went from 13 GB to ~1-2 GB of memory).
+- Explainer cards (generated B-roll): a 2-second cut-away where the frame blurs, a big icon of the
+  concept pops in and the spoken word shows under it; the voice keeps playing.
+- New style: Podcast Cinema. Auto also looks at the whole video (a podcast, a lesson, a story) when a
+  clip's own words don't decide.
+- Timeline on the video page: the source video, its clips as bars; mark a stretch and clip it, or
+  Auto to find the best new moment there. Adjust on a clip changes that clip's style and add-ons only.
+
 ## What's new in 0.7.30
 
 - Caption motions: Bounce (the spoken word lands big and bounces), Typewriter (letter by letter), One word
