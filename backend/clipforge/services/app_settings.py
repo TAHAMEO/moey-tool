@@ -177,6 +177,10 @@ class ClipSettings(_Section):
     # 0.7.40: generated explainer cards (cut-aways: the frame blurred, a big icon of the concept, the word)
     explainer_cards: Literal["auto", "on", "off"] = "auto"
     focus_blur: Literal["auto", "on", "off"] = "auto"
+    # 0.7.50: what the background does then ("auto": blur, or the world turns grey on an emotional
+    # story) and when (the strongest moments, or the whole clip)
+    focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] = "auto"
+    focus_span: Literal["moments", "whole"] = "moments"
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
 

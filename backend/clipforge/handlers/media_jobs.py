@@ -674,6 +674,9 @@ def _render_job(ctx: JobContext) -> dict:
         plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))
         plan.focus_blur = clips_cfg.focus_blur == "on" or (clips_cfg.focus_blur == "auto" and
                                                            bool(spec.focus_blur or decided.get("focus_moments")))
+        plan.focus_look = (clips_cfg.focus_look if clips_cfg.focus_look != "auto"
+                           else decided.get("focus_look", "blur"))
+        plan.focus_span = clips_cfg.focus_span
         plan.explainer_cards = clips_cfg.explainer_cards == "on" or (clips_cfg.explainer_cards == "auto" and
                                                                      bool(spec.cards or decided.get("explainer_cards")))
         plan.animations = clips_cfg.animations if clips_cfg.animations != "auto" or decided.get("animations", True) else "off"

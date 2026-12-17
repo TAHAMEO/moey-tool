@@ -48,6 +48,7 @@ class Plan:
     decisions: dict = field(default_factory=dict)
     why: dict = field(default_factory=dict)
     review: list[str] = field(default_factory=list)
+    emotional: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -71,7 +72,8 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
         "story": "a story with an ending worth waiting for", "explainer": "why something is the way it is",
         "opinion": "a strong take the viewer will react to", "general": "a moment worth sharing",
     }[kind]
-    plan = Plan(kind=kind, promise=promise, duration_s=round(duration, 1), words_per_s=round(rate, 2))
+    plan = Plan(kind=kind, promise=promise, duration_s=round(duration, 1), words_per_s=round(rate, 2),
+                emotional=len(set(tu.tokens(text)) & set(tu.EMOTION)) >= 2)
     if first:
         plan.beats.append(Beat("hook", 0.0, first[:120]))
     strong = sorted((((power or {}).get(w["text"].strip(".,!?;:\"'").lower(), 0.0), w) for w in span), key=lambda x: x[0])
@@ -138,6 +140,10 @@ def review(plan: Plan) -> Plan:
     if len(moments) >= 2 and not d.get("focus_moments") and plan.kind in ("story", "opinion", "explainer"):
         d["focus_moments"] = True
         notes.append("emphasis: focus pulls (background blurs) on the two strongest lines")
+    if plan.kind == "story" and plan.emotional:
+        d["focus_look"] = "mono"
+        d["focus_moments"] = True
+        notes.append("feeling: an emotional story; on its big lines the world turns grey and the speaker stays in colour")
     budget = max(1, int(plan.duration_s / MAX_EFFECT_RATE_S))
     added = sum(bool(d.get(k)) for k in ("focus_moments", "explainer_cards", "animations", "text_hook")) * 2
     if added > budget:

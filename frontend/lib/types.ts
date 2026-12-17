@@ -391,7 +391,7 @@ export type ClipSettings = {
   caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
   custom_styles?: EditStyle[]; color_boost?: boolean;
   sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
-  keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; explainer_cards?: "auto" | "on" | "off";
+  keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool"; focus_span?: "moments" | "whole"; explainer_cards?: "auto" | "on" | "off";
   color_correct?: boolean; color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
   color_look_strength?: number; color_lut?: string; color_exposure?: number; color_contrast?: number; color_saturation?: number;
   color_temperature?: number; color_tint?: number; auto_sharpen?: boolean; focus_blur?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off";

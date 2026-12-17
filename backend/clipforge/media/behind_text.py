@@ -200,13 +200,18 @@ def person_mask(video: Path, dest: Path) -> int:
                 raw = reader.stdout.read(size) if reader.stdout else b""
                 if len(raw) < size:
                     break
-                if n % 2 == 0 or mask is None:  # every other frame: a talking person moves little in 1/30 s
-                    frame = np.frombuffer(raw, np.uint8).reshape(MASK_H, MASK_W, 3)
-                    result = segmenter.segment_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=frame),
-                                                         round(n * 1000 / fps))
-                    conf = (result.confidence_masks[0].numpy_view() if result.confidence_masks
-                            else np.zeros((MASK_H, MASK_W)))
-                    mask = (np.clip(conf, 0.0, 1.0) * 255).astype(np.uint8)
+                # 0.7.50: every frame (no frame reuses another's cut-out), and held over from the frame
+                # before (85 %): a hand or a strand of hair the model misses for a frame stays the
+                # person — the safe side, since what is in the mask is never drawn over.
+                frame = np.frombuffer(raw, np.uint8).reshape(MASK_H, MASK_W, 3)
+                result = segmenter.segment_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=frame),
+                                                     round(n * 1000 / fps))
+                conf = (result.confidence_masks[0].numpy_view() if result.confidence_masks
+                        else np.zeros((MASK_H, MASK_W)))
+                now = np.clip(conf, 0.0, 1.0) * 255
+                if mask is not None:
+                    now = np.maximum(now, mask.astype(np.float32) * 0.85)
+                mask = now.astype(np.uint8)
                 found += int(mask.mean() > 8)
                 writer.stdin.write(mask.tobytes())
                 n += 1
@@ -235,10 +240,19 @@ def _place(video: Path, masks: list[Path], face_top: float | None, colour: str) 
 
 FOCUS_SIGMA = 14
 FOCUS_FADE_S = 0.35
+#: 0.7.50: what happens to the background (above the captions) while the speaker stays as they are.
+BACKGROUNDS = {
+    "blur": f"gblur=sigma={FOCUS_SIGMA}",
+    "dim": "eq=brightness=-0.16:saturation=0.75,vignette=PI/4",
+    "mono": "hue=s=0,eq=contrast=1.05",
+    "dream": "gblur=sigma=7,eq=brightness=0.05:saturation=1.12:gamma=1.05",
+    "warm": "colortemperature=temperature=4200:mix=0.75,eq=saturation=1.05",
+    "cool": "colortemperature=temperature=9500:mix=0.75,eq=brightness=-0.03",
+}
 
 
 def _graph(subtitle_name: str, width: int, height: int, tuck: str, offset: float = 0.0,
-           focus: list[tuple] | None = None) -> str:
+           focus: list[tuple] | None = None, with_words: bool = True) -> str:
     # The mask is made generous (a soft confidence counts as the person, then grown by a few pixels)
     # so no edge of the hair, a shoulder or a hand is ever drawn over: the person always stays whole.
     # The person goes back on top as a cut-out with the mask as its alpha (every colour plane follows
@@ -258,7 +272,8 @@ def _graph(subtitle_name: str, width: int, height: int, tuck: str, offset: float
             limit = f[2] if len(f) > 2 else 0.5
             hb = max(8, round(limit * height / 2) * 2)
             feather = max(2, round(0.02 * height / 2) * 2)
-            parts.append(f"[f{n}]gblur=sigma={FOCUS_SIGMA},format=yuva420p,"
+            treat = BACKGROUNDS.get(f[3] if len(f) > 3 else "blur", BACKGROUNDS["blur"])
+            parts.append(f"[f{n}]{treat},format=yuva420p,"
                          f"fade=t=in:st={a:.3f}:d={FOCUS_FADE_S}:alpha=1,"
                          f"fade=t=out:st={b - FOCUS_FADE_S:.3f}:d={FOCUS_FADE_S}:alpha=1,split=3[fa{n}][fm{n}][fz{n}]")
             parts.append(f"[fa{n}]crop=iw:{hb - 2 * feather}:0:0[fA{n}]")
@@ -272,8 +287,13 @@ def _graph(subtitle_name: str, width: int, height: int, tuck: str, offset: float
         head = ";".join(parts) + ";"
     else:
         head = f"[0:v]{shift}split=2[txt][orig];[txt]ass=filename={subtitle_name}:fontsdir=fonts[withtext];"
-    return (head + f"[1:v]{shift}format=gray,lut=y='if(gt(val,70),255,val*3)',dilation,dilation,dilation,"
-            f"scale={width}:{height}:flags=bicubic,{tuck}gblur=sigma=2[m];"
+    # Words behind the person: the mask is grown generously (nothing of the person is ever drawn over).
+    # Background moods only (no words): grown once and feathered more, so no ring of untouched
+    # background shows around the hair.
+    grow = "dilation,dilation,dilation," if with_words else "dilation,"
+    feather = 2 if with_words else 3
+    return (head + f"[1:v]{shift}format=gray,lut=y='if(gt(val,70),255,val*3)',{grow}"
+            f"scale={width}:{height}:flags=bicubic,{tuck}gblur=sigma={feather}[m];"
             f"[orig]format=yuva420p[origa];[origa][m]alphamerge[person];"
             f"[withtext][person]overlay=0:0:format=yuv420,format=yuv420p" + (",setpts=PTS-STARTPTS" if offset else "")
             + "[v]")
@@ -400,7 +420,8 @@ def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Pat
         piece = pieces_dir / f"drawn{n}.ts"
         ffmpeg_tools.run(["-i", str(cut[n].resolve()), "-i", str(masks[n].resolve()), "-filter_complex",
                           _graph(subtitle_name, width, height, tuck, offset=a,
-                                 focus=[(max(f[0], a), min(f[1], b), *f[2:]) for f in focus or [] if f[0] < b and f[1] > a]),
+                                 focus=[(max(f[0], a), min(f[1], b), *f[2:]) for f in focus or [] if f[0] < b and f[1] > a],
+                                 with_words=bool(items)),
                           "-map", "[v]", *plain,
                           "-fps_mode", "passthrough", "-frames:v", str(frames_in(a, b)), "-bsf:v", "h264_mp4toannexb",
                           "-f", "mpegts", str(piece.resolve())], duration_s=b - a, cwd=cwd)
@@ -458,7 +479,7 @@ def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *,
     cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass, vcaptions.FONT_DIR)
     tuck = _tuck(centre, covered, scale, face_top, height)
     ffmpeg_tools.run(["-i", str(video.resolve()), "-i", str(mask.resolve()), "-filter_complex",
-                      _graph(subtitle_name, width, height, tuck, focus=focus),
+                      _graph(subtitle_name, width, height, tuck, focus=focus, with_words=bool(items)),
                       "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
                       "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
                       str(out.resolve())], duration_s=info.duration_s, cwd=cwd)

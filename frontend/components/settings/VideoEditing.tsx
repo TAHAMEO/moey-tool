@@ -458,8 +458,20 @@ export function BackgroundSection({ settings, save, editable }: SectionProps) {
               { value: "podcast", label: "Podcast — eases slowly in on the speaker, resets on cuts" },
               { value: "still", label: "Still — holds the frame (zooms only on cuts and key lines)" }]} />
           </Field>
-          <Field label="Focus moments" hint="background blurs, the speaker stays sharp">
+          <Field label="Focus moments" hint="the background changes, the speaker stays as they are">
             <Select value={c.focus_blur ?? "auto"} onChange={(v) => set({ focus_blur: v as ClipSettings["focus_blur"] })} options={opts} />
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Background mood" hint="what the background does in those moments">
+            <Select value={c.focus_look ?? "auto"} onChange={(v) => set({ focus_look: v as ClipSettings["focus_look"] })} options={[
+              { value: "auto", label: "Auto — blur, or grey on an emotional story" }, { value: "blur", label: "Blur (portrait)" },
+              { value: "mono", label: "Black & white world, speaker in colour" }, { value: "dim", label: "Dim — a spotlight on the speaker" },
+              { value: "dream", label: "Dreamy — soft glow" }, { value: "warm", label: "Warm" }, { value: "cool", label: "Cool" }]} />
+          </Field>
+          <Field label="When">
+            <Select value={c.focus_span ?? "moments"} onChange={(v) => set({ focus_span: v as ClipSettings["focus_span"] })} options={[
+              { value: "moments", label: "On the strongest lines (a couple a clip)" }, { value: "whole", label: "The whole clip" }]} />
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">

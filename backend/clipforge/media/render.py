@@ -107,6 +107,8 @@ class EditPlan:
     text_behind: bool = False
     #: 0.7.40: "focus" moments: the background blurs (the speaker stays sharp) on the strongest lines.
     focus_blur: bool = False
+    focus_look: str = "blur"
+    focus_span: str = "moments"
     behind_used: dict = field(default_factory=dict)
     #: the big words' colour: "auto" (against the background) or #RRGGBB
     behind_color: str = "auto"
@@ -1630,9 +1632,27 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         power = plan.caption_power or _power_of(cap_words or out_words)
         items = (behind_text.pick_words(cap_words or out_words, power, output_length(plan, path), busy=busy)
                  if plan.text_behind else [])
-        focus = (behind_text.pick_focus(cap_words or out_words, power, output_length(plan, path),
-                                        busy=busy + [(at - 0.2, at + behind_text.SHOW_S) for at, _ in items])
-                 if plan.focus_blur else [])
+        busy_all = busy + [(at - 0.2, at + behind_text.SHOW_S) for at, _ in items]
+        if plan.focus_blur and plan.focus_span == "whole":
+            # the whole clip, except while the hook text, a re-hook line, a card or a behind-word shows
+            length, focus, t = output_length(plan, path), [], 0.3
+            for a, b in [*sorted(busy_all), (length - 0.3, length)]:
+                if a - t > 1.0:
+                    focus.append((round(t, 2), round(a, 2)))
+                t = max(t, b + 0.1)
+        else:
+            focus = (behind_text.pick_focus(cap_words or out_words, power, output_length(plan, path), busy=busy_all)
+                     if plan.focus_blur else [])
+        if focus:
+            # only above the captions and what sits just above them (icons, animations): they stay as made
+            import pysubs2
+
+            subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path is not None and ass_path.exists() else None
+            sharp = []
+            for a, b in focus:
+                top = caption_top_during(subs, a, b, out_h) if subs is not None else None
+                sharp.append((a, b, round(max(0.3, (top / out_h if top is not None else 0.68) - 0.13), 3), plan.focus_look))
+            focus = sharp
         if items or focus:
             try:
                 layered = out_path.with_name(out_path.stem + "_behind" + out_path.suffix)
