@@ -470,8 +470,8 @@ const ANIMATIONS: { key: AnimationKind; label: string; when: string; preview: st
   { key: "counter", label: "Number counter", when: "“10,000”, “$500”, “73%” count up (a % also fills a bar)", preview: "counter" },
   { key: "check", label: "Tick", when: "draws itself in on “right”, “works”, “exactly”", preview: "check" },
   { key: "cross", label: "Cross", when: "on “wrong”, “never”, “mistake”, “myth”", preview: "cross" },
-  { key: "arrow_up", label: "Arrow up", when: "rises on “grow”, “double”, “more”", preview: "arrow_up" },
-  { key: "arrow_down", label: "Arrow down", when: "drops on “lose”, “less”, “fell”", preview: "arrow_up" },
+  { key: "arrow_up", label: "Arrow up", when: "rises on “grow”, “double”, “boost”", preview: "arrow_up" },
+  { key: "arrow_down", label: "Arrow down", when: "drops on “lose”, “dropped”, “fell”", preview: "arrow_down" },
   { key: "step", label: "Step badge", when: "a numbered badge on “first”, “step two”, “number three”", preview: "step" },
   { key: "burst", label: "Burst", when: "lines burst out on “boom”, “insane”, “huge”", preview: "burst" },
 ];
@@ -506,7 +506,7 @@ export function AnimationsSection({ settings, save, editable }: SectionProps) {
                     on ? "border-primary ring-2 ring-primary/30" : "border-border opacity-70 hover:opacity-100")}>
                   <div className="relative">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/anim-previews/${a.preview}.webp`} alt="" className={clsx("aspect-[360/253] w-full object-cover", a.key === "arrow_down" && "rotate-180")} />
+                    <img src={`/anim-previews/${a.preview}.webp`} alt="" className="aspect-[360/253] w-full object-cover" />
                     {on && <span className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-primary text-white"><Check className="h-3.5 w-3.5" /></span>}
                   </div>
                   <div className="space-y-0.5 p-3">
