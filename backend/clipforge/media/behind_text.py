@@ -37,10 +37,14 @@ CAP = 0.78
 SAFE_TOP = 0.12
 
 
-def pick_words(words: list, power: dict | None, total_s: float) -> list[tuple[float, str]]:
-    """(time, WORD) for the big words: the strongest word of each stretch, spaced out."""
+def pick_words(words: list, power: dict | None, total_s: float,
+               busy: list[tuple[float, float]] | None = None) -> list[tuple[float, str]]:
+    """(time, WORD) for the big words: the strongest word of each stretch, spaced out, never while
+    other big text is on screen (``busy``: the text hook, re-hook lines)."""
     chosen: list[tuple[float, str]] = []
     for w in words:
+        if any(a - SHOW_S <= w.start <= b + 0.2 for a, b in busy or []):
+            continue
         text = w.text.strip().strip(".,!?;:\"'").upper()
         core = text.lower()
         score = (power or {}).get(core, 0.0)

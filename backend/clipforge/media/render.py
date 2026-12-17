@@ -1507,8 +1507,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if has_video and plan.text_behind and not plan.source_shows_words and split_layout(plan) is None:
         from . import behind_text
 
+        busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
+        busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
         items = behind_text.pick_words(cap_words or out_words, plan.caption_power or _power_of(cap_words or out_words),
-                                       output_length(plan, path))
+                                       output_length(plan, path), busy=busy)
         if items:
             try:
                 layered = out_path.with_name(out_path.stem + "_behind" + out_path.suffix)
