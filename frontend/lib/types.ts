@@ -392,7 +392,7 @@ export type ClipSettings = {
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
   runway_search_s: number; text_hook: boolean; text_hook_seconds: number; tension_first: boolean; loop_seam: boolean;
-  loop_threshold: number; loop_search_s: number; prefer_max_s: number; max_s: number; min_s: number;
+  loop_threshold: number; loop_search_s: number; prefer_max_s: number; max_s: number; min_s: number; complete_moments?: boolean;
   rehook: boolean; rehook_from_s: number; rehook_to_s: number; rehook_min_clip_s: number; rehook_zoom: boolean; rehook_text: boolean;
   rehook_framing: boolean; kinetic_captions: boolean; seo_transcript: boolean; packaging_variants: boolean;
   title_min_chars: number; title_max_chars: number; first_frame_words: number;

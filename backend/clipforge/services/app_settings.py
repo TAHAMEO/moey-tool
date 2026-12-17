@@ -271,6 +271,7 @@ class ShortsSettings(_Section):
     prefer_max_s: float = Field(30, ge=10, le=90)
     max_s: float = Field(58, ge=15, le=180)
     min_s: float = Field(12, ge=3, le=60)
+    complete_moments: bool = True      # 0.7.20: end after the payoff (reaction, landing, answer), not mid-moment
     # P1 — retention inside the clip
     rehook: bool = False               # pattern interrupt (zoom + text) where a thought resolves, 20-25 s
     rehook_from_s: float = Field(15, ge=5, le=60)

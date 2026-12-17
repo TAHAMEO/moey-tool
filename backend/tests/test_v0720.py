@@ -320,3 +320,44 @@ def test_behind_words_stay_above_the_face():
     # the words' bottom edge sits above the top of the face
     centre = max(behind_text.SAFE_TOP + cap / 2, 0.3 - 0.01 - cap / 2)
     assert centre + cap / 2 <= 0.3
+
+
+# --- 0.7.20: a clip ends when its moment is over ---------------------------------------------------
+
+def _words(spec: list[tuple[float, str]]) -> list[dict]:
+    out = []
+    for t, text in spec:
+        out.append({"start": t, "end": t + 0.3, "text": text})
+    return out
+
+
+def test_moment_finishes_the_sentence_and_keeps_the_reaction():
+    from clipforge.shorts import payoff
+
+    words = _words([(0, "So"), (0.4, "I"), (0.8, "jumped."), (20, "And"), (20.4, "then"), (20.8, "the"),
+                    (29.8, "water"), (30.3, "was"), (30.8, "freezing."), (34, "Next"), (34.4, "topic.")])
+    plan = payoff.complete(words, 0.0, 30.0, events=[{"t": 31.6, "laughter": 0.8}, {"t": 32.4, "laughter": 0.6}])
+    assert plan.end > 32.4, plan
+    assert plan.end < 34.0  # never into the next topic
+    assert any("sentence" in c for c in plan.changes) and any("reaction" in c for c in plan.changes)
+
+
+def test_moment_lets_a_silent_action_play_to_the_next_shot():
+    from clipforge.shorts import payoff
+
+    words = _words([(0, "Watch"), (0.4, "this."), (25, "Here"), (25.4, "goes."), (40, "Okay.")])
+    visual = [{"t": t / 2, "motion": 2.0} for t in range(0, 52)] + [{"t": 26 + t / 2, "motion": 12.0} for t in range(8)]
+    plan = payoff.complete(words, 0.0, 25.8, scenes=[{"start": 0, "end": 31.0}, {"start": 31.0, "end": 60}],
+                           visual=visual)
+    assert 31.0 <= plan.end <= 31.5, plan
+    # a podcast pause (nothing moving) is not stretched
+    calm = [{"t": t / 2, "motion": 2.0} for t in range(0, 80)]
+    assert payoff.complete(words, 0.0, 25.8, visual=calm).end == 25.8
+
+
+def test_moment_never_past_the_maximum():
+    from clipforge.shorts import payoff
+
+    words = _words([(t * 0.5, "word") for t in range(200)])
+    plan = payoff.complete(words, 0.0, 50.0, max_s=52.0)
+    assert plan.end <= 52.0

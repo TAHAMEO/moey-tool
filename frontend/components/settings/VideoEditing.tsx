@@ -297,6 +297,10 @@ export function CutsSection({ settings, save, editable }: SectionProps) {
           label="Cut “um” and “uh”" description="Removes hesitation sounds (English, Hindi, Urdu) and keeps them out of the captions." />
         <Toggle checked={c.punch_in_zoom} disabled={!editable} onChange={(v) => set({ punch_in_zoom: v })}
           label="Zoom a little on every cut" description="A gentle punch-in hides jump cuts and keeps the picture alive." />
+        {settings.shorts && (
+          <Toggle checked={settings.shorts.complete_moments ?? true} disabled={!editable} onChange={(v) => save("shorts", { complete_moments: v })}
+            label="End when the moment is over" description="A clip doesn’t stop mid-scene: it keeps the punchline’s laugh, the answer, or the landing after a jump (a few seconds more, within the longest length)." />
+        )}
       </Row>
       <Advanced>
         {c.remove_silences && (

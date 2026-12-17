@@ -525,7 +525,8 @@ def _render_job(ctx: JobContext) -> dict:
         # caption, but must not move them (no reconstruction, alternate openings or loop trims).
         shorts_cfg = shorts_cfg.model_copy(update={"hook_reconstruct": False, "alternate_hooks": False,
                                                    "alternate_hooks_apply": False, "loop_seam": False,
-                                                   "adaptive_length": False, "tension_first": False})
+                                                   "adaptive_length": False, "tension_first": False,
+                                                   "complete_moments": False})
     shorts_plan = shorts_stage(words, analyses, start, end, has_video=paths["has_video"], scores=scores, cfg=shorts_cfg,
                                platforms=list(platforms), ab_arm=ab_arm, learned_band=learned_band)
     start, end = shorts_plan["start"], shorts_plan["end"]
@@ -843,6 +844,20 @@ def shorts_stage(words: list[dict], analyses: dict, start: float, end: float, *,
         out["record"]["loop"] = plan.to_dict()
         if cfg.loop_seam:
             out["plan_options"]["fade_out"] = False  # a loop must not end in black
+    if getattr(cfg, "complete_moments", True):
+        from ..shorts import payoff as spayoff
+
+        scenes = analyses.get("scenes") if isinstance(analyses.get("scenes"), list) else []
+        events = analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else []
+        visual = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
+        source_end = max((w["end"] for w in words), default=None)
+        if scenes:
+            source_end = max(source_end or 0.0, max(float(s.get("end", 0.0)) for s in scenes))
+        moment = spayoff.complete(words, out["start"], out["end"], scenes=scenes, events=events, visual=visual,
+                                  max_s=max(cfg.max_s, max_s), source_end=source_end)
+        if moment.end > out["end"]:
+            out["end"] = moment.end
+        out["record"]["moment"] = moment.to_dict()
     span_text = " ".join(w["text"] for w in words if w["end"] > out["start"] + 1e-6 and w["start"] < out["end"] - 1e-6)
     if cfg.kinetic_captions and span_text:
         from ..shorts import captions as scaptions
