@@ -434,13 +434,13 @@ def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
     return speech.normalize_language(detected)
 
 
-def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str | None, list[str]]:
+def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str | None, list[str], str | None]:
     """0.7.50: the clip's colour grade: correction measured on its own frames, the look (the owner's
     LUT, the chosen look, or the style's), the owner's sliders, a gentle sharpen if it is soft."""
     from ..media import grading
 
     if not paths.get("has_video"):
-        return None, []
+        return None, [], None
     try:
         stats = grading.analyze(Path(paths["mezzanine"]), start, end) if (clips_cfg.color_correct or clips_cfg.auto_sharpen) else None
     except Exception as exc:  # noqa: BLE001 - grading is polish; never fail a render for it
@@ -459,7 +459,7 @@ def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str 
         grading.manual(clips_cfg.color_exposure, clips_cfg.color_contrast, clips_cfg.color_saturation,
                        clips_cfg.color_temperature, clips_cfg.color_tint),
         grading.sharpen_if_soft(stats) if clips_cfg.auto_sharpen else grading.Grade())
-    return grade.chain(), grade.reasons
+    return grade.chain(), grade.reasons, (str(lut) if lut is not None else None)
 
 
 def _power_words(words: list[dict], start: float, end: float) -> dict:
@@ -700,7 +700,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
         plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
-        plan.grade_chain, plan.grade_reasons = _grade(clips_cfg, spec, paths, start, end)
+        plan.grade_chain, plan.grade_reasons, plan.grade_lut = _grade(clips_cfg, spec, paths, start, end)
         plan.notes.append(f"editing style: {style.reason}")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
         if shorts_plan.get("reorder"):

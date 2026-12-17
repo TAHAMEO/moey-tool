@@ -131,6 +131,8 @@ class EditPlan:
     color_boost: bool = False
     #: 0.7.50: the colour grade (media/grading.py): an FFmpeg chain and why each part is there.
     grade_chain: str | None = None
+    #: the .cube file the grade chain's ``lut3d`` names (copied next to the encode)
+    grade_lut: str | None = None
     grade_reasons: list = field(default_factory=list)
     #: 0.7.15: leave "um"/"uh" out of the captions (they are often too short to cut cleanly from the
     #: audio); set with clips.remove_filler_words.
@@ -1031,7 +1033,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                     window = f",{segment_crop_filter(piece_seg, relative=True)}"
                 fit_sharpen = upscale_sharpen(min(out_w / max(1, seg.width), out_h / max(1, seg.height)))
                 fit_sharpen = f"{fit_sharpen}," if plan.sharpen_upscale and fit_sharpen else ""
-                parts.append(f"{trim},{rate}{window}[s{n}]")
+                parts.append(f"{trim},{rate}{window}{',' + plan.grade_chain if plan.grade_chain else ''}[s{n}]")
                 parts += [
                     f"[s{n}]split=2[fb{n}][ff{n}]",
                     f"[fb{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{n}]",
@@ -1045,6 +1047,10 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                 chain = [rate, *chain] if not interpolate else [*chain, rate]
                 if punched[n]:
                     chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
+                if plan.grade_chain:
+                    # 0.7.50: the colour grade on the cropped picture, before it is enlarged (a third of
+                    # the pixels of the 1080x1920 frame: the same look, far less work)
+                    chain.append(plan.grade_chain)
                 sharpen = upscale_sharpen(out_h * (JUMP_PUNCH_IN if punched[n] else 1.0) / max(1, seg.height))
                 if plan.sharpen_upscale and sharpen:
                     chain.append(sharpen)
@@ -1088,9 +1094,6 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             else:
                 parts.append(f"{''.join(alabels)}concat=n={len(alabels)}:v=0:a=1[acat]")
     current = "[vcat]"
-    if has_video and plan.grade_chain:
-        parts.append(f"{current}{plan.grade_chain},format=yuv420p[vgrade]")
-        current = "[vgrade]"
     if has_video:
         for n, (za, zb) in enumerate(plan.zoom_windows):
             za, zb = max(0.0, za), min(total, zb)
@@ -1615,10 +1618,14 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)
         tail += ["-map", "[still]", "-frames:v", "1", "-q:v", "2", "-update", "1", str(still_path)]
+    encode_cwd = cwd
+    if plan.grade_lut and Path(plan.grade_lut).exists():
+        encode_cwd = cwd or workspace
+        shutil.copyfile(plan.grade_lut, Path(encode_cwd) / Path(plan.grade_lut).name)
     # On the graphics card when it works (redone on the processor if it fails there).
     encoder = hardware.run_encode(lambda video: [*head, *video, *tail], run=ffmpeg_tools.run,
                                   kind="short_best" if plan.render_quality == "best" else "short",
-                                  duration_s=length, on_progress=on_progress, cancelled=cancelled, cwd=cwd)
+                                  duration_s=length, on_progress=on_progress, cancelled=cancelled, cwd=encode_cwd)
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
     if (has_video and (plan.text_behind or plan.focus_blur) and not plan.source_shows_words

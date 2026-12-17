@@ -141,7 +141,7 @@ def look(name: str | None, strength: float = 1.0, lut: Path | None = None) -> Gr
     if strength <= 0:
         return grade
     if lut is not None and lut.exists():
-        grade.filters.append(f"lut3d=file='{_escape(lut)}'")
+        grade.filters.append(f"lut3d=file={lut.name}")  # by name: baked with cwd = its folder (see bake)
         grade.reasons.append(f"look: your LUT {lut.name}")
     elif name and name in LOOKS:
         label, make = LOOKS[name]
@@ -189,10 +189,6 @@ def combine(*grades: Grade) -> Grade:
     return out
 
 
-def _escape(path: Path) -> str:
-    return str(path).replace("\\", "/").replace(":", "\\\\:").replace("'", "\\\\'")
-
-
 def valid_cube(path: Path) -> bool:
     """A 3D .cube LUT: a LUT_3D_SIZE line (2-65) and that many cubed rows of three numbers."""
     try:
@@ -221,3 +217,33 @@ def valid_cube(path: Path) -> bool:
             return False
         rows += 1
     return 2 <= size <= 65 and rows == size ** 3
+
+
+#: Filters that change pixels by their neighbours (not by colour alone): they can't go into a LUT.
+SPATIAL = ("unsharp", "vignette", "gblur", "boxblur")
+
+
+def bake(chain: str, dest: Path, *, level: int = 6, cwd: Path | None = None) -> str:
+    """0.7.50: the colour part of ``chain`` baked into one 3D LUT (a .cube file at ``dest``): one
+    ``lut3d`` lookup per pixel instead of a chain of filters, each converting the whole frame (a
+    grade cost 40 s on a 36 s 1080x1920 clip; the LUT a fraction of it). Spatial filters (sharpen,
+    vignette) stay as they are. Returns the chain to use."""
+    parts = [p for p in chain.split(",") if p]
+    colour = [p for p in parts if not p.startswith(SPATIAL)]
+    spatial = [p for p in parts if p.startswith(SPATIAL)]
+    if not colour:
+        return chain
+    size = level * level
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"haldclutsrc={level}", "-vf",
+                          ",".join(colour) + ",format=rgb24", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True, check=True, timeout=60, cwd=cwd).stdout
+    side = level ** 3
+    px = np.frombuffer(raw[: side * side * 3], np.uint8).reshape(-1, 3).astype(np.float32) / 255.0
+    lines = [f"LUT_3D_SIZE {size}"]
+    # the Hald image runs red fastest, then green, then blue: the same order as .cube rows
+    lines += [f"{r:.5f} {g:.5f} {b:.5f}" for r, g, b in px[: size ** 3]]
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # referenced by its bare name: the render copies it next to the encode (its working folder), so
+    # no drive letter or backslash of a Windows path ever goes through FFmpeg's filter escaping
+    return ",".join([f"lut3d=file={dest.name}:interp=tetrahedral", *spatial])
