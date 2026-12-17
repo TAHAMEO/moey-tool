@@ -237,6 +237,8 @@ def test_timeline_clip_auto_and_adjust_through_the_api(owner_client, tmp_path, m
     # the project page offers the source video to play above the timeline
     detail = owner_client.get(f"/api/projects/{pid}").json()
     assert detail["source_video"]["url"].startswith("/api/media/")
+    played = owner_client.get(detail["source_video"]["url"], headers={"Range": "bytes=0-9"})
+    assert played.status_code == 206 and len(played.content) == 10
     # a marked stretch becomes a clip, made like the others
     r = owner_client.post(f"/api/projects/{pid}/clips", json={"start_s": 50.0, "end_s": 80.0})
     assert r.status_code == 200, r.text
