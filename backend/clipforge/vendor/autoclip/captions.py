@@ -312,6 +312,31 @@ PRESETS: dict[str, CaptionStyle] = {
         scale_percent=100,
         max_words=4,
     ),
+    # CLIPFORGE 0.7.30: four more of the looks clippers use most.
+    "bounce": CaptionStyle(
+        key="bounce", label="Bounce",
+        description="The spoken word drops in big and bounces into place in the accent colour.",
+        font="Poppins Black", font_file="Poppins-Black.ttf", size_ratio=0.056, primary="#FFFFFF", accent="#FFE500",
+        outline_width=5.0, shadow=3.0, bold=False, all_caps=True, margin_v_ratio=0.25, animation="bounce",
+        scale_percent=100, max_words=3),
+    "typewriter": CaptionStyle(
+        key="typewriter", label="Typewriter",
+        description="Each word types itself out letter by letter as it is spoken. Stories and calm talk.",
+        font="Inter", font_file="Inter-Variable.ttf", size_ratio=0.052, primary="#FFFFFF", accent="#FFFFFF",
+        outline_width=3.0, shadow=3.0, all_caps=False, margin_v_ratio=0.25, animation="typewriter",
+        scale_percent=100, max_words=5),
+    "one_word": CaptionStyle(
+        key="one_word", label="One word",
+        description="One huge word at a time, punched in as it is said. Fast, high-energy clips.",
+        font="Anton", font_file="Anton-Regular.ttf", size_ratio=0.085, primary="#FFFFFF", accent="#FFE500",
+        outline_width=6.0, shadow=3.0, all_caps=True, margin_v_ratio=0.3, animation="kinetic",
+        scale_percent=118, max_words=1),
+    "hollow": CaptionStyle(
+        key="hollow", label="Hollow fill",
+        description="The line shows as outlines; each word fills with colour as it is spoken.",
+        font="Montserrat ExtraBold", font_file="Montserrat-ExtraBold.ttf", size_ratio=0.058, primary="#FFFFFF",
+        accent="#FFFFFF", outline_width=3.5, shadow=0.0, bold=False, all_caps=True, margin_v_ratio=0.25,
+        animation="hollow", scale_percent=100, max_words=4),
     "boxed": CaptionStyle(
         key="boxed",
         label="Boxed",
@@ -458,6 +483,10 @@ def build_ass(
         elif style.animation == "rise":
             power = emphasis([w.text for w in group.words]) if emphasis else []
             subs.events.extend(_rise_events(group, style, time_offset_s, set(power)))
+        elif style.animation in ("bounce", "typewriter", "hollow"):
+            power = emphasis([w.text for w in group.words]) if emphasis else []
+            maker = {"bounce": _bounce_events, "typewriter": _typewriter_events, "hollow": _hollow_events}[style.animation]
+            subs.events.extend(maker(group, style, time_offset_s, set(power)))
         elif style.animation == "smooth":
             power = emphasis([w.text for w in group.words]) if emphasis else []
             subs.events.extend(_smooth_events(group, style, time_offset_s, set(power)))
@@ -742,6 +771,71 @@ def _rise_events(group: CaptionGroup, style: CaptionStyle, offset: float, power:
         next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
         events.append(_event(word.start, max(end, next_start), " ".join(rendered), offset))
     return events
+
+
+def _word_events(group: CaptionGroup, style: CaptionStyle, offset: float, render) -> list[pysubs2.SSAEvent]:
+    """One event per spoken word; ``render(index, active, text)`` draws each word of the whole line."""
+    events: list[pysubs2.SSAEvent] = []
+    for active, word in enumerate(group.words):
+        line = " ".join(render(index, active, _text_of(other, style)) for index, other in enumerate(group.words))
+        end = word.end if active + 1 < len(group.words) else group.end
+        next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
+        events.append(_event(word.start, max(end, next_start), line, offset))
+    return events
+
+
+def _bounce_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.7.30 ("bounce"): unspoken words wait invisible; the spoken word lands big (135 %),
+    dips (92 %) and settles (100 %) in 260 ms, in the accent colour; key words keep the emphasis colour."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+
+    def render(index: int, active: int, text: str) -> str:
+        if index > active:
+            return f"{{\\alpha&HFF&}}{text}{{\\r}}"
+        if index == active:
+            bounce = "\\fscx135\\fscy135\\t(0,120,\\fscx92\\fscy92)\\t(120,260,\\fscx100\\fscy100)"
+            return f"{{{accent}{bounce}}}{text}{{\\r}}"
+        return f"{{{emphasis}}}{text}{{\\r}}" if index in power and emphasis else text
+
+    return _word_events(group, style, offset, render)
+
+
+def _typewriter_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.7.30 ("typewriter"): the spoken word types itself out letter by letter (spread over
+    its first 70 %, at most 45 ms a letter); words not yet spoken wait invisible (no reflow)."""
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+
+    def render(index: int, active: int, text: str) -> str:
+        if index > active:
+            return f"{{\\alpha&HFF&}}{text}{{\\r}}"
+        colour = emphasis if index in power else ""
+        if index < active:
+            return f"{{{colour}}}{text}{{\\r}}" if colour else text
+        word = group.words[active]
+        step = max(10, min(45, round((word.end - word.start) * 700 / max(1, len(text)))))
+        letters = "".join(f"{{\\alpha&HFF&\\t({k * step},{k * step + 1},\\alpha&H00&)}}{ch}" for k, ch in enumerate(text))
+        return f"{{{colour}}}{letters}{{\\r}}"
+
+    return _word_events(group, style, offset, render)
+
+
+def _hollow_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.7.30 ("hollow"): the line is drawn as outlines only; the spoken word fills in (the
+    accent or, for key words, the emphasis colour) over 120 ms and stays filled."""
+    accent = ass_colour_override(style.accent or style.primary)
+    emphasis = ass_colour_override(style.emphasis_colour) if style.emphasis_colour else accent
+    outline = f"\\3c{ass_colour_override(style.primary)}\\shad0"
+
+    def render(index: int, active: int, text: str) -> str:
+        fill = f"\\c{emphasis if index in power else accent}"
+        if index > active:
+            return f"{{{outline}\\1a&HFF&}}{text}{{\\r}}"
+        if index == active:
+            return f"{{{outline}{fill}\\1a&HFF&\\t(0,120,\\1a&H00&\\3c&H101010&)}}{text}{{\\r}}"
+        return f"{{{fill}\\3c&H101010&}}{text}{{\\r}}"
+
+    return _word_events(group, style, offset, render)
 
 
 def _smooth_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:

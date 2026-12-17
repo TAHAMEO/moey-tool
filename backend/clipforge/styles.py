@@ -212,6 +212,28 @@ PRESETS: dict[str, StyleSpec] = {
         caption_style="signature", font="anton", highlight_color="#FFE500", keyword_color="#FFFFFF", effect="shadow",
         size="medium", case="upper", punch_in=True, motion="subtle", pacing=False, progress_bar=True,
         transition="none", sfx="soft", text_behind=True, bottom_blur=True),
+    # 0.7.30: three more of the most-used clipping looks.
+    "punch_word": StyleSpec(
+        id="punch_word", name="Punch Word",
+        description="One huge word at a time, punched in as it is said, with quick zooms and pops. Fast talkers, "
+                    "hot takes, hype clips.",
+        caption_style="one_word", font="anton", highlight_color="#FFE500", keyword_color="#FF3B30", effect="shadow",
+        size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True,
+        transition="flash", sfx="full", icons=False),
+    "typewriter_story": StyleSpec(
+        id="typewriter_story", name="Typewriter Story",
+        description="Clean words that type themselves out, a calm dark fade at the bottom, soft sounds. Stories, "
+                    "confessions, documentary moments.",
+        caption_style="typewriter", font="inter", highlight_color="#FFFFFF", keyword_color="#FFD166", effect="shadow",
+        size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False, progress_bar=True,
+        transition="dip", sfx="soft", bottom_fade=True),
+    "hollow_pop": StyleSpec(
+        id="hollow_pop", name="Hollow Pop",
+        description="Outlined capitals that fill with colour word by word, bouncy zooms and icons. Lifestyle, "
+                    "fitness, trends.",
+        caption_style="hollow", font="montserrat", highlight_color="#FFFFFF", keyword_color="#3CF07A", effect="none",
+        size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True,
+        transition="blur", sfx="soft", icons=True),
 }
 
 #: Words that mark a money / how-to / education clip (the Bold Creator look).

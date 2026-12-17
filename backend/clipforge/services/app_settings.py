@@ -124,7 +124,8 @@ class ClipSettings(_Section):
     edit_style: str = Field("auto", max_length=80)
     #: 0.7.20: the owner's own caption look over the style ("style" / "" = the style decides).
     caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
-                               "word_pop", "highlight", "smooth", "rise"] = "style"
+                               "word_pop", "highlight", "smooth", "rise", "bounce", "typewriter", "one_word",
+                               "hollow"] = "style"
     caption_font: str = Field("", max_length=40)
     caption_text_color: str = Field("", max_length=7)
     caption_highlight_color: str = Field("", max_length=7)

@@ -374,7 +374,7 @@ export type StyleCatalog = {
 
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;

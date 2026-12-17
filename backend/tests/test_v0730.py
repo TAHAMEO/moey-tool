@@ -127,3 +127,21 @@ def test_words_behind_redraw_only_their_stretches_and_copy_the_rest(tmp_path):
     assert frame(out, 1.0) == frame(src, 1.0) and frame(out, 11.0) == frame(src, 11.0)  # copied untouched
     assert frame(out, 3.0) != frame(src, 3.0)  # the word is drawn
     assert subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-f", "null", "-"], capture_output=True, text=True).stderr == ""
+
+
+def test_new_caption_animations_and_styles():
+    from clipforge import styles
+    from clipforge.vendor.autoclip import captions
+    from clipforge.vendor.autoclip.transcript import Word
+
+    words = [Word(t, i * 0.4, i * 0.4 + 0.35) for i, t in enumerate(["this", "is", "the", "money", "moment"])]
+    for key, mark in (("bounce", "\\fscx135"), ("typewriter", "\\t("), ("hollow", "\\1a&HFF&"), ("one_word", "")):
+        import tempfile
+        from pathlib import Path
+
+        path = Path(tempfile.mkdtemp()) / "c.ass"
+        captions.write_ass(path, words, captions.get_style(key), width=1080, height=1920)
+        body = path.read_text()
+        assert body.count("Dialogue:") >= 5 and mark in body
+    for key in ("punch_word", "typewriter_story", "hollow_pop"):
+        assert styles.resolve(key, [], text="x", duration_s=30, scores={}).spec.caption_style in captions.PRESETS

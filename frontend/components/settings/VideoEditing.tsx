@@ -400,6 +400,10 @@ const MOTIONS: { value: NonNullable<ClipSettings["caption_animation"]>; label: s
   { value: "highlight", label: "Highlighter", description: "Key words get a highlighter-pen marker." },
   { value: "bold_pop", label: "Bold pop", description: "Chunky words; the spoken one grows and changes colour." },
   { value: "boxed", label: "Boxed", description: "Text on a solid band, readable on anything." },
+  { value: "bounce", label: "Bounce", description: "The spoken word drops in big and bounces into place." },
+  { value: "typewriter", label: "Typewriter", description: "Each word types itself out, letter by letter." },
+  { value: "one_word", label: "One word", description: "One huge word at a time, punched in as it is said." },
+  { value: "hollow", label: "Hollow fill", description: "Outlined words fill with colour as they are spoken." },
 ];
 
 export function FontMotionSection({ settings, save, editable }: SectionProps) {
