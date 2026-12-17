@@ -79,6 +79,25 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.7.50
+
+- Plan, review, then edit: before a clip is edited CLIPFORGE writes its plan (what kind of clip, its
+  promise, its beats, the risks to retention, the edit) and a reviewer pass improves it (weak hook ->
+  text hook, long still shots -> camera drift, slow speech -> explainer cards, an emotional story ->
+  grey world on its big lines, too many effects -> fewer). Shown as "Plan" on each clip.
+- Colour (correct, then the look): Auto correction measured on each clip (levels, exposure, white
+  balance, shadows of badly lit scenes, saturation, a gentle sharpen of soft pictures, each only when
+  needed and only part of the way), a look (Cinematic, Warm, Cool, Moody, Vivid, Film, B&W, Vintage;
+  each style has one) at a strength, your own .cube LUT from the media library, and sliders. Applied to
+  the cropped picture before it is enlarged.
+- Backgrounds: the person is cut out on every frame (and held over from the frame before, so a hand
+  or hair the model misses for a frame is never drawn over); background moods for the strong lines or
+  the whole clip: blur, black-and-white world with the speaker in colour, dim spotlight, dreamy, warm,
+  cool.
+- Stock B-roll from Pexels with your free API key (saved encrypted).
+- Timeline: drag the mark's edges, snap to sentences, zoom, the words under the player, Space/I/O keys.
+- Adjust on a clip: colour look and background mood too.
+
 ## What's new in 0.7.40
 
 - The text hook and re-hook lines are placed off the speaker's face on the output frame (they used to
