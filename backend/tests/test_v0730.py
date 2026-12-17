@@ -239,6 +239,8 @@ def test_timeline_clip_auto_and_adjust_through_the_api(owner_client, tmp_path, m
     assert detail["source_video"]["url"].startswith("/api/media/")
     played = owner_client.get(detail["source_video"]["url"], headers={"Range": "bytes=0-9"})
     assert played.status_code == 206 and len(played.content) == 10
+    said = owner_client.get(f"/api/projects/{pid}/transcript").json()["words"]
+    assert said[0] == [0.0, 0.35, "Here"] and len(said) == len(words)
     # a marked stretch becomes a clip, made like the others
     r = owner_client.post(f"/api/projects/{pid}/clips", json={"start_s": 50.0, "end_s": 80.0})
     assert r.status_code == 200, r.text

@@ -241,6 +241,20 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     return {"ok": True, "render_job_id": str(job.id) if job else None}
 
 
+@router.get("/projects/{project_id}/transcript")
+def project_transcript(project_id: uuid.UUID, db: Session = Depends(get_db, scope="function"),
+                       _: Principal = Depends(viewer)) -> dict:
+    """0.7.50: the source's words (start, end, text) for the timeline: shown under the player and used
+    to snap a marked stretch to whole sentences."""
+    from ...handlers.media_jobs import load_words
+
+    project = db.get(Project, project_id)
+    if project is None or project.source_id is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    words = load_words(project.source_id)
+    return {"words": [[round(w["start"], 2), round(w["end"], 2), w["text"]] for w in words]}
+
+
 class ClipAdd(BaseModel):
     start_s: float = Field(ge=0)
     end_s: float = Field(gt=0)
