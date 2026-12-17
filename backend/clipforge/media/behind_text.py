@@ -42,7 +42,7 @@ def pick_words(words: list, power: dict | None, total_s: float) -> list[tuple[fl
         score = (power or {}).get(core, 0.0)
         if any(ch.isdigit() for ch in core):
             score = max(score, 1.0)
-        if score < 0.6 or len(text) < 3 or w.start > total_s - SHOW_S or w.start < 0.4:
+        if score < 0.7 or len(text) < 3 or w.start > total_s - SHOW_S or w.start < 0.4 or text in {t for _, t in chosen}:
             continue
         if any(abs(w.start - t) < SPACING_S for t, _ in chosen):
             continue
@@ -123,17 +123,20 @@ def person_mask(video: Path, dest: Path) -> int:
                               stdin=subprocess.PIPE)
     size = MASK_W * MASK_H * 3
     found, n = 0, 0
+    mask = None
     try:
         with ImageSegmenter.create_from_options(options) as segmenter:
             while True:
                 raw = reader.stdout.read(size) if reader.stdout else b""
                 if len(raw) < size:
                     break
-                frame = np.frombuffer(raw, np.uint8).reshape(MASK_H, MASK_W, 3)
-                result = segmenter.segment_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=frame),
-                                                     round(n * 1000 / fps))
-                conf = result.confidence_masks[0].numpy_view() if result.confidence_masks else np.zeros((MASK_H, MASK_W))
-                mask = (np.clip(conf, 0.0, 1.0) * 255).astype(np.uint8)
+                if n % 2 == 0 or mask is None:  # every other frame: a talking person moves little in 1/30 s
+                    frame = np.frombuffer(raw, np.uint8).reshape(MASK_H, MASK_W, 3)
+                    result = segmenter.segment_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=frame),
+                                                         round(n * 1000 / fps))
+                    conf = (result.confidence_masks[0].numpy_view() if result.confidence_masks
+                            else np.zeros((MASK_H, MASK_W)))
+                    mask = (np.clip(conf, 0.0, 1.0) * 255).astype(np.uint8)
                 found += int(mask.mean() > 8)
                 writer.stdin.write(mask.tobytes())
                 n += 1
