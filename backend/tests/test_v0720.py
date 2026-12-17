@@ -370,7 +370,7 @@ def test_animations_follow_what_is_said():
     from clipforge.vendor.autoclip.transcript import Word
 
     pad = " we talk about this a lot of the time and"
-    text = ("Okay so here is the thing we made 10,000 dollars" + pad + " the first step was simple." + pad +
+    text = ("Okay so here is the thing we made 10,000 dollars" + pad + ". First, it was simple." + pad +
             " Most people do it wrong." + pad + " then sales grow every month" + pad + " it was insane").split()
     words = [Word(t, 1.0 + i * 0.5, 1.4 + i * 0.5) for i, t in enumerate(text)]
     chosen = animations.plan(words, 40.0, level="more")

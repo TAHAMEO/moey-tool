@@ -25,11 +25,13 @@ LEVELS = {"auto": (3, 5.0), "more": (6, 3.0)}  # most per clip, least seconds ap
 
 CHECK_RE = re.compile(r"^(yes|yeah|right|correct|exactly|true|works|worked|done|perfect|approved|win|won|success)$")
 CROSS_RE = re.compile(r"^(no|nope|wrong|never|don'?t|mistake|mistakes|false|fail|failed|stop|avoid|bad|myth)$")
-UP_RE = re.compile(r"^(grow|grew|growth|double|doubled|triple|more|up|rise|rising|increase|increased|higher|boost|gain|gained|skyrocket(ed)?)$")
-DOWN_RE = re.compile(r"^(lose|lost|less|down|drop|dropped|fall|fell|decrease|decreased|lower|crash(ed)?|cut|shrink)$")
+UP_RE = re.compile(r"^(grow|grew|growth|double|doubled|triple|rise|rising|increase|increased|higher|boost|gain|gained|skyrocket(ed)?)$")
+DOWN_RE = re.compile(r"^(lose|lost|drop|dropped|fall|fell|decrease|decreased|lower|crash(ed)?|shrink|plummet(ed)?)$")
 BURST_RE = re.compile(r"^(boom|insane|huge|crazy|massive|shocking|amazing|incredible|wow|explode(d)?|unbelievable)$")
 STEP_WORDS = {"first": 1, "firstly": 1, "second": 2, "secondly": 2, "third": 3, "thirdly": 3, "fourth": 4, "fifth": 5}
 NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+UNITS = {"percent", "dollars", "bucks", "rupees", "million", "billion", "thousand", "hundred", "people", "times",
+         "followers", "views", "subscribers", "customers", "users", "pounds", "kilos", "miles", "hours", "days"}
 NUM_RE = re.compile(r"^(?P<pre>[$€£₹]?)(?P<num>\d[\d,]*(?:\.\d+)?)(?P<suf>%|k|m|x|K|M)?$")
 
 SHAPES = {
@@ -61,11 +63,15 @@ def _kind(words: list, i: int, kinds: set[str]) -> tuple[str, str] | None:
         m = NUM_RE.match(raw)
         if m:
             value = float(m.group("num").replace(",", ""))
-            if value >= 10 or m.group("pre") or m.group("suf"):
-                return "counter", raw
+            after = _clean(words[i + 1].text) if i + 1 < len(words) else ""
+            year = "," not in m.group("num") and "." not in m.group("num") and 1900 <= value <= 2099
+            if m.group("pre") or m.group("suf") or (after in UNITS and value >= 2) or (value >= 100 and not year):
+                big = after if after in ("million", "billion", "thousand", "percent") else ""
+                return "counter", (raw.rstrip(",.") + ("%" if big == "percent" else f" {big.upper()}" if big else ""))
     prev = _clean(words[i - 1].text) if i else ""
     if "step" in kinds:
-        if word in STEP_WORDS:
+        starts_line = i == 0 or bool(re.search(r"[.!?,:]$", words[i - 1].text.strip()))
+        if word in STEP_WORDS and (starts_line or words[i].text.strip().endswith(",")):
             return "step", str(STEP_WORDS[word])
         if prev in ("step", "number", "tip", "rule", "reason") and (word in NUMBER_WORDS or word.isdigit()):
             n = NUMBER_WORDS.get(word) or int(word)
@@ -74,8 +80,11 @@ def _kind(words: list, i: int, kinds: set[str]) -> tuple[str, str] | None:
     for kind, rx in (("check", CHECK_RE), ("cross", CROSS_RE), ("arrow_up", UP_RE), ("arrow_down", DOWN_RE),
                      ("burst", BURST_RE)):
         if kind in kinds and rx.match(word):
+            nxt = _clean(words[i + 1].text) if i + 1 < len(words) else ""
+            if kind == "arrow_up" and word in ("grew", "grow") and nxt == "up":
+                return None
             # "no" and "right" are everywhere: only as a line of their own or the end of one
-            if kind in ("check", "cross") and word in ("no", "right", "yes", "yeah", "don't", "dont", "up", "down"):
+            if kind in ("check", "cross") and word in ("no", "right", "yes", "yeah", "don't", "dont"):
                 ends_line = bool(re.search(r"[.!?]$", words[i].text.strip()))
                 if not ends_line:
                     return None
@@ -107,7 +116,8 @@ def plan(words: list, total_s: float, *, level: str = "auto", kinds: list[str] |
     for _, anim in sorted(found, key=lambda f: -f[0]):
         if len(chosen) >= most:
             break
-        if all(abs(anim.at - c.at) >= spacing for c in chosen):
+        if all(abs(anim.at - c.at) >= spacing and (anim.kind, anim.value.lower()) != (c.kind, c.value.lower())
+               for c in chosen):
             chosen.append(anim)
     return sorted(chosen, key=lambda a: a.at)
 
@@ -168,12 +178,13 @@ def events(items: list[Animation], *, width: int, height: int, bottom_y: float, 
                                       f"\\fscx40\\fscy40\\t(0,380,\\fscx130\\fscy130)\\fad(0,300)\\p1}}"
                                       f"{_burst(size * 0.9)}{{\\p0}}")))
         elif a.kind == "counter":
-            m = NUM_RE.match(a.value)
+            number, _, unit = a.value.partition(" ")
+            m = NUM_RE.match(number)
             if not m:
                 continue
             target = float(m.group("num").replace(",", ""))
             decimals = len(m.group("num").split(".")[1]) if "." in m.group("num") else 0
-            pre, suf = m.group("pre") or "", m.group("suf") or ""
+            pre, suf = m.group("pre") or "", (m.group("suf") or "") + (f" {unit}" if unit else "")
             fs = round(height * 0.075)
             steps = 12
             style = (f"\\an5\\pos({cx},{cy})\\fn{font}\\fs{fs}\\1c{_ass_colour(accent)}\\bord6\\3c&H101010&"
