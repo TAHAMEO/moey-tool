@@ -124,12 +124,12 @@ class ClipSettings(_Section):
     edit_style: str = Field("auto", max_length=80)
     #: 0.7.20: the owner's own caption look over the style ("style" / "" = the style decides).
     caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
-                               "word_pop", "highlight", "smooth"] = "style"
+                               "word_pop", "highlight", "smooth", "rise"] = "style"
     caption_font: str = Field("", max_length=40)
     caption_text_color: str = Field("", max_length=7)
     caption_highlight_color: str = Field("", max_length=7)
     caption_keyword_color: str = Field("", max_length=7)
-    caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning"] = "style"
+    caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning", "glass"] = "style"
     caption_size: Literal["style", "small", "medium", "large"] = "style"
     caption_case: Literal["style", "upper", "sentence"] = "style"
     #: 0.7.20: a light contrast and colour lift on every Short (off: the source's own colours).
@@ -145,7 +145,10 @@ class ClipSettings(_Section):
     #: 0.7.20: big key words behind the speaker, and a soft blur rising from the bottom of the frame:
     #: "auto" (the editing style's), "on" or "off".
     text_behind: Literal["auto", "on", "off"] = "auto"
+    #: the words' colour: "auto" (white on a dark background, near-black on a light one) or #RRGGBB
+    behind_text_color: str = Field("auto", max_length=7)
     bottom_blur: Literal["auto", "on", "off"] = "auto"
+    bottom_fade: Literal["auto", "on", "off"] = "auto"
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
 
@@ -163,6 +166,15 @@ class ClipSettings(_Section):
     def _colour(cls, value: str) -> str:
         if value and not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
             raise ValueError("colours are written like #FFE500 (or empty for the style's colour)")
+        return value.upper()
+
+    @field_validator("behind_text_color")
+    @classmethod
+    def _behind_colour(cls, value: str) -> str:
+        if value in ("", "auto"):
+            return "auto"
+        if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+            raise ValueError("the colour is \"auto\" or written like #FFFFFF")
         return value.upper()
 
     @field_validator("custom_styles")

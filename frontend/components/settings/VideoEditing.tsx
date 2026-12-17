@@ -121,6 +121,11 @@ export function StyleSection({ settings, save, editable }: SectionProps) {
         {catalog && (
           <>
             <FontFaces catalog={catalog} />
+            <div className="mb-4 rounded-xl border border-primary/30 bg-primary-soft/60 p-3">
+              <Toggle checked={current === "auto"} disabled={!editable} onChange={(v) => void choose(v ? "auto" : "signature")}
+                label="Auto: pick the best style for every clip"
+                description="Reads each clip (what is said, how fast and how lively, a conversation, a joke, a story) and uses the style that suits it best. Turn off to use one style for every clip." />
+            </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="radiogroup" aria-label="Editing style">
               <StyleCard selected={current === "auto"} disabled={!editable} onSelect={() => choose("auto")}
                 name="Auto" icon={<Wand2 className="size-4" />}
@@ -210,8 +215,8 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
   };
   const pick = <T extends string>(v: T | undefined) => v ?? ("style" as T);
   return (
-    <SettingsSection id="captions" title="Captions"
-      description="Change any part of the style's captions: the font, the colours, a glow. Leave a choice on “Style” to keep what the editing style uses.">
+    <SettingsSection id="captions" title="Font style"
+      description="How the captions look: the font, the colours, the size, and an effect (glass, glow, neon, lightning, shadow). Leave a choice on “Style” to keep what the editing style uses.">
       <Row className="grid gap-5 lg:grid-cols-[180px_1fr]">
         <div className="space-y-2">
           {catalog && <FontFaces catalog={catalog} />}
@@ -227,12 +232,13 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
                 { value: "", label: "Style's font" },
                 ...(catalog?.fonts ?? []).map((f) => ({ value: f.key, label: `${f.family} — ${f.description}` }))]} />
             </Field>
-            <Field label="Effect">
-              <Select value={pick(c.caption_effect)} onChange={(v) => set({ caption_effect: v as ClipSettings["caption_effect"] })} options={[
-                { value: "style", label: "Style's effect" },
-                ...(catalog?.effects ?? []).map((e) => ({ value: e.key, label: e.label }))]} />
-            </Field>
+            <span />
           </div>
+          <Field label="Effect" group>
+            <Chips value={[pick(c.caption_effect)]} disabled={!editable}
+              onChange={(v) => v.length && set({ caption_effect: v[v.length - 1] as ClipSettings["caption_effect"] })}
+              options={[{ value: "style", label: "Style's" }, ...(catalog?.effects ?? []).map((e) => ({ value: e.key, label: e.label }))]} />
+          </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <ColourField label="Text" value={c.caption_text_color ?? ""} fallback={style?.text_color ?? FALLBACK_COLOURS.text} disabled={!editable} onChange={(v) => set({ caption_text_color: v })} />
             <ColourField label="Spoken word" value={c.caption_highlight_color ?? ""} fallback={style?.highlight_color ?? settings.brand.accent_color} disabled={!editable} onChange={(v) => set({ caption_highlight_color: v })} />
@@ -251,11 +257,6 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
         </div>
       </Row>
       <Advanced>
-        <Field label="Animation" hint="how the words appear">
-          <Select value={pick(c.caption_animation)} onChange={(v) => set({ caption_animation: v as ClipSettings["caption_animation"] })} options={[
-            { value: "style", label: "Style's animation" },
-            ...(catalog?.animations ?? []).map((a) => ({ value: a.key, label: a.label }))]} />
-        </Field>
         <Field label="Spoken / caption language" hint="codes such as en, ur, hi — or auto to detect the spoken language">
           <Input defaultValue={c.languages.join(", ")} disabled={!editable}
             onBlur={(e) => {
@@ -315,7 +316,7 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
   const c = settings.clips;
   const set = (patch: Partial<ClipSettings>) => save("clips", patch);
   return (
-    <SettingsSection id="picture" title="Picture and sound"
+    <SettingsSection id="picture" title="Sound, icons and transitions"
       description="Every Short is framed on the speaker, sharpened, and its voice cleaned up and evened out to phone loudness. These are always on.">
       <Row className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -329,19 +330,6 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
             <Select value={c.transitions ?? "auto"} onChange={(v) => set({ transitions: v as ClipSettings["transitions"] })} options={[
               { value: "auto", label: "Auto — the editing style's" }, { value: "flash", label: "White flash" },
               { value: "dip", label: "Quick dip to black" }, { value: "blur", label: "Soft blur" }, { value: "off", label: "Off — plain cuts" }]} />
-          </Field>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Words behind the speaker" hint="huge key words, the person in front">
-            <Select value={c.text_behind ?? "auto"} onChange={(v) => set({ text_behind: v as ClipSettings["text_behind"] })} options={[
-              { value: "auto", label: "Auto — when the editing style uses it" },
-              { value: "on", label: "Always — the strongest words appear behind the person" },
-              { value: "off", label: "Off" }]} />
-          </Field>
-          <Field label="Soft blur at the bottom" hint="draws the eye up, steadies the captions">
-            <Select value={c.bottom_blur ?? "auto"} onChange={(v) => set({ bottom_blur: v as ClipSettings["bottom_blur"] })} options={[
-              { value: "auto", label: "Auto — when the editing style uses it" },
-              { value: "on", label: "Always" }, { value: "off", label: "Off" }]} />
           </Field>
         </div>
         <Field label="Keyword icons" hint="motion graphics that explain what is said">
@@ -392,6 +380,82 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
         <Toggle checked={c.batched_speech ?? false} disabled={!editable} onChange={(v) => set({ batched_speech: v })}
           label="Faster speech recognition (test)" description="About twice as fast on Urdu but with more mistakes there; on English as accurate but hardly faster." />
       </Advanced>
+    </SettingsSection>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ font motion
+const MOTIONS: { value: NonNullable<ClipSettings["caption_animation"]>; label: string; description: string }[] = [
+  { value: "style", label: "Style's motion", description: "Whatever the editing style uses." },
+  { value: "signature", label: "Pop", description: "A bold line pops in; the spoken word pops and turns your colour." },
+  { value: "smooth", label: "Smooth (Apple)", description: "Each word fades in from a soft blur: calm and clean." },
+  { value: "rise", label: "Rise", description: "Each word rises up out of the line as it is said." },
+  { value: "word_pop", label: "Word by word", description: "Words appear one at a time, each with a quick pop." },
+  { value: "karaoke_fill", label: "Karaoke", description: "Words fill with colour exactly as they are spoken." },
+  { value: "kinetic", label: "Kinetic", description: "Big phrases; the strongest words pop larger." },
+  { value: "highlight", label: "Highlighter", description: "Key words get a highlighter-pen marker." },
+  { value: "bold_pop", label: "Bold pop", description: "Chunky words; the spoken one grows and changes colour." },
+  { value: "boxed", label: "Boxed", description: "Text on a solid band, readable on anything." },
+];
+
+export function FontMotionSection({ settings, save, editable }: SectionProps) {
+  const c = settings.clips;
+  const value = c.caption_animation ?? "style";
+  return (
+    <SettingsSection id="motion" title="Font motion" description="How the words move on screen as they are said.">
+      <Row>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label="Font motion">
+          {MOTIONS.map((m) => (
+            <button key={m.value} role="radio" aria-checked={value === m.value} disabled={!editable}
+              onClick={() => save("clips", { caption_animation: m.value })}
+              className={clsx("rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                value === m.value ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
+              <p className={clsx("text-[13px] font-semibold", value === m.value && "text-primary")}>{m.label}</p>
+              <p className="mt-0.5 text-[12px] text-muted">{m.description}</p>
+            </button>
+          ))}
+        </div>
+      </Row>
+    </SettingsSection>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ background effects
+export function BackgroundSection({ settings, save, editable }: SectionProps) {
+  const c = settings.clips;
+  const set = (patch: Partial<ClipSettings>) => save("clips", patch);
+  const opts = [{ value: "auto", label: "Auto — when the editing style uses it" }, { value: "on", label: "Always" }, { value: "off", label: "Off" }];
+  const colour = c.behind_text_color ?? "auto";
+  return (
+    <SettingsSection id="background" title="Background effects"
+      description="Effects that sit behind the speaker or under the captions. The speaker always stays whole and in front.">
+      <Row className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Words behind the speaker" hint="huge key words, the person cut out in front">
+            <Select value={c.text_behind ?? "auto"} onChange={(v) => set({ text_behind: v as ClipSettings["text_behind"] })} options={opts} />
+          </Field>
+          <Field label="Their colour" hint={colour === "auto" ? "picked against the background" : undefined}>
+            {(id) => (
+              <div className="flex items-center gap-2">
+                <input id={id} type="color" value={colour === "auto" ? "#FFFFFF" : colour} disabled={!editable}
+                  onChange={(e) => set({ behind_text_color: e.target.value.toUpperCase() })}
+                  className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface p-1 disabled:opacity-60" />
+                {colour !== "auto"
+                  ? <button className="text-[12px] text-muted underline-offset-2 hover:underline" disabled={!editable} onClick={() => set({ behind_text_color: "auto" })}>Auto colour</button>
+                  : <span className="text-[12px] text-faint">Auto: white on dark, black on light</span>}
+              </div>
+            )}
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Soft blur at the bottom" hint="draws the eye up to the speaker">
+            <Select value={c.bottom_blur ?? "auto"} onChange={(v) => set({ bottom_blur: v as ClipSettings["bottom_blur"] })} options={opts} />
+          </Field>
+          <Field label="Dark fade at the bottom" hint="captions read on any footage">
+            <Select value={c.bottom_fade ?? "auto"} onChange={(v) => set({ bottom_fade: v as ClipSettings["bottom_fade"] })} options={opts} />
+          </Field>
+        </div>
+      </Row>
     </SettingsSection>
   );
 }

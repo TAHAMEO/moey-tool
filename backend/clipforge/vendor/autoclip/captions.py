@@ -145,6 +145,7 @@ FONT_EFFECTS = {
     "glow": "Soft white glow",
     "neon": "Neon glow in the highlight colour",
     "lightning": "Electric blue glow that flickers in with each line",
+    "glass": "Frosted glass panel behind the words (Apple style)",
 }
 #: Glow colour when the style sets none.
 EFFECT_GLOW = {"glow": "#FFFFFF", "lightning": "#38BDF8"}
@@ -292,6 +293,25 @@ PRESETS: dict[str, CaptionStyle] = {
         max_words=5,
         effect="shadow",
     ),
+    # CLIPFORGE 0.7.20: each word rises out of the line as it is spoken (grows up from the baseline).
+    "rise": CaptionStyle(
+        key="rise",
+        label="Rise",
+        description="Each word rises up out of the line as it is spoken.",
+        font="Montserrat ExtraBold",
+        font_file="Montserrat-ExtraBold.ttf",
+        size_ratio=0.058,
+        primary="#FFFFFF",
+        accent="#FFE500",
+        outline_width=5.0,
+        shadow=2.0,
+        bold=False,
+        all_caps=True,
+        margin_v_ratio=0.25,
+        animation="rise",
+        scale_percent=100,
+        max_words=4,
+    ),
     "boxed": CaptionStyle(
         key="boxed",
         label="Boxed",
@@ -435,6 +455,9 @@ def build_ass(
             subs.events.extend(_kinetic_events(group, style, time_offset_s, set(power)))
         elif style.animation == "reveal":
             subs.events.extend(_reveal_events(group, style, time_offset_s))
+        elif style.animation == "rise":
+            power = emphasis([w.text for w in group.words]) if emphasis else []
+            subs.events.extend(_rise_events(group, style, time_offset_s, set(power)))
         elif style.animation == "smooth":
             power = emphasis([w.text for w in group.words]) if emphasis else []
             subs.events.extend(_smooth_events(group, style, time_offset_s, set(power)))
@@ -556,6 +579,13 @@ def _build_ass_style(style: CaptionStyle, *, height: int, scale: float) -> pysub
     ass_style.shadow = (max(style.shadow, 5.0) if style.effect == "shadow" else style.shadow) * scale
     # BorderStyle 3 draws an opaque box using backcolor instead of an outline.
     ass_style.borderstyle = 3 if style.boxed else 1
+    if style.effect == "glass":
+        # a frosted panel (Apple style): an opaque box (BorderStyle 3, drawn in the outline colour)
+        # in a light, slightly see-through grey, padded around the words
+        ass_style.borderstyle = 3
+        ass_style.outlinecolor = hex_to_ass("#EEF2F8", alpha=70)
+        ass_style.outline = max(style.outline_width, 12.0) * scale
+        ass_style.shadow = 0
     ass_style.alignment = pysubs2.Alignment.BOTTOM_CENTER
     ass_style.marginv = round(height * style.margin_v_ratio)
     ass_style.marginl = ass_style.marginr = round(height * 0.03)
@@ -690,12 +720,38 @@ def _reveal_events(group: CaptionGroup, style: CaptionStyle, offset: float) -> l
     return events
 
 
+def _rise_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.7.20 ("rise"): words not yet spoken are invisible; the spoken word grows up out of
+    the baseline (its height 0 -> 108 -> 100 % with the line anchored at the bottom) in the accent
+    colour; the clip's key words keep the emphasis colour."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+    events: list[pysubs2.SSAEvent] = []
+    for active, word in enumerate(group.words):
+        rendered: list[str] = []
+        for index, other in enumerate(group.words):
+            text = _text_of(other, style)
+            if index > active:
+                rendered.append(f"{{\\alpha&HFF&}}{text}{{\\r}}")
+            elif index == active:
+                grow = "\\fscy0\\t(0,140,\\fscy108)\\t(140,220,\\fscy100)"
+                rendered.append(f"{{{accent}{grow}}}{text}{{\\r}}")
+            else:
+                rendered.append(f"{{{emphasis}}}{text}{{\\r}}" if index in power and emphasis else text)
+        end = word.end if active + 1 < len(group.words) else group.end
+        next_start = group.words[active + 1].start if active + 1 < len(group.words) else end
+        events.append(_event(word.start, max(end, next_start), " ".join(rendered), offset))
+    return events
+
+
 def _smooth_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
     """CLIPFORGE 0.7.20 ("smooth", Apple-style motion): words not yet spoken are invisible (the line
     never reflows); the spoken word fades in from a soft blur over 220 ms while growing 94 -> 100 %;
     the clip's key words keep the emphasis colour; the first word glides the whole line in."""
     accent = f"\\c{ass_colour_override(style.accent or style.primary)}" if style.accent and style.accent != style.primary else ""
     emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+    # on a glass panel only the letters fade (\\1a): the panel holds the whole line from the start
+    hide, show = (("\\1a&HFF&", "\\1a&H00&") if style.effect == "glass" else ("\\alpha&HFF&", "\\alpha&H00&"))
     events: list[pysubs2.SSAEvent] = []
     for active, word in enumerate(group.words):
         rendered: list[str] = []
@@ -703,9 +759,9 @@ def _smooth_events(group: CaptionGroup, style: CaptionStyle, offset: float, powe
             text = _text_of(other, style)
             keyword = emphasis if index in power else ""
             if index > active:
-                rendered.append(f"{{\\alpha&HFF&}}{text}{{\\r}}")
+                rendered.append(f"{{{hide}}}{text}{{\\r}}")
             elif index == active:
-                fade = "\\alpha&HFF&\\blur6\\fscx94\\fscy94\\t(0,220,\\alpha&H00&\\blur0\\fscx100\\fscy100)"
+                fade = f"{hide}\\blur6\\fscx94\\fscy94\\t(0,220,{show}\\blur0\\fscx100\\fscy100)"
                 rendered.append(f"{{{keyword or accent}{fade}}}{text}{{\\r}}")
             else:
                 rendered.append(f"{{{keyword}}}{text}{{\\r}}" if keyword else text)

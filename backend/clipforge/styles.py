@@ -68,6 +68,8 @@ class StyleSpec(BaseModel):
     #: 0.7.20: big key words behind the speaker, and a soft blur rising from the bottom (with "auto").
     text_behind: bool | None = None
     bottom_blur: bool | None = None
+    #: 0.7.20: a soft dark fade rising from the bottom (with "auto").
+    bottom_fade: bool | None = None
     #: 0.7.20: the colour of the box behind the words ("boxed" captions; e.g. white for black text).
     box_color: str | None = None
 
@@ -189,6 +191,20 @@ PRESETS: dict[str, StyleSpec] = {
         caption_style="signature", font="permanent_marker", text_color="#FFFFFF", highlight_color="#FF7A59",
         keyword_color="#FFD60A", effect="shadow", size="medium", case="sentence", punch_in=True, motion="subtle",
         pacing=False, progress_bar=True, transition="none", sfx="soft", icons=True),
+    "apple_glass": StyleSpec(
+        id="apple_glass", name="Apple Glass",
+        description="Clean Apple-style words on a frosted glass panel, fading in smoothly; soft blue key words, a soft "
+                    "blur at the bottom, gentle push-ins. Product, tech and lifestyle.",
+        caption_style="smooth", font="inter", text_color="#0B0B0F", highlight_color="#0B0B0F", keyword_color="#0A84FF",
+        effect="glass", size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False,
+        progress_bar=False, transition="blur", sfx="soft", bottom_blur=True),
+    "rise_up": StyleSpec(
+        id="rise_up", name="Rise Up",
+        description="Heavy Montserrat words that rise up out of the line as they are spoken, yellow then white, a "
+                    "soft dark fade at the bottom. Motivation, education, storytelling.",
+        caption_style="rise", font="montserrat", highlight_color="#FFE500", keyword_color="#FFE500", effect="shadow",
+        size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True,
+        transition="none", sfx="soft", bottom_fade=True),
     "behind_speaker": StyleSpec(
         id="behind_speaker", name="Behind the Speaker",
         description="The strongest words appear huge BEHIND the person (they are cut out and put back in front), "
@@ -205,6 +221,8 @@ _TECH_WORDS = re.compile(r"\b(ai|app|iphone|apple|tech|software|code|design|setu
                          re.IGNORECASE)
 
 
+_MOTIVATION_WORDS = re.compile(r"\b(never give up|keep going|discipline|mindset|dream(?:s)?|believe|hard work|"
+                               r"success|motivat\w*|push yourself|you can|goals?|grind|consistency)\b", re.IGNORECASE)
 _STORY_WORDS = re.compile(r"\b(i remember|when i was|my (mom|mother|dad|father|family|friend|wife|husband)|"
                           r"growing up|one day|story|i grew up|as a kid)\b", re.IGNORECASE)
 
@@ -255,6 +273,8 @@ def auto_pick(text: str, *, duration_s: float, scores: dict | None = None, mode:
         return "apple_motion", "tech or design talk"
     if len(_STORY_WORDS.findall(text)) >= 3:
         return "storytime", "a personal story"
+    if len(_MOTIVATION_WORDS.findall(text)) >= 2:
+        return "rise_up", "motivation and mindset"
     return "signature", "a typical talking clip"
 
 

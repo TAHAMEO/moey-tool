@@ -280,9 +280,43 @@ def test_words_behind_the_speaker_are_the_strong_ones_spaced_out():
     assert all(len(w) >= 3 for _, w in items)
 
 
-def test_bottom_blur_is_a_masked_merge_of_a_blurred_copy():
+def test_bottom_blur_lays_a_blurred_copy_over_with_a_ramp():
     from clipforge.media import render
 
     parts: list[str] = []
     label = render.bottom_blur_chain(parts, "[v]", 1080, 1920, 20.0, fps="30")
-    assert label == "[vbb]" and any("maskedmerge" in p for p in parts) and any("geq=lum" in p for p in parts)
+    assert label == "[vbb]" and any("boxblur" in p for p in parts) and any("geq=lum" in p for p in parts)
+
+
+def test_rise_motion_and_glass_panel():
+    from clipforge.media import render
+    from clipforge.vendor.autoclip import captions as vc
+    from clipforge.vendor.autoclip.transcript import Word
+
+    words = [Word("we", 0.0, 0.3), Word("made", 0.3, 0.6), Word("it", 0.6, 1.0)]
+    rise = vc.build_ass(words, vc.PRESETS["rise"], width=1080, height=1920)
+    assert "\\fscy0\\t(0,140,\\fscy108)" in rise.events[1].text
+    glass_look = render.apply_caption_look(vc.PRESETS["smooth"], {"effect": "glass", "text_color": "#0B0B0F"})
+    glass = vc.build_ass(words, glass_look, width=1080, height=1920)
+    style = glass.styles["AutoClip"]
+    assert style.borderstyle == 3 and style.outlinecolor.a < 128  # a visible frosted panel
+    assert "\\1a&HFF&" in glass.events[0].text and "\\alpha&HFF&" not in glass.events[0].text  # the panel stays
+
+
+def test_bottom_fade_and_blur_use_alpha_not_a_grey_mask():
+    from clipforge.media import render
+
+    for chain in (render.bottom_blur_chain, render.bottom_fade_chain):
+        parts: list[str] = []
+        chain(parts, "[v]", 1080, 1920, 10.0, fps="30")
+        graph = ";".join(parts)
+        assert "alphamerge" in graph and "maskedmerge" not in graph
+
+
+def test_behind_words_stay_above_the_face():
+    from clipforge.media import behind_text
+
+    cap = behind_text.SIZE_RATIO * behind_text.CAP
+    # the words' bottom edge sits above the top of the face
+    centre = max(behind_text.SAFE_TOP + cap / 2, 0.3 - 0.01 - cap / 2)
+    assert centre + cap / 2 <= 0.3

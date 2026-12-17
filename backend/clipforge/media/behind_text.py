@@ -29,8 +29,12 @@ SHOW_S = 1.8
 SPACING_S = 3.5
 MAX_WORDS = 8
 #: Size of the words (share of the frame height) and where their centre sits.
-SIZE_RATIO = 0.18
+SIZE_RATIO = 0.21
 CENTRE_Y = 0.30  # when no person is found
+#: Capital height as a share of the font size (Anton), for placing the words' bottom edge.
+CAP = 0.78
+#: Never above this (the platforms' top bar).
+SAFE_TOP = 0.12
 
 
 def pick_words(words: list, power: dict | None, total_s: float) -> list[tuple[float, str]]:
@@ -74,8 +78,9 @@ def word_centre(mask: Path) -> float:
 
 
 def write_ass(path: Path, items: list[tuple[float, str]], *, width: int, height: int, font: str = "Anton",
-              colour: str = "#FFFFFF", centre_y: float = CENTRE_Y) -> Path:
-    """The big words as an .ass file (one event each, fading and settling in)."""
+              colour: str = "#FFFFFF", centre_y: float = CENTRE_Y, font_file: str = "Anton-Regular.ttf") -> Path:
+    """The big words as an .ass file: each rises into place with a fade and settles (a small motion
+    graphic), then fades out."""
     import pysubs2
 
     from ..vendor.autoclip import captions as vcaptions
@@ -85,21 +90,47 @@ def write_ass(path: Path, items: list[tuple[float, str]], *, width: int, height:
     style = pysubs2.SSAStyle()
     style.fontname = font
     style.fontsize = round(height * SIZE_RATIO)
-    style.primarycolor = vcaptions.hex_to_ass(colour, alpha=20)
+    style.primarycolor = vcaptions.hex_to_ass(colour)
+    dark = colour.upper() in ("#101010", "#111111", "#000000")
+    style.outlinecolor = vcaptions.hex_to_ass("#FFFFFF" if dark else "#000000", alpha=200)
+    style.backcolor = vcaptions.hex_to_ass("#000000", alpha=170)
     style.outline = 0
-    style.shadow = 0
-    style.bold = True
+    style.shadow = round(height / 1920 * 6, 1)
+    style.bold = False
     style.alignment = pysubs2.Alignment.MIDDLE_CENTER
     subs.styles["Behind"] = style
+    per_char = vcaptions.char_width(font_file, True) or 0.5
+    x = width // 2
+    y = round(height * centre_y)
+    rise = round(height * 0.035)
     for at, word in items:
-        longest = max(1, len(word))
-        size = min(style.fontsize, round(width * 0.92 / (longest * 0.5)))
-        tags = (f"\\pos({width // 2},{round(height * centre_y)})\\fs{size}\\fad(160,220)"
-                f"\\fscx108\\fscy108\\t(0,260,\\fscx100\\fscy100)")
+        size = min(style.fontsize, round(width * 0.96 / (max(1, len(word)) * per_char)))
+        tags = (f"\\move({x},{y + rise},{x},{y},0,280)\\fs{size}\\fad(180,240)"
+                f"\\fscx90\\fscy90\\t(0,280,\\fscx100\\fscy100)")
         subs.events.append(pysubs2.SSAEvent(start=pysubs2.make_time(s=at), end=pysubs2.make_time(s=at + SHOW_S),
                                             style="Behind", text="{" + tags + "}" + word))
     subs.save(str(path), encoding="utf-8")
     return path
+
+
+def word_colour(video: Path, mask: Path, centre_y: float) -> str:
+    """0.7.20: white words on a dark background, near-black on a light one: the brightness of the
+    background (the person left out) in the band where the words go."""
+    def frame(path: Path, fmt: str, channels: int) -> np.ndarray | None:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "0.5", "-i", str(path), "-frames:v", "1", "-vf",
+                              f"scale={MASK_W}:{MASK_H}", "-f", "rawvideo", "-pix_fmt", fmt, "-"],
+                             capture_output=True, check=False).stdout
+        size = MASK_W * MASK_H * channels
+        return np.frombuffer(raw[:size], np.uint8).reshape(MASK_H, MASK_W) if len(raw) >= size else None
+
+    picture, person = frame(video, "gray", 1), frame(mask, "gray", 1)
+    if picture is None:
+        return "#FFFFFF"
+    band = slice(max(0, int((centre_y - SIZE_RATIO * 0.5) * MASK_H)), int((centre_y + SIZE_RATIO * 0.5) * MASK_H))
+    region = picture[band]
+    keep = (person[band] < 100) if person is not None else np.ones_like(region, bool)
+    level = float(region[keep].mean()) if keep.any() else float(region.mean())
+    return "#111111" if level > 150 else "#FFFFFF"
 
 
 def person_mask(video: Path, dest: Path) -> int:
@@ -149,25 +180,43 @@ def person_mask(video: Path, dest: Path) -> int:
 
 
 def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *, font: str = "Anton",
-          colour: str = "#FFFFFF", crf: int = 16) -> dict:
-    """Draw ``items`` behind the person in ``video``; writes ``out``. Returns what was done."""
+          font_file: str = "Anton-Regular.ttf", colour: str = "auto", face_top: float | None = None,
+          crf: int = 16) -> dict:
+    """Draw ``items`` behind the person in ``video``; writes ``out``. ``face_top``: the top of the
+    face (share of the height), so the words stay above it: only hair may cover them, never the face.
+    Returns what was done."""
     info = ffmpeg_tools.probe(video)
     width, height = info.width or 1080, info.height or 1920
     work.mkdir(parents=True, exist_ok=True)
     mask = work / "person_mask.mkv"
     found = person_mask(video, mask)
-    centre = word_centre(mask)
-    ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, centre_y=centre)
+    cap = SIZE_RATIO * CAP
+    if face_top:
+        # the words' bottom edge a little above the forehead: they overlap the hair, never the face
+        centre = face_top - 0.01 - cap / 2
+    else:
+        centre = word_centre(mask)
+    centre = float(max(SAFE_TOP + cap / 2, min(0.45, centre)))
+    if colour == "auto" or not colour:
+        colour = word_colour(video, mask, centre)
+    ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, centre_y=centre,
+                    font_file=font_file)
     from ..vendor.autoclip import captions as vcaptions
     from ..vendor.autoclip import ffmpeg as vff
 
     cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass, vcaptions.FONT_DIR)
+    # The mask is made generous (a soft confidence counts as the person, then grown by a few pixels)
+    # so no edge of the hair, a shoulder or a hand is ever drawn over: the person always stays whole.
+    # The person goes back on top as a cut-out with the mask as its alpha (every colour plane follows
+    # it; a grey mask in maskedmerge left the words' colour faintly in the face).
     graph = (f"[0:v]split=2[txt][orig];[txt]ass=filename={subtitle_name}:fontsdir=fonts[withtext];"
-             f"[1:v]scale={width}:{height}:flags=bicubic,format=gray,gblur=sigma=3,"
-             f"lut=y='clip((val-40)*1.6,0,255)'[m];"
-             f"[withtext][orig][m]maskedmerge,format=yuv420p[v]")
+             f"[1:v]format=gray,lut=y='if(gt(val,70),255,val*3)',dilation,dilation,dilation,"
+             f"scale={width}:{height}:flags=bicubic,gblur=sigma=2[m];"
+             f"[orig]format=yuva420p[origa];[origa][m]alphamerge[person];"
+             f"[withtext][person]overlay=0:0:format=yuv420,format=yuv420p[v]")
     ffmpeg_tools.run(["-i", str(video.resolve()), "-i", str(mask.resolve()), "-filter_complex", graph,
                       "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
                       "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
                       str(out.resolve())], duration_s=info.duration_s, cwd=cwd)
-    return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3)}
+    return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3),
+            "colour": colour}

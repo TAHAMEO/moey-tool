@@ -590,6 +590,8 @@ def _render_job(ctx: JobContext) -> dict:
         plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))
         plan.text_behind = clips_cfg.text_behind == "on" or (clips_cfg.text_behind == "auto" and bool(spec.text_behind))
         plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))
+        plan.behind_color = clips_cfg.behind_text_color
+        plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
         plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
         plan.notes.append(f"editing style: {style.reason}")
