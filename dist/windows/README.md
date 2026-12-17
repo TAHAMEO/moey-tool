@@ -1,17 +1,27 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.7.40.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.7.50.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.7.40.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.30.exe`, `ClipForge-Setup-0.7.20.exe`, `ClipForge-Setup-0.7.15.exe`,
-  `ClipForge-Setup-0.7.0.exe` and `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.40 over them keeps
+- SHA-256: see `ClipForge-Setup-0.7.50.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.40.exe`, `ClipForge-Setup-0.7.30.exe`, `ClipForge-Setup-0.7.20.exe`, `ClipForge-Setup-0.7.15.exe`,
+  `ClipForge-Setup-0.7.0.exe` and `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.50 over them keeps
   your videos and settings); older ones remain in the git history.
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.7.50** was built with `installer/windows/build.sh 0.7.50` from commit 94e74c2 (SHA-256
+4696119ec99d7e70161840e13fd24ca958dff9b4a76c5e057789c06336bf4750). Plan, review, then edit (shown on each clip);
+colour grading (Auto correction measured per clip, looks, your .cube LUTs, sliders); the person cut out on every
+frame with mood backgrounds (blur, black-and-white world, dim, dreamy, warm, cool); stock B-roll from Pexels with
+your key; a better timeline (handles, sentence snap, zoom, words under the player, keys); About: how a Short is
+made, our promise, open-source credits. Checked end to end on this machine with the real app (API + worker): an
+uploaded video became 2 clips (both passed QC) with their plans, reviews and colour corrections, and one clip was
+made again from Adjust in another style. Backend suite: 660 passed, 6 skipped. **Not yet run on real Windows**:
+this build was not pushed.
 
 **0.7.40** was built with `installer/windows/build.sh 0.7.40` from commit f6c69e5 (SHA-256
 6859bed2393d7ddefb21e4257636b858474a2624ce1390130298ccda75e59287). Hook and re-hook text never on a face; clip
