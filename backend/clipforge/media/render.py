@@ -439,6 +439,36 @@ def caption_placement(plan: EditPlan, path: CropPath, default_margin: float,
     source_subtitles.detect_text_regions) where it crosses the caption's width. A line that would
     cover either moves to the nearest free place (just below or above it) inside the platforms'
     safe zone; when there is none it stays where it was."""
+    spans = obstacle_spans(plan, path, text_regions)
+
+    def place(start: float, end: float, block: float) -> float | None:
+        obstacles = [(t - 0.01, b + 0.01) for s0, s1, t, b in spans if s0 < end and s1 > start]
+        if not obstacles:
+            return None
+
+        def free(bottom: float) -> bool:
+            top = bottom - block
+            return (top >= CAPTION_SAFE_TOP and bottom <= 1 - CAPTION_SAFE_BOTTOM
+                    and all(bottom <= t or top >= b for t, b in obstacles))
+
+        default_bottom = 1 - default_margin
+        if all(default_bottom <= t or default_bottom - block >= b for t, b in obstacles):
+            return None  # already clear
+        candidates = [b + 0.005 + block for _, b in obstacles] + [t - 0.005 for t, _ in obstacles]
+        options = sorted((abs(c - default_bottom), c) for c in candidates if free(c))
+        if not options:
+            return None
+        place.moved += 1
+        return round(1 - options[0][1], 4)
+
+    place.moved = 0
+    return place
+
+
+def obstacle_spans(plan: EditPlan, path: CropPath,
+                   text_regions: list[tuple[float, float, float, float]] | None = None) -> list[tuple[float, float, float, float]]:
+    """(out_start, out_end, top, bottom): where the speaker's face (and on-screen text that stays put)
+    is on the output frame, in shares of the height, on the output timeline."""
     out_w, out_h = RATIOS[plan.aspect]
     spans = []  # (out_start, out_end, top, bottom) obstacles in output shares of the height
     out_t = 0.0
@@ -467,29 +497,7 @@ def caption_placement(plan: EditPlan, path: CropPath, default_margin: float,
                         continue  # outside the window, or beside the caption
                     spans.append((out_t + pa - ra, out_t + pb - ra, *to_out(max(0.0, wt), min(1.0, wb))))
         out_t += b - a
-
-    def place(start: float, end: float, block: float) -> float | None:
-        obstacles = [(t - 0.01, b + 0.01) for s0, s1, t, b in spans if s0 < end and s1 > start]
-        if not obstacles:
-            return None
-
-        def free(bottom: float) -> bool:
-            top = bottom - block
-            return (top >= CAPTION_SAFE_TOP and bottom <= 1 - CAPTION_SAFE_BOTTOM
-                    and all(bottom <= t or top >= b for t, b in obstacles))
-
-        default_bottom = 1 - default_margin
-        if all(default_bottom <= t or default_bottom - block >= b for t, b in obstacles):
-            return None  # already clear
-        candidates = [b + 0.005 + block for _, b in obstacles] + [t - 0.005 for t, _ in obstacles]
-        options = sorted((abs(c - default_bottom), c) for c in candidates if free(c))
-        if not options:
-            return None
-        place.moved += 1
-        return round(1 - options[0][1], 4)
-
-    place.moved = 0
-    return place
+    return spans
 
 
 def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcript=None) -> CropPath:
@@ -1202,18 +1210,37 @@ def wrap_hook(text: str, max_lines: int = 3) -> list[str]:
 
 
 def add_text_hook(ass_path: Path, text: str, seconds: float, *, width: int, height: int, accent: str,
-                  y_ratio: float = 0.42, font: str = "") -> Path:
+                  y_ratio: float = 0.42, font: str = "", avoid: list[tuple[float, float]] | None = None) -> Path:
     """Add the frame-one text hook to the clip's .ass file (created if captions are off): big,
     white on a heavy black outline, centred in the middle third, visible from the very first frame."""
     # One or two words are the thumbnail on Shorts: much bigger than a sentence-long hook.
     size = 0.11 if len(text.split()) <= 2 else 0.075
     return add_overlay_text(ass_path, text, 0.0, seconds, width=width, height=height, accent=accent, y_ratio=y_ratio,
-                            max_size_ratio=size, font=font)
+                            max_size_ratio=size, font=font, avoid=avoid)
+
+
+def free_text_y(y: float, half: float, avoid: list[tuple[float, float]], *, top: float, bottom: float) -> float:
+    """0.7.40: the centre (share of the height) nearest ``y`` for a text block ``2 * half`` tall between
+    ``top`` and ``bottom`` that covers none of ``avoid`` (faces: (top, bottom) shares). When nothing is
+    free, the place that covers the least of them."""
+    if bottom - top < 2 * half:
+        return y
+    lo, hi = top + half, bottom - half
+
+    def overlap(c: float) -> float:
+        return sum(max(0.0, min(c + half, b) - max(c - half, t)) for t, b in avoid)
+
+    candidates = {min(hi, max(lo, y))}
+    for t, b in avoid:
+        candidates |= {min(hi, max(lo, b + 0.012 + half)), min(hi, max(lo, t - 0.012 - half))}
+    steps = 40
+    candidates |= {lo + (hi - lo) * k / steps for k in range(steps + 1)}
+    return min(candidates, key=lambda c: (round(overlap(c), 4), abs(c - y)))
 
 
 def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, *, width: int, height: int,
                      accent: str, y_ratio: float = 0.42, fade_in_ms: int = 0, max_size_ratio: float = 0.075,
-                     font: str = "") -> Path:
+                     font: str = "", avoid: list[tuple[float, float]] | None = None) -> Path:
     """Bold on-screen text (text hook, re-hook) in the middle third, above the caption zone. ``font``
     (0.7.20): a vendor.autoclip.captions.FONTS key, so the hook matches the editing style's captions."""
     import pysubs2
@@ -1252,6 +1279,10 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     caption_top = caption_top_during(subs, start_s, start_s + seconds, height)
     if caption_top is not None and y + half_block > caption_top - 0.015 * height:
         y = max(0.13 * height + half_block, caption_top - 0.015 * height - half_block)
+    if avoid:
+        # 0.7.40: never on the speaker's face (it was kept in the middle third, where a close-up's face is)
+        limit = (caption_top - 0.015 * height) if caption_top is not None else 0.7 * height
+        y = height * free_text_y(y / height, half_block / height, avoid, top=0.1, bottom=limit / height)
     body = r"\N".join(lines)
     # 0.7.15: the text pops in (92 % -> 100 % in 160 ms) instead of standing still; frame one, which
     # is the thumbnail on Shorts, already shows every word, nearly full size.
@@ -1404,15 +1435,22 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             plan.notes.append(f"{placement.moved} caption line(s) moved off a face or on-screen text")
         if style.font in ("Noto Naskh Arabic",):
             set_rtl(ass_path)
+    faces = obstacle_spans(plan, path) if has_video and (plan.hook_text or plan.overlays) else []
+
+    def faces_during(a: float, b: float) -> list[tuple[float, float]]:
+        return [(t, bt) for s0, s1, t, bt in faces if s0 < b and s1 > a]
+
     if plan.hook_text:
         ass_path = add_text_hook(ass_path or workspace / "captions.ass", plan.hook_text, plan.hook_text_s,
                                  width=out_w, height=out_h, accent=plan.caption_accent or "#FFE500",
-                                 y_ratio=plan.hook_text_y, font=str(plan.caption_look.get("font") or ""))
+                                 y_ratio=plan.hook_text_y, font=str(plan.caption_look.get("font") or ""),
+                                 avoid=faces_during(0.0, plan.hook_text_s))
     for overlay in plan.overlays:
         ass_path = add_overlay_text(ass_path or workspace / "captions.ass", overlay["text"], overlay["start"],
                                     overlay["seconds"], width=out_w, height=out_h,
                                     accent=plan.caption_accent or "#FFE500", y_ratio=overlay.get("y", 0.42),
-                                    fade_in_ms=120, font=str(plan.caption_look.get("font") or ""))
+                                    fade_in_ms=120, font=str(plan.caption_look.get("font") or ""),
+                                    avoid=faces_during(overlay["start"], overlay["start"] + overlay["seconds"]))
     icon_plan: list = []
     # (not on a text-card video: its picture already shows the words)
     if has_video and plan.keyword_icons and out_words and not plan.source_shows_words:

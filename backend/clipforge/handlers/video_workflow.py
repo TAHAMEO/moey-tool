@@ -258,7 +258,9 @@ def select_node(state: VideoState, config) -> VideoState:
     req = highlights.SelectionRequest(
         count=int(request.get("count", 5)), min_s=float(request.get("min_seconds", 15)),
         max_s=float(request.get("max_seconds", 59)), focus=request.get("focus"), interests=interests,
-        weights={**highlights.DEFAULT_WEIGHTS, **params.get("weights", {})}, target_s=params.get("target_seconds"),
+        weights={**highlights.DEFAULT_WEIGHTS, **params.get("weights", {})},
+        target_s=params.get("target_seconds") or request.get("target_seconds"),
+        length_free=request.get("length_mode") == "auto" and not params.get("target_seconds"),
         llm_rerank=ai.llm_rerank_clips, job_id=ctx.job_id, project_id=uuid.UUID(state["project_id"]),
     )
     with session_scope() as db:

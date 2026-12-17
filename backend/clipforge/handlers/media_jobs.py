@@ -473,6 +473,15 @@ def _render_job(ctx: JobContext) -> dict:
         clip_text, clip_mode = clip.transcript_text or clip.hook or "", (clip.editorial or {}).get("mode") or "standard"
         clips_cfg = app_settings.get_section(db, "clips")
         shorts_cfg = app_settings.get_section(db, "shorts")
+        # 0.7.40: the length the project asked for (Auto: as long as the engaging part, up to the
+        # platforms' limit; a number: about that long) steers where the clip ends.
+        req = project.request or {}
+        if req.get("length_mode") == "auto" and req.get("max_seconds"):
+            top = float(req["max_seconds"])
+            shorts_cfg = shorts_cfg.model_copy(update={"prefer_max_s": top, "max_s": max(shorts_cfg.max_s, top)})
+        elif req.get("target_seconds") and req.get("length_mode") not in (None, "custom"):
+            shorts_cfg = shorts_cfg.model_copy(update={"prefer_max_s": float(req["target_seconds"]),
+                                                       "max_s": float(req.get("max_seconds") or shorts_cfg.max_s)})
         platforms = project.request.get("platforms") or app_settings.get_section(db, "publishing").platforms
         ab_arm = None
         if _ab_applies(shorts_cfg):

@@ -279,10 +279,20 @@ export function CutsSection({ settings, save, editable }: SectionProps) {
   const set = (patch: Partial<ClipSettings>) => save("clips", patch);
   return (
     <SettingsSection id="clips" title="Clips and cuts" description="How many Shorts, how long, and what is cut out. You can override them per video in Brain Chat, e.g. “make 3 clips under 30 seconds”.">
-      <Row className="grid gap-4 sm:grid-cols-3">
+      <Row className="space-y-4">
         <NumberField label="Clips per video" value={c.default_count} min={1} max={30} disabled={!editable} onCommit={(v) => set({ default_count: v })} />
-        <NumberField label="Shortest" value={c.min_seconds} min={3} max={180} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_seconds: v })} />
-        <NumberField label="Longest" value={c.max_seconds} min={5} max={900} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_seconds: v })} />
+        <Field label="Clip length" hint={(c.length_mode ?? "auto") === "auto" ? "each clip is the whole engaging part, up to 3 minutes on YouTube (90 s on Instagram)" : undefined} group>
+          <Chips value={[c.length_mode ?? "auto"]} disabled={!editable}
+            onChange={(v) => v.length && set({ length_mode: v[v.length - 1] as ClipSettings["length_mode"] })} options={[
+              { value: "auto", label: "Auto — the whole moment" }, { value: "20", label: "~20 s" }, { value: "30", label: "~30 s" },
+              { value: "45", label: "~45 s" }, { value: "60", label: "~60 s" }, { value: "custom", label: "Custom" }]} />
+        </Field>
+        {c.length_mode === "custom" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <NumberField label="Shortest" value={c.min_seconds} min={3} max={180} suffix="sec" disabled={!editable} onCommit={(v) => set({ min_seconds: v })} />
+            <NumberField label="Longest" value={c.max_seconds} min={5} max={900} suffix="sec" disabled={!editable} onCommit={(v) => set({ max_seconds: v })} />
+          </div>
+        )}
       </Row>
       <Row>
         <Field label="Formats" group>

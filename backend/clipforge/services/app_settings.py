@@ -115,6 +115,9 @@ class ClipSettings(_Section):
     default_count: int = Field(5, ge=1, le=30)
     min_seconds: float = Field(15, ge=3, le=180)
     max_seconds: float = Field(59, ge=5, le=900)
+    # 0.7.40: "auto" = each clip is the whole engaging part, however long (up to the platforms' Shorts
+    # limit); a number = clips of about that many seconds; "custom" = min_seconds .. max_seconds.
+    length_mode: Literal["auto", "20", "30", "45", "60", "custom"] = "auto"
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
     #: 0.7.15: "signature" is the house style (docs/STYLE_GUIDE.md); a saved choice is kept.
     caption_style: CaptionStyleName = "signature"
@@ -469,3 +472,22 @@ def update_section(db: Session, name: str, patch: dict[str, Any], *, user_id: uu
     audit(db, "settings.update", user_id=user_id, target_type="settings", target_id=name, details=changed, ip=ip)
     db.flush()
     return validated
+
+
+#: The longest Short the platforms take as one (YouTube Shorts: up to 3 minutes; Instagram Reels: 90 s).
+SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok": 179.0, "pinterest": 60.0}
+
+
+def length_request(clips: ClipSettings, platforms: list[str] | None = None, *, min_s: float | None = None,
+                   max_s: float | None = None) -> dict:
+    """0.7.40: the clip-length part of a project's request. Asked lengths (from the chat) win."""
+    if min_s or max_s:
+        return {"min_seconds": min_s or clips.min_seconds, "max_seconds": max_s or clips.max_seconds, "length_mode": "custom"}
+    mode = clips.length_mode
+    if mode == "auto":
+        limit = min((SHORTS_LIMIT_S.get(p, 179.0) for p in (platforms or ["youtube"])), default=179.0)
+        return {"min_seconds": 20.0, "max_seconds": limit, "length_mode": "auto"}
+    if mode == "custom":
+        return {"min_seconds": clips.min_seconds, "max_seconds": clips.max_seconds, "length_mode": "custom"}
+    n = float(mode)
+    return {"min_seconds": max(10.0, n - 8), "max_seconds": n + 6, "target_seconds": n, "length_mode": mode}

@@ -72,6 +72,9 @@ class SelectionRequest:
     project_id: Any = None
     #: Topics the owner said they don't want (clips they rated 👎 "not my topic"): lowers relevance.
     avoid: list[str] = field(default_factory=list)
+    #: 0.7.40 (length "Auto"): no preferred length inside min_s .. max_s: the clip is as long as its
+    #: engaging part, and the scores of what is said decide where it ends.
+    length_free: bool = False
 
 
 @dataclass
@@ -243,7 +246,8 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
 
     target = req.target_s or min(req.max_s, max(req.min_s, (req.min_s + req.max_s) / 2))
     spread = max(6.0, (req.max_s - req.min_s) / 2.5)
-    scores["platform"] = _clip01(math.exp(-((duration - target) ** 2) / (2 * spread ** 2)))
+    scores["platform"] = (1.0 if req.length_free and req.min_s <= duration <= req.max_s
+                          else _clip01(math.exp(-((duration - target) ** 2) / (2 * spread ** 2))))
 
     weights = {k: req.weights.get(k, DEFAULT_WEIGHTS[k]) for k in SCORE_KEYS}
     total = sum(weights[k] * scores[k] for k in SCORE_KEYS) / max(1e-9, sum(weights.values()))
