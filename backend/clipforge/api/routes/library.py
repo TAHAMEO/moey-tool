@@ -24,7 +24,9 @@ from ..deps import Principal, client_ip, editor, viewer
 
 router = APIRouter(prefix="/library", tags=["library"])
 KINDS = {"music": {".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg"}, "sfx": {".mp3", ".m4a", ".wav", ".ogg"},
-         "broll": {".mp4", ".mov", ".webm", ".mkv"}, "logo": {".png"}, "master": {".mp4", ".mov", ".mkv", ".webm", ".m4v"}}
+         "broll": {".mp4", ".mov", ".webm", ".mkv"}, "logo": {".png"}, "master": {".mp4", ".mov", ".mkv", ".webm", ".m4v"},
+         # 0.7.50: colour-grading LUTs (Adobe/Resolve .cube text files)
+         "lut": {".cube"}}
 
 
 @router.get("")
@@ -106,6 +108,11 @@ def _store_item(db: Session, request: Request, principal: Principal, tmp: Path, 
         with open(tmp, "rb") as handle:
             if handle.read(8) != b"\x89PNG\r\n\x1a\n":
                 raise HTTPException(400, {"code": "type", "message": "Logos must be PNG images."})
+    elif kind == "lut":
+        from ...media import grading
+
+        if not grading.valid_cube(tmp):
+            raise HTTPException(400, {"code": "type", "message": "That isn't a .cube LUT (it needs LUT_3D_SIZE and its table)."})
     elif not looks_like_media(tmp):
         raise HTTPException(400, {"code": "type", "message": "That file doesn't look like audio or video."})
     size, sha = tmp.stat().st_size, sha256_file(tmp)

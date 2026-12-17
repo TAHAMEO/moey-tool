@@ -127,6 +127,9 @@ class EditPlan:
     sfx_moments: dict = field(default_factory=dict)
     #: 0.7.20: a light contrast and colour lift (clips.color_boost).
     color_boost: bool = False
+    #: 0.7.50: the colour grade (media/grading.py): an FFmpeg chain and why each part is there.
+    grade_chain: str | None = None
+    grade_reasons: list = field(default_factory=list)
     #: 0.7.15: leave "um"/"uh" out of the captions (they are often too short to cut cleanly from the
     #: audio); set with clips.remove_filler_words.
     caption_hide_hesitations: bool = False
@@ -1083,6 +1086,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             else:
                 parts.append(f"{''.join(alabels)}concat=n={len(alabels)}:v=0:a=1[acat]")
     current = "[vcat]"
+    if has_video and plan.grade_chain:
+        parts.append(f"{current}{plan.grade_chain},format=yuv420p[vgrade]")
+        current = "[vgrade]"
     if has_video:
         for n, (za, zb) in enumerate(plan.zoom_windows):
             za, zb = max(0.0, za), min(total, zb)
@@ -1665,6 +1671,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "icons": plan.icons_used,
         "animations": plan.animations_used,
         "explainer_cards": plan.cards_used,
+        "color": plan.grade_reasons,
         "text_behind": plan.behind_used,
         "focus_blur": (plan.behind_used or {}).get("focus") if isinstance(plan.behind_used, dict) else None,
         "transition": plan.transition,

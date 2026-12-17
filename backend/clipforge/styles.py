@@ -73,6 +73,8 @@ class StyleSpec(BaseModel):
     #: 0.7.40: the camera drifts slowly in on the speaker ("drift") or holds ("still"); focus pulls.
     camera: Literal["drift", "still"] | None = None
     cards: bool | None = None
+    #: 0.7.50: the colour look (media/grading.py LOOKS key) and its strength.
+    look: str | None = None
     focus_blur: bool | None = None
     #: 0.7.20: the colour of the box behind the words ("boxed" captions; e.g. white for black text).
     box_color: str | None = None
@@ -117,13 +119,13 @@ PRESETS: dict[str, StyleSpec] = {
         description="Heavy rounded capitals, yellow spoken word, green key words, a punch-in every few seconds. "
                     "Business, money and education creators.",
         caption_style="signature", font="poppins_black", highlight_color="#FFE500", keyword_color="#22C55E",
-        effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True, sfx="soft", transition="dip", icons=True, cards=True),
+        effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True, sfx="soft", transition="dip", icons=True, cards=True, look="vivid"),
     "high_energy": StyleSpec(
         id="high_energy", name="High Energy",
         description="Playful cartoon font, words pop in one by one, strong zooms and fast pacing. "
                     "Gaming, challenges and reactions.",
         caption_style="word_pop", font="luckiest", highlight_color="#FFE500", keyword_color="#FF3B30",
-        effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True, sfx="full", transition="flash", icons=True),
+        effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True, sfx="full", transition="flash", icons=True, look="vivid"),
     "clean_podcast": StyleSpec(
         id="clean_podcast", name="Clean Podcast",
         description="Calm sentence-case captions with a soft shadow; the spoken word in warm yellow; subtle zooms only. "
@@ -152,7 +154,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "blue, gentle push-ins and blurred transitions. Premium, calm, product and tech.",
         caption_style="smooth", font="inter", text_color="#FFFFFF", highlight_color="#FFFFFF", keyword_color="#64D2FF",
         effect="shadow", size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False,
-        progress_bar=False, transition="blur", transition_sound=True, sfx="soft", bottom_blur=True, camera="drift", cards=True),
+        progress_bar=False, transition="blur", transition_sound=True, sfx="soft", bottom_blur=True, camera="drift", cards=True, look="cool"),
     "dynamic_minimal": StyleSpec(
         id="dynamic_minimal", name="Dynamic Minimal",
         description="The 2026 successor of the bold yellow look: small clean words that appear one by one, white with "
@@ -173,7 +175,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "Interviews, history and serious topics.",
         caption_style="signature", font="oswald", text_color="#F5F5F5", highlight_color="#FFFFFF", keyword_color="#F5F5F5",
         effect="shadow", size="small", case="upper", punch_in=False, motion="off", pacing=False, progress_bar=False,
-        transition="dip", sfx="none", bottom_blur=True, camera="drift", focus_blur=True, cards=True),
+        transition="dip", sfx="none", bottom_blur=True, camera="drift", focus_blur=True, cards=True, look="film"),
     "comic_pop": StyleSpec(
         id="comic_pop", name="Comic Pop",
         description="Comic-book captions with big pops, yellow and red, a white flash between moments and strong zooms. "
@@ -194,28 +196,28 @@ PRESETS: dict[str, StyleSpec] = {
                     "and day-in-the-life.",
         caption_style="signature", font="permanent_marker", text_color="#FFFFFF", highlight_color="#FF7A59",
         keyword_color="#FFD60A", effect="shadow", size="medium", case="sentence", punch_in=True, motion="subtle",
-        pacing=False, progress_bar=True, transition="none", sfx="soft", icons=True, camera="drift", focus_blur=True),
+        pacing=False, progress_bar=True, transition="none", sfx="soft", icons=True, camera="drift", focus_blur=True, look="warm"),
     "apple_glass": StyleSpec(
         id="apple_glass", name="Apple Glass",
         description="Clean Apple-style words on a frosted glass panel, fading in smoothly; soft blue key words, a soft "
                     "blur at the bottom, gentle push-ins. Product, tech and lifestyle.",
         caption_style="smooth", font="inter", text_color="#0B0B0F", highlight_color="#0B0B0F", keyword_color="#0A84FF",
         effect="glass", size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False,
-        progress_bar=False, transition="blur", sfx="soft", bottom_blur=True, camera="drift", focus_blur=True),
+        progress_bar=False, transition="blur", sfx="soft", bottom_blur=True, camera="drift", focus_blur=True, look="cool"),
     "rise_up": StyleSpec(
         id="rise_up", name="Rise Up",
         description="Heavy Montserrat words that rise up out of the line as they are spoken, yellow then white, a "
                     "soft dark fade at the bottom. Motivation, education, storytelling.",
         caption_style="rise", font="montserrat", highlight_color="#FFE500", keyword_color="#FFE500", effect="shadow",
         size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True,
-        transition="none", sfx="soft", bottom_fade=True),
+        transition="none", sfx="soft", bottom_fade=True, look="vivid"),
     "behind_speaker": StyleSpec(
         id="behind_speaker", name="Behind the Speaker",
         description="The strongest words appear huge BEHIND the person (they are cut out and put back in front), "
                     "bold captions below, a soft blur rising from the bottom. Podcasts, interviews, talking heads.",
         caption_style="signature", font="anton", highlight_color="#FFE500", keyword_color="#FFFFFF", effect="shadow",
         size="medium", case="upper", punch_in=True, motion="subtle", pacing=False, progress_bar=True,
-        transition="none", sfx="soft", text_behind=True, bottom_blur=True, camera="drift"),
+        transition="none", sfx="soft", text_behind=True, bottom_blur=True, camera="drift", look="cinematic"),
     # 0.7.30: three more of the most-used clipping looks.
     "punch_word": StyleSpec(
         id="punch_word", name="Punch Word",
@@ -230,7 +232,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "confessions, documentary moments.",
         caption_style="typewriter", font="inter", highlight_color="#FFFFFF", keyword_color="#FFD166", effect="shadow",
         size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False, progress_bar=True,
-        transition="dip", sfx="soft", bottom_fade=True, camera="drift", focus_blur=True, cards=True),
+        transition="dip", sfx="soft", bottom_fade=True, camera="drift", focus_blur=True, cards=True, look="warm"),
     "hollow_pop": StyleSpec(
         id="hollow_pop", name="Hollow Pop",
         description="Outlined capitals that fill with colour word by word, bouncy zooms and icons. Lifestyle, "
@@ -244,7 +246,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "blurs on the big lines, clean words fade in. Podcasts, interviews, conversations.",
         caption_style="smooth", font="inter", highlight_color="#FFFFFF", keyword_color="#FFD166", effect="shadow",
         size="medium", case="sentence", punch_in=True, motion="subtle", pacing=False, progress_bar=True,
-        transition="none", sfx="soft", camera="drift", focus_blur=True, bottom_fade=True, cards=True),
+        transition="none", sfx="soft", camera="drift", focus_blur=True, bottom_fade=True, cards=True, look="cinematic"),
 }
 
 #: Words that mark a money / how-to / education clip (the Bold Creator look).

@@ -161,6 +161,19 @@ class ClipSettings(_Section):
     # cuts); "still": it holds; "auto": the editing style decides. Focus: the background blurs (the
     # speaker stays sharp) on the strongest lines, a couple per clip.
     camera_moves: Literal["auto", "podcast", "still"] = "auto"
+    # 0.7.50: colour. Correction (Auto: exposure, levels, white balance, shadows of badly lit scenes,
+    # saturation — only what the clip needs), a creative look ("auto": the editing style's) or your own
+    # .cube LUT from the media library, and sliders on top (-1..1, 0 = untouched).
+    color_correct: bool = True
+    color_look: Literal["auto", "none", "cinematic", "warm", "cool", "moody", "vivid", "film", "bw", "vintage"] = "auto"
+    color_look_strength: float = Field(0.6, ge=0, le=1)
+    color_lut: str = Field("", max_length=64)          # a library item id (kind "lut"); overrides the look
+    color_exposure: float = Field(0.0, ge=-1, le=1)
+    color_contrast: float = Field(0.0, ge=-1, le=1)
+    color_saturation: float = Field(0.0, ge=-1, le=1)
+    color_temperature: float = Field(0.0, ge=-1, le=1)
+    color_tint: float = Field(0.0, ge=-1, le=1)
+    auto_sharpen: bool = True                          # a soft picture is gently sharpened
     # 0.7.40: generated explainer cards (cut-aways: the frame blurred, a big icon of the concept, the word)
     explainer_cards: Literal["auto", "on", "off"] = "auto"
     focus_blur: Literal["auto", "on", "off"] = "auto"
