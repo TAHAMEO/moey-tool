@@ -1,0 +1,102 @@
+"""0.7.30: pause stops a long step at once (and the workflow's steps with it), resume carries on, cancel ends it."""
+
+from __future__ import annotations
+
+import time
+
+from sqlalchemy import select
+
+from clipforge.db.base import session_scope
+from clipforge.db.models import Job
+from clipforge.jobs import queue
+from clipforge.jobs.registry import handler
+from clipforge.jobs.worker import Worker
+
+RUNS: dict[str, int] = {}
+
+
+class DownloadStopped(Exception):
+    """What a download or an encode raises when its ``cancelled`` callback says stop."""
+
+
+@handler("test.long_download", queue="media")
+def _long(ctx):
+    RUNS["start"] = RUNS.get("start", 0) + 1
+    done = int(ctx.checkpoint.get("done", 0))
+    for n in range(done, 60):
+        if ctx.cancelled():  # like yt-dlp's progress hook
+            raise DownloadStopped("Download cancelled.")
+        ctx.save_checkpoint(done=n + 1)
+        time.sleep(0.05)
+    return {"done": 60}
+
+
+def _job(job_id):
+    with session_scope() as db:
+        job = db.get(Job, job_id)
+        db.expunge(job)
+        return job
+
+
+
+
+def test_pause_stops_a_running_step_at_once_and_resume_carries_on():
+    RUNS.clear()
+    with session_scope() as db:
+        job_id = queue.enqueue(db, "test.long_download", {}, queue="media").id
+    assert queue.claim("w1", ["media"], lease_seconds=60).id == job_id
+    with session_scope() as db:
+        queue.pause(db, job_id)
+    flags = queue.heartbeat(job_id, "w1", 60)
+    assert flags["pause"] and not flags["cancel"]
+    # the step's own "cancelled" error while paused is a pause, not a failure
+    from clipforge.jobs.registry import JobContext
+
+    worker = Worker(["media"], worker_id="w1")
+    ctx = JobContext(job_id=job_id, type="test.long_download", payload={}, attempt=1, checkpoint={}, resume_value=None,
+                     project_id=None, user_id=None, worker_id="w1")
+    ctx.flags.update(flags)
+    assert ctx.cancelled()
+    assert worker._stopped_by_user(_job(job_id), ctx, DownloadStopped("Download cancelled."))
+    job = _job(job_id)
+    assert job.status == "paused" and not (job.checkpoint or {}).get("pause_requested")
+    with session_scope() as db:
+        queue.unpause(db, job_id)
+    assert _job(job_id).status == "queued"
+
+
+def test_pausing_a_workflow_pauses_its_steps_and_resume_restarts_them():
+    with session_scope() as db:
+        parent = queue.enqueue(db, "test.long_download", {}, queue="default")
+        parent.status = "waiting"
+        child = queue.enqueue(db, "test.long_download", {}, queue="media")
+        child.parent_id = parent.id
+        parent_id, child_id = parent.id, child.id
+    with session_scope() as db:
+        queue.pause(db, parent_id)
+    assert _job(child_id).status == "paused"  # queued step: paused straight away
+    with session_scope() as db:
+        queue.unpause(db, parent_id)
+    assert _job(child_id).status == "queued"
+    with session_scope() as db:
+        queue.cancel(db, parent_id)
+    with session_scope() as db:
+        statuses = {j.status for j in db.execute(select(Job).where(Job.parent_id == parent_id)).scalars()}
+    assert statuses == {"cancelled"}
+
+
+def test_cancel_mid_step_is_cancelled_not_failed():
+    with session_scope() as db:
+        job_id = queue.enqueue(db, "test.long_download", {}, queue="media").id
+    assert queue.claim("w2", ["media"], lease_seconds=60).id == job_id
+    with session_scope() as db:
+        queue.cancel(db, job_id)
+    from clipforge.jobs.registry import JobContext
+
+    ctx = JobContext(job_id=job_id, type="test.long_download", payload={}, attempt=1, checkpoint={}, resume_value=None,
+                     project_id=None, user_id=None, worker_id="w2")
+    ctx.flags.update(queue.heartbeat(job_id, "w2", 60))
+    assert Worker(["media"], worker_id="w2")._stopped_by_user(_job(job_id), ctx, DownloadStopped("x"))
+    assert _job(job_id).status == "cancelled"
+    with session_scope() as db:
+        assert queue.retry(db, job_id).status == "queued"  # "Start again"

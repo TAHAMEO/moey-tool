@@ -294,27 +294,47 @@ class Worker:
                         job.id, job.type)
         except Cancelled:
             queue.mark_cancelled(job.id, "Cancelled by user", worker_id=self.worker_id)
-        except PermanentError as exc:
-            queue.fail(job.id, {"message": exc.user_message, "code": exc.code, **exc.details}, retryable=False,
-                       label=exc.label, worker_id=self.worker_id)
-        except Exception as exc:
-            transient = _is_transient(exc)
-            log.exception("Job %s (%s) failed%s", job.id, job.type, " (transient)" if transient else "")
-            # A RetryableError's text is written for the owner ("No speech model is installed ... press Retry"):
-            # show it as it is. Anything else is unexpected, so its kind stays in front for the error report.
-            text = str(exc)[:800]
-            queue.fail(
-                job.id,
-                {"message": text if isinstance(exc, RetryableError) and text else f"{exc.__class__.__name__}: {text}",
-                 "code": "exception",
-                 "trace": traceback.format_exc(limit=6)[-3000:]},
-                retryable=transient,
-                worker_id=self.worker_id,
-            )
+        except Exception as exc:  # noqa: BLE001 - recorded as the job's failure (or its pause/cancel)
+            if not self._stopped_by_user(job, ctx, exc):
+                self._failed(job, exc)
         finally:
             with self._running_lock:
                 self._running.pop(job.id, None)
             log.info("Job %s (%s) finished in %.1fs", job.id, job.type, time.monotonic() - started)
+
+    def _stopped_by_user(self, job: Job, ctx: JobContext, exc: Exception) -> bool:
+        """A long step (download, encode) stopped because the owner paused or cancelled: its own error
+        ("download cancelled", ffmpeg killed) is not a failure."""
+        if ctx.flags.get("lost"):
+            return True
+        if ctx.flags.get("cancel"):
+            queue.mark_cancelled(job.id, "Cancelled by user", worker_id=self.worker_id)
+            return True
+        if ctx.flags.get("pause"):
+            log.info("Job %s (%s) paused mid-step (%s)", job.id, job.type, exc.__class__.__name__)
+            queue.mark_paused(job.id, worker_id=self.worker_id)
+            return True
+        return False
+
+    def _failed(self, job: Job, exc: Exception) -> None:
+        if isinstance(exc, PermanentError):
+            queue.fail(job.id, {"message": exc.user_message, "code": exc.code, **exc.details}, retryable=False,
+                       label=exc.label, worker_id=self.worker_id)
+            return
+        transient = _is_transient(exc)
+        log.error("Job %s (%s) failed%s", job.id, job.type, " (transient)" if transient else "", exc_info=exc)
+        # A RetryableError's text is written for the owner ("No speech model is installed ... press Retry"):
+        # show it as it is. Anything else is unexpected, so its kind stays in front for the error report.
+        text = str(exc)[:800]
+        trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__, limit=6))
+        queue.fail(
+            job.id,
+            {"message": text if isinstance(exc, RetryableError) and text else f"{exc.__class__.__name__}: {text}",
+             "code": "exception",
+             "trace": trace[-3000:]},
+            retryable=transient,
+            worker_id=self.worker_id,
+        )
 
 
 def run_worker(queues: list[str]) -> None:

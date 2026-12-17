@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, ExternalLink, RotateCcw, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, ExternalLink, Pause, Play, RotateCcw, Square, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
@@ -60,6 +60,22 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
     }
   }
 
+  /** 0.7.30: pause (the download or render stops at once; resume carries on from where it was), resume, cancel. */
+  async function control(action: "pause" | "resume" | "cancel") {
+    if (action === "cancel" && !window.confirm("Cancel this video? Nothing more is downloaded or made for it. You can start it again later.")) return;
+    setBusy(true);
+    try {
+      await api(`/jobs/${jobId}/${action}`, { method: "POST" });
+      toast("info", action === "pause" ? "Paused. Send another link and it starts now; resume this one whenever you like."
+        : action === "resume" ? "Resuming from where it stopped." : "Cancelled.");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "That didn't work");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function approve(publish: boolean) {
     const packages = job?.waiting?.packages ?? [];
     const approved = publish ? packages.filter((p) => selected[p.package_id] ?? (p.qc_passed && !p.review_words)).map((p) => p.package_id) : [];
@@ -108,17 +124,27 @@ export function JobCard({ jobId, projectId }: { jobId: string; projectId: string
         </div>
       )}
 
+      {!finished && !awaitingApproval && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {job.status === "paused" ? (
+            <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} loading={busy} onClick={() => control("resume")}>Resume</Button>
+          ) : (
+            <Button size="sm" variant="secondary" icon={<Pause className="size-3.5" />} loading={busy} onClick={() => control("pause")}>Pause</Button>
+          )}
+          <Button size="sm" variant="ghost" icon={<Square className="size-3.5" />} disabled={busy} onClick={() => control("cancel")}>Cancel</Button>
+          {job.status === "paused" && <span className="text-[12px] text-muted">Paused — other videos can run meanwhile.</span>}
+        </div>
+      )}
+
       {failed && (
         <div className="mt-3 rounded-xl bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
           <div className="flex items-start gap-2">
             <XCircle className="mt-0.5 size-4 shrink-0" />
             <span>{job.error?.message ?? "This job did not finish."}</span>
           </div>
-          {job.status === "failed" && (
-            <Button size="sm" variant="secondary" className="mt-2" icon={<RotateCcw className="size-3.5" />} loading={busy} onClick={retry}>
-              Retry from checkpoint
-            </Button>
-          )}
+          <Button size="sm" variant="secondary" className="mt-2" icon={<RotateCcw className="size-3.5" />} loading={busy} onClick={retry}>
+            {job.status === "cancelled" ? "Start again" : "Retry from checkpoint"}
+          </Button>
         </div>
       )}
 
