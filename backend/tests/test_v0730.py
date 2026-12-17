@@ -266,3 +266,58 @@ def test_timeline_clip_auto_and_adjust_through_the_api(owner_client, tmp_path, m
     assert owner_client.patch(f"/api/clips/{made['clip_ids'][0]}", json={"adjust": {"edit_style": "nope"}}).status_code == 400
     detail = owner_client.get(f"/api/projects/{pid}").json()
     assert next(c for c in detail["clips"] if c["id"] == made["clip_ids"][0])["adjust"]["camera_moves"] == "podcast"
+
+
+# --- 0.7.50 --------------------------------------------------------------------------------------
+
+def test_plan_then_review_improves_the_edit():
+    from clipforge import styles
+    from clipforge.shorts import production_plan as pplan
+
+    text = ("so I was walking home that day and it was raining. I thought about my father for a long time. "
+            "we never really talked much. I remember the old house and the kitchen and the radio. "
+            "and that's why I call him every sunday now.").split()
+    words = [{"text": t, "start": i * 0.62, "end": i * 0.62 + 0.5} for i, t in enumerate(text)]
+    spec = styles.resolve("signature", [], text="").spec
+    plan = pplan.make(words, 0.0, words[-1]["end"], style="signature", style_spec=spec,
+                      power={"father": 0.9, "sunday": 0.85, "raining": 0.8})
+    assert plan.kind in ("story", "general") and any(b.kind == "payoff" for b in plan.beats)
+    assert any("opening line" in r for r in plan.risks) and any("slow speech" in r for r in plan.risks)
+    reviewed = pplan.review(plan)
+    assert reviewed.decisions["text_hook"] and reviewed.decisions["explainer_cards"]
+    assert any(n.startswith("hook:") for n in reviewed.review) and any(n.startswith("pace:") for n in reviewed.review)
+    assert reviewed.to_dict()["decisions"]["style"] == "signature"
+
+
+def test_colour_correction_only_what_is_needed(tmp_path):
+    import subprocess
+
+    from clipforge.media import grading
+
+    dark = tmp_path / "dark.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=3",
+                    "-vf", "eq=brightness=-0.3:saturation=0.4,colorchannelmixer=rr=1.15", "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", str(dark)], check=True, timeout=60)
+    stats = grading.analyze(dark, 0, 3, samples=3)
+    fix = grading.correction(stats)
+    assert any(r.startswith("exposure") for r in fix.reasons) and any(r.startswith("white balance") for r in fix.reasons)
+    good = grading.Stats(p2=4, p50=128, p98=246, dark_share=0.05, cast_r=1.0, cast_b=1.0, saturation=0.3, sharpness=500)
+    assert grading.correction(good).filters == []
+    assert grading.look("cinematic", 0.5).filters and grading.look("none").filters == []
+    out = tmp_path / "graded.mp4"
+    chain = grading.combine(fix, grading.look("film", 0.6), grading.manual(exposure=0.2, temperature=-0.3)).chain()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(dark), "-vf", chain, "-c:v", "libx264", str(out)],
+                   check=True, timeout=60)
+    after = grading.analyze(out, 0, 3, samples=3)
+    assert after.p50 > stats.p50 + 10
+
+
+def test_lut_files_are_checked(tmp_path):
+    from clipforge.media import grading
+
+    cube = tmp_path / "a.cube"
+    rows = [f"{r / 1:.1f} {g / 1:.1f} {b / 1:.1f}" for b in range(2) for g in range(2) for r in range(2)]
+    cube.write_text("TITLE \"x\"\nLUT_3D_SIZE 2\n" + "\n".join(rows) + "\n")
+    assert grading.valid_cube(cube)
+    cube.write_text("LUT_3D_SIZE 2\n0 0 0\n")
+    assert not grading.valid_cube(cube)

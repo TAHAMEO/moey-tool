@@ -462,6 +462,13 @@ def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str 
     return grade.chain(), grade.reasons
 
 
+def _power_words(words: list[dict], start: float, end: float) -> dict:
+    from ..shorts import captions as scaptions
+
+    text = " ".join(w["text"] for w in words if w["end"] > start and w["start"] < end)
+    return scaptions.power_scores(text, idf=scaptions.source_idf(words)) if text else {}
+
+
 def _is_uuid(value: str) -> bool:
     try:
         uuid.UUID(value)
@@ -603,7 +610,26 @@ def _render_job(ctx: JobContext) -> dict:
             **({"motion_effects": spec.motion != "off"} if spec.motion is not None else {}),
             **({"motion_intensity": spec.motion} if spec.motion not in (None, "off") else {}),
             **({"pacing": spec.pacing} if spec.pacing is not None else {})})
-    drift = clips_cfg.camera_moves == "podcast" or (clips_cfg.camera_moves == "auto" and spec.camera == "drift")
+    # 0.7.50: plan the edit, review the plan, then edit by it (where the owner left the choice on Auto)
+    from ..shorts import production_plan as pplan
+
+    ctx.progress(0.01, label="Planning the edit", stage="plan", message=f"Planning clip {rank}: beats, risks, edit")
+    edit_plan = pplan.review(pplan.make(
+        words, start, end, events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [],
+        style=style.key, style_spec=spec, cuts=len([c for c in scene_cuts if start < c < end]),
+        power=_power_words(words, start, end)))
+    ctx.event(f"Clip {rank} plan reviewed: " + "; ".join(edit_plan.review)[:400], stage="plan")
+    shorts_plan["record"]["production_plan"] = edit_plan.to_dict()
+    decided = edit_plan.decisions
+    drift = clips_cfg.camera_moves == "podcast" or (clips_cfg.camera_moves == "auto" and
+                                                     (spec.camera == "drift" or decided.get("camera") == "drift"))
+    if (decided.get("text_hook") and not shorts_plan["plan_options"].get("hook_text") and shorts_cfg.text_hook
+            and paths["has_video"]):
+        from ..shorts import hook as shook
+
+        text_hook = shook.make_text_hook(words, start, end)
+        if text_hook:
+            shorts_plan["plan_options"].update(hook_text=text_hook, hook_text_s=shorts_cfg.text_hook_seconds, fade_in=False)
     visual_cfg = visual_cfg.model_copy(update={"camera_drift": drift})
     style_caption = (clips_cfg.caption_animation if clips_cfg.caption_animation != "style" else spec.caption_style)
     results = []
@@ -646,9 +672,11 @@ def _render_job(ctx: JobContext) -> dict:
             clips_cfg.sound_effects, spec.sfx or ("transitions" if spec.transition_sound else "none"))
         plan.sfx_db = clips_cfg.sfx_volume_db
         plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))
-        plan.focus_blur = clips_cfg.focus_blur == "on" or (clips_cfg.focus_blur == "auto" and bool(spec.focus_blur))
-        plan.explainer_cards = clips_cfg.explainer_cards == "on" or (clips_cfg.explainer_cards == "auto" and bool(spec.cards))
-        plan.animations = clips_cfg.animations
+        plan.focus_blur = clips_cfg.focus_blur == "on" or (clips_cfg.focus_blur == "auto" and
+                                                           bool(spec.focus_blur or decided.get("focus_moments")))
+        plan.explainer_cards = clips_cfg.explainer_cards == "on" or (clips_cfg.explainer_cards == "auto" and
+                                                                     bool(spec.cards or decided.get("explainer_cards")))
+        plan.animations = clips_cfg.animations if clips_cfg.animations != "auto" or decided.get("animations", True) else "off"
         plan.animation_kinds = list(clips_cfg.animation_kinds)
         plan.text_behind = clips_cfg.text_behind == "on" or (clips_cfg.text_behind == "auto" and bool(spec.text_behind))
         plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))

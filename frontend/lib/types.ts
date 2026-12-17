@@ -217,6 +217,9 @@ export type EditorialSettings = {
 };
 
 export type ClipShorts = {
+  /** 0.7.50: the plan written before the edit, and the review that improved it. */
+  production_plan?: { kind: string; promise: string; duration_s: number; words_per_s: number;
+    beats: { kind: string; at: number; text: string }[]; risks: string[]; decisions: Record<string, unknown>; review: string[] };
   hook?: { status: "ok" | "improved" | "held"; text_hook: string | null; changes: string[]; alternate_used?: { change: string } | null;
            before: { score: number; reasons: string[] }; after: { score: number; reasons: string[]; parts: Record<string, number> } };
   loop?: { end: number; changes: string[]; bridge_s: number; bridged?: boolean; visual_similarity?: number | null;

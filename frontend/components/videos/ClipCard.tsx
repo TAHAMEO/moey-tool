@@ -117,6 +117,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
           <EditorialPanel clip={clip} />
           {render && <VisualPanel render={render} />}
           <ShortsStatus clip={clip} />
+          <EditPlan clip={clip} />
           <Variants clip={clip} onChanged={onChanged} />
 
           {render && (
@@ -311,6 +312,40 @@ function AlternateOpenings({ clip }: { clip: Clip }) {
           {can("editor") && <Button size="sm" variant="ghost" onClick={() => use(a.start, a.end)}>Use</Button>}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** 0.7.50: the plan written before this clip was edited, and what the review changed. */
+function EditPlan({ clip }: { clip: Clip }) {
+  const [open, setOpen] = useState(false);
+  const plan = clip.shorts?.production_plan;
+  if (!plan) return null;
+  return (
+    <div className="mt-3 rounded-xl border border-border p-3 text-[12px]">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 text-left font-medium">
+        <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-semibold text-primary">Plan</span>
+        <span className="truncate">A {plan.kind} clip — {plan.promise}</span>
+        <ChevronDown className={clsx("ml-auto size-3.5 shrink-0 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="font-semibold">Beats</p>
+            <ul className="mt-1 space-y-0.5 text-muted">
+              {plan.beats.map((b, i) => <li key={i}><span className="font-medium text-text">{b.kind}</span> · {Math.max(0, b.at).toFixed(1)} s · {b.text}</li>)}
+            </ul>
+            {plan.risks.length > 0 && (<>
+              <p className="mt-2 font-semibold">Risks it found</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">{plan.risks.map((r) => <li key={r}>{r}</li>)}</ul>
+            </>)}
+          </div>
+          <div>
+            <p className="font-semibold">Review — what it improved before editing</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">{plan.review.map((r) => <li key={r}>{r}</li>)}</ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
