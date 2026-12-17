@@ -65,8 +65,9 @@ def pick_words(words: list, power: dict | None, total_s: float,
 def word_centre(mask: Path) -> float:
     """Where the big words go (share of the height): at the top of the head, so most letters show
     above and beside it. From the median person mask."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(mask), "-vf", "fps=2", "-f", "rawvideo", "-pix_fmt", "gray",
-                          "-"], capture_output=True, check=False).stdout
+    raw = b"".join(subprocess.run(["ffmpeg", "-v", "error", "-i", str(m), "-vf", "fps=2", "-f", "rawvideo", "-pix_fmt",
+                                   "gray", "-"], capture_output=True, check=False).stdout
+                   for m in (mask if isinstance(mask, list) else [mask]))
     size = MASK_W * MASK_H
     frames = [np.frombuffer(raw[i:i + size], np.uint8).reshape(MASK_H, MASK_W) for i in range(0, len(raw) - size + 1, size)]
     if not frames:
@@ -83,13 +84,14 @@ def word_centre(mask: Path) -> float:
     return float(min(0.45, max(0.15, centre)))
 
 
-def best_centre(mask: Path, cap: float, width_share: float = 0.94) -> tuple[float, float, float] | None:
+def best_centre(mask: Path | list[Path], cap: float, width_share: float = 0.94) -> tuple[float, float, float] | None:
     """0.7.20: where the big words show best, as editors place them: big, across the top, the head
     covering only the bottom of the letters. Tries heights in the upper half and sizes down to 60%
     (a smaller word above a tall head beats a big one hidden behind it). Returns (centre share,
     covered share, size scale) or None without a mask."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(mask), "-vf", "fps=2", "-f", "rawvideo", "-pix_fmt", "gray",
-                          "-"], capture_output=True, check=False).stdout
+    raw = b"".join(subprocess.run(["ffmpeg", "-v", "error", "-i", str(m), "-vf", "fps=2", "-f", "rawvideo", "-pix_fmt",
+                                   "gray", "-"], capture_output=True, check=False).stdout
+                   for m in (mask if isinstance(mask, list) else [mask]))
     size = MASK_W * MASK_H
     frames = [np.frombuffer(raw[i:i + size], np.uint8).reshape(MASK_H, MASK_W) for i in range(0, len(raw) - size + 1, size)]
     if not frames:
@@ -216,54 +218,193 @@ def person_mask(video: Path, dest: Path) -> int:
     return found
 
 
-def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *, font: str = "Anton",
-          font_file: str = "Anton-Regular.ttf", colour: str = "auto", face_top: float | None = None,
-          crf: int = 16) -> dict:
-    """Draw ``items`` behind the person in ``video``; writes ``out``. ``face_top``: the top of the
-    face (share of the height), so the words stay above it: only hair may cover them, never the face.
-    Returns what was done."""
-    info = ffmpeg_tools.probe(video)
-    width, height = info.width or 1080, info.height or 1920
-    work.mkdir(parents=True, exist_ok=True)
-    mask = work / "person_mask.mkv"
-    found = person_mask(video, mask)
+def _place(video: Path, masks: list[Path], face_top: float | None, colour: str) -> tuple[float, float | None, float, str]:
+    """Where the words go (centre share), how much the person covers there, their size scale, their colour."""
     cap = SIZE_RATIO * CAP
-    placed = best_centre(mask, cap)
+    placed = best_centre(masks, cap)
     scale = 1.0
     if placed is not None:
         centre, covered, scale = placed
     else:
-        centre, covered = (face_top - 0.01 - cap / 2 if face_top else word_centre(mask)), None
+        centre, covered = (face_top - 0.01 - cap / 2 if face_top else word_centre(masks[0])), None
     centre = float(max(SAFE_TOP + cap * scale / 2, min(0.5, centre)))
     if colour == "auto" or not colour:
-        colour = word_colour(video, mask, centre)
+        colour = word_colour(video, masks[0], centre)
+    return centre, covered, scale, colour
+
+
+def _graph(subtitle_name: str, width: int, height: int, tuck: str, offset: float = 0.0) -> str:
+    # The mask is made generous (a soft confidence counts as the person, then grown by a few pixels)
+    # so no edge of the hair, a shoulder or a hand is ever drawn over: the person always stays whole.
+    # The person goes back on top as a cut-out with the mask as its alpha (every colour plane follows
+    # it; a grey mask in maskedmerge left the words' colour faintly in the face). ``offset``: where a
+    # piece starts in the Short, so the words keep their times.
+    shift = f"setpts=PTS-STARTPTS+{offset:.6f}/TB," if offset else ""
+    return (f"[0:v]{shift}split=2[txt][orig];[txt]ass=filename={subtitle_name}:fontsdir=fonts[withtext];"
+            f"[1:v]{shift}format=gray,lut=y='if(gt(val,70),255,val*3)',dilation,dilation,dilation,"
+            f"scale={width}:{height}:flags=bicubic,{tuck}gblur=sigma=2[m];"
+            f"[orig]format=yuva420p[origa];[origa][m]alphamerge[person];"
+            f"[withtext][person]overlay=0:0:format=yuv420,format=yuv420p" + (",setpts=PTS-STARTPTS" if offset else "")
+            + "[v]")
+
+
+def _tuck(centre: float, covered: float | None, scale: float, face_top: float | None, height: int) -> str:
+    # When the head reaches up into the words (little headroom), only the bottom of the letters is
+    # tucked behind it: above this line the words stay in front, so they read in full and still feel
+    # "behind" (the editors' look). Never below the forehead: the face always stays clear.
+    if covered is not None and covered <= 0.1:
+        return ""
+    cut = centre + SIZE_RATIO * CAP * scale * (0.5 - TUCK)
+    if face_top:
+        cut = min(cut, face_top - 0.015)
+    return f"drawbox=x=0:y=0:w=iw:h={max(0, round(cut * height))}:color=black:t=fill,"
+
+
+def keyframes(video: Path) -> list[float]:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries",
+                          "frame=pts_time", "-of", "csv=p=0", str(video)], capture_output=True, text=True, check=False).stdout
+    vals = [x.strip().strip(",") for x in out.split()]
+    return sorted({round(float(x), 6) for x in vals if x and x != "N/A"})
+
+
+def windows(items: list[tuple[float, str]], keys: list[float], duration: float) -> list[tuple[float, float]]:
+    """The stretches to redraw: each word's time, widened to the keyframes around it (so everything
+    else is copied untouched), overlapping ones merged."""
+    spans: list[list[float]] = []
+    for at, _ in sorted(items):
+        a, b = at - 0.05, at + SHOW_S + 0.1
+        start = max((k for k in keys if k <= a + 1e-6), default=0.0)
+        end = min((k for k in keys if k >= b - 1e-6), default=duration)
+        if spans and start <= spans[-1][1] + 1e-6:
+            spans[-1][1] = max(spans[-1][1], end)
+        else:
+            spans.append([start, end])
+    return [(a, b) for a, b in spans]
+
+
+def _frames(video: Path) -> int:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
+                          "stream=nb_read_packets", "-of", "csv=p=0", str(video)], capture_output=True, text=True,
+                         check=False).stdout.strip()
+    return int(out) if out.isdigit() else -1
+
+
+def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *, font: str, font_file: str,
+               colour: str, face_top: float | None, encode: list[str]) -> dict | None:
+    """0.7.30: redraw only the stretches with a word (from keyframe to keyframe, encoded exactly like the
+    Short) and copy the rest untouched: about twice as fast, and most of the Short is never encoded twice.
+    None when it can't be done cleanly (the caller then redraws the whole Short)."""
+    info = ffmpeg_tools.probe(video)
+    width, height = info.width or 1080, info.height or 1920
+    keys = keyframes(video)
+    if len(keys) < 2:
+        return None
+    spans = windows(items, keys, info.duration_s)
+    if not spans or sum(b - a for a, b in spans) > 0.8 * info.duration_s:
+        return None  # nearly all of it: one pass is simpler
+    pieces_dir = work / "pieces"
+    pieces_dir.mkdir(parents=True, exist_ok=True)
+    fps = info.fps or 30.0
+    # Whole GOPs, cut by frame count (with B-frames a cut by time takes a frame or two too many).
+    plain = [x for i, x in enumerate(encode) if x != "-r" and (i == 0 or encode[i - 1] != "-r")]
+
+    def frames_in(a: float, b: float) -> int:
+        return round((b - a) * fps)
+
+    def cut_copy(a: float, b: float, dest: Path, fmt: str) -> None:
+        ffmpeg_tools.run(["-ss", f"{a:.6f}", "-i", str(video.resolve()), "-map", "0:v", "-frames:v", str(frames_in(a, b)),
+                          "-c", "copy", *(["-bsf:v", "h264_mp4toannexb", "-f", "mpegts"] if fmt == "ts" else []),
+                          str(dest.resolve())], duration_s=b - a)
+
+    cut, masks, found = [], [], 0
+    for n, (a, b) in enumerate(spans):
+        src = pieces_dir / f"src{n}.mp4"
+        cut_copy(a, b, src, "mp4")
+        mask = pieces_dir / f"mask{n}.mkv"
+        found += person_mask(src, mask)
+        cut.append(src)
+        masks.append(mask)
+    centre, covered, scale, colour = _place(cut[0], masks, face_top, colour)
     ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, centre_y=centre,
                     font_file=font_file, scale=scale)
     from ..vendor.autoclip import captions as vcaptions
     from ..vendor.autoclip import ffmpeg as vff
 
     cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass, vcaptions.FONT_DIR)
-    # When the head reaches up into the words (little headroom), only the bottom of the letters is
-    # tucked behind it: above this line the words stay in front, so they read in full and still feel
-    # "behind" (the editors' look). Never below the forehead: the face always stays clear.
-    tuck = ""
-    if covered is None or covered > 0.1:
-        cut = centre + cap * scale * (0.5 - TUCK)
-        if face_top:
-            cut = min(cut, face_top - 0.015)
-        tuck = f"drawbox=x=0:y=0:w=iw:h={max(0, round(cut * height))}:color=black:t=fill,"
-    # The mask is made generous (a soft confidence counts as the person, then grown by a few pixels)
-    # so no edge of the hair, a shoulder or a hand is ever drawn over: the person always stays whole.
-    # The person goes back on top as a cut-out with the mask as its alpha (every colour plane follows
-    # it; a grey mask in maskedmerge left the words' colour faintly in the face).
-    graph = (f"[0:v]split=2[txt][orig];[txt]ass=filename={subtitle_name}:fontsdir=fonts[withtext];"
-             f"[1:v]format=gray,lut=y='if(gt(val,70),255,val*3)',dilation,dilation,dilation,"
-             f"scale={width}:{height}:flags=bicubic,{tuck}gblur=sigma=2[m];"
-             f"[orig]format=yuva420p[origa];[origa][m]alphamerge[person];"
-             f"[withtext][person]overlay=0:0:format=yuv420,format=yuv420p[v]")
-    ffmpeg_tools.run(["-i", str(video.resolve()), "-i", str(mask.resolve()), "-filter_complex", graph,
+    tuck = _tuck(centre, covered, scale, face_top, height)
+    # The Short again: untouched stretches straight from it, the redrawn ones in between (as MPEG-TS,
+    # which joins H.264 cleanly), then its sound as it is.
+    lines: list[str] = []
+    t, k = 0.0, 0
+    for n, (a, b) in enumerate(spans):
+        if a > t + 1e-3:
+            part = pieces_dir / f"copy{k}.ts"
+            k += 1
+            cut_copy(t, a, part, "ts")
+            lines.append(f"file '{part.resolve()}'")
+        piece = pieces_dir / f"drawn{n}.ts"
+        ffmpeg_tools.run(["-i", str(cut[n].resolve()), "-i", str(masks[n].resolve()), "-filter_complex",
+                          _graph(subtitle_name, width, height, tuck, offset=a), "-map", "[v]", *plain,
+                          "-fps_mode", "passthrough", "-frames:v", str(frames_in(a, b)), "-bsf:v", "h264_mp4toannexb",
+                          "-f", "mpegts", str(piece.resolve())], duration_s=b - a, cwd=cwd)
+        lines.append(f"file '{piece.resolve()}'")
+        t = b
+    if t < info.duration_s - 1e-3:
+        part = pieces_dir / f"copy{k}.ts"
+        cut_copy(t, info.duration_s + 1.0, part, "ts")
+        lines.append(f"file '{part.resolve()}'")
+    listing = pieces_dir / "list.txt"
+    listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ffmpeg_tools.run(["-f", "concat", "-safe", "0", "-i", str(listing.resolve()), "-i", str(video.resolve()),
+                      "-map", "0:v", "-map", "1:a?", "-c", "copy", "-movflags", "+faststart", str(out.resolve())],
+                     duration_s=info.duration_s)
+    # Checked: as many frames as the Short, the same length, and it decodes without an error.
+    same = abs(_frames(out) - _frames(video)) <= 1 and abs(ffmpeg_tools.probe(out).duration_s - info.duration_s) < 0.15
+    errors = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-map", "0:v", "-f", "null", "-"],
+                            capture_output=True, text=True, check=False).stderr.strip()
+    if not same or errors:
+        log.warning("Words behind the speaker: the pieces didn't join cleanly (%s); redrawing the whole Short",
+                    errors[:200] or "frame count")
+        out.unlink(missing_ok=True)
+        return None
+    return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3),
+            "covered": round(covered, 3) if covered is not None else None, "scale": scale, "tucked": bool(tuck),
+            "colour": colour, "redrawn_s": round(sum(b - a for a, b in spans), 2)}
+
+
+def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *, font: str = "Anton",
+          font_file: str = "Anton-Regular.ttf", colour: str = "auto", face_top: float | None = None,
+          crf: int = 16, encode: list[str] | None = None) -> dict:
+    """Draw ``items`` behind the person in ``video``; writes ``out``. ``face_top``: the top of the
+    face (share of the height), so the words stay above it: only hair may cover them, never the face.
+    ``encode``: the encoder arguments the Short was made with (the processor's); with them only the
+    stretches with words are redrawn. Returns what was done."""
+    work.mkdir(parents=True, exist_ok=True)
+    if encode:
+        try:
+            done = _in_pieces(video, items, out, work, font=font, font_file=font_file, colour=colour,
+                              face_top=face_top, encode=encode)
+            if done is not None:
+                return done
+        except Exception as exc:  # noqa: BLE001 - the whole-Short pass below still makes it
+            log.warning("Words behind the speaker in pieces failed (%s); redrawing the whole Short", exc)
+    info = ffmpeg_tools.probe(video)
+    width, height = info.width or 1080, info.height or 1920
+    mask = work / "person_mask.mkv"
+    found = person_mask(video, mask)
+    centre, covered, scale, colour = _place(video, [mask], face_top, colour)
+    ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, centre_y=centre,
+                    font_file=font_file, scale=scale)
+    from ..vendor.autoclip import captions as vcaptions
+    from ..vendor.autoclip import ffmpeg as vff
+
+    cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass, vcaptions.FONT_DIR)
+    tuck = _tuck(centre, covered, scale, face_top, height)
+    ffmpeg_tools.run(["-i", str(video.resolve()), "-i", str(mask.resolve()), "-filter_complex",
+                      _graph(subtitle_name, width, height, tuck),
                       "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
                       "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
                       str(out.resolve())], duration_s=info.duration_s, cwd=cwd)
     return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3),
-            "covered": round(covered, 3) if covered is not None else None, "scale": scale, "tucked": bool(tuck), "colour": colour}
+            "covered": round(covered, 3) if covered is not None else None, "scale": scale, "tucked": bool(tuck),
+            "colour": colour}

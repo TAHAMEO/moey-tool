@@ -62,6 +62,11 @@ CPU_MEZZANINE = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_f
 CPU_SHORT_BEST = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high", "-pix_fmt", "yuv420p"]
 
 
+def cpu_args(kind: str) -> list[str]:
+    """The processor's encoder arguments for a kind of encode (public: the words-behind pass matches them)."""
+    return _cpu(kind)
+
+
 def _cpu(kind: str) -> list[str]:
     """The processor's encoder arguments for a kind of encode ("short", "short_best", "mezzanine")."""
     return list({"mezzanine": CPU_MEZZANINE, "short_best": CPU_SHORT_BEST}.get(kind, CPU_SHORT))

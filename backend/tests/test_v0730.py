@@ -100,3 +100,30 @@ def test_cancel_mid_step_is_cancelled_not_failed():
     assert _job(job_id).status == "cancelled"
     with session_scope() as db:
         assert queue.retry(db, job_id).status == "queued"  # "Start again"
+
+
+def test_words_behind_redraw_only_their_stretches_and_copy_the_rest(tmp_path):
+    import subprocess
+
+    from clipforge.media import behind_text, hardware
+
+    src = tmp_path / "short.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=12",
+                    "-f", "lavfi", "-i", "sine=frequency=300:duration=12:sample_rate=48000",
+                    *hardware.cpu_args("short"), "-g", "60", "-c:a", "aac", "-shortest", str(src)], check=True, timeout=120)
+    keys = behind_text.keyframes(src)
+    assert keys[:3] == [0.0, 2.0, 4.0]
+    assert behind_text.windows([(2.5, "A"), (3.0, "B"), (8.05, "C")], keys, 12.0) == [(2.0, 6.0), (8.0, 10.0)]
+    out = tmp_path / "out.mp4"
+    done = behind_text.apply(src, [(2.5, "WORD"), (8.05, "AGAIN")], out, tmp_path / "w",
+                             encode=[*hardware.cpu_args("short"), "-r", "30", "-g", "60"])
+    assert done["redrawn_s"] == 6.0
+    assert behind_text._frames(out) == behind_text._frames(src) == 360
+
+    def frame(path, t):
+        return subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(path), "-frames:v", "1", "-f", "rawvideo",
+                               "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
+
+    assert frame(out, 1.0) == frame(src, 1.0) and frame(out, 11.0) == frame(src, 11.0)  # copied untouched
+    assert frame(out, 3.0) != frame(src, 3.0)  # the word is drawn
+    assert subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-f", "null", "-"], capture_output=True, text=True).stderr == ""

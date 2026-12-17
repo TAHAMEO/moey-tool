@@ -1541,9 +1541,13 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             try:
                 layered = out_path.with_name(out_path.stem + "_behind" + out_path.suffix)
                 family, file = vcaptions.FONTS.get(str(plan.caption_look.get("font") or ""), ("Anton", "Anton-Regular.ttf"))[:2]
+                # Made on the processor: only the stretches with words are redrawn, with the same settings.
+                same = None if encoder is not None else [
+                    *hardware.cpu_args("short_best" if plan.render_quality == "best" else "short"),
+                    "-r", _rate(plan.fps), "-g", str(round(plan.fps * 2))]
                 plan.behind_used = behind_text.apply(out_path, items, layered, workspace / "behind", font=family,
                                                      font_file=file, colour=plan.behind_color,
-                                                     face_top=face_top_out(plan, path))
+                                                     face_top=face_top_out(plan, path), encode=same)
                 layered.replace(out_path)
             except Exception as exc:  # noqa: BLE001 - the layered words are polish; the Short is already made
                 log.warning("Text behind the speaker failed (%s); the Short is kept without it", exc)
