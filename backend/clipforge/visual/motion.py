@@ -290,6 +290,42 @@ def perspective_filter(e: MotionEffect, *, fps: float, offset_s: float = 0.0, in
     return "perspective=" + ":".join(f"{k}='{v}'" for k, v in corners.items()) + f":interpolation={interpolation}:eval=frame"
 
 
+def combined_perspective(effects: list[MotionEffect], *, fps: float, interpolation: str = "cubic") -> str | None:
+    """0.7.40: every zoom of a clip in ONE ``perspective`` filter: the zoom and its focus point are
+    piecewise expressions of the time (effects never overlap), and the filter runs only while one
+    is on (``enable``). The earlier version laid a zoomed copy over the edit for each effect
+    (split + trim + overlay): with many effects (the podcast camera drifts through every shot) the
+    overlays held frames back and one 100 s clip took 13 GB of memory."""
+    if not effects:
+        return None
+    t = f"(in/{float(fps):.4f})"
+    zoom = "+".join(f"{e.scale - 1:.4f}*{_rise_fall(e, t)}*between({t},{e.start:.3f},{e.end:.3f})" for e in effects)
+    z = f"(1+{zoom})"
+    on = "+".join(f"between({t},{e.start:.3f},{e.end:.3f})" for e in effects)
+
+    def focus(attr: str) -> str:
+        return "(" + "+".join(f"{getattr(e, attr):.3f}*between({t},{e.start:.3f},{e.end:.3f})" for e in effects) + \
+            f"+0.5*(1-min(1,{on})))"
+
+    left, top = f"(W-W/{z})*{focus('focus_x')}", f"(H-H/{z})*{focus('focus_y')}"
+    right, bottom = f"({left}+W/{z})", f"({top}+H/{z})"
+    corners = {"x0": left, "y0": top, "x1": right, "y1": top, "x2": left, "y2": bottom, "x3": right, "y3": bottom}
+    enable = "+".join(f"between(t,{e.start:.3f},{e.end:.3f})" for e in effects)
+    return ("perspective=" + ":".join(f"{k}='{v}'" for k, v in corners.items())
+            + f":interpolation={interpolation}:eval=frame:enable='{enable}'")
+
+
+def _rise_fall(e: MotionEffect, t: str) -> str:
+    a, b = e.start, e.end
+    if e.attack_s > 0:
+        p_in = f"clip(({t}-{a:.3f})/{e.attack_s:.3f},0,1)"
+        rise = _ease(p_in) if e.kind == "push_in" else f"(1-(1-{p_in})*(1-{p_in}))"
+    else:
+        rise = "1"
+    fall = _ease(f"clip(({b:.3f}-{t})/{e.release_s:.3f},0,1)") if e.release_s > 0 else "1"
+    return f"({rise}*{fall})"
+
+
 def sample_zoom(e: MotionEffect, t: float) -> float:
     """Python mirror of :func:`zoom_value` (tests and the UI preview)."""
     def ease(p: float) -> float:

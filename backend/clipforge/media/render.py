@@ -833,6 +833,17 @@ def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int
     from ..visual import motion as vmotion
     from ..visual.contracts import MotionEffect
 
+    # 0.7.40: all the zooms in one filter (see vmotion.combined_perspective): flat memory however many
+    usable = []
+    for raw in effects:
+        e = MotionEffect(**raw)
+        a, b = max(0.0, e.start), min(total, e.end)
+        if b - a >= 0.2:
+            usable.append(e.model_copy(update={"start": a, "end": b}))
+    one = vmotion.combined_perspective(sorted(usable, key=lambda e: e.start), fps=fps)
+    if one is not None:
+        parts.append(f"{current}{one},setsar=1[mo]")
+        return "[mo]"
     for n, raw in enumerate(effects):
         e = MotionEffect(**raw)
         a, b = max(0.0, e.start), min(total, e.end)
