@@ -286,6 +286,7 @@ export type ProjectDetail = ProjectSummary & {
   clips: Clip[];
   chapters?: Chapter[];
   jobs: JobSummary[];
+  source_video?: { url: string; duration_s: number | null } | null;
 };
 
 export type ProviderModel = {

@@ -216,3 +216,51 @@ def test_clip_adjust_is_kept_and_applied(monkeypatch):
 
     with pytest.raises(ValidationError):
         ClipAdjust(camera_moves="crazy")
+
+
+def test_timeline_clip_auto_and_adjust_through_the_api(owner_client, tmp_path, monkeypatch):
+    import uuid
+
+    from sqlalchemy import select
+
+    from clipforge.db.models import Clip, Job, Project
+    from clipforge.handlers import media_jobs
+    from tests.test_assistant import _project_with_clips
+
+    made = _project_with_clips(tmp_path, n=1)
+    pid = made["project_id"]
+    text = ("Here is the thing. Money is not the goal. The goal is time with your family. "
+            "I learned that the hard way after ten years of work. ") * 15
+    words = [{"text": t, "start": i * 0.4, "end": i * 0.4 + 0.35} for i, t in enumerate(text.split())]
+    monkeypatch.setattr(media_jobs, "load_words", lambda _sid: words)
+    monkeypatch.setattr(media_jobs, "load_analysis", lambda _sid: {})
+    # the project page offers the source video to play above the timeline
+    detail = owner_client.get(f"/api/projects/{pid}").json()
+    assert detail["source_video"]["url"].startswith("/api/media/")
+    # a marked stretch becomes a clip, made like the others
+    r = owner_client.post(f"/api/projects/{pid}/clips", json={"start_s": 50.0, "end_s": 80.0})
+    assert r.status_code == 200, r.text
+    with session_scope() as db:
+        clip = db.get(Clip, uuid.UUID(r.json()["clip_id"]))
+        assert (clip.start_s, clip.end_s, clip.rank, clip.features["manual"]) == (50.0, 80.0, 2, True)
+        assert "goal" in clip.transcript_text.lower()
+        assert db.get(Job, uuid.UUID(r.json()["render_job_id"])).type == "media.render"
+    assert owner_client.post(f"/api/projects/{pid}/clips", json={"start_s": 5.0, "end_s": 6.0}).status_code == 400
+    # Auto finds a new moment that isn't a clip yet
+    r = owner_client.post(f"/api/projects/{pid}/clips/auto", json={"start_s": 85.0, "end_s": 170.0})
+    assert r.status_code == 200, r.text
+    new = r.json()["clips"][0]
+    assert 85.0 <= new["start_s"] < new["end_s"] <= 170.0
+    # one clip gets its own style and camera, and is made again
+    r = owner_client.patch(f"/api/clips/{made['clip_ids'][0]}",
+                           json={"adjust": {"edit_style": "podcast_cinema", "camera_moves": "podcast"}})
+    assert r.status_code == 200 and r.json()["render_job_id"]
+    with session_scope() as db:
+        clip = db.get(Clip, uuid.UUID(made["clip_ids"][0]))
+        assert clip.features["adjust"] == {"edit_style": "podcast_cinema", "camera_moves": "podcast"}
+        job = db.execute(select(Job).where(Job.id == uuid.UUID(r.json()["render_job_id"]))).scalar_one()
+        assert job.payload["clip_id"] == made["clip_ids"][0]
+        assert db.get(Project, uuid.UUID(pid)) is not None
+    assert owner_client.patch(f"/api/clips/{made['clip_ids'][0]}", json={"adjust": {"edit_style": "nope"}}).status_code == 400
+    detail = owner_client.get(f"/api/projects/{pid}").json()
+    assert next(c for c in detail["clips"] if c["id"] == made["clip_ids"][0])["adjust"]["camera_moves"] == "podcast"

@@ -10,6 +10,7 @@ import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, ErrorState, LinkButton, Modal, Skeleton, Toggle } from "@/components/ui";
 import { ClipCard } from "@/components/videos/ClipCard";
 import { ChapterList } from "@/components/videos/EditorialPanel";
+import { Timeline } from "@/components/videos/Timeline";
 import { api, formatDate, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
@@ -199,6 +200,12 @@ export default function ProjectPage() {
 
       {running && workflow && <div className="mb-6"><JobCard jobId={workflow.id} projectId={project.id} /></div>}
 
+      {project.source_video && (
+        <div className="mt-6">
+          <Timeline projectId={project.id} video={project.source_video.url} duration={project.source_video.duration_s ?? 0}
+            clips={project.clips} onChanged={reload} editable={can("editor")} />
+        </div>
+      )}
       <ChapterList chapters={project.chapters ?? []} />
 
       {/* The switch's state comes from the settings: without them it would show "Off" even when it's on. */}

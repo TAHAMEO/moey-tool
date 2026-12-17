@@ -707,6 +707,14 @@ def _render_job(ctx: JobContext) -> dict:
         repoint_packages(db, clip_id)
         clip = db.get(Clip, clip_id)
         clip.status = "rendered"
+        if (clip.features or {}).get("manual"):
+            from ..services import clip_edits
+
+            try:  # 0.7.40: a clip marked on the timeline gets its titles and packages now
+                db.flush()
+                clip_edits.package_new_clip(db, clip)
+            except Exception as exc:  # noqa: BLE001 - the clip is made; packaging can be redone
+                log.warning("Packaging the hand-marked clip failed: %s", exc)
         if shorts_plan["record"]:
             record = shorts_plan["record"]
             clip.shorts = {**(clip.shorts or {}), **record}
