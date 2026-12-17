@@ -26,8 +26,8 @@ log = logging.getLogger(__name__)
 #: Mask resolution (the mask is smoothed and scaled up to the Short's size).
 MASK_W, MASK_H = 288, 512
 SHOW_S = 1.8
-SPACING_S = 3.5
-MAX_WORDS = 8
+SPACING_S = 5.0
+MAX_WORDS = 6
 #: Size of the words (share of the frame height) and where their centre sits.
 SIZE_RATIO = 0.24
 CENTRE_Y = 0.30  # when no person is found

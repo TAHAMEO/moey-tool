@@ -79,6 +79,19 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.7.30
+
+- Caption motions: Bounce (the spoken word lands big and bounces), Typewriter (letter by letter), One word
+  (one huge word at a time), Hollow fill (outlines that fill as spoken). Editing styles using them: Punch Word,
+  Typewriter Story, Hollow Pop.
+- Sound: five levels (Auto, Full, Soft, Transitions only, Off); every built-in sound can be played in
+  Video editing → Sound; voice clean-up and levelling switches there.
+- Words behind the speaker: at most 6 per clip, at least 5 s apart (editors use it sparingly); only the
+  stretches with a word are redrawn and the rest of the Short is copied untouched (when the Short was
+  encoded on the processor), so it is faster and most of it is encoded once.
+- A video can be paused, resumed and cancelled from its card in the chat; a pause stops the download or
+  render at once and resume carries on from where it stopped.
+
 ## Captions
 
 | Rule | What CLIPFORGE does | Setting |
