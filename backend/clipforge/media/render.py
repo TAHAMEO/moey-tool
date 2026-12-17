@@ -1338,7 +1338,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                     accent=plan.caption_accent or "#FFE500", y_ratio=overlay.get("y", 0.42),
                                     fade_in_ms=120, font=str(plan.caption_look.get("font") or ""))
     icon_plan: list = []
-    if has_video and plan.keyword_icons and out_words:
+    # (not on a text-card video: its picture already shows the words)
+    if has_video and plan.keyword_icons and out_words and not plan.source_shows_words:
         from . import icons as icon_mod
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
