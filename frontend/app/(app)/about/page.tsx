@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  Brain, Clock, Coins, Cpu, Heart, Languages, Lightbulb, Repeat, Rocket, Scissors, Send, ShieldCheck, Sparkles, Target,
-  TrendingUp, Zap,
+  Brain, ClipboardCheck, Clock, Coins, Cpu, Eye, Film, Heart, Languages, Lightbulb, ListChecks, Palette, Repeat, Rocket,
+  Scissors, Send, ShieldCheck, Sparkles, Target, TrendingUp, Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand";
@@ -52,6 +52,28 @@ const STORY = [
     text: "Drop in a link or a file and CLIPFORGE does what a team used to: picks, cuts, frames, captions, adds "
       + "sound and motion, writes titles and publishes. Every version learns more from editors and from your own "
       + "numbers, so your clips get better while you get back to creating." },
+];
+
+/** 0.7.50: how one Short is made, step by step. */
+const PIPELINE = [
+  { icon: Eye, title: "Watch", text: "Hears every word, sees every face and scene change, and notices laughs and reactions." },
+  { icon: ListChecks, title: "Plan", text: "Picks the moments, then writes each clip's plan: its hook, its beats, its payoff, its risks." },
+  { icon: ClipboardCheck, title: "Review", text: "A second pass checks the plan like a senior editor would, and fixes what falls short." },
+  { icon: Scissors, title: "Edit", text: "Cuts on the waveform, frames the speaker, captions every word, moves the camera with intent." },
+  { icon: Palette, title: "Polish", text: "Corrects the colour, cleans the voice, adds sound, motion and cut-aways where they help." },
+  { icon: Send, title: "Publish and learn", text: "Posts at the right hour, reads what worked, and edits the next one better." },
+];
+
+/** 0.7.50: the open-source work CLIPFORGE stands on. */
+const CREDITS = ["FFmpeg", "faster-whisper", "MediaPipe", "PostgreSQL", "Redis", "Next.js", "FastAPI", "LangGraph",
+  "Noto Emoji (Google)", "Kenney sound packs", "Google Fonts", "PySceneDetect", "yt-dlp"];
+
+/** 0.7.50: what CLIPFORGE promises, in plain words. */
+const PROMISES = [
+  { title: "Your work stays yours", text: "Videos, keys and accounts live on your computer. Nothing is uploaded to us." },
+  { title: "Honest by design", text: "Scores are estimates, not view predictions. When something can't be done, it says so and why." },
+  { title: "Respect for creators", text: "It never gets around a platform's protections, and it credits and asks before clipping other people's work." },
+  { title: "You stay in charge", text: "Every automatic choice can be seen, explained and changed — down to one clip." },
 ];
 
 const GOALS = [
@@ -146,6 +168,25 @@ export default function AboutPage() {
         </Card>
       </section>
 
+      {/* ------------------------------------------------------------ how it works */}
+      <section className="mt-20">
+        <SectionTitle eyebrow="How a Short is made" title="Watch, plan, review — then edit" />
+        <ol className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {PIPELINE.map(({ icon: Icon, title, text }, i) => (
+            <li key={title}>
+              <Card className="h-full p-6">
+                <div className="flex items-center gap-3">
+                  <IconBadge><Icon className="size-5" /></IconBadge>
+                  <span className="text-[12px] font-semibold uppercase tracking-[0.16em] text-faint">Step {i + 1}</span>
+                </div>
+                <h3 className="mt-4 text-[17px] font-semibold">{title}</h3>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{text}</p>
+              </Card>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       {/* ------------------------------------------------------------ idea + why */}
       <section className="mt-20 grid gap-4 md:grid-cols-2">
         <Card className="p-7">
@@ -224,6 +265,37 @@ export default function AboutPage() {
                 <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{text}</p>
               </div>
             </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ promises */}
+      <section className="mt-20">
+        <SectionTitle eyebrow="Our promise" title="What you can count on" />
+        <div className="stagger grid gap-4 sm:grid-cols-2">
+          {PROMISES.map((p) => (
+            <Card key={p.title} className="flex gap-4 p-6">
+              <IconBadge><ShieldCheck className="size-5" /></IconBadge>
+              <div>
+                <h3 className="text-[16px] font-semibold">{p.title}</h3>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{p.text}</p>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ open source */}
+      <section className="mt-20 text-center">
+        <SectionTitle eyebrow="Standing on giants" title="Built with open-source software" />
+        <p className="mx-auto max-w-2xl text-[15px] leading-relaxed text-muted">
+          CLIPFORGE is possible because thousands of people shared their work. Thank you to every one of them.
+        </p>
+        <div className="mx-auto mt-6 flex max-w-3xl flex-wrap justify-center gap-2">
+          {CREDITS.map((c) => (
+            <span key={c} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-[13px]">
+              <Film className="size-3.5 text-primary" aria-hidden />{c}
+            </span>
           ))}
         </div>
       </section>
