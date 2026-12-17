@@ -15,6 +15,7 @@ anywhere in CLIPFORGE.
 | sharp / libvips (Next.js image optimisation) | Apache-2.0 / LGPL-3.0-or-later | Prebuilt, dynamically loaded library, unmodified |
 | Fonts Anton, Inter, Bebas Neue, Poppins, Bangers, Archivo Black, Lilita One, Righteous, Montserrat, Roboto, Manrope, Outfit, Oswald, Space Grotesk, Caveat Brush, Bowlby One, Titan One (`backend/clipforge/assets/fonts/`; Montserrat, Roboto, Manrope, Outfit, Oswald and Space Grotesk as single-weight files made from the variable originals) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
 | Fonts Luckiest Guy and Permanent Marker (`backend/clipforge/assets/fonts/`) | Apache License 2.0 | Licence text in `LuckiestGuy-LICENSE.txt` and `PermanentMarker-LICENSE.txt` |
+| MediaPipe selfie segmenter model (downloaded from Google's official host on first use, SHA-256 pinned) | Apache License 2.0 | the person mask for "words behind the speaker" |
 | Sound effects "Interface Sounds" by Kenney (`backend/clipforge/assets/sfx/`) | CC0 1.0 (public domain) | `Kenney-LICENSE.txt`; www.kenney.nl |
 | Noto Emoji 3D images, Google LLC (`backend/clipforge/assets/icons/`, from github.com/googlefonts/noto-emoji) | Apache License 2.0 (images) / SIL OFL 1.1 (font) | `LICENSE.txt` in that folder |
 | Style preview pictures (`frontend/public/style-previews/`) | Public domain (US National Park Service interview footage) | Frames rendered by CLIPFORGE |

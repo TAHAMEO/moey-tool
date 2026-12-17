@@ -52,6 +52,20 @@ a warning ⚠️, love ❤️, food 🍔, a win 🏆, shock 😱 … 32 in all),
 caption line, holds 1.4 s and fades; one every 4 s at most, five per clip, never during the text hook.
 Icons: Google's Noto Emoji 3D (open licence).
 
+**Words behind the speaker** (style *Behind the Speaker*, or Video editing > Picture and sound): the
+clip's strongest words (a number, the topic, a strong emotion) appear huge at the top of the head, one
+every 3.5 s, and the person is cut out and put back in front of them (MediaPipe's selfie segmenter, a
+soft-edged mask on every frame), the way editors layer it in Premiere Pro or CapCut. The captions stay
+in front. It adds a second encode (CRF 16) and about 1.5x the clip's length in time; on a fast-moving
+subject the edge can flicker. **Soft blur at the bottom**: from 70 % of the height down the picture
+blurs and darkens a little (fully from 90 %), drawing the eye up and steadying the captions; used by
+Apple Motion, Clean Podcast, Documentary and Behind the Speaker.
+
+**What editors' guides teach** (now bundled as skills in the Skills page): bold sans-serif, never thin
+or script fonts for main captions; 2-5 words on one line; centred in the middle 80 % of the width,
+65-80 % down; one caption font, a second only for hooks or big words; capitals for energy, sentence
+case for calm and premium; contrast first (outline, shadow or a box).
+
 Auto's rules: a funny moment or fast, lively speech → High Energy; money / business / how-to talk →
 Bold Creator; a conversation or calm, slow speech → Clean Podcast; tech or design talk → Apple Glow;
 otherwise Signature. *Add style* takes a small JSON file with the same fields (*Download a style file
