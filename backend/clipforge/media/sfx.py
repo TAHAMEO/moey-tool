@@ -134,3 +134,27 @@ def library_sounds(items: list[tuple[str, str, list[str]]]) -> dict[str, str]:
             if name in words and name not in found:
                 found[name] = path
     return found
+
+
+#: What each sound is for (Settings → Video editing → Sound, where each can be played).
+USED_FOR = {"whoosh": "a jump in time (transitions)", "swish": "a white-flash transition", "pop": "text popping in",
+            "ding": "a new idea, the re-hook line", "impact": "a strong word", "drop": "a number",
+            "riser": "a question, before the answer", "click": "a cut", "glitch": "a glitch transition",
+            "question": "a question"}
+
+
+def preview_file(name: str, cache_dir: Path) -> Path | None:
+    """A playable file of a built-in sound: the bundled file, or the synthesized one (made once)."""
+    if name in BUNDLED and (SFX_DIR / BUNDLED[name]).exists():
+        return SFX_DIR / BUNDLED[name]
+    if name not in RECIPES:
+        return None
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    out = cache_dir / f"{name}.wav"
+    if not out.exists():
+        import subprocess
+
+        source, length, _peak, gain = RECIPES[name]
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", source, "-t", f"{length:.3f}",
+                        "-af", f"volume={gain}dB", "-ac", "2", str(out)], check=True, timeout=60)
+    return out

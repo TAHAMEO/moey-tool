@@ -585,7 +585,7 @@ def _render_job(ctx: JobContext) -> dict:
             "none" if clips_cfg.transitions == "off" else clips_cfg.transitions)
         from ..media import sfx as sfx_mod
 
-        plan.sfx_level = {"off": "none", "transitions": "transitions"}.get(
+        plan.sfx_level = {"off": "none", "transitions": "transitions", "soft": "soft", "full": "full"}.get(
             clips_cfg.sound_effects, spec.sfx or ("transitions" if spec.transition_sound else "none"))
         plan.sfx_db = clips_cfg.sfx_volume_db
         plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))

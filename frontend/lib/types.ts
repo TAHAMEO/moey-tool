@@ -385,7 +385,7 @@ export type ClipSettings = {
   caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass";
   caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
   custom_styles?: EditStyle[]; color_boost?: boolean;
-  sound_effects?: "auto" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
+  sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
   keyword_icons?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off";
   animation_kinds?: ("counter" | "check" | "cross" | "arrow_up" | "arrow_down" | "step" | "burst")[]; text_behind?: "auto" | "on" | "off"; bottom_blur?: "auto" | "on" | "off";
   bottom_fade?: "auto" | "on" | "off"; behind_text_color?: string;

@@ -64,6 +64,27 @@ def style_font(file: str, _: Principal = Depends(viewer)):
                         headers={"Cache-Control": "public, max-age=604800"})
 
 
+@router.get("/settings/sounds")
+def sounds(_: Principal = Depends(viewer)):
+    """0.7.30: the built-in sound effects, to play in Settings."""
+    from ...media import sfx
+
+    return {"sounds": [{"name": n, "used_for": sfx.USED_FOR.get(n, "")} for n in sfx.NAMES]}
+
+
+@router.get("/settings/sounds/{name}")
+def sound_file(name: str, _: Principal = Depends(viewer)):
+    from fastapi.responses import FileResponse
+
+    from ...config import get_settings
+    from ...media import sfx
+
+    path = sfx.preview_file(name, get_settings().work_dir / "sfx-previews") if name in sfx.NAMES else None
+    if path is None:
+        raise HTTPException(404, {"code": "not_found", "message": "No such sound."})
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "public, max-age=604800"})
+
+
 @router.get("/settings/hardware")
 def hardware_status(_: Principal = Depends(viewer)) -> dict:
     """What encodes Shorts and recognises speech on this PC: the graphics card or the processor, and why."""

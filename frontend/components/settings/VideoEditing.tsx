@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Check, Download, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
+import { Check, Download, Sparkles, Trash2, Upload, Volume2, Wand2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useToast } from "@/components/toast";
 import { Button, ErrorState, Field, Input, Select, Skeleton, Toggle } from "@/components/ui";
@@ -320,16 +320,10 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
   const c = settings.clips;
   const set = (patch: Partial<ClipSettings>) => save("clips", patch);
   return (
-    <SettingsSection id="picture" title="Sound, icons and transitions"
-      description="Every Short is framed on the speaker, sharpened, and its voice cleaned up and evened out to phone loudness. These are always on.">
+    <SettingsSection id="picture" title="Icons, transitions and picture"
+      description="Every Short is framed on the speaker and sharpened. Icons and transitions follow the editing style unless you choose here.">
       <Row className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Sound effects" hint="follow the style and the video">
-            <Select value={c.sound_effects ?? "auto"} onChange={(v) => set({ sound_effects: v as ClipSettings["sound_effects"] })} options={[
-              { value: "auto", label: "Auto — whoosh, pop, ding and impact where the video needs them" },
-              { value: "transitions", label: "Only a whoosh on transitions" },
-              { value: "off", label: "Off" }]} />
-          </Field>
           <Field label="Transitions" hint="only where a clip skips ahead">
             <Select value={c.transitions ?? "auto"} onChange={(v) => set({ transitions: v as ClipSettings["transitions"] })} options={[
               { value: "auto", label: "Auto — the editing style's" }, { value: "flash", label: "White flash" },
@@ -342,16 +336,10 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
             { value: "on", label: "Always — 💰 for money, ⏰ for time, 💡 for an idea … above the captions" },
             { value: "off", label: "Off" }]} />
         </Field>
-        <p className="text-[12px] text-muted">Your own sounds: add them in Settings → Media library as “Sound effect”, named or tagged whoosh, pop, ding, impact, riser or click. They replace the built-in ones.</p>
         <Toggle checked={c.progress_bar ?? true} disabled={!editable} onChange={(v) => set({ progress_bar: v })}
           label="Progress bar" description="A thin bar in your accent colour along the top that fills as the Short plays. Some styles turn it off." />
         <Toggle checked={c.color_boost ?? false} disabled={!editable} onChange={(v) => set({ color_boost: v })}
           label="Colour boost" description="A light lift of contrast and colour, so a flat or grey video looks fresher on the phone. Off keeps the source's own colours." />
-        <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}
-          label="Background music from my library" description="Only tracks you uploaded and confirmed you hold the rights to. The music ducks under the voice." />
-        {c.use_licensed_music && (
-          <NumberField label="Music volume" value={c.music_volume_db} min={-40} max={-6} step={1} suffix="dB" disabled={!editable} onCommit={(v) => set({ music_volume_db: v })} />
-        )}
       </Row>
       <Advanced>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -376,8 +364,6 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
           label="Best picture quality" description="Encodes more carefully on the processor: sharper, a little slower. No effect when the graphics card encodes." />
         <Toggle checked={(c.edit_copy_max ?? 1080) === 1440} disabled={!editable} onChange={(v) => set({ edit_copy_max: v ? 1440 : 1080 })}
           label="Sharper Shorts from 1440p and 4K videos" description="Works from a 1440p copy instead of 1080p: more detail, but slower and more memory." />
-        <NumberField label="Sound effects volume" value={c.sfx_volume_db ?? -16} min={-30} max={-6} step={1} suffix="dB" disabled={!editable} onCommit={(v) => set({ sfx_volume_db: v })} />
-        <NumberField label="Loudness" value={c.loudness_lufs} min={-30} max={-8} step={0.5} suffix="LUFS" disabled={!editable} onCommit={(v) => set({ loudness_lufs: v })} />
         <Toggle checked={c.use_gpu ?? true} disabled={!editable} onChange={(v) => set({ use_gpu: v })}
           label="Use the graphics card" description="Faster when your PC has a graphics card that works for video (NVIDIA, Intel or AMD) or speech (NVIDIA). Tested first; the processor takes over if anything goes wrong." />
         {hardwareNote}
@@ -523,6 +509,91 @@ export function AnimationsSection({ settings, save, editable }: SectionProps) {
           </div>
         </Row>
       )}
+    </SettingsSection>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ sound
+type Sound = { name: string; used_for: string };
+const SFX_LEVELS: { value: NonNullable<ClipSettings["sound_effects"]>; label: string; description: string }[] = [
+  { value: "auto", label: "Auto", description: "What the editing style uses." },
+  { value: "full", label: "Full", description: "Transitions, the hook, numbers, questions, strong words." },
+  { value: "soft", label: "Soft", description: "Transitions, the hook text and numbers only." },
+  { value: "transitions", label: "Transitions only", description: "Just a whoosh where the clip jumps." },
+  { value: "off", label: "Off", description: "No sound effects." },
+];
+
+/** 0.7.30: Sound — the voice, the sound effects (each can be played), the music and the loudness. */
+export function SoundSection({ settings, save, editable }: SectionProps) {
+  const c = settings.clips;
+  const set = (patch: Partial<ClipSettings>) => save("clips", patch);
+  const { data } = useResource<{ sounds: Sound[] }>("/settings/sounds");
+  const [playing, setPlaying] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const level = c.sound_effects ?? "auto";
+  function play(name: string) {
+    audio.current?.pause();
+    const a = new Audio(`/api/settings/sounds/${name}`);
+    a.volume = Math.min(1, Math.pow(10, ((c.sfx_volume_db ?? -16) + 16) / 20));
+    a.onended = () => setPlaying(null);
+    audio.current = a;
+    setPlaying(name);
+    a.play().catch(() => setPlaying(null));
+  }
+  return (
+    <SettingsSection id="sound" title="Sound"
+      description="The voice is cleaned up and evened out, sound effects land on the moments that matter, and every Short ends at phone loudness.">
+      <Row className="space-y-4">
+        <Field label="Sound effects" group>
+          <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5" role="radiogroup" aria-label="Sound effects">
+            {SFX_LEVELS.map((l) => (
+              <button key={l.value} type="button" role="radio" aria-checked={level === l.value} disabled={!editable}
+                onClick={() => set({ sound_effects: l.value })}
+                className={clsx("rounded-xl border p-3 text-left transition-all", level === l.value ? "border-primary bg-primary-soft ring-2 ring-primary/30" : "border-border hover:border-primary/40")}>
+                <div className="text-[13px] font-semibold">{l.label}</div>
+                <div className="mt-0.5 text-[12px] leading-snug text-muted">{l.description}</div>
+              </button>
+            ))}
+          </div>
+        </Field>
+        {level !== "off" && data?.sounds && (
+          <Field label="Hear them" hint="the built-in sounds and where each is used" group>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {data.sounds.map((snd) => (
+                <button key={snd.name} type="button" onClick={() => play(snd.name)}
+                  className={clsx("flex items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors", playing === snd.name ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
+                  <span className={clsx("grid size-8 shrink-0 place-items-center rounded-full", playing === snd.name ? "bg-primary text-white" : "bg-surface-2 text-text")}>
+                    <Volume2 className="size-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold capitalize">{snd.name}</span>
+                    <span className="block truncate text-[12px] text-muted">{snd.used_for}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+        {level !== "off" && (
+          <NumberField label="Sound effects volume" value={c.sfx_volume_db ?? -16} min={-30} max={-6} step={1} suffix="dB" disabled={!editable} onCommit={(v) => set({ sfx_volume_db: v })} />
+        )}
+        <p className="text-[12px] text-muted">Your own sounds: add them in Settings → Media library as “Sound effect”, named or tagged whoosh, pop, ding, impact, riser, click or drop. They replace the built-in ones.</p>
+      </Row>
+      <Row className="space-y-4">
+        <Toggle checked={c.voice_cleanup ?? true} disabled={!editable} onChange={(v) => set({ voice_cleanup: v })}
+          label="Clean up the voice" description="Removes rumble and gently lowers steady background noise (fans, hum, room tone)." />
+        <Toggle checked={c.voice_leveling ?? true} disabled={!editable} onChange={(v) => set({ voice_leveling: v })}
+          label="Even out the voice" description="Quiet and loud moments are brought closer, so every word is heard on a phone speaker." />
+        <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}
+          label="Background music from my library" description="Only tracks you uploaded and confirmed you hold the rights to. The music ducks under the voice." />
+        {c.use_licensed_music && (
+          <NumberField label="Music volume" value={c.music_volume_db} min={-40} max={-6} step={1} suffix="dB" disabled={!editable} onCommit={(v) => set({ music_volume_db: v })} />
+        )}
+      </Row>
+      <Advanced>
+        <NumberField label="Loudness" value={c.loudness_lufs} min={-30} max={-8} step={0.5} suffix="LUFS" disabled={!editable} onCommit={(v) => set({ loudness_lufs: v })} />
+        <p className="text-[12px] text-muted">−14 LUFS is what YouTube, Instagram and TikTok play at; louder gets turned down, quieter sounds weak.</p>
+      </Advanced>
     </SettingsSection>
   );
 }

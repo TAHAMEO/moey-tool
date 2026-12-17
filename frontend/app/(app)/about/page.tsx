@@ -34,6 +34,26 @@ const WHY_USE = [
     text: "Your videos, keys and accounts stay on your machine. Nothing is posted without your OK unless you say so." },
 ];
 
+/** 0.7.30: the story of why CLIPFORGE exists, told in four short chapters. */
+const STORY = [
+  { when: "The problem", title: "Great moments, buried",
+    text: "Every creator has a hard drive full of them: the line that made the room laugh, the answer that changed "
+      + "someone's mind, the story that ends with a gasp. They sit inside two-hour recordings nobody has time to "
+      + "cut. The best part of the work never reaches the people it was made for." },
+  { when: "The wall", title: "Talent wasn't the limit. Time was.",
+    text: "Editing one Short takes an evening: find the moment, cut it, frame it, caption every word, write a title, "
+      + "post it five times. Editors are expensive, clipping sites charge by the minute and keep your videos. So "
+      + "most voices stay small, not because they have nothing to say, but because they can't afford the hours." },
+  { when: "The spark", title: "What if the studio came to you?",
+    text: "A studio that lives on your own computer: it watches the whole video, finds the moments worth sharing, "
+      + "edits them the way the best editors do, and posts them while you sleep. No bills per clip. No "
+      + "uploading your life to someone else's server. That was the idea that became CLIPFORGE." },
+  { when: "Today", title: "One chat. A whole team.",
+    text: "Drop in a link or a file and CLIPFORGE does what a team used to: picks, cuts, frames, captions, adds "
+      + "sound and motion, writes titles and publishes. Every version learns more from editors and from your own "
+      + "numbers, so your clips get better while you get back to creating." },
+];
+
 const GOALS = [
   { icon: Target, title: "Make every creator a full studio",
     text: "What used to take an editor, a copywriter and a social media manager — one person, one click." },
@@ -102,6 +122,28 @@ export default function AboutPage() {
           {founders.join(" and ")} started CLIPFORGE with one belief: the hardest part of growing online should be
           having something to say — not the hours of cutting, captioning and posting that come after it.
         </p>
+      </section>
+
+      {/* ------------------------------------------------------------ the story */}
+      <section className="mt-20">
+        <SectionTitle eyebrow="Our story" title="Why CLIPFORGE exists" />
+        <ol className="stagger relative mx-auto max-w-3xl space-y-6 border-l border-border pl-8">
+          {STORY.map((chapter, i) => (
+            <li key={chapter.title} className="relative">
+              <span className="absolute -left-[45px] top-1 grid size-7 place-items-center rounded-full bg-brand text-[12px] font-bold text-white shadow-glow">
+                {i + 1}
+              </span>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-primary">{chapter.when}</p>
+              <h3 className="mt-1 text-[20px] font-semibold leading-snug">{chapter.title}</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-muted">{chapter.text}</p>
+            </li>
+          ))}
+        </ol>
+        <Card className="mx-auto mt-8 max-w-3xl p-6 text-center">
+          <p className="text-[18px] font-semibold leading-snug">
+            Somewhere, someone needs to hear what you already said. <span className="text-gradient">Let&apos;s get it to them.</span>
+          </p>
+        </Card>
       </section>
 
       {/* ------------------------------------------------------------ idea + why */}

@@ -137,7 +137,7 @@ class ClipSettings(_Section):
     color_boost: bool = False
     #: 0.7.20: sound effects (media/sfx.py): "auto" follows the editing style and the video,
     #: "transitions" only a whoosh on transitions, "off" none; and their level.
-    sound_effects: Literal["auto", "transitions", "off"] = "auto"
+    sound_effects: Literal["auto", "full", "soft", "transitions", "off"] = "auto"
     sfx_volume_db: float = Field(-16.0, ge=-30, le=-6)
     #: 0.7.20: transitions where a clip skips content: "auto" (the editing style's), "off", or one kind.
     transitions: Literal["auto", "off", "flash", "dip", "blur"] = "auto"
