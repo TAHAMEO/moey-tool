@@ -30,7 +30,8 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
     try {
       const adjust = Object.fromEntries(Object.entries({
         edit_style: null, camera_moves: null, focus_blur: null, text_behind: null, animations: null, keyword_icons: null,
-        explainer_cards: null, sound_effects: null, transitions: null, bottom_blur: null, bottom_fade: null, ...adj,
+        explainer_cards: null, sound_effects: null, transitions: null, bottom_blur: null, bottom_fade: null, focus_look: null,
+        color_look: null, ...adj,
       }).map(([k, v]) => [k, v ?? null]));
       await api(`/clips/${clip.id}`, { method: "PATCH", body: { start_s: Number(start), end_s: Number(end), adjust } });
       toast("success", "Making this clip again with your changes.");
@@ -56,6 +57,13 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
         {pick("camera_moves", "Camera", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
           { value: "podcast", label: "Podcast drift" }, { value: "still", label: "Still" }])}
         {pick("focus_blur", "Focus moments", ONOFF)}
+        {pick("focus_look", "Background mood", [{ value: "", label: "As the project" }, { value: "auto", label: "Auto" },
+          { value: "blur", label: "Blur" }, { value: "mono", label: "Grey world, speaker in colour" }, { value: "dim", label: "Dim spotlight" },
+          { value: "dream", label: "Dreamy" }, { value: "warm", label: "Warm" }, { value: "cool", label: "Cool" }])}
+        {pick("color_look", "Colour look", [{ value: "", label: "As the project" }, { value: "auto", label: "Style's look" },
+          { value: "none", label: "None (corrected only)" }, { value: "cinematic", label: "Cinematic" }, { value: "warm", label: "Warm" },
+          { value: "cool", label: "Cool" }, { value: "moody", label: "Moody" }, { value: "vivid", label: "Vivid" }, { value: "film", label: "Film" },
+          { value: "bw", label: "Black & white" }, { value: "vintage", label: "Vintage" }])}
         {pick("text_behind", "Words behind the speaker", ONOFF)}
         {pick("animations", "Animations", [{ value: "", label: "As the project" }, { value: "auto", label: "Auto (up to 3)" },
           { value: "more", label: "More (up to 6)" }, { value: "off", label: "Off" }])}

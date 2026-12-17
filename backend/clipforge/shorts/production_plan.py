@@ -133,6 +133,8 @@ def review(plan: Plan) -> Plan:
     if still and d.get("camera") != "drift":
         d["camera"] = "drift"
         notes.append(f"camera: {still}; the camera eases slowly in on the speaker through each shot")
+    elif still:
+        notes.append(f"camera: {still}; the style's slow camera drift and the zooms on cuts keep the picture moving")
     if any(r.startswith("slow speech") for r in plan.risks) and not d.get("explainer_cards"):
         d["explainer_cards"] = True
         notes.append("pace: slow speech; explainer cards cut away to show what is said")

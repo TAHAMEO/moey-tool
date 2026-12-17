@@ -1651,7 +1651,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             sharp = []
             for a, b in focus:
                 top = caption_top_during(subs, a, b, out_h) if subs is not None else None
-                sharp.append((a, b, round(max(0.3, (top / out_h if top is not None else 0.68) - 0.13), 3), plan.focus_look))
+                # colour-only moods reach down to the captions; blurs stop above the icons/animations zone
+                gap = 0.02 if plan.focus_look in ("mono", "dim", "warm", "cool") else 0.13
+                sharp.append((a, b, round(max(0.3, (top / out_h if top is not None else 0.68) - gap), 3), plan.focus_look))
             focus = sharp
         if items or focus:
             try:
