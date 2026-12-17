@@ -223,6 +223,18 @@ BUNDLED: list[dict] = [
      "instructions": "When a concept is said (money, time, an idea, a win), a small animated icon above the captions makes "
                      "it land without sound. One every few seconds at most, never over a face or the hook text.",
      "settings": {"clips.keyword_icons": "on"}},
+    {"slug": "dialogue-animations", "name": "Animations that follow the words", "category": "visual", "tasks": ["edit"],
+     "keywords": ["animation", "animations", "2d", "counter", "number", "tick", "check", "arrow", "motion graphics"],
+     "instructions": "Small 2D motion graphics on the lines that matter: a said number counts up (a percentage fills a "
+                     "bar), a tick draws in on \"right\", a cross on \"wrong\", an arrow rises on \"grow\", a step badge on "
+                     "\"first\". Up to three a clip, never two at once, never over the hook text or a face.",
+     "settings": {"clips.animations": "auto"}},
+    {"slug": "end-after-the-payoff", "name": "End after the payoff", "category": "editing", "tasks": ["edit"],
+     "keywords": ["ending", "end", "payoff", "complete", "cut off", "mid scene", "reaction", "landing"],
+     "instructions": "A clip ends when its moment is over, not at a round number: finish the sentence, keep the laugh "
+                     "after the punchline and the answer after the question, and let an action (a jump, a fall, a reveal) "
+                     "play out until the shot changes. A few seconds more beats a clip that stops mid-moment.",
+     "settings": {"shorts.complete_moments": True}},
     {"slug": "transitions", "name": "Transitions", "category": "editing", "tasks": ["edit"],
      "keywords": ["transition", "transitions", "flash", "fade", "cut", "jump", "whip"],
      "instructions": "Plain jump cuts on removed pauses (with a small zoom); a quick flash, dip or blur only where the "

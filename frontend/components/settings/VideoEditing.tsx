@@ -463,3 +463,62 @@ export function BackgroundSection({ settings, save, editable }: SectionProps) {
     </SettingsSection>
   );
 }
+
+// ------------------------------------------------------------------------------------------------ animations
+type AnimationKind = NonNullable<ClipSettings["animation_kinds"]>[number];
+const ANIMATIONS: { key: AnimationKind; label: string; when: string; preview: string }[] = [
+  { key: "counter", label: "Number counter", when: "“10,000”, “$500”, “73%” count up (a % also fills a bar)", preview: "counter" },
+  { key: "check", label: "Tick", when: "draws itself in on “right”, “works”, “exactly”", preview: "check" },
+  { key: "cross", label: "Cross", when: "on “wrong”, “never”, “mistake”, “myth”", preview: "cross" },
+  { key: "arrow_up", label: "Arrow up", when: "rises on “grow”, “double”, “more”", preview: "arrow_up" },
+  { key: "arrow_down", label: "Arrow down", when: "drops on “lose”, “less”, “fell”", preview: "arrow_up" },
+  { key: "step", label: "Step badge", when: "a numbered badge on “first”, “step two”, “number three”", preview: "step" },
+  { key: "burst", label: "Burst", when: "lines burst out on “boom”, “insane”, “huge”", preview: "burst" },
+];
+const ALL_ANIMATIONS = ANIMATIONS.map((a) => a.key);
+
+export function AnimationsSection({ settings, save, editable }: SectionProps) {
+  const c = settings.clips;
+  const set = (patch: Partial<ClipSettings>) => save("clips", patch);
+  const mode = c.animations ?? "auto";
+  const kinds = c.animation_kinds ?? ALL_ANIMATIONS;
+  const toggle = (k: AnimationKind) => {
+    const next = kinds.includes(k) ? kinds.filter((x) => x !== k) : [...kinds, k];
+    if (next.length) set({ animation_kinds: next });
+  };
+  return (
+    <SettingsSection id="animations" title="Animations"
+      description="Small 2D motion graphics that follow what is said: a number counts up, a tick draws itself in, an arrow rises. A few per clip on the lines that matter, never two at once, just above the captions.">
+      <Row>
+        <Field label="How many" group>
+          <Chips value={[mode]} disabled={!editable} onChange={(v) => v.length && set({ animations: v[v.length - 1] as ClipSettings["animations"] })} options={[
+            { value: "auto", label: "Auto (up to 3)" }, { value: "more", label: "More (up to 6)" }, { value: "off", label: "Off" }]} />
+        </Field>
+      </Row>
+      {mode !== "off" && (
+        <Row>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {ANIMATIONS.map((a) => {
+              const on = kinds.includes(a.key);
+              return (
+                <button key={a.key} type="button" disabled={!editable} onClick={() => toggle(a.key)} aria-pressed={on}
+                  className={clsx("group overflow-hidden rounded-xl border text-left transition-all",
+                    on ? "border-primary ring-2 ring-primary/30" : "border-border opacity-70 hover:opacity-100")}>
+                  <div className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/anim-previews/${a.preview}.webp`} alt="" className={clsx("aspect-[360/253] w-full object-cover", a.key === "arrow_down" && "rotate-180")} />
+                    {on && <span className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-primary text-white"><Check className="h-3.5 w-3.5" /></span>}
+                  </div>
+                  <div className="space-y-0.5 p-3">
+                    <div className="text-[13px] font-semibold">{a.label}</div>
+                    <div className="text-[12px] leading-snug text-muted">{a.when}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+      )}
+    </SettingsSection>
+  );
+}

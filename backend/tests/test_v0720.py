@@ -346,12 +346,12 @@ def test_moment_lets_a_silent_action_play_to_the_next_shot():
     from clipforge.shorts import payoff
 
     words = _words([(0, "Watch"), (0.4, "this."), (25, "Here"), (25.4, "goes."), (40, "Okay.")])
-    visual = [{"t": t / 2, "motion": 2.0} for t in range(0, 52)] + [{"t": 26 + t / 2, "motion": 12.0} for t in range(8)]
+    visual = [{"t": t / 2, "motion": 2.0} for t in range(52)] + [{"t": 26 + t / 2, "motion": 12.0} for t in range(8)]
     plan = payoff.complete(words, 0.0, 25.8, scenes=[{"start": 0, "end": 31.0}, {"start": 31.0, "end": 60}],
                            visual=visual)
     assert 31.0 <= plan.end <= 31.5, plan
     # a podcast pause (nothing moving) is not stretched
-    calm = [{"t": t / 2, "motion": 2.0} for t in range(0, 80)]
+    calm = [{"t": t / 2, "motion": 2.0} for t in range(80)]
     assert payoff.complete(words, 0.0, 25.8, visual=calm).end == 25.8
 
 
@@ -361,3 +361,54 @@ def test_moment_never_past_the_maximum():
     words = _words([(t * 0.5, "word") for t in range(200)])
     plan = payoff.complete(words, 0.0, 50.0, max_s=52.0)
     assert plan.end <= 52.0
+
+
+# --- 0.7.20: 2D animations that follow the dialogue -----------------------------------------------
+
+def test_animations_follow_what_is_said():
+    from clipforge.media import animations
+    from clipforge.vendor.autoclip.transcript import Word
+
+    pad = " we talk about this a lot of the time and"
+    text = ("Okay so here is the thing we made 10,000 dollars" + pad + " the first step was simple." + pad +
+            " Most people do it wrong." + pad + " then sales grow every month" + pad + " it was insane").split()
+    words = [Word(t, 1.0 + i * 0.5, 1.4 + i * 0.5) for i, t in enumerate(text)]
+    chosen = animations.plan(words, 40.0, level="more")
+    kinds = [a.kind for a in chosen]
+    assert "counter" in kinds and "step" in kinds and "cross" in kinds and "arrow_up" in kinds
+    assert all(b.at - a.at >= animations.LEVELS["more"][1] for a, b in itertools.pairwise(chosen))
+    assert len(animations.plan(words, 40.0, level="auto")) <= 3
+    assert animations.plan(words, 40.0, level="off") == []
+    only = animations.plan(words, 40.0, level="more", kinds=["counter"])
+    assert {a.kind for a in only} == {"counter"}
+    # nothing during the hook or an icon
+    busy = [(a.at - 0.1, a.at + 0.1) for a in chosen]
+    assert not {a.at for a in animations.plan(words, 40.0, level="more", busy=busy)} & {a.at for a in chosen}
+
+
+def test_animations_draw_in_the_captions_pass(tmp_path):
+    import subprocess
+
+    import numpy as np
+
+    from clipforge.media import animations
+    from clipforge.vendor.autoclip import captions as vcaptions
+
+    items = [animations.Animation(0.2, "check", "right", "right"), animations.Animation(2.2, "counter", "73%", "73%")]
+    ass = animations.add_to_ass(tmp_path / "a.ass", items, width=540, height=960, bottoms=[700.0, 700.0])
+    body = ass.read_text()
+    assert "\\p1" in body and "\\clip(" in body and "73%" in body
+    import shutil
+
+    shutil.copytree(vcaptions.FONT_DIR, tmp_path / "fonts")
+
+    def frame(t: float) -> np.ndarray:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=0x202020:s=540x960:r=25:d=4",
+                              "-vf", "ass=a.ass:fontsdir=fonts", "-ss", str(t), "-frames:v", "1", "-f", "rawvideo",
+                              "-pix_fmt", "rgb24", "-"], cwd=tmp_path, check=True, capture_output=True).stdout
+        return np.frombuffer(raw, np.uint8).reshape(960, 540, 3).astype(int)
+
+    before, tick, count = frame(0.05), frame(1.0), frame(3.0)
+    green = (tick[:, :, 1] - tick[:, :, 0] > 80).sum()
+    assert green > 500 and (before[:, :, 1] - before[:, :, 0] > 80).sum() == 0
+    assert np.abs(count - before).sum(axis=2).max() > 100  # the number is drawn

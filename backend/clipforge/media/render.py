@@ -113,6 +113,10 @@ class EditPlan:
     #: 0.7.20: keyword icons (media/icons.py) and the ones placed, for the clip's details.
     keyword_icons: bool = False
     icons_used: list = field(default_factory=list)
+    #: 0.7.20: 2D animations that follow the dialogue (media/animations.py): off / auto / more.
+    animations: str = "off"
+    animation_kinds: list = field(default_factory=list)
+    animations_used: list = field(default_factory=list)
     #: What is said that a sound can follow (filled by render): "numbers" (a number or a strong word
     #: is said) and "answers" (the answer to a question starts), output seconds.
     sfx_moments: dict = field(default_factory=dict)
@@ -1425,6 +1429,28 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                 top = caption_top_during(subs, icon.at, icon.at + icon_mod.SHOW_S, out_h) if subs else None
                 icon_plan.append((icon, top if top is not None else out_h * 0.66))
             plan.icons_used = [{"at": i.at, "concept": i.concept} for i, _ in icon_plan]
+    if has_video and plan.animations in ("auto", "more") and out_words and not plan.source_shows_words:
+        from . import animations as anim_mod
+
+        busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
+        busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        busy += [(i.at, i.at + 1.4) for i, _ in icon_plan]
+        chosen_anims = anim_mod.plan(cap_words if plan.burn_captions else out_words, output_length(plan, path),
+                                     level=plan.animations, kinds=plan.animation_kinds or None, busy=busy,
+                                     power=plan.caption_power)
+        if chosen_anims:
+            import pysubs2
+
+            ass_path = ass_path or workspace / "captions.ass"
+            subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path.exists() else None
+            bottoms = []
+            for a in chosen_anims:
+                top = caption_top_during(subs, a.at, a.at + anim_mod.SHOW_S, out_h) if subs else None
+                bottoms.append((top if top is not None else out_h * 0.66) - out_h * 0.015)
+            anim_mod.add_to_ass(ass_path, chosen_anims, width=out_w, height=out_h, bottoms=bottoms,
+                                accent=plan.caption_accent or "#FFE500",
+                                font=str(plan.caption_look.get("font") or "") or "Anton")
+            plan.animations_used = [{"at": a.at, "kind": a.kind, "word": a.word} for a in chosen_anims]
     if ass_path is not None:
         cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass_path, vcaptions.FONT_DIR)
     pieces = _pieces(plan, path)
@@ -1543,6 +1569,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "edit_style": plan.edit_style,
         "sound_effects": plan.sfx_used,
         "icons": plan.icons_used,
+        "animations": plan.animations_used,
         "text_behind": plan.behind_used,
         "transition": plan.transition,
         "edit_style_reason": next((n.removeprefix("editing style: ") for n in plan.notes if n.startswith("editing style: ")), ""),

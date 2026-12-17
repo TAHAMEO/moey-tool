@@ -142,6 +142,10 @@ class ClipSettings(_Section):
     transitions: Literal["auto", "off", "flash", "dip", "blur"] = "auto"
     #: 0.7.20: keyword icons (media/icons.py): "auto" (the editing style's), "on" or "off".
     keyword_icons: Literal["auto", "on", "off"] = "auto"
+    # 0.7.20: 2D animations that follow the dialogue (counters, ticks/crosses, arrows, step badges, bursts)
+    animations: Literal["auto", "more", "off"] = "auto"
+    animation_kinds: list[Literal["counter", "check", "cross", "arrow_up", "arrow_down", "step", "burst"]] = Field(
+        default_factory=lambda: ["counter", "check", "cross", "arrow_up", "arrow_down", "step", "burst"])
     #: 0.7.20: big key words behind the speaker, and a soft blur rising from the bottom of the frame:
     #: "auto" (the editing style's), "on" or "off".
     text_behind: Literal["auto", "on", "off"] = "auto"

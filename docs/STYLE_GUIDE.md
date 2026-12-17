@@ -114,6 +114,7 @@ words stay sharp. The text hook uses the same font as the captions.
 |---|---|---|
 | Show how much is left | A thin bar (about 12 px, accent colour over a dark track) along the top edge fills as the Short plays; the bottom is left to the platform's own bar | Progress bar (ON) |
 | Text that moves | Caption lines pop in; the optional text hook pops from 92% to 100% in 160 ms, with every word already on frame one | (part of the style) |
+| Animations that follow the words (0.7.20) | A said number counts up (a percentage also fills a bar), a tick draws itself in on "right", a cross on "wrong", an arrow rises on "grow" / drops on "lose", a numbered badge on "first" / "step two", lines burst on "boom". Up to 3 per clip (6 on "More"), at least 5 s apart, never with the hook text or an icon, just above the captions. Drawn by libass in the captions pass: no extra encode | Video editing > Animations (Auto) |
 | A visual change every few seconds | Punch-in on every jump cut; optional eased push-in on the hook and 6% pacing punch-ins every 2.5–5 s | Subtle zoom on cuts (ON); Motion effects and Pacing (OFF, Settings > Visual) |
 
 ## Picture and sound quality
@@ -135,6 +136,15 @@ words stay sharp. The text hook uses the same font as the captions.
 - Optional text hook (Settings > Clips > "Fix weak openings", off by default): a 2–5 word phrase taken from the clip
   itself ("BORN IN 1978", "WHY DO 90% OF STARTUPS FAIL?"), shown just under the chin for the first
   seconds. Small words never start or end it, and a stumble ("you you") is removed.
+- A clip ends when its moment is over (0.7.20, "End when the moment is over", on): the last sentence
+  is finished, a line that carries the moment on ("and then…", "until…") or a short reaction ("no
+  way", "haha") is kept, the room's reaction (laughter, applause, a gasp) is kept, and when nobody
+  speaks but the picture keeps moving (a jump, a fall) the clip runs to the next shot. At most 12 s
+  more and never past the longest length.
+- Words behind the speaker (0.7.20 update): placed at the height and size where the head hides the
+  least of them (editors put them big, across the top). With little headroom the word is made
+  smaller and only the bottom ~40% of the letters is tucked behind the head, so it reads in full;
+  the face always stays clear.
 - Clips are 20–59 s; the selector spreads its search over the whole video and never returns two
   clips that overlap more than 5%.
 
