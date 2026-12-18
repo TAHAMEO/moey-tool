@@ -53,7 +53,10 @@ def test_signature_style_marks_the_spoken_word_and_one_power_word():
     assert len(events) == len(words)
     assert "\\fad(60,0)" in events[0].text  # the line pops in once
     assert "\\c&H00E5FF&" in events[1].text  # the spoken word is yellow
-    assert "\\c&H7AF03C&" in events[0].text  # the power word is green
+    # 0.7.60: balanced groups ("WE GREW" / "300% FAST", no lone last word): the power word is
+    # green in its own line (yellow while it is spoken)
+    with_power = [e.text for e in events if "300%" in e.text]
+    assert with_power and any("\\c&H7AF03C&" in t for t in with_power)
 
 
 def test_signature_colours_at_most_one_clear_word():

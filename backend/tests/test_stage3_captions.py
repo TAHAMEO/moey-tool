@@ -76,3 +76,17 @@ def test_new_presets_render_with_libass(key, tmp_path):
     yellow = (img[..., 0] > 200) & (img[..., 1] > 180) & (img[..., 2] < 80)
     white = (img > 220).all(axis=-1)
     assert yellow.sum() > 500 and white.sum() > 500  # accent and plain text both drawn
+
+
+def test_caption_groups_are_balanced_and_never_end_on_a_small_word():
+    """0.7.60: no lone last word ("I really like this / one."), no line ending on "the" / "of"."""
+    from clipforge.vendor.autoclip.captions import Word, group_words
+
+    def groups(text):
+        ws = [Word(text=t, start=i * 0.3, end=i * 0.3 + 0.25) for i, t in enumerate(text.split())]
+        return [" ".join(w.text for w in g.words) for g in group_words(ws, max_words=4, max_chars=24)]
+
+    assert groups("I really like this one.") == ["I really like", "this one."]
+    out = groups("so the best part of the whole video is the ending you will love it.")
+    assert all(g.split()[-1].lower() not in ("the", "of", "a", "to") for g in out), out
+    assert all(len(g.split()) >= 2 for g in out), out

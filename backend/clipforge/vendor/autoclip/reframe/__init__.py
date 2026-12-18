@@ -134,6 +134,7 @@ def build_crop_path(
 
     tracks = build_tracks(observations)
     shots = detect_shots(video, start_s=start_s, end_s=end_s)
+    pip = _picture_in_picture(observations, source_w, source_h, duration)
 
     turns = _clip_relative_turns(transcript, start_s, end_s)
     speaker_map = map_tracks_to_speakers(tracks, turns) if turns else {}
@@ -174,7 +175,19 @@ def build_crop_path(
         len(segments),
         ", ".join(s.strategy.value for s in segments),
     )
-    return CropPath(source_width=source_w, source_height=source_h, segments=segments)
+    return CropPath(source_width=source_w, source_height=source_h, segments=segments, picture_in_picture=pip)
+
+
+def _picture_in_picture(observations, source_w: int, source_h: int, duration: float) -> bool:
+    """CLIPFORGE 0.7.60: the faces seen say "a facecam in a corner over another video" (a reaction)."""
+    from clipforge.visual.split import picture_in_picture
+
+    by_t: dict[float, list[dict]] = {}
+    for o in observations:
+        by_t.setdefault(round(o.t, 2), []).append({"cx": o.cx / source_w, "cy": o.cy / source_h,
+                                                   "area": o.width * o.height / (source_w * source_h)})
+    samples = [{"t": t, "faces": faces} for t, faces in sorted(by_t.items())]
+    return picture_in_picture(samples, [(0.0, duration + 1.0)])
 
 
 def _clip_relative_turns(

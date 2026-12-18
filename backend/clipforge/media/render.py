@@ -560,6 +560,18 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
         log.warning("Reframing failed (%s); using centre crop", exc)
         plan.notes.append("face-aware reframing unavailable; centre crop used")
         path = centre_crop(info.width, info.height, duration, aspect_w=aw, aspect_h=ah)
+    if plan.aspect == "9:16" and not plan.picture_in_picture and src_ratio > 1.2:
+        found = getattr(path, "picture_in_picture", False)
+        if not found:
+            try:  # a facecam too small for the face detector still has a frame of its own
+                from ..visual import split as vsplit
+
+                found = vsplit.inset_box(mezzanine, plan.clip_start, plan.clip_end) is not None
+            except Exception as exc:  # noqa: BLE001 - layout polish must never block a render
+                log.debug("Inset check skipped: %s", exc)
+        if found:
+            plan.picture_in_picture = True
+            plan.notes.append("reaction layout (a facecam over a video): the frame is kept whole as one picture")
     _protect_offscreen_content(mezzanine, path, plan)
     if plan.close_framing and plan.aspect == "9:16":
         frame_closer(path, plan)
@@ -1476,7 +1488,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
             scores = plan.caption_power or scaptions.power_scores(" ".join(w.text for w in cap_words))
             emphasis = scaptions.emphasis(scores, strict=style.animation == "signature")
-            for group in vcaptions.group_words(cap_words, max_words=style.max_words):
+            # the same groups the captions file is made of (0.7.60: with its one-line limit too)
+            for group in vcaptions.group_words(cap_words, max_words=style.max_words,
+                                               max_chars=vcaptions.line_chars(style, width=out_w, height=out_h)):
                 power_words += [group.words[i].text.strip(".,!?;:\"'") for i in emphasis([w.text for w in group.words])]
         placement = None
         if has_video and split_layout(plan) is None and plan.caption_face_aware:

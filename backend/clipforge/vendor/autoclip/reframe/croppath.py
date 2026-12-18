@@ -106,6 +106,8 @@ class CropPath:
     source_width: int
     source_height: int
     segments: list[CropSegment] = field(default_factory=list)
+    #: CLIPFORGE 0.7.60: a facecam laid over another video (a reaction): keep the frame whole
+    picture_in_picture: bool = False
 
     @property
     def duration_s(self) -> float:

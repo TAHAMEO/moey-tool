@@ -389,6 +389,46 @@ class CaptionGroup:
         return " ".join(w.text.strip() for w in self.words)
 
 
+#: CLIPFORGE 0.7.60: words a caption should not end on (it reads as cut off: "the best part of /
+#: the video"). A group ending on one gives it to the next group when that still fits.
+WEAK_ENDINGS = frozenset(["a", "an", "the", "of", "to", "in", "on", "at", "by", "for", "from", "with", "into", "onto", "about", "as", "and", "or", "but", "nor", "so", "if", "than", "that", "this", "these", "those", "my", "your", "his", "her", "its", "our", "their", "is", "are", "was", "were", "be", "been", "am", "i", "you", "he", "she", "we", "they", "it's", "i'm", "you're", "we're", "they're", "don't", "can't", "won't", "very", "just"])
+
+
+def _clean(word: Word) -> str:
+    return word.text.strip().strip(".,!?;:\"'").lower()
+
+
+def _chars(words: list[Word]) -> int:
+    return len(" ".join(w.text.strip() for w in words))
+
+
+def _split_phrase(words: list[Word], max_words: int, max_chars: int) -> list[list[Word]]:
+    """One phrase (no sentence end or pause inside) into caption groups of nearly equal size: 5 words
+    with a limit of 4 are 3 + 2, not 4 + a lone word; a group does not end on "the", "of", "to"."""
+    n = len(words)
+    if n <= max_words and (max_chars <= 0 or _chars(words) <= max_chars):
+        return [words]
+    k = max(1, -(-n // max(1, max_words)))
+    while True:
+        base, extra = divmod(n, k)
+        sizes = [base + (1 if i < extra else 0) for i in range(k)]
+        groups, i = [], 0
+        for size in sizes:
+            groups.append(words[i:i + size])
+            i += size
+        if max_chars <= 0 or k >= n or all(_chars(g) <= max_chars or len(g) == 1 for g in groups):
+            break
+        k += 1
+    # move a weak last word onto the next group when that group still fits
+    for j in range(len(groups) - 1):
+        while len(groups[j]) > 1 and _clean(groups[j][-1]) in WEAK_ENDINGS:
+            moved = [groups[j][-1], *groups[j + 1]]
+            if len(moved) > max_words or (max_chars > 0 and _chars(moved) > max_chars):
+                break
+            groups[j], groups[j + 1] = groups[j][:-1], moved
+    return [g for g in groups if g]
+
+
 def group_words(
     words: list[Word],
     *,
@@ -399,33 +439,28 @@ def group_words(
     """Split words into caption-sized groups.
 
     Breaks on three signals, in priority order: sentence-ending punctuation, a
-    pause longer than ``max_gap_s``, and the word-count ceiling. Punctuation
-    first means a caption rarely spans two sentences, which reads badly even
-    when the timing is correct.
+    pause longer than ``max_gap_s``, and the size limits (``max_words``, and
+    ``max_chars`` so every caption stays on ONE line: a line that wrapped to two
+    made the caption jump up and back down, CLIPFORGE 0.7.15). Punctuation first
+    means a caption rarely spans two sentences, which reads badly even when the
+    timing is correct. CLIPFORGE 0.7.60: within a phrase the groups are balanced
+    (no lone last word) and never end on a word like "the" or "of".
     """
-    groups: list[CaptionGroup] = []
+    phrases: list[list[Word]] = []
     current: list[Word] = []
-
     for index, word in enumerate(words):
-        if current:
-            gap = word.start - current[-1].end
-            # CLIPFORGE 0.7.15: ``max_chars`` keeps every caption on ONE line (a line that wrapped to
-            # two made the caption jump up and back down several times a minute).
-            too_long = max_chars > 0 and len(" ".join(w.text.strip() for w in current)) + 1 + len(word.text.strip()) > max_chars
-            if gap > max_gap_s or len(current) >= max_words or too_long:
-                groups.append(CaptionGroup(words=current))
-                current = []
-
-        current.append(word)
-
-        is_last = index == len(words) - 1
-        if word.ends_sentence and not is_last:
-            groups.append(CaptionGroup(words=current))
+        if current and word.start - current[-1].end > max_gap_s:
+            phrases.append(current)
             current = []
-
+        current.append(word)
+        if word.ends_sentence and index != len(words) - 1:
+            phrases.append(current)
+            current = []
     if current:
-        groups.append(CaptionGroup(words=current))
-
+        phrases.append(current)
+    groups: list[CaptionGroup] = []
+    for phrase in phrases:
+        groups += [CaptionGroup(words=g) for g in _split_phrase(phrase, max_words, max_chars)]
     return [g for g in groups if g.words]
 
 

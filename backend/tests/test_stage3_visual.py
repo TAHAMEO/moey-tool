@@ -304,3 +304,16 @@ def test_everything_off_by_default_renders_as_before():
     assert build_visual(plan, [], {}, VisualSettings(), timeline=None, mezzanine=Path("/nonexistent"),
                         has_video=True, library=[], request={}) is None
     assert plan.motion == [] and plan.layout is None and plan.broll == []
+
+
+def test_a_facecam_inset_is_found_by_its_frame(tmp_path):
+    """0.7.60: a facecam too small for the face detector is still found (its border stays put)."""
+    pip, plain = tmp_path / "pip.mp4", tmp_path / "plain.mp4"
+    _ffmpeg("-f", "lavfi", "-i", "mandelbrot=s=960x540:r=25", "-f", "lavfi", "-i", "testsrc2=s=240x136:r=25",
+            "-filter_complex", "[0:v][1:v]overlay=W-w-12:H-h-12,format=yuv420p[v]", "-map", "[v]", "-t", "12",
+            "-g", "25", "-c:v", "libx264", "-preset", "veryfast", str(pip))
+    _ffmpeg("-f", "lavfi", "-i", "mandelbrot=s=960x540:r=25", "-t", "12", "-g", "25", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", str(plain))
+    box = vsplit.inset_box(pip, 0.0, 12.0)
+    assert box is not None and box[0] > 0.6 and box[1] > 0.6, box
+    assert vsplit.inset_box(plain, 0.0, 12.0) is None

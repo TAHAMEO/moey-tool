@@ -484,7 +484,6 @@ def load_analysis(source_id: uuid.UUID) -> dict:
         return {a.kind: a.data for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
 
 
-@handler("media.render", queue="media")
 def _need_disk(path: Path, need_gb: float, what: str) -> None:
     try:
         machine.check_disk(path, need_gb, what=what)
@@ -508,6 +507,7 @@ def _throttled(report, *, every_s: float = 1.5, step: float = 0.01):
     return call
 
 
+@handler("media.render", queue="media")
 def render_job(ctx: JobContext) -> dict:
     """0.7.20: a render that fails marks its clip "failed" with the reason, so the app shows it
     (with Re-render) instead of "Rendering…" for ever; a new attempt puts it back to "selected"."""

@@ -67,3 +67,14 @@ def test_disk_check_says_what_to_free(tmp_path):
         assert "GB free" in str(exc) and "Try again" in str(exc)
     else:
         raise AssertionError("a million GB should not be free")
+
+
+def test_every_media_step_is_registered_to_its_own_handler():
+    """0.7.60 found in a whole-app run: a helper placed under the decorator took the render's place."""
+    import clipforge.handlers  # noqa: F401
+    from clipforge.handlers import media_jobs
+    from clipforge.jobs.registry import HANDLERS
+
+    assert HANDLERS["media.render"].fn is media_jobs.render_job
+    for spec in HANDLERS.values():
+        assert not spec.fn.__name__.startswith("_need"), spec.fn.__name__

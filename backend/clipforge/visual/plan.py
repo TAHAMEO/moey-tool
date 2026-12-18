@@ -136,6 +136,9 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
 
         faces = vsplit.sample_faces(video, keep, max_samples=machine.profile().face_samples)
         layout, why = vsplit.detect(faces, keep, *src_size)
+        if layout is not None and keep and vsplit.inset_box(video, keep[0][0], keep[-1][1]) is not None:
+            layout, why = None, "a facecam inset over the video (a reaction): kept as one picture"
+            out.picture_in_picture = True
         out.layout = layout
         if layout is None and vsplit.picture_in_picture(faces, keep):
             out.picture_in_picture = True
