@@ -95,3 +95,12 @@ def test_a_strong_pc_renders_two_shorts_at_once(monkeypatch):
 
         assert all(db.get(Job, i).status == "completed" for i in ids)
     assert peak[0] == 2
+
+
+def test_a_word_that_trails_off_does_not_end_the_sentence():
+    """0.7.60: "… welcome to Nicodemus, but... you work here" — "but..." does not close a sentence."""
+    text = "I would say welcome to Nicodemus, but... you work here, don't you? I do. " + " ".join(["more words here"] * 15)
+    words = _words(text)
+    start = next(w["start"] for w in words if w["text"] == "you")
+    plan = pplan.review(pplan.make(words, start, words[-1]["end"]))
+    assert plan.decisions["start_at"] == 0.0  # back to "I would say …"

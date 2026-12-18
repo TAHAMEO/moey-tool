@@ -69,6 +69,15 @@ def _span(words: list[dict], start: float, end: float) -> list[dict]:
     return [w for w in words if w["end"] > start and w["start"] < end]
 
 
+def _ends_sentence(text: str) -> bool:
+    """A word that closes a sentence ("but..." trails off into the next words: it does not)."""
+    text = text.strip()
+    if text.endswith(("...", "…")) and text.rstrip(".…").lower() in (
+            "but", "and", "so", "or", "because", "if", "the", "a", "to", "of", "that", "i"):
+        return False
+    return bool(tu.SENTENCE_END_RE.search(text))
+
+
 def make(words: list[dict], start: float, end: float, *, events: list[dict] | None = None, style: str = "",
          style_spec=None, power: dict | None = None, cuts: int = 0) -> Plan:
     span = _span(words, start, end)
@@ -111,13 +120,13 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
     # loses the viewer in the first second whatever comes after it
     before = [w for w in words if w["end"] <= start + 0.05]
     prev = before[-1] if before else None
-    if prev is not None and start - prev["end"] < 0.8 and not tu.SENTENCE_END_RE.search(prev["text"].strip()):
+    if prev is not None and start - prev["end"] < 0.8 and not _ends_sentence(prev["text"]):
         plan.risks.append("the clip starts in the middle of a sentence")
         # where that sentence began, when it is only a few seconds earlier
         k = len(before) - 1
-        while k > 0 and not tu.SENTENCE_END_RE.search(before[k - 1]["text"].strip()) and start - before[k]["start"] <= 4.0:
+        while k > 0 and not _ends_sentence(before[k - 1]["text"]) and start - before[k]["start"] <= 4.0:
             k -= 1
-        if (k == 0 or tu.SENTENCE_END_RE.search(before[k - 1]["text"].strip())) and start - before[k]["start"] <= 4.0:
+        if (k == 0 or _ends_sentence(before[k - 1]["text"])) and start - before[k]["start"] <= 4.0:
             plan.sentence_start = round(before[k]["start"], 3)
     elif first and REPLY_START_RE.match(first.strip()) and len(first.split()) <= 8:
         plan.risks.append("the clip opens on a reply, not on what it answers")

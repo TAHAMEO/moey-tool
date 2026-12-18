@@ -55,6 +55,7 @@ planned as conversations, not tips ("you can" alone no longer makes a tip).
 | 1 | reaction (facecam over a video), vertical interview | 5 | every vertical Short failed (FFmpeg crash, `colorlevels`); the render job registered under a helper | both |
 | 2 | 6-min landscape interview, audio interview on text cards, square, vertical | 9, all passed QC | openings on "And how beautiful is that?"; text-card interview shrunk to small grey words; time bar off by up to 2× during renders | all three |
 | 3 | text-card interview, landscape interview, reaction | 6, all passed QC | the audiogram was not chosen (a subtitle band was found first); a clip opening mid-sentence with no full sentence soon after | both (the clip now starts where the sentence began) |
+| 4 | text-card interview, vertical interview, reaction | 6, all passed QC | "but..." (trailing off) was read as the end of a sentence, so one opening mid-sentence was not seen | fixed and unit-tested (not run end-to-end again) |
 
 Round 3 checks: "And how beautiful is that?" → opens on "What's it like to work for the Park
 Service …?"; the reaction video's Shorts keep the frame whole; time bar median error 15–26 %.
