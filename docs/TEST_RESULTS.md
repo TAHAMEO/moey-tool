@@ -48,6 +48,17 @@ a sentence that leans on earlier talk ("And how beautiful is that?") now opens o
 sentence within its first 30 % ("What's it like to work for the Park Service …?"). Interviews are
 planned as conversations, not tips ("you can" alone no longer makes a tip).
 
+**Whole-app runs** (chat link → download → speech → plan → render, as the owner uses it; 4 vCPU):
+
+| Round | Videos | Shorts | Found | Fixed in this release |
+|---|---|---|---|---|
+| 1 | reaction (facecam over a video), vertical interview | 5 | every vertical Short failed (FFmpeg crash, `colorlevels`); the render job registered under a helper | both |
+| 2 | 6-min landscape interview, audio interview on text cards, square, vertical | 9, all passed QC | openings on "And how beautiful is that?"; text-card interview shrunk to small grey words; time bar off by up to 2× during renders | all three |
+| 3 | text-card interview, landscape interview, reaction | 6, all passed QC | the audiogram was not chosen (a subtitle band was found first); a clip opening mid-sentence with no full sentence soon after | both (the clip now starts where the sentence began) |
+
+Round 3 checks: "And how beautiful is that?" → opens on "What's it like to work for the Park
+Service …?"; the reaction video's Shorts keep the frame whole; time bar median error 15–26 %.
+
 **Captions**: the breaks of each phrase are chosen together — no lone last word ("I really like /
 this one." not "… this / one."), and a line does not end on "the", "and", "of", "that" when another
 split avoids it. An audio interview published as text cards becomes an audiogram (waveform and
