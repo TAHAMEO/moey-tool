@@ -1118,8 +1118,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         # Audiogram for audio-only sources: brand background + waveform.
         parts.append(f"color=c=0x101820:s={out_w}x{out_h}:r={fps}:d={total:.3f}[bgc]")
         parts.append(f"{''.join(alabels)}concat=n={len(alabels)}:v=0:a=1,asplit=2[acat][awave]")
-        parts.append(f"[awave]showwaves=s={out_w}x{out_h // 4}:mode=cline:colors=0xFFD400:rate={fps}[wave]")
-        parts.append("[bgc][wave]overlay=0:(H-h)/2,format=yuv420p[vcat]")
+        # 0.7.60: louder-looking (square-root scale) and a little higher, so the captions have the middle
+        parts.append(f"[awave]showwaves=s={out_w}x{out_h // 4}:mode=cline:scale=sqrt:draw=full:colors=0xFFD400:rate={fps}[wave]")
+        parts.append(f"[bgc][wave]overlay=0:{round(out_h * 0.26)},format=yuv420p[vcat]")
     elif has_audio and len(vlabels) > 1:
         # Picture and sound joined in ONE concat (0.7.15): with two separate ones the sound raced
         # ahead through the pieces and FFmpeg had to hold every decoded picture it had read on the
@@ -1500,6 +1501,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         if split_layout(plan) is not None:
             # Split-screen: captions sit on the divider, never on either person's face.
             style = dataclasses.replace(style, margin_v_ratio=0.47)
+        elif not has_video:
+            # 0.7.60: an audiogram: the words are the picture, a little below the middle and larger
+            style = dataclasses.replace(style, margin_v_ratio=0.36, size_ratio=style.size_ratio * 1.25)
         emphasis = None
         if style.animation in ("kinetic", "highlight", "signature"):
             from ..shorts import captions as scaptions
