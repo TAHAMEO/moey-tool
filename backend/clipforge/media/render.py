@@ -639,8 +639,15 @@ def frame_closer(path: CropPath, plan: EditPlan) -> None:
 def _hide_source_subtitles(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
     """0.7.15: subtitles already burned into the source stay out of the picture (the crop ends above
     them), so they never show under or behind CLIPFORGE's own captions (media/source_subtitles.py)."""
+    from ..vendor.autoclip.reframe.croppath import Strategy
     from . import source_subtitles
 
+    if (plan.text_card_audiogram and plan.aspect == "9:16"
+            and not any(seg.strategy == Strategy.TRACK for seg in path.segments)):
+        # 0.7.60: a text-card interview first (its centred words also look like a subtitle band)
+        _skip_captions_on_text_card(mezzanine, path, plan)
+        if plan.audiogram:
+            return
     try:
         band = source_subtitles.detect_band(mezzanine, plan.clip_start, plan.clip_end)
     except Exception as exc:  # noqa: BLE001 - a detection problem must never block a render

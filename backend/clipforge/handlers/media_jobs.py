@@ -662,8 +662,8 @@ def _render_job(ctx: JobContext) -> dict:
     # 0.7.60: the review found a weak opening (the middle of a sentence, an answer without its question)
     # and a full sentence a little later: the clip starts there (never on a hand-edited timeline, and
     # not when the hook stage already rebuilt the opening)
-    if (decided.get("start_at") and not timeline and not shorts_plan["record"].get("hook")
-            and start < float(decided["start_at"]) < end - 12.0):
+    if (decided.get("start_at") is not None and not timeline and not shorts_plan["record"].get("hook")
+            and abs(float(decided["start_at"]) - start) > 0.05 and 0.0 <= float(decided["start_at"]) < end - 12.0):
         start = float(decided["start_at"])
     drift = clips_cfg.camera_moves == "podcast" or (clips_cfg.camera_moves == "auto" and
                                                      (spec.camera == "drift" or decided.get("camera") == "drift"))

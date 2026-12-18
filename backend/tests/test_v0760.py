@@ -20,13 +20,24 @@ def test_an_interview_is_a_conversation_not_a_tip():
     assert slength.content_type("Here is how to fix it. You need to unplug it. Try this tonight.") == "tip"
 
 
-def test_a_clip_that_starts_mid_sentence_opens_on_the_next_full_sentence():
+def test_a_clip_that_starts_mid_sentence_opens_where_the_sentence_begins():
     words = _words(TALK)
     plan = pplan.review(pplan.make(words, words[2]["start"], words[-1]["end"]))
     assert "the clip starts in the middle of a sentence" in plan.risks
-    opening = next(w for w in words if abs(w["start"] - plan.decisions["start_at"] - 0.05) < 0.02)
-    assert opening["text"] == "Well,"  # not "I do, I do" (an answer)
+    assert plan.decisions["start_at"] == 0.0  # "Wait so you work here …": 0.7 s earlier
     assert any(n.startswith("opening:") for n in plan.review)
+
+
+def test_an_opening_that_leans_on_earlier_talk_moves_to_the_next_full_sentence():
+    text = ("Thank you. And how beautiful is that? That's a part of my family. Wonderful. What's it like to work for "
+            "the Park Service at a site that you have a direct connection to? You know what, it is amazing, because "
+            "every day I get to tell the story of my own family and the people who built this town, and it never "
+            "gets old for me, honestly it is the best job.")
+    words = _words(text)
+    plan = pplan.review(pplan.make(words, words[2]["start"], words[-1]["end"]))
+    assert plan.risks[0].startswith('the clip opens on "And how')
+    opening = next(w for w in words if abs(w["start"] - plan.decisions["start_at"] - 0.05) < 0.02)
+    assert opening["text"] == "What's"  # not "That's a part …" (leans back) nor "Wonderful." (too short)
 
 
 def test_a_clip_that_starts_on_a_sentence_keeps_its_opening():
@@ -49,3 +60,38 @@ def test_a_running_job_does_not_extrapolate_from_its_slow_first_steps():
     # half way after 50 s: its own pace (about 50 s more)
     job = Job(type="media.render", progress=0.5, started_at=now - timedelta(seconds=50))
     assert abs(eta._remaining_child(job, 100.0, now) - 50) < 3
+
+
+def test_a_strong_pc_renders_two_shorts_at_once(monkeypatch):
+    """0.7.60: on a strong PC (machine.py) the worker runs two renders side by side, never more."""
+    import threading
+    import time
+
+    from clipforge.db.base import session_scope
+    from clipforge.jobs import queue
+    from clipforge.jobs.registry import HANDLERS, HandlerSpec
+    from clipforge.jobs.worker import Worker
+    from clipforge.media import machine
+
+    monkeypatch.setattr(machine, "profile", lambda: machine.classify(16, 8, 4))
+    monkeypatch.setattr(machine, "free_memory_gb", lambda: 12.0)
+    running, peak, lock = [0], [0], threading.Lock()
+
+    def fake_render(ctx):
+        with lock:
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        time.sleep(1.5)
+        with lock:
+            running[0] -= 1
+        return {}
+
+    monkeypatch.setitem(HANDLERS, "media.render", HandlerSpec(fn=fake_render, queue="media", needs_secrets=False))
+    with session_scope() as db:
+        ids = [queue.enqueue(db, "media.render", {"clip_id": str(n)}, queue="media").id for n in range(4)]
+    Worker(["media"], worker_id="lanes-test").run(idle_exit_s=3)
+    with session_scope() as db:
+        from clipforge.db.models import Job
+
+        assert all(db.get(Job, i).status == "completed" for i in ids)
+    assert peak[0] == 2

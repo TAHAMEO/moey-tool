@@ -4,6 +4,56 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Renders that never fail, faster, sized to the PC (2026-12-18, 0.7.60)
+
+Measured on 4 vCPU, 15 GiB, no GPU, FFmpeg 6.1 (and FFmpeg 7.0.2 where it says so). "Same picture"
+means the new and old outputs were compared frame by frame: SSIM 1.000000, PSNR ∞ (bit-identical).
+
+**Fixed**
+
+| Problem | Cause | Fix | Check |
+|---|---|---|---|
+| "Rendering failed for every clip … [WinError 206] The filename or extension is too long" | Windows starts no program with a command line over 32,767 characters; a Short with cuts, captions, icons and sounds built a longer filter graph (23,600 characters for a 54 s clip in a 0.7.50 run here) | Every filter value over 1,000 characters goes in a file (`-/filter_complex` on FFmpeg 7+, `-filter_complex_script` before); per-cut inputs counted against the limit too | A 45,000-character graph renders; the command line stays under 4,000 (`test_command_length.py`, on FFmpeg 6.1 and 7.0.2); a documentary-style 148 s clip: 25,396 → 1,979 characters |
+| Every Short of a vertical video failed: FFmpeg crashed (`free(): invalid size`, FFmpeg 6.1; segfault on 7.0.2) | The colour grade's black/white-point stretch used `colorlevels`, which corrupts memory in some full graphs | The same stretch as a lookup table (`lutrgb`): PSNR 63.5 dB against colorlevels (no visible difference) | The crashing command replayed with the lookup table: renders |
+| A reaction video (facecam over another video) was split into two stacked scenes | The podcast skill turned split-screen on, and two faces were taken for two seated people | Split-screen needs two faces at the same height, out of the corners and steady; a facecam inset is found by its frame (`inset_box`, 0.3–1.5 s) or by its face, and the frame is then kept whole | Reaction test video: inset found; 9 ordinary videos (interviews, square, vertical, slides, lower-third, animation): none |
+| The render job was registered under the wrong function (found in a whole-app run of this release, before it shipped) | A helper placed under the decorator | Fixed; `test_every_media_step_is_registered_to_its_own_handler` | Whole-app runs below |
+
+**Faster, same picture**
+
+| Render | 0.7.50 | 0.7.60 | |
+|---|---|---|---|
+| Bold Creator, 54 s vertical, filters + encode (FFmpeg 6.1) | 91.6 s | 57.9 s | −37 %, same picture |
+| Same on FFmpeg 7.0.2 | 76.8 s | 50.2 s | −35 % |
+| Documentary, 148 s from a landscape interview: final encode | 282 s | 148 s | −48 %, same picture |
+| Same, whole render (finding the speaker, encode, focus pass) | 357 s | 222 s | −38 % |
+
+Why: the explainer card's blur and darkening ran on every frame of the clip for a 2-second card
+(55 % of the filter time); now only while the card shows (`enable`). `trim` was tried and rejected:
+FFmpeg then held every frame before the card in memory (1.0 → 4.7 GB). The bottom blur works on
+the band it shows, the focus-pull background only during its window. Peak memory unchanged (1.0 GB).
+
+**Sized to the PC** (`media/machine.py`): memory, processor threads and free disk are read once.
+Light (< 7.5 GB or ≤ 2 threads): FFmpeg on ≤ 4 threads, fewer cut inputs per encode, fewer face
+samples. Strong (≥ 15 GB and ≥ 8 threads): two Shorts render side by side; studio (≥ 31 GB, ≥ 16
+threads): three. A second render starts only while 3 GB are free; every render waits (up to 90 s)
+for 1.5 GB; download, prepare and render check free disk first and say what to free. Speech
+recognition runs on one thread per real core. Quality settings never change with the tier.
+
+**Time bar**: the render now reports its progress (it reported none: the bar only counted down from
+history). Its own pace is trusted from 15 % (fully from half way), because finding the speaker is
+slower per percent than the encode; starting rates re-measured (render 1.5 s per clip second).
+
+**Planning**: a clip that opens in the middle of a sentence, on a bare answer ("I do, I do …") or on
+a sentence that leans on earlier talk ("And how beautiful is that?") now opens on the next full
+sentence within its first 30 % ("What's it like to work for the Park Service …?"). Interviews are
+planned as conversations, not tips ("you can" alone no longer makes a tip).
+
+**Captions**: the breaks of each phrase are chosen together — no lone last word ("I really like /
+this one." not "… this / one."), and a line does not end on "the", "and", "of", "that" when another
+split avoids it. An audio interview published as text cards becomes an audiogram (waveform and
+CLIPFORGE's large captions) instead of the small cards shrunk into the Short (switch:
+`text_card_audiogram`).
+
 ## Sharper Shorts, smooth camera and the time bar (2026-12-11, 0.7.0)
 
 Quality first: nothing here was allowed to make the picture or the words worse. Every change is a

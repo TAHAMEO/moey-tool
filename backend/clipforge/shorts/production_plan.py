@@ -58,6 +58,8 @@ class Plan:
     #: 0.7.60: where the clip starts (source time) and later sentence starts the review may open on instead
     start: float = 0.0
     openings: list = field(default_factory=list)
+    #: 0.7.60: where the sentence the clip starts in began (when only a few seconds earlier)
+    sentence_start: float | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -111,6 +113,12 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
     prev = before[-1] if before else None
     if prev is not None and start - prev["end"] < 0.8 and not tu.SENTENCE_END_RE.search(prev["text"].strip()):
         plan.risks.append("the clip starts in the middle of a sentence")
+        # where that sentence began, when it is only a few seconds earlier
+        k = len(before) - 1
+        while k > 0 and not tu.SENTENCE_END_RE.search(before[k - 1]["text"].strip()) and start - before[k]["start"] <= 4.0:
+            k -= 1
+        if (k == 0 or tu.SENTENCE_END_RE.search(before[k - 1]["text"].strip())) and start - before[k]["start"] <= 4.0:
+            plan.sentence_start = round(before[k]["start"], 3)
     elif first and REPLY_START_RE.match(first.strip()) and len(first.split()) <= 8:
         plan.risks.append("the clip opens on a reply, not on what it answers")
     elif first and BACK_REFERENCE_RE.match(first.strip()):
@@ -150,6 +158,11 @@ def review(plan: Plan) -> Plan:
     d, notes = plan.decisions, plan.review
     weak_start = next((r for r in plan.risks if r.startswith(("the clip starts in the middle", "the clip opens on"))),
                       None)
+    if weak_start and plan.sentence_start is not None:
+        d["start_at"] = round(max(0.0, plan.sentence_start - 0.05), 3)
+        notes.append(f"opening: {weak_start}; it starts {plan.start - plan.sentence_start:.1f} s earlier, where "
+                     "that sentence begins")
+        weak_start = None
     if weak_start:
         for at, text in plan.openings:
             # only a little later (within the first 30 %), and enough clip left after it
