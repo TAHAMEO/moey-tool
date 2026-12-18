@@ -272,13 +272,16 @@ def _graph(subtitle_name: str, width: int, height: int, tuck: str, offset: float
             limit = f[2] if len(f) > 2 else 0.5
             hb = max(8, round(limit * height / 2) * 2)
             feather = max(2, round(0.02 * height / 2) * 2)
-            treat = BACKGROUNDS.get(f[3] if len(f) > 3 else "blur", BACKGROUNDS["blur"])
+            # 0.7.60: the background treatment works only during its window (``enable``): a blur of
+            # every frame of the stretch for a 2.6-second focus pull was most of this pass's time.
+            on = f":enable='between(t,{a:.3f},{b:.3f})'"
+            treat = ",".join(f + on for f in BACKGROUNDS.get(f[3] if len(f) > 3 else "blur", BACKGROUNDS["blur"]).split(","))
             parts.append(f"[f{n}]{treat},format=yuva420p,"
-                         f"fade=t=in:st={a:.3f}:d={FOCUS_FADE_S}:alpha=1,"
-                         f"fade=t=out:st={b - FOCUS_FADE_S:.3f}:d={FOCUS_FADE_S}:alpha=1,split=3[fa{n}][fm{n}][fz{n}]")
+                         f"fade=t=in:st={a:.3f}:d={FOCUS_FADE_S}:alpha=1{on},"
+                         f"fade=t=out:st={b - FOCUS_FADE_S:.3f}:d={FOCUS_FADE_S}:alpha=1{on},split=3[fa{n}][fm{n}][fz{n}]")
             parts.append(f"[fa{n}]crop=iw:{hb - 2 * feather}:0:0[fA{n}]")
-            parts.append(f"[fm{n}]crop=iw:{feather}:0:{hb - 2 * feather},colorchannelmixer=aa=0.6[fM{n}]")
-            parts.append(f"[fz{n}]crop=iw:{feather}:0:{hb - feather},colorchannelmixer=aa=0.25[fZ{n}]")
+            parts.append(f"[fm{n}]crop=iw:{feather}:0:{hb - 2 * feather},colorchannelmixer=aa=0.6{on}[fM{n}]")
+            parts.append(f"[fz{n}]crop=iw:{feather}:0:{hb - feather},colorchannelmixer=aa=0.25{on}[fZ{n}]")
             parts.append(f"{current}[fA{n}]overlay=0:0:enable='between(t,{a:.3f},{b:.3f})':format=yuv420[g{n}a]")
             parts.append(f"[g{n}a][fM{n}]overlay=0:{hb - 2 * feather}:enable='between(t,{a:.3f},{b:.3f})':format=yuv420[g{n}b]")
             parts.append(f"[g{n}b][fZ{n}]overlay=0:{hb - feather}:enable='between(t,{a:.3f},{b:.3f})':format=yuv420[bg{n}]")

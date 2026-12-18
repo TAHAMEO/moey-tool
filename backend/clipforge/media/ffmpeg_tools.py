@@ -114,6 +114,10 @@ def run(args: list[str], *, duration_s: float | None = None, on_progress: Callab
     settings = get_settings()
     vff.LOW_PRIORITY = settings.ffmpeg_low_priority
     threads = settings.ffmpeg_threads
+    if not threads:
+        from . import machine
+
+        threads = machine.profile().ffmpeg_threads  # 0.7.60: capped on a light PC, FFmpeg's choice otherwise
     if threads:
         args = ["-threads", str(threads), *args]
     try:

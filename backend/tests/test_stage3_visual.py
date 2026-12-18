@@ -170,6 +170,24 @@ def test_split_detection_needs_two_stable_separated_people():
     assert "apart" in vsplit.detect(close, [(0.0, 10.0)], 1920, 1080)[1]
 
 
+def test_reaction_cam_over_a_video_is_one_picture_not_a_split():
+    """0.7.60: a facecam in a corner over the video it reacts to was stacked as two scenes."""
+    import random
+
+    rnd = random.Random(3)
+    react = [{"t": t / 2, "faces": [{"cx": rnd.uniform(0.3, 0.6), "cy": rnd.uniform(0.3, 0.5), "area": 0.02},
+                                    {"cx": 0.86, "cy": 0.82, "area": 0.012}]} for t in range(20)]
+    layout, why = vsplit.detect(react, [(0.0, 10.0)], 1920, 1080)
+    assert layout is None and ("heights" in why or "corner" in why), why
+    assert vsplit.picture_in_picture(react, [(0.0, 10.0)])
+    level = [{"t": t / 2, "faces": [{"cx": rnd.uniform(0.15, 0.45), "cy": rnd.uniform(0.3, 0.5), "area": 0.02},
+                                    {"cx": 0.72, "cy": 0.42, "area": 0.016}]} for t in range(20)]
+    assert vsplit.detect(level, [(0.0, 10.0)], 1920, 1080)[0] is None  # one face keeps changing
+    two = [{"t": t / 2, "faces": [{"cx": 0.27, "cy": 0.4, "area": 0.02}, {"cx": 0.74, "cy": 0.42, "area": 0.018}]}
+           for t in range(20)]
+    assert not vsplit.picture_in_picture(two, [(0.0, 10.0)])  # a real interview stays a split
+
+
 @pytest.fixture(scope="module")
 def two_people(tmp_path_factory):
     """A 1920x1080 'interview': the same real face on the left and on the right."""

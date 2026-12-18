@@ -109,6 +109,15 @@ def _clip_seconds(db: Session, clip_id: str | None) -> float | None:
     return float(clip.end_s - clip.start_s) if clip is not None and clip.end_s > clip.start_s else None
 
 
+def _render_lanes() -> int:
+    try:
+        from ..media import machine
+
+        return machine.profile().render_lanes
+    except Exception:  # noqa: BLE001
+        return 1
+
+
 def _cores_factor() -> float:
     return max(0.35, min(2.0, 4.0 / float(os.cpu_count() or 4)))
 
@@ -240,13 +249,19 @@ def _estimate(db: Session, workflow: Job) -> dict[str, Any] | None:
             per_second, samples = rate(db, "media.render")
             learned += samples >= 2
             planned = 0.0
+            # 0.7.60: a strong PC renders several Shorts at once (media/machine.py)
+            lanes = max(1, _render_lanes())
             if renders:
+                longest = 0.0
                 for job in renders:
                     each = per_second * (_clip_seconds(db, (job.payload or {}).get("clip_id")) or clip_len)
-                    planned += each if job.status in ("queued", "waiting") else (
+                    left = each if job.status in ("queued", "waiting") else (
                         _remaining_child(job, each, now) if job.status == "running" else 0.0)
+                    planned += left
+                    longest = max(longest, left)
+                planned = max(longest, planned / lanes)
             else:
-                planned = per_second * clip_len * clip_count
+                planned = per_second * clip_len * clip_count / lanes
         else:
             planned = 0.0
             for job_type in types:

@@ -132,8 +132,14 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
 
     # Split-screen (9:16 only)
     if want["split"] and plan.aspect == "9:16" and src_size and video is not None:
-        layout, why = vsplit.detect(vsplit.sample_faces(video, keep), keep, *src_size)
+        from ..media import machine
+
+        faces = vsplit.sample_faces(video, keep, max_samples=machine.profile().face_samples)
+        layout, why = vsplit.detect(faces, keep, *src_size)
         out.layout = layout
+        if layout is None and vsplit.picture_in_picture(faces, keep):
+            out.picture_in_picture = True
+            out.notes.append("reaction layout (a facecam over a video): the frame is kept whole as one picture")
         out.notes.append(f"split-screen: {why}" if layout else f"no split-screen: {why}")
 
     # Motion and pacing
@@ -160,6 +166,7 @@ def apply(plan, visual: VisualPlan) -> None:
     """Copy the visual plan into the edit plan the renderer reads."""
     plan.motion = [e.model_dump() for e in visual.motion]
     plan.layout = visual.layout.model_dump() if visual.layout else None
+    plan.picture_in_picture = bool(visual.picture_in_picture)
     plan.broll = [p.model_dump() for p in visual.broll]
 
 

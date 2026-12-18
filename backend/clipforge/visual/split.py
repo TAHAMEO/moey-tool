@@ -85,7 +85,8 @@ def sample_faces(video: Path, keep: list[tuple[float, float]], *, fps: float = 1
 
 def detect(visual: list[dict], keep: list[tuple[float, float]], src_w: int, src_h: int, *,
            min_coverage: float = 0.6, min_separation: float = 0.25, min_area: float = 0.004,
-           min_samples: int = 4) -> tuple[SplitLayout | None, str]:
+           min_samples: int = 4, max_height_gap: float = 0.2,
+           max_spread: float = 0.06) -> tuple[SplitLayout | None, str]:
     """(layout or None, why)."""
     samples = [v for v in visual if any(a <= v.get("t", -1) <= b for a, b in keep)]
     if len(samples) < min_samples:
@@ -104,10 +105,44 @@ def detect(visual: list[dict], keep: list[tuple[float, float]], src_w: int, src_
     separation = right["cx"] - left["cx"]
     if separation < min_separation:
         return None, f"the two people are only {separation:.0%} of the width apart (one crop holds both)"
-    if min(left["area"], right["area"]) / max(left["area"], right["area"]) < 0.2:
-        return None, "one face is much smaller than the other (likely background)"
+    if min(left["area"], right["area"]) / max(left["area"], right["area"]) < 0.3:
+        return None, "one face is much smaller than the other (background, or a reaction cam over a video)"
+    # 0.7.60: a reaction video (a facecam laid over the video it reacts to) is ONE picture, not two
+    # people side by side: stacking a crop of each made two unrelated scenes. Two seated people sit
+    # at about the same height, away from the corners, and stay put; a facecam sits in a corner and
+    # the faces in the video under it come and go.
+    if abs(left["cy"] - right["cy"]) > max_height_gap:
+        return None, "the two faces are at different heights (a picture-in-picture or reaction layout)"
+    for side in (left, right):
+        if (side["cx"] < 0.22 or side["cx"] > 0.78) and (side["cy"] < 0.3 or side["cy"] > 0.7):
+            return None, "a face sits in a corner of the frame (a reaction cam over a video): kept as one picture"
+    for n in (0, 1):
+        spread = max(statistics.median(abs(p[n][k] - med[k]) for p in pairs)
+                     for med, k in (((left, right)[n], "cx"), ((left, right)[n], "cy")))
+        if spread > max_spread:
+            return None, "one of the faces keeps moving or changing (not two seated people): kept as one picture"
     layout = SplitLayout(top=_box(left["cx"], left["cy"], left["area"], src_w, src_h),
                          bottom=_box(right["cx"], right["cy"], right["area"], src_w, src_h),
                          coverage=round(coverage, 3),
                          reason=f"two people on screen in {coverage:.0%} of the clip, {separation:.0%} of the width apart")
     return layout, layout.reason
+
+
+def picture_in_picture(visual: list[dict], keep: list[tuple[float, float]], *, min_share: float = 0.5) -> bool:
+    """A small face that stays in one corner of the frame while other faces show elsewhere: a
+    reaction cam laid over a video (0.7.60)."""
+    samples = [v for v in visual if any(a <= v.get("t", -1) <= b for a, b in keep)]
+    if len(samples) < 4:
+        return False
+    corners = []
+    for v in samples:
+        faces = v.get("faces") or []
+        corner = [f for f in faces if (f["cx"] < 0.25 or f["cx"] > 0.75) and (f["cy"] < 0.32 or f["cy"] > 0.68)]
+        if corner and len(faces) >= 2:
+            corners.append(min(corner, key=lambda f: f["area"]))
+    if len(corners) < min_share * len(samples):
+        return False
+    cx = statistics.median(f["cx"] for f in corners)
+    cy = statistics.median(f["cy"] for f in corners)
+    steady = sum(abs(f["cx"] - cx) < 0.06 and abs(f["cy"] - cy) < 0.08 for f in corners)
+    return steady >= 0.8 * len(corners)

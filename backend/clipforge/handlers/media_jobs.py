@@ -32,7 +32,7 @@ from ..db.models import (
 )
 from ..ingestion import acquire as acq
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
-from ..media import analysis, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
+from ..media import analysis, ffmpeg_tools, machine, render, speech, subtitles, thumbnails, transcription
 from ..services import app_settings
 from ..storage import asset_present, get_storage
 
@@ -95,6 +95,7 @@ def download_job(ctx: JobContext) -> dict:
     settings = get_settings()
     work = settings.work_dir / "download" / str(source_id)
     shutil.rmtree(work, ignore_errors=True)
+    _need_disk(work, 2.0, "downloading the video")
     ctx.progress(0.02, label="Downloading video", stage="acquire")
     try:
         result = public_download.download(
@@ -150,6 +151,7 @@ def prepare_job(ctx: JobContext) -> dict:
         original_id = original.id
     ctx.progress(0.05, label="Checking media", stage="prepare")
     src = _local(original_key)
+    _need_disk(get_settings().work_dir, src.stat().st_size / machine.GB * 1.5 + 1.0, "preparing the video")
     try:
         info = ffmpeg_tools.probe(src)
         ffmpeg_tools.validate_source(info)
@@ -483,6 +485,29 @@ def load_analysis(source_id: uuid.UUID) -> dict:
 
 
 @handler("media.render", queue="media")
+def _need_disk(path: Path, need_gb: float, what: str) -> None:
+    try:
+        machine.check_disk(path, need_gb, what=what)
+    except machine.NotEnoughDisk as exc:
+        raise PermanentError(str(exc), code="disk_full", label="Disk full") from exc
+
+
+def _throttled(report, *, every_s: float = 1.5, step: float = 0.01):
+    """0.7.60: a progress callback that writes at most every ``every_s`` seconds (or on a jump of
+    ``step``), so the time bar follows a render without a database write per FFmpeg line."""
+    import time as _time
+
+    last = {"t": 0.0, "f": -1.0}
+
+    def call(fraction: float) -> None:
+        now = _time.monotonic()
+        if fraction >= 0.999 or (now - last["t"] >= every_s and fraction - last["f"] >= step / 4) or fraction - last["f"] >= step * 5:
+            last["t"], last["f"] = now, fraction
+            report(fraction)
+
+    return call
+
+
 def render_job(ctx: JobContext) -> dict:
     """0.7.20: a render that fails marks its clip "failed" with the reason, so the app shows it
     (with Re-render) instead of "Rendering…" for ever; a new attempt puts it back to "selected"."""
@@ -651,6 +676,10 @@ def _render_job(ctx: JobContext) -> dict:
             continue
         ctx.check()
         ctx.progress(n / len(aspects), label="Rendering", stage="render", message=f"Rendering clip {rank} ({aspect})")
+        # 0.7.60: room first — a render that starts without memory or disk fails half-way
+        _need_disk(settings.work_dir, 1.0, "rendering the Short")
+        if not machine.wait_for_memory(cancelled=ctx.cancelled):
+            ctx.event("Little free memory: rendering anyway (close other programs if this PC slows down)", stage="render")
         plan_options = dict(
             remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
             min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
@@ -725,6 +754,7 @@ def _render_job(ctx: JobContext) -> dict:
             offset += b - a
         decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
                                   has_audio=True, cancelled=ctx.cancelled,
+                                  on_progress=_throttled(lambda f, n=n: ctx.progress((n + 0.92 * f) / len(aspects))),
                                   still_at=out_t, still_path=work / f"{slug}_frame.jpg")
         if shorts_cfg.loop_seam and aspect == "9:16":
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)

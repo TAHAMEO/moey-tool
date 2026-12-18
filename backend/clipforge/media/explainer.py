@@ -55,8 +55,13 @@ def card_parts(cards: list[Card], indices: list[int], current: str, *, out_w: in
     for n, (card, index) in enumerate(zip(cards, indices, strict=True)):
         a, b = card.at, card.at + SHOW_S
         parts.append(f"{current}split[xa{n}][xb{n}]")
-        parts.append(f"[xb{n}]boxblur=22:2,eq=brightness=-0.16:saturation=0.85,format=yuva420p,"
-                     f"fade=t=in:st={a:.3f}:d={FADE_S}:alpha=1,fade=t=out:st={b - FADE_S:.3f}:d={FADE_S}:alpha=1[xbl{n}]")
+        # 0.7.60: the blur, colour and fades work only while the card shows (``enable``). They ran on
+        # every frame of the clip for a 2-second card: 55% of a render's filter time (measured,
+        # TEST_RESULTS.md). Not ``trim``: FFmpeg then holds every frame before the card in memory.
+        on = f":enable='between(t,{a:.3f},{b:.3f})'"
+        parts.append(f"[xb{n}]boxblur=22:2{on},eq=brightness=-0.16:saturation=0.85{on},format=yuva420p,"
+                     f"fade=t=in:st={a:.3f}:d={FADE_S}:alpha=1{on},"
+                     f"fade=t=out:st={b - FADE_S:.3f}:d={FADE_S}:alpha=1{on}[xbl{n}]")
         parts.append(f"[xa{n}][xbl{n}]overlay=0:0:enable='between(t,{a:.3f},{b:.3f})':format=yuv420[xc{n}]")
         grow = (f"{size}*(0.5+0.62*min(1\\,max(0\\,(t-{a + 0.05:.3f})/0.2))"
                 f"-0.12*min(1\\,max(0\\,(t-{a + 0.25:.3f})/0.12)))")

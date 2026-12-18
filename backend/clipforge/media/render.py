@@ -53,6 +53,12 @@ PUNCH_MIN_PIECE_S = 1.2
 FPS = 30
 #: Above this many kept pieces the render reads the source once instead of once per piece.
 MAX_PIECE_INPUTS = 150
+#: 0.7.60 render progress: share of the render's time spent finding the speaker before the encode,
+#: and where the encode ends when the words-behind pass follows it (measured, docs/TEST_RESULTS.md).
+PROGRESS_PREPARED = 0.18
+PROGRESS_ENCODED = 0.86
+#: room on the command line for the per-piece inputs (Windows allows 32,767 characters in all)
+PIECE_INPUT_CHARS = 16000
 #: Highest frame rate the platforms play (Instagram, TikTok and YouTube Shorts).
 PLATFORM_MAX_FPS = 60
 
@@ -174,6 +180,9 @@ class EditPlan:
     #: fill the frame, "fit" shows the whole frame over a blurred fill, "auto" gives square and
     #: close-up shots a wider (4:5) window over a blurred fill so the person is not over-zoomed.
     framing: str = "fill"
+    #: 0.7.60: a reaction video (a facecam laid over the video it reacts to): shown whole over the
+    #: blurred fill, as one picture, instead of a crop that keeps only one of the two.
+    picture_in_picture: bool = False
     removed_silence_s: float = 0.0
     notes: list[str] = field(default_factory=list)
 
@@ -670,12 +679,13 @@ def apply_framing(path: CropPath, plan: EditPlan) -> None:
     the window); "fit" shows every shot whole over the blurred fill; "fill" crops as before."""
     if plan.aspect != "9:16" or plan.framing not in ("auto", "fit"):
         return
+    whole = plan.framing == "fit" or plan.picture_in_picture
     src_w, src_h = path.source_width, path.source_height
     widened = 0
     for seg in path.segments:
         if seg.fit:
             continue
-        if plan.framing == "fit":
+        if whole:
             seg.fit, seg.width, seg.height = True, src_w, src_h
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
             widened += 1
@@ -692,7 +702,7 @@ def apply_framing(path: CropPath, plan: EditPlan) -> None:
         widened += 1
     if widened:
         plan.notes.append(f"framing ({plan.framing}): {widened} shot(s) shown "
-                          + ("whole" if plan.framing == "fit" else "through a wider 4:5 window")
+                          + ("whole" if whole else "through a wider 4:5 window")
                           + " over a blurred fill so the person is not over-zoomed")
 
 
@@ -896,11 +906,11 @@ BLUR_FROM, BLUR_FULL = 0.70, 0.90
 
 
 def _bottom_ramp(parts: list[str], label: str, out_w: int, out_h: int, total: float, fps: str,
-                 start: float, full: float, peak: int = 255) -> None:
+                 start: float, full: float, peak: int = 255, crop_top: int = 0) -> None:
     """A still vertical alpha ramp (0 above ``start``, ``peak`` from ``full`` down), made once and
-    repeated for the whole clip, as ``label``."""
-    a, b = round(out_h * start), round(out_h * full)
-    parts.append(f"color=c=black:s={out_w}x{out_h}:r={fps}:d=0.1,format=gray,"
+    repeated for the whole clip, as ``label`` (only from ``crop_top`` down when given)."""
+    a, b = round(out_h * start) - crop_top, round(out_h * full) - crop_top
+    parts.append(f"color=c=black:s={out_w}x{out_h - crop_top}:r={fps}:d=0.1,format=gray,"
                  f"geq=lum='if(lt(Y,{a}),0,if(gt(Y,{b}),{peak},{peak}*(Y-{a})/{b - a}))',"
                  f"loop=loop=-1:size=1,trim=duration={total + 0.5:.3f},setpts=N/({fps})/TB[{label}]")
 
@@ -909,12 +919,17 @@ def bottom_blur_chain(parts: list[str], current: str, out_w: int, out_h: int, to
     """A soft blur rising from the bottom of the frame: a blurred, slightly darker copy laid over the
     picture with a ramp as its alpha (alpha, not maskedmerge: a grey mask there blends the colour
     planes of the whole frame)."""
+    # 0.7.60: only the band that shows the blur is blurred (from a little above where the ramp starts:
+    # the blur reaches 36 px, the band starts 64 px higher), not the whole frame: the same picture
+    # for a third of the work.
+    top = max(0, (round(out_h * BLUR_FROM) - 64) // 2 * 2)
     parts.append(f"{current}split=2[bbsharp][bbsoft]")
-    parts.append("[bbsoft]boxblur=luma_radius=18:luma_power=2:chroma_radius=12:chroma_power=2,"
+    parts.append(f"[bbsoft]crop={out_w}:{out_h - top}:0:{top},"
+                 "boxblur=luma_radius=18:luma_power=2:chroma_radius=12:chroma_power=2,"
                  "eq=brightness=-0.05,format=yuva420p[bbblur]")
-    _bottom_ramp(parts, "bbmask", out_w, out_h, total, fps, BLUR_FROM, BLUR_FULL)
+    _bottom_ramp(parts, "bbmask", out_w, out_h, total, fps, BLUR_FROM, BLUR_FULL, crop_top=top)
     parts.append("[bbblur][bbmask]alphamerge[bbalpha]")
-    parts.append("[bbsharp][bbalpha]overlay=0:0:format=yuv420[vbb]")
+    parts.append(f"[bbsharp][bbalpha]overlay=0:{top}:format=yuv420[vbb]")
     return "[vbb]"
 
 
@@ -1426,7 +1441,19 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     out_w, out_h = RATIOS[plan.aspect]
     workspace = work_dir / out_path.stem
     workspace.mkdir(parents=True, exist_ok=True)
+
+    # 0.7.60: the whole render reports progress (it reported none, so the time bar could only guess
+    # from history): finding the speaker, then the encode, then the words-behind pass.
+    def report(fraction: float) -> None:
+        if on_progress is not None:
+            try:
+                on_progress(max(0.0, min(1.0, fraction)))
+            except Exception as exc:  # noqa: BLE001 - a progress line must never stop a render
+                log.debug("Progress report failed: %s", exc)
+
+    report(0.01)
     path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript)
+    report(PROGRESS_PREPARED)
     if has_video:
         snap_to_frames(plan, ffmpeg_tools.probe(mezzanine))
     out_words = remap_words(words, plan.keep)
@@ -1544,7 +1571,12 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     pieces = _pieces(plan, path)
     # 0.7.15: one input per kept piece (flat memory, see build_filtergraph); a very long edit falls
     # back to one shared input so the command line stays within Windows' limit.
-    piece_inputs = 0 < len(pieces) <= MAX_PIECE_INPUTS
+    # 0.7.60: the inputs themselves must also fit (the filter graph now goes in a file, see
+    # vendor ffmpeg.externalise_long_filters): each piece repeats the source's full path.
+    from . import machine
+
+    piece_inputs = (0 < len(pieces) <= min(MAX_PIECE_INPUTS, machine.profile().piece_input_limit)
+                    and len(pieces) * (len(str(mezzanine)) + 60) <= PIECE_INPUT_CHARS)
     if piece_inputs:
         inputs = []
         for pa, pb, _seg in pieces:
@@ -1622,10 +1654,15 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if plan.grade_lut and Path(plan.grade_lut).exists():
         encode_cwd = cwd or workspace
         shutil.copyfile(plan.grade_lut, Path(encode_cwd) / Path(plan.grade_lut).name)
+    behind_pass = bool(has_video and (plan.text_behind or plan.focus_blur) and not plan.source_shows_words
+                       and split_layout(plan) is None)
+    encode_end = PROGRESS_ENCODED if behind_pass else 0.99
+    report(PROGRESS_PREPARED + 0.02)
     # On the graphics card when it works (redone on the processor if it fails there).
     encoder = hardware.run_encode(lambda video: [*head, *video, *tail], run=ffmpeg_tools.run,
                                   kind="short_best" if plan.render_quality == "best" else "short",
-                                  duration_s=length, on_progress=on_progress, cancelled=cancelled, cwd=encode_cwd)
+                                  duration_s=length, cancelled=cancelled, cwd=encode_cwd,
+                                  on_progress=lambda f: report(PROGRESS_PREPARED + 0.02 + f * (encode_end - PROGRESS_PREPARED - 0.02)))
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
     if (has_video and (plan.text_behind or plan.focus_blur) and not plan.source_shows_words
@@ -1677,6 +1714,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             except Exception as exc:  # noqa: BLE001 - the layered words are polish; the Short is already made
                 log.warning("Text behind the speaker failed (%s); the Short is kept without it", exc)
                 plan.notes.append("text behind the speaker was skipped (the person could not be cut out)")
+    report(1.0)
     return {
         "aspect": plan.aspect,
         "output_size": [out_w, out_h],
