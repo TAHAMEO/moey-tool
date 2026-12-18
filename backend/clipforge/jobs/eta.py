@@ -49,10 +49,12 @@ STAGE_STEP = {"resolve": "download", "acquire": "download", "download": "downloa
 #: Starting figures for a 4-core processor without a graphics card (measured for 0.7.0, see
 #: docs/TEST_RESULTS.md): seconds of work per second of source (per second of clip for rendering),
 #: or seconds per project for the steps without media work.
-DEFAULT_RATE = {"media.prepare": 0.3, "media.transcribe": 0.3, "media.analyze": 0.15, "media.render": 1.0}
+#: 0.7.60: re-measured on the whole app (two videos, five Shorts; docs/TEST_RESULTS.md): rendering
+#: is about 1.5 s per second of clip with everything around the encode, analysis about 0.05.
+DEFAULT_RATE = {"media.prepare": 0.3, "media.transcribe": 0.27, "media.analyze": 0.05, "media.render": 1.5}
 #: 0.7.20: preparing by copying the original picture ("Keep the original picture") takes a small
 #: fraction of a re-encode; the two are learned separately (mixing them made the bar far too long).
-DEFAULT_PREPARE = {"copy": 0.04, "encode": 0.3}
+DEFAULT_PREPARE = {"copy": 0.08, "encode": 0.3}
 DEFAULT_FIXED = {"select": 45.0, "package": 15.0}
 #: History kept per kind of job.
 HISTORY = 20
@@ -194,8 +196,11 @@ def _remaining_child(job: Job, planned: float, now: datetime) -> float:
         return max(planned - elapsed, planned * 0.15)
     elapsed = (now - start).total_seconds()
     own = elapsed * (1 - progress) / progress
-    weight = min(1.0, progress / 0.3)
-    return max(0.0, weight * own + (1 - weight) * planned * (1 - progress))
+    # 0.7.60: a job's own pace is trusted from 15 % of the way on (fully from half way): its first
+    # steps (finding the speaker, planning) are slower per percent than the encode after them, and
+    # extrapolating from them made the bar jump up and down by half during every render.
+    weight = min(1.0, max(0.0, (progress - 0.15) / 0.3))
+    return max(0.0, weight * own + (1 - weight) * max(planned - elapsed, planned * (1 - progress) * 0.5))
 
 
 def estimate(db: Session, workflow: Job) -> dict[str, Any] | None:

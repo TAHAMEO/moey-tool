@@ -100,8 +100,10 @@ def correction(stats: Stats | None) -> Grade:
     lo = stats.p2 * 0.5 if stats.p2 > 18 else 0.0
     hi = 255 - (255 - stats.p98) * 0.4 if stats.p98 < 215 else 255.0
     if lo > 0 or hi < 255:
-        grade.filters.append(f"colorlevels=rimin={lo / 255:.3f}:gimin={lo / 255:.3f}:bimin={lo / 255:.3f}:"
-                             f"rimax={hi / 255:.3f}:gimax={hi / 255:.3f}:bimax={hi / 255:.3f}")
+        # 0.7.60: a lookup table, not ``colorlevels``: the same stretch, but colorlevels crashed FFmpeg
+        # (6.1 and 7.0: "free(): invalid size") in some full renders, failing every clip of a video.
+        level = f"clip((val-{lo:.3f})*{255 / (hi - lo):.5f}\\,0\\,255)"
+        grade.filters.append(f"lutrgb=r='{level}':g='{level}':b='{level}'")
         grade.reasons.append(f"levels: blacks at {stats.p2:.0f}, whites at {stats.p98:.0f} (of 255) stretched")
     # exposure: a dark or bright picture moves part of the way toward a mid-grey middle
     if stats.p50 < 95:

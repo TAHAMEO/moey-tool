@@ -21,11 +21,14 @@ in My Videos.
 from __future__ import annotations
 
 import itertools
+import re as _re
 from dataclasses import asdict, dataclass, field
 
 from ..media import textutils as tu
 from . import length as slength
 
+#: 0.7.60: a sentence that only answers something said before it
+REPLY_START_RE = _re.compile(r"^(yes|yeah|yep|no|nope|i do|i did|i am|right|exactly|sure)\b[ ,.!]", _re.IGNORECASE)
 MAX_EFFECT_RATE_S = 4.0       # at most one added effect every this many seconds, on average
 STILL_LIMIT_S = 6.0           # a stretch longer than this with no change on screen is a retention risk
 
@@ -49,6 +52,9 @@ class Plan:
     why: dict = field(default_factory=dict)
     review: list[str] = field(default_factory=list)
     emotional: bool = False
+    #: 0.7.60: where the clip starts (source time) and later sentence starts the review may open on instead
+    start: float = 0.0
+    openings: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -71,6 +77,7 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
         "tip": "a useful tip the viewer can use today", "list": "a list of steps or reasons, in order",
         "story": "a story with an ending worth waiting for", "explainer": "why something is the way it is",
         "opinion": "a strong take the viewer will react to", "general": "a moment worth sharing",
+        "conversation": "a real exchange: the question and the answer worth hearing",
     }[kind]
     plan = Plan(kind=kind, promise=promise, duration_s=round(duration, 1), words_per_s=round(rate, 2),
                 emotional=len(set(tu.tokens(text)) & set(tu.EMOTION)) >= 2)
@@ -95,6 +102,14 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
     plan.beats.sort(key=lambda b: b.at)
 
     # risks to retention
+    # 0.7.60: an opening that is the middle of someone's sentence, or an answer without its question,
+    # loses the viewer in the first second whatever comes after it
+    before = [w for w in words if w["end"] <= start + 0.05]
+    prev = before[-1] if before else None
+    if prev is not None and start - prev["end"] < 0.8 and not tu.SENTENCE_END_RE.search(prev["text"].strip()):
+        plan.risks.append("the clip starts in the middle of a sentence")
+    elif first and REPLY_START_RE.match(first.strip()) and len(first.split()) <= 8:
+        plan.risks.append("the clip opens on a reply, not on what it answers")
     hook_words = set(tu.tokens(first)) & tu.HOOK_WORDS
     if not hook_words and not tu.NUMBER_RE.search(first) and not first.strip().endswith("?"):
         plan.risks.append("the opening line has no hook word, number or question")
@@ -120,12 +135,26 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
         "end_on_payoff": True,
     }
     plan.why = {"style": f"the clip is {kind}: {promise}"}
+    plan.start = round(start, 3)
+    plan.openings = [(round(x.start, 3), x.text[:80]) for x in sents[1:6]]
     return plan
 
 
 def review(plan: Plan) -> Plan:
     """A second editor's pass: improve the plan where it falls short, and say why."""
     d, notes = plan.decisions, plan.review
+    weak_start = next((r for r in plan.risks if r.startswith(("the clip starts in the middle", "the clip opens on a reply"))),
+                      None)
+    if weak_start:
+        for at, text in plan.openings:
+            # only a little later (within the first 30 %), and enough clip left after it
+            if at - plan.start > 0.3 * plan.duration_s or plan.start + plan.duration_s - at < 15.0:
+                break
+            if REPLY_START_RE.match(text.strip()):
+                continue
+            d["start_at"] = round(at - 0.05, 3)
+            notes.append(f"opening: {weak_start}; it starts on a full sentence instead (\"{text[:60]}\")")
+            break
     if any(r.startswith("the opening line") for r in plan.risks):
         d["text_hook"] = True
         notes.append("hook: the first line doesn't grab; a 2-4 word text hook from the clip's own words goes on frame one")

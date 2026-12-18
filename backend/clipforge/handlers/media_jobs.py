@@ -659,6 +659,12 @@ def _render_job(ctx: JobContext) -> dict:
     ctx.event(f"Clip {rank} plan reviewed: " + "; ".join(edit_plan.review)[:400], stage="plan")
     shorts_plan["record"]["production_plan"] = edit_plan.to_dict()
     decided = edit_plan.decisions
+    # 0.7.60: the review found a weak opening (the middle of a sentence, an answer without its question)
+    # and a full sentence a little later: the clip starts there (never on a hand-edited timeline, and
+    # not when the hook stage already rebuilt the opening)
+    if (decided.get("start_at") and not timeline and not shorts_plan["record"].get("hook")
+            and start < float(decided["start_at"]) < end - 12.0):
+        start = float(decided["start_at"])
     drift = clips_cfg.camera_moves == "podcast" or (clips_cfg.camera_moves == "auto" and
                                                      (spec.camera == "drift" or decided.get("camera") == "drift"))
     if (decided.get("text_hook") and not shorts_plan["plan_options"].get("hook_text") and shorts_cfg.text_hook
@@ -752,9 +758,11 @@ def _render_job(ctx: JobContext) -> dict:
                 out_t = offset + (best_src_t - a)
                 break
             offset += b - a
+        # 0.7.60: the plan, grade, thumbnail moment and visual plan above are about a tenth of the job
+        ctx.progress((n + 0.1) / len(aspects))
         decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
                                   has_audio=True, cancelled=ctx.cancelled,
-                                  on_progress=_throttled(lambda f, n=n: ctx.progress((n + 0.92 * f) / len(aspects))),
+                                  on_progress=_throttled(lambda f, n=n: ctx.progress((n + 0.1 + 0.82 * f) / len(aspects))),
                                   still_at=out_t, still_path=work / f"{slug}_frame.jpg")
         if shorts_cfg.loop_seam and aspect == "9:16":
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)

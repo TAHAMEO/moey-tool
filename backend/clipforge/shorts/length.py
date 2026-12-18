@@ -24,6 +24,7 @@ TARGETS = {
     "explainer": (30.0, 50.0),
     "opinion": (20.0, 35.0),
     "general": (30.0, 45.0),
+    "conversation": (30.0, 50.0),
 }
 #: Hard limits per platform (seconds) for a Short / Reel to be treated as one.
 PLATFORM_MAX = {"youtube": 180.0, "instagram": 90.0}
@@ -31,7 +32,14 @@ BANDS = ((0, 20, "<20 s"), (20, 35, "20-35 s"), (35, 60, "35-60 s"), (60, 10_000
 
 STEP_RE = re.compile(r"\b(first(ly)?|second(ly)?|third(ly)?|step (one|two|three|\d)|next|finally|number (one|two|three|\d))\b", re.IGNORECASE)
 STORY_RE = re.compile(r"\b(i (was|went|had|got|lost|met|remember|decided|quit|started)|when i|years? ago|one day|then (i|we|he|she))\b", re.IGNORECASE)
-HOWTO_RE = re.compile(r"\b(how to|here'?s how|you (can|should|need to)|try this|do this|the trick|tip)\b", re.IGNORECASE)
+HOWTO_RE = re.compile(r"\b(how to|here'?s how|you (should|need to)|try this|do this|the trick|tip)\b", re.IGNORECASE)
+#: 0.7.60: "you can" alone is too common in talk to mean a tip (it counts half)
+SOFT_HOWTO_RE = re.compile(r"\byou can\b", re.IGNORECASE)
+#: 0.7.60: an interview or a conversation: questions to someone and the answers
+QUESTION_RE = re.compile(r"\b(do|did|does|would|could|can|will|have|are|is|what|how|why|where|when|who)\b[^.?!]{0,80}\?",
+                         re.IGNORECASE)
+REPLY_RE = re.compile(r"(^|[.?!]\s+)(yes|yeah|no|i do|i did|i am|i was|absolutely|exactly|well|right|sure|definitely)\b",
+                      re.IGNORECASE)
 OPINION_RE = re.compile(r"\b(i think|i believe|in my opinion|honestly|the truth is|stop|never|overrated|nobody)\b", re.IGNORECASE)
 EXPLAIN_RE = re.compile(r"\b(because|which means|the reason|that'?s why|so that|works by|what happens)\b", re.IGNORECASE)
 
@@ -52,12 +60,14 @@ def band(duration: float) -> str:
 
 
 def content_type(text: str) -> str:
-    """The kind of clip, from the words: steps/list, story, tip, explanation, opinion."""
+    """The kind of clip, from the words: steps/list, story, tip, explanation, opinion, conversation."""
     steps = len(STEP_RE.findall(text))
     scores = {
         "list": 1.5 * steps,
         "story": 1.2 * len(STORY_RE.findall(text)),
-        "tip": 1.0 * len(HOWTO_RE.findall(text)),
+        "tip": 1.0 * len(HOWTO_RE.findall(text)) + 0.5 * len(SOFT_HOWTO_RE.findall(text)),
+        "conversation": 0.9 * min(len(QUESTION_RE.findall(text)), len(REPLY_RE.findall(text)) + 1)
+        + 0.3 * len(REPLY_RE.findall(text)),
         "explainer": 0.8 * len(EXPLAIN_RE.findall(text)),
         "opinion": 0.8 * len(OPINION_RE.findall(text)),
     }

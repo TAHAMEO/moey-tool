@@ -78,3 +78,18 @@ def test_every_media_step_is_registered_to_its_own_handler():
     assert HANDLERS["media.render"].fn is media_jobs.render_job
     for spec in HANDLERS.values():
         assert not spec.fn.__name__.startswith("_need"), spec.fn.__name__
+
+
+def test_the_levels_stretch_runs_without_colorlevels(tmp_path):
+    """0.7.60: ``colorlevels`` crashed FFmpeg 6.1 and 7.0 in some full renders (every clip failed);
+    the same stretch is a lookup table now, and it parses inside a filter graph."""
+    from clipforge.media import grading
+
+    stats = grading.Stats(p2=22, p50=120, p98=200, dark_share=0.1, cast_r=1.0, cast_b=1.0, saturation=0.3,
+                          sharpness=100)
+    chain = ",".join(grading.correction(stats).filters)
+    assert "colorlevels" not in chain and "lutrgb" in chain
+    out = tmp_path / "graded.mp4"
+    ffmpeg_tools.run(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=10:duration=1", "-filter_complex",
+                      f"[0:v]{chain},format=yuv420p[v]", "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", str(out)])
+    assert out.exists()
