@@ -167,6 +167,15 @@ export function HardwareNote({ on }: { on: boolean }) {
     <p className="mt-2 text-[12px] text-muted">
       Now used — making Shorts: <span className="font-medium text-text">{data.video.label}</span>
       {" · "}speech to text: <span className="font-medium text-text">{data.speech.label}</span>
+      {data.machine ? (
+        <>
+          <br />
+          This PC: <span className="font-medium text-text">{Math.round(data.machine.ram_gb)} GB memory,{" "}
+          {data.machine.cores} processor threads</span>
+          {" · "}sized to it: {data.machine.render_lanes === 1 ? "one Short at a time" : `${data.machine.render_lanes} Shorts at a time`},
+          speech on {data.machine.speech_threads} threads
+        </>
+      ) : null}
     </p>
   );
 }

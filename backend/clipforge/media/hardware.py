@@ -289,7 +289,16 @@ def status() -> dict:
         "speech": {"device": "gpu" if speech_device == "cuda" else "cpu",
                    "label": "NVIDIA graphics card (CUDA)" if speech_device == "cuda" else "Processor",
                    "detail": cuda_detail},
+        # 0.7.60: this PC and how the work is sized to it (media/machine.py)
+        "machine": _machine(),
     }
+
+
+def _machine() -> dict:
+    from . import machine
+
+    m = machine.profile()
+    return {**m.to_dict(), "summary": m.summary()}
 
 
 def reset_for_tests() -> None:

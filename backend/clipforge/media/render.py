@@ -180,6 +180,9 @@ class EditPlan:
     #: fill the frame, "fit" shows the whole frame over a blurred fill, "auto" gives square and
     #: close-up shots a wider (4:5) window over a blurred fill so the person is not over-zoomed.
     framing: str = "fill"
+    #: 0.7.60: an audio interview published as text cards becomes an audiogram (``text_card_audiogram``)
+    text_card_audiogram: bool = True
+    audiogram: bool = False
     #: 0.7.60: a reaction video (a facecam laid over the video it reacts to): shown whole over the
     #: blurred fill, as one picture, instead of a crop that keeps only one of the two.
     picture_in_picture: bool = False
@@ -665,7 +668,13 @@ def _skip_captions_on_text_card(mezzanine: Path, path: CropPath, plan: EditPlan)
     except Exception as exc:  # noqa: BLE001 - a detection problem must never block a render
         log.warning("Text card detection failed (%s)", exc)
         return
-    if card:
+    if card and plan.text_card_audiogram and plan.aspect == "9:16":
+        # 0.7.60: the cards shrunk into a Short were small grey words on black. The sound is the content:
+        # it is made as an audiogram (waveform, CLIPFORGE's captions), the cards are not shown.
+        plan.audiogram = True
+        plan.notes.append("an audio interview shown as text cards: made as an audiogram (waveform and large "
+                          "captions) instead of the small cards")
+    elif card:
         plan.burn_captions = False
         plan.source_shows_words = True  # the words are in the picture: Instagram's rule is met
         plan.notes.append("the video already shows the spoken words on screen: CLIPFORGE's captions were left "
@@ -1466,6 +1475,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     report(0.01)
     path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript)
     report(PROGRESS_PREPARED)
+    if plan.audiogram:
+        has_video = False  # the picture is not used: waveform and captions (0.7.60)
     if has_video:
         snap_to_frames(plan, ffmpeg_tools.probe(mezzanine))
     out_words = remap_words(words, plan.keep)

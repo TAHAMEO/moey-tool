@@ -403,30 +403,40 @@ def _chars(words: list[Word]) -> int:
 
 
 def _split_phrase(words: list[Word], max_words: int, max_chars: int) -> list[list[Word]]:
-    """One phrase (no sentence end or pause inside) into caption groups of nearly equal size: 5 words
-    with a limit of 4 are 3 + 2, not 4 + a lone word; a group does not end on "the", "of", "to"."""
+    """One phrase (no sentence end or pause inside) into caption groups, the breaks chosen together
+    (CLIPFORGE 0.7.60): groups of nearly equal size (5 words with a limit of 4 are 3 + 2, not 4 + a
+    lone word), and a group does not end on "the", "and", "of", "that" when another split avoids it."""
     n = len(words)
     if n <= max_words and (max_chars <= 0 or _chars(words) <= max_chars):
         return [words]
-    k = max(1, -(-n // max(1, max_words)))
-    while True:
-        base, extra = divmod(n, k)
-        sizes = [base + (1 if i < extra else 0) for i in range(k)]
-        groups, i = [], 0
-        for size in sizes:
-            groups.append(words[i:i + size])
-            i += size
-        if max_chars <= 0 or k >= n or all(_chars(g) <= max_chars or len(g) == 1 for g in groups):
-            break
-        k += 1
-    # move a weak last word onto the next group when that group still fits
-    for j in range(len(groups) - 1):
-        while len(groups[j]) > 1 and _clean(groups[j][-1]) in WEAK_ENDINGS:
-            moved = [groups[j][-1], *groups[j + 1]]
-            if len(moved) > max_words or (max_chars > 0 and _chars(moved) > max_chars):
-                break
-            groups[j], groups[j + 1] = groups[j][:-1], moved
-    return [g for g in groups if g]
+    limit = max(1, max_words)
+    groups_needed = -(-n // limit)
+    ideal = n / groups_needed
+    weak = [_clean(w) in WEAK_ENDINGS for w in words]
+    inf = float("inf")
+    best: list[float] = [0.0] + [inf] * n
+    back = [0] * (n + 1)
+    for end in range(1, n + 1):
+        for begin in range(end - 1, max(0, end - limit) - 1, -1):  # ties: the longer group first
+            if best[begin] == inf:
+                continue
+            group = words[begin:end]
+            size = end - begin
+            if max_chars > 0 and size > 1 and _chars(group) > max_chars:
+                continue
+            cost = best[begin] + 1.0 + (size - ideal) ** 2
+            if end < n and weak[end - 1]:
+                cost += 6.0
+            if size == 1 and n > 1:
+                cost += 4.0
+            if cost < best[end]:
+                best[end], back[end] = cost, begin
+    out: list[list[Word]] = []
+    end = n
+    while end > 0:
+        out.append(words[back[end]:end])
+        end = back[end]
+    return out[::-1]
 
 
 def group_words(

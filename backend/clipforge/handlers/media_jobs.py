@@ -706,6 +706,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         plan.caption_face_aware = clips_cfg.caption_face_aware
         plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
+        plan.text_card_audiogram = clips_cfg.text_card_audiogram
         plan.close_framing = clips_cfg.close_framing
         plan.voice_leveling = clips_cfg.voice_leveling
         plan.sharpen_upscale = clips_cfg.sharpen_upscale
@@ -768,7 +769,7 @@ def _render_job(ctx: JobContext) -> dict:
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)
         qc = render.quality_check(out_path, expected_duration=plan.output_duration, aspect=aspect,
                                   loudness_target=plan.loudness_lufs, expected_fps=plan.fps if paths["has_video"] else None,
-                                  dark_by_design=plan.source_shows_words)
+                                  dark_by_design=plan.source_shows_words or plan.audiogram)
         if visual_plan is not None:
             decisions["visual"] = {"pacing": visual_plan.pacing, "notes": visual_plan.notes,
                                    "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}

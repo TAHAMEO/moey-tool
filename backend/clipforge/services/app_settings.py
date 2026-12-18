@@ -227,6 +227,9 @@ class ClipSettings(_Section):
     caption_face_aware: bool = True
     #: 0.7.15: when the source already has subtitles in the picture, frame the Short above them.
     hide_source_subtitles: bool = True
+    #: 0.7.60: an audio interview published as text cards (black screen, the words written on it) is
+    #: made as an audiogram: a waveform and CLIPFORGE's large captions, not the small cards shrunk.
+    text_card_audiogram: bool = True
     #: 0.7.15: bring a small, far-away speaker closer (head and shoulders), within sharpness limits.
     close_framing: bool = True
     #: 0.7.15: a gentle compressor before loudness normalisation (single-pass loudnorm alone left

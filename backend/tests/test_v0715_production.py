@@ -198,10 +198,15 @@ def test_a_text_card_video_gets_no_second_set_of_words(monkeypatch, tmp_path):
     monkeypatch.setattr(source_subtitles, "detect_band", lambda *_a, **_k: None)
     monkeypatch.setattr(source_subtitles, "detect_text_card", lambda *_a, **_k: True)
     plan = render.plan_edits(0, 10, [], [], aspect="9:16", burn_captions=True)
+    plan.text_card_audiogram = False  # 0.7.60: the switch off gives the 0.7.15 behaviour
     path = CropPath(source_width=1920, source_height=1080,
                     segments=[CropSegment(start_s=0, end_s=10, width=1920, height=1080, fit=True)])
     render._hide_source_subtitles(tmp_path / "card.mp4", path, plan)
     assert plan.burn_captions is False and plan.source_shows_words
+    # 0.7.60 (on by default): an audiogram with CLIPFORGE's captions instead of the small cards
+    audiogram = render.plan_edits(0, 10, [], [], aspect="9:16", burn_captions=True)
+    render._hide_source_subtitles(tmp_path / "card.mp4", path, audiogram)
+    assert audiogram.audiogram and audiogram.burn_captions and not audiogram.source_shows_words
     with_person = render.plan_edits(0, 10, [], [], aspect="9:16", burn_captions=True)
     render._hide_source_subtitles(tmp_path / "card.mp4", _track_path(0.3), with_person)
     assert with_person.burn_captions is True

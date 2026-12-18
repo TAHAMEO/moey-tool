@@ -383,7 +383,7 @@ export type ClipSettings = {
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
-  prepare_mode: "smart" | "full"; smooth_camera: boolean; caption_face_aware?: boolean; hide_source_subtitles?: boolean; close_framing?: boolean; voice_leveling?: boolean; sharpen_upscale?: boolean; voice_cleanup?: boolean; edit_copy_max?: 1080 | 1440; progress_bar?: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
+  prepare_mode: "smart" | "full"; smooth_camera: boolean; caption_face_aware?: boolean; hide_source_subtitles?: boolean; text_card_audiogram?: boolean; close_framing?: boolean; voice_leveling?: boolean; sharpen_upscale?: boolean; voice_cleanup?: boolean; edit_copy_max?: 1080 | 1440; progress_bar?: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
   /** 0.7.20: editing style ("auto", a preset key or "custom:<id>") and the owner's caption look. */
   edit_style?: string; caption_animation?: "style" | ClipSettings["caption_style"];
   caption_font?: string; caption_text_color?: string; caption_highlight_color?: string; caption_keyword_color?: string;
@@ -590,6 +590,9 @@ export interface HardwareStatus {
   allowed: boolean;
   video: { device: "gpu" | "cpu"; label: string; tried: Record<string, string> };
   speech: { device: "gpu" | "cpu"; label: string; detail: string };
+  /** 0.7.60: this PC and how the work is sized to it. */
+  machine?: { ram_gb: number; cores: number; tier: "light" | "standard" | "strong" | "studio"; render_lanes: number;
+    speech_threads: number; summary: string };
 }
 
 /** POST /connections/{id}/test (quick check) or the result of an account.test job (test upload). */

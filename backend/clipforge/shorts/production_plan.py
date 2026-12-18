@@ -29,6 +29,9 @@ from . import length as slength
 
 #: 0.7.60: a sentence that only answers something said before it
 REPLY_START_RE = _re.compile(r"^(yes|yeah|yep|no|nope|i do|i did|i am|right|exactly|sure)\b[ ,.!]", _re.IGNORECASE)
+#: 0.7.60: a first sentence that leans on what was said before the clip ("And how beautiful is that?")
+BACK_REFERENCE_RE = _re.compile(r"^(and|but|so|or|because|which|that's|that is|this is|it's|it is|those|these|"
+                                r"he|she|they|him|her|them)\b", _re.IGNORECASE)
 MAX_EFFECT_RATE_S = 4.0       # at most one added effect every this many seconds, on average
 STILL_LIMIT_S = 6.0           # a stretch longer than this with no change on screen is a retention risk
 
@@ -110,6 +113,8 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
         plan.risks.append("the clip starts in the middle of a sentence")
     elif first and REPLY_START_RE.match(first.strip()) and len(first.split()) <= 8:
         plan.risks.append("the clip opens on a reply, not on what it answers")
+    elif first and BACK_REFERENCE_RE.match(first.strip()):
+        plan.risks.append(f"the clip opens on \"{' '.join(first.split()[:2])} …\", which leans on what was said before it")
     hook_words = set(tu.tokens(first)) & tu.HOOK_WORDS
     if not hook_words and not tu.NUMBER_RE.search(first) and not first.strip().endswith("?"):
         plan.risks.append("the opening line has no hook word, number or question")
@@ -143,14 +148,15 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
 def review(plan: Plan) -> Plan:
     """A second editor's pass: improve the plan where it falls short, and say why."""
     d, notes = plan.decisions, plan.review
-    weak_start = next((r for r in plan.risks if r.startswith(("the clip starts in the middle", "the clip opens on a reply"))),
+    weak_start = next((r for r in plan.risks if r.startswith(("the clip starts in the middle", "the clip opens on"))),
                       None)
     if weak_start:
         for at, text in plan.openings:
             # only a little later (within the first 30 %), and enough clip left after it
             if at - plan.start > 0.3 * plan.duration_s or plan.start + plan.duration_s - at < 15.0:
                 break
-            if REPLY_START_RE.match(text.strip()):
+            if (REPLY_START_RE.match(text.strip()) or BACK_REFERENCE_RE.match(text.strip())
+                    or len(text.split()) < 4):
                 continue
             d["start_at"] = round(at - 0.05, 3)
             notes.append(f"opening: {weak_start}; it starts on a full sentence instead (\"{text[:60]}\")")
