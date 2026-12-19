@@ -237,26 +237,53 @@ def make_text_hook(words: list[dict], start: float, end: float, cfg: HookConfig 
     return shorten(best, cfg.text_words[1])
 
 
+#: A phrase on frame one never starts or ends on these (it reads cut off: "OF THE", "AND I").
+_EDGE_WORDS = {"and", "but", "or", "so", "of", "to", "the", "a", "an", "in", "on", "at", "for", "with", "that",
+               "is", "was", "are", "were", "be", "if", "as", "by", "from", "because", "then", "um", "uh"}
+
+
+#: Words that make a frame-one line grab attention on their own ("STOP …", "WHY …", "NEVER …").
+_OPENERS = {"stop", "why", "how", "what", "never", "nobody", "everyone", "everybody", "secret", "mistake", "truth"}
+
+
 def shorten(sentence: str, max_words: int = 5) -> str:
-    """Keep the words that carry the line: drop leading discourse, keep content words and the
-    question/claim words, cut to ``max_words``. Never adds a word that isn't in ``sentence``."""
-    raw = [w for w in re.findall(r"[A-Za-z0-9'%$]+", tu.strip_discourse(sentence))]
-    if not raw:
+    """The run of consecutive words (2 to ``max_words``) that carries the line, as spoken. 0.7.15:
+    before, content words were picked from all over the sentence and glued together ("ONE QUESTIONS
+    ALWAYS ANYBODY RELATED?", "YOU YOU CHOOSE"): it read like nonsense. A phrase that was said in
+    one go reads like a headline. Never adds a word that isn't in ``sentence``."""
+    raw = re.findall(r"[A-Za-z0-9'%$]+", tu.strip_discourse(sentence))
+    words: list[str] = []
+    for w in raw:  # "you, you" and "I, I" are stumbles, not emphasis
+        if not words or w.lower() != words[-1].lower():
+            words.append(w)
+    if not words:
         return ""
-    lowered = [w.lower() for w in raw]
-    keep_small = {"why", "how", "what", "never", "stop", "no", "not", "don't", "you", "your", "one", "only"}
-    picked = [w for w, lw in zip(raw, lowered, strict=False)
-              if lw in tu.HOOK_WORDS or lw in keep_small or (lw not in tu.STOPWORDS and len(lw) > 2) or tu.NUMBER_RE.fullmatch(lw)]
-    if len(picked) > max_words:
-        # Prefer hook words and numbers, then the earliest content words, in the original order.
-        ranked = sorted(range(len(picked)), key=lambda i: (-(picked[i].lower() in tu.HOOK_WORDS or bool(tu.NUMBER_RE.fullmatch(picked[i].lower()))), i))
-        chosen = sorted(ranked[:max_words])
-        picked = [picked[i] for i in chosen]
-    # A leading article/pronoun alone reads badly ("THE MISTAKE" is fine, "YOU" alone is not).
-    while picked and picked[-1].lower() in {"the", "you", "your", "one", "not", "no"} and len(picked) > 1:
-        picked.pop()
-    text = " ".join(picked).upper()
-    if sentence.strip().endswith("?") and not text.endswith("?"):
+    lowered = [w.lower() for w in words]
+
+    def weight(lw: str) -> float:
+        if tu.NUMBER_RE.fullmatch(lw) or any(c.isdigit() for c in lw):
+            return 2.0
+        if lw in tu.HOOK_WORDS or lw in _OPENERS:
+            return 1.6
+        if lw in tu.EMOTION:
+            return 1.4
+        return 1.0 if lw not in tu.STOPWORDS and len(lw) > 2 else 0.0
+
+    best, best_score = words[:max_words], -1.0
+    for size in range(min(max_words + 1, len(words)), 1, -1):
+        for i in range(len(words) - size + 1):
+            if size > max_words and size != len(words):
+                continue  # one word over the limit only for a whole short sentence ("WHY DO 90% OF STARTUPS FAIL?")
+            span = lowered[i:i + size]
+            if span[0] in _EDGE_WORDS or span[-1] in _EDGE_WORDS:
+                continue
+            weights = [weight(lw) for lw in span]
+            score = (sum(weights) - 0.15 * size - 0.02 * i - 0.3 * weights.count(0.0)  # dense, short, early
+                     + 0.6 * (i == 0) + 0.6 * (i + size == len(words)))  # a whole clause beats a slice of one
+            if score > best_score:
+                best, best_score = words[i:i + size], score
+    text = " ".join(best).upper()
+    if sentence.strip().endswith("?") and best[-1] == words[-1] and not text.endswith("?"):
         text += "?"
     return text
 

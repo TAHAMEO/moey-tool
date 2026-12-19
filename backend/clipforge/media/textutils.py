@@ -32,7 +32,14 @@ INFO_MARKERS = re.compile(
 CONCLUSION_MARKERS = re.compile(r"\b(that'?s (why|the|how)|so the|the key|remember|bottom line|in short|that is the|which is why|the lesson)\b", re.IGNORECASE)
 #: Sentence openers that point back to something said earlier.
 DANGLING_START = {"it", "this", "that", "they", "he", "she", "these", "those", "which", "also", "then", "because",
-                  "plus", "as", "or", "them", "there"}
+                  "plus", "as", "or", "them", "there",
+                  # 0.7.15: connectors that continue an argument ("However, …" opened 2 of 5 test clips)
+                  "however", "therefore", "thus", "hence", "moreover", "furthermore", "besides", "otherwise",
+                  "instead", "meanwhile", "still", "yet", "consequently", "nevertheless", "nonetheless", "likewise",
+                  "similarly", "additionally", "accordingly", "secondly", "thirdly", "lastly", "whereas", "although",
+                  # Urdu and Hindi: but, so/therefore, then, this/that, because, and
+                  "تاہم", "لیکن", "مگر", "پھر", "تو", "یہ", "وہ", "اس", "ان", "کیونکہ", "چنانچہ", "اور", "بلکہ",
+                  "लेकिन", "मगर", "इसलिए", "फिर", "तो", "यह", "वह", "इस", "उस", "क्योंकि", "और", "बल्कि"}
 #: Discourse markers: neutral openers ("So here is my tip") — skipped before judging the hook.
 DISCOURSE = {"so", "and", "but", "now", "okay", "ok", "well", "right", "alright", "anyway", "look", "listen"}
 #: True fillers at the start of a clip read as hesitation.

@@ -24,8 +24,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
+import sys
+import re
+import tempfile
 import threading
 import time
 from collections import deque
@@ -282,6 +286,83 @@ def relative_filter_workspace(subtitle_path: Path, fonts_dir: Path) -> tuple[Pat
     return workspace, staged_subtitles.name, staged_fonts.name
 
 
+# CLIPFORGE (0.7.60): Windows refuses to start a program whose command line passes 32,767 characters
+# ("[WinError 206] The filename or extension is too long"). A Short with many cuts, captions, icons and
+# sound effects builds a filter graph longer than that, so every render failed. Long filter values are
+# written to a file and ffmpeg reads them from there (``-/filter_complex file`` on FFmpeg 7 and later,
+# ``-filter_complex_script file`` before), on every system, so it is tested where it is built.
+FILTER_FILE_MIN_CHARS = 1000
+_FILTER_OPTIONS = {
+    # option: (form for FFmpeg 7+, form before 7)
+    "-filter_complex": ("-/filter_complex", "-filter_complex_script"),
+    "-lavfi": ("-/filter_complex", "-filter_complex_script"),
+    "-vf": ("-/vf", "-filter_script:v"),
+    "-filter:v": ("-/filter:v", "-filter_script:v"),
+    "-af": ("-/af", "-filter_script:a"),
+    "-filter:a": ("-/filter:a", "-filter_script:a"),
+}
+_MAJOR: int | None = None
+
+
+def ffmpeg_major_version() -> int:
+    """The installed FFmpeg's major version (a dated git build counts as newer than any release)."""
+    global _MAJOR
+    if _MAJOR is None:
+        try:
+            out = subprocess.run([ffmpeg_path(), "-hide_banner", "-version"], capture_output=True, text=True,
+                                 timeout=30, check=False).stdout
+        except (OSError, subprocess.SubprocessError, FFmpegError):
+            out = ""
+        first = out.splitlines()[0] if out else ""
+        m = re.search(r"version\s+n?(\d+)\.(\d+)", first)
+        if m:
+            _MAJOR = int(m.group(1))
+        elif re.search(r"version\s+(N-|20\d\d-)", first):
+            _MAJOR = 99
+        else:
+            _MAJOR = 6
+    return _MAJOR
+
+
+def externalise_long_filters(args: Sequence[str], folder: Path) -> list[str]:
+    """Move filter values longer than FILTER_FILE_MIN_CHARS into files in ``folder``."""
+    out = list(args)
+    new = None
+    for i in range(len(out) - 1):
+        forms = _FILTER_OPTIONS.get(out[i])
+        if forms is None or len(out[i + 1]) < FILTER_FILE_MIN_CHARS:
+            continue
+        if new is None:
+            new = ffmpeg_major_version() >= 7
+        folder.mkdir(parents=True, exist_ok=True)
+        script = folder / f"filter_{i}.txt"
+        script.write_text(out[i + 1], encoding="utf-8")
+        out[i] = forms[0] if new else forms[1]
+        out[i + 1] = str(script.resolve())
+    return out
+
+
+#: CLIPFORGE 0.7.15: run FFmpeg below normal priority so the PC stays responsive while a clip renders
+#: (it used to take every core at normal priority and the whole desktop stuttered). The render is
+#: just as fast when nothing else needs the processor. Set from config.ffmpeg_low_priority.
+LOW_PRIORITY = True
+
+
+def _priority_kwargs() -> dict:
+    if not LOW_PRIORITY:
+        return {}
+    if sys.platform == "win32":
+        return {"creationflags": getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)}
+    return {"preexec_fn": _lower_priority}
+
+
+def _lower_priority() -> None:  # pragma: no cover - runs in the child process
+    try:
+        os.nice(5)
+    except OSError:
+        pass
+
+
 def run(
     args: Sequence[str],
     *,
@@ -309,9 +390,18 @@ def run(
     ]
     if on_progress and total_duration_s:
         command += ["-progress", "pipe:1", "-nostats"]
-    command += list(args)
+    scripts = Path(tempfile.mkdtemp(prefix="cf-filters-"))
+    command += externalise_long_filters(args, scripts)
 
     log.debug("ffmpeg %s", " ".join(command[1:]))
+    try:
+        _run_command(command, total_duration_s=total_duration_s, on_progress=on_progress,
+                     cancelled=cancelled, cwd=cwd)
+    finally:
+        shutil.rmtree(scripts, ignore_errors=True)
+
+
+def _run_command(command: list[str], *, total_duration_s, on_progress, cancelled, cwd) -> None:
 
     pumping = bool(on_progress and total_duration_s)
     proc = subprocess.Popen(
@@ -323,6 +413,7 @@ def run(
         encoding="utf-8",
         errors="replace",
         cwd=str(cwd) if cwd else None,
+        **_priority_kwargs(),
     )
     # CLIPFORGE: read ffmpeg's messages while it runs (see "Never leave a pipe unread" above); the last
     # lines are kept for the error message.

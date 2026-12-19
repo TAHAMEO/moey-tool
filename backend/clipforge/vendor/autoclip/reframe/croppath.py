@@ -76,6 +76,12 @@ class CropSegment:
     #: Mean width of the tracked face in source pixels (TRACK segments; 0 when unknown). Lets the
     #: renderer see an over-zoomed close-up.
     subject_width: float = 0.0
+    #: Where the tracked face(s) sit inside the crop window, as shares of its height (top of the
+    #: forehead, bottom of the chin; 0.7.15). 0/0 when unknown. Captions use it to stay off faces.
+    subject_top: float = 0.0
+    subject_bottom: float = 0.0
+    #: CLIPFORGE 0.7.15: the face's horizontal centre in the window (share of its width; 0 = unknown).
+    subject_cx: float = 0.0
 
     @property
     def duration_s(self) -> float:
@@ -100,6 +106,8 @@ class CropPath:
     source_width: int
     source_height: int
     segments: list[CropSegment] = field(default_factory=list)
+    #: CLIPFORGE 0.7.60: a facecam laid over another video (a reaction): keep the frame whole
+    picture_in_picture: bool = False
 
     @property
     def duration_s(self) -> float:
@@ -128,6 +136,9 @@ class CropPath:
                     zoom=raw.get("zoom", 0.0),
                     fit=raw.get("fit", False),
                     subject_width=raw.get("subject_width", 0.0),
+                    subject_top=raw.get("subject_top", 0.0),
+                    subject_bottom=raw.get("subject_bottom", 0.0),
+                    subject_cx=raw.get("subject_cx", 0.0),
                 )
             )
         return cls(

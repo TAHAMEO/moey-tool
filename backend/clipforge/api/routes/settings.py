@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ...db.base import get_db
 from ...db.models import AIUsage, AuditLog
 from ...providers.hub import ModelHub
+from ...security.audit import audit
 from ...services import app_settings, control
 from ..deps import Principal, admin, client_ip, viewer
 
@@ -26,6 +27,112 @@ class ControlBody(BaseModel):
 @router.get("/settings")
 def get_settings_all(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     return app_settings.get_all(db)
+
+
+@router.get("/settings/styles")
+def editing_styles(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """0.7.20: the editing styles (built-in and uploaded), caption fonts, effects and animations, for
+    Settings > Video editing; plus a template for a style file."""
+    from ... import styles
+    from ...media.caption_styles import STYLE_NAMES
+    from ...vendor.autoclip import captions as vcaptions
+
+    clips = app_settings.get_section(db, "clips")
+    return {
+        "styles": [{"key": key, "builtin": not key.startswith("custom:"), **spec.model_dump(exclude_none=True)}
+                   for key, spec in styles.all_styles(clips.custom_styles).items()],
+        "fonts": [{"key": key, "family": family, "file": file, "description": note}
+                  for key, (family, file, note) in vcaptions.FONTS.items()],
+        "effects": [{"key": key, "label": label} for key, label in vcaptions.FONT_EFFECTS.items()],
+        "animations": [{"key": key, "label": label} for key, label in STYLE_NAMES.items()],
+        "template": styles.StyleSpec(name="My style", description="What this style is for",
+                                     **{k: v for k, v in styles.PRESETS["bold_creator"].model_dump().items()
+                                        if k not in ("id", "name", "description")}).model_dump(exclude_none=True),
+    }
+
+
+@router.get("/settings/styles/fonts/{file}")
+def style_font(file: str, _: Principal = Depends(viewer)):
+    """A bundled caption font (for the style previews in Settings)."""
+    from fastapi.responses import FileResponse
+
+    from ...vendor.autoclip import captions as vcaptions
+
+    files = {f for _, f, _ in vcaptions.FONTS.values()}
+    if file not in files:
+        raise HTTPException(404, {"code": "not_found", "message": "No such font."})
+    return FileResponse(vcaptions.FONT_DIR / file, media_type="font/ttf",
+                        headers={"Cache-Control": "public, max-age=604800"})
+
+
+class StockKey(BaseModel):
+    api_key: str = Field("", max_length=200)
+
+
+STOCK_PURPOSE = "stock:pexels"
+
+
+def stock_key(db: Session) -> str | None:
+    """0.7.50: the owner's Pexels API key (encrypted at rest), or None."""
+    from ...db.models import Secret
+    from ...security.crypto import read_secret
+
+    row = db.execute(select(Secret).where(Secret.purpose == STOCK_PURPOSE)).scalars().first()
+    return read_secret(db, row.id) if row is not None else None
+
+
+@router.get("/settings/stock-key")
+def get_stock_key(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    from ...db.models import Secret
+
+    row = db.execute(select(Secret).where(Secret.purpose == STOCK_PURPOSE)).scalars().first()
+    return {"set": row is not None, "hint": (row.hint if row is not None else None)}
+
+
+@router.put("/settings/stock-key")
+def put_stock_key(body: StockKey, request: Request, db: Session = Depends(get_db, scope="function"),
+                  principal: Principal = Depends(admin)) -> dict:
+    """Save (or with an empty key, remove) the Pexels API key."""
+    from ...db.models import Secret
+    from ...security.crypto import SecretsUnavailable, mask, store_secret, update_secret
+
+    row = db.execute(select(Secret).where(Secret.purpose == STOCK_PURPOSE)).scalars().first()
+    key = body.api_key.strip()
+    if not key:
+        if row is not None:
+            db.delete(row)
+        audit(db, "settings.stock_key", user_id=principal.id, details={"removed": True}, ip=client_ip(request))
+        return {"set": False}
+    try:
+        if row is None:
+            store_secret(db, STOCK_PURPOSE, key, hint=mask(key))
+        else:
+            update_secret(db, row, key, hint=mask(key))
+    except SecretsUnavailable as exc:
+        raise HTTPException(500, {"code": "secrets", "message": "Server has no encryption key configured."}) from exc
+    audit(db, "settings.stock_key", user_id=principal.id, details={"set": True}, ip=client_ip(request))
+    return {"set": True, "hint": mask(key)}
+
+
+@router.get("/settings/sounds")
+def sounds(_: Principal = Depends(viewer)):
+    """0.7.30: the built-in sound effects, to play in Settings."""
+    from ...media import sfx
+
+    return {"sounds": [{"name": n, "used_for": sfx.USED_FOR.get(n, "")} for n in sfx.NAMES]}
+
+
+@router.get("/settings/sounds/{name}")
+def sound_file(name: str, _: Principal = Depends(viewer)):
+    from fastapi.responses import FileResponse
+
+    from ...config import get_settings
+    from ...media import sfx
+
+    path = sfx.preview_file(name, get_settings().work_dir / "sfx-previews") if name in sfx.NAMES else None
+    if path is None:
+        raise HTTPException(404, {"code": "not_found", "message": "No such sound."})
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.get("/settings/hardware")

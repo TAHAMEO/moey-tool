@@ -175,9 +175,71 @@ BUNDLED: list[dict] = [
      "settings": {"clips.output_fps": "source"}},
     {"slug": "readable-captions", "name": "Readable captions", "category": "captions", "tasks": ["edit"], 
      "keywords": ["caption", "captions", "subtitle", "subtitles", "text", "font", "readable"],
-     "instructions": "3-5 words per line, at most 2 lines, high contrast with an outline. Keep captions out of the bottom "
-                     "~15 % and the right edge (platform buttons) and off faces. Highlight 1-3 power words per line, "
-                     "not every word. Captions must match what is said, word for word."},
+     "instructions": "2-5 words per caption, ONE line (a line that wraps makes the captions jump), bold sans-serif with a "
+                     "heavy outline or a soft shadow. Keep captions out of the bottom ~20 % and the right edge (platform "
+                     "buttons), off faces and off text already in the picture. Colour at most one word per line; the "
+                     "spoken word already moves. Captions must match what is said, word for word."},
+    # 0.7.20: what editors' guides teach about type, placement and the newer effects
+    {"slug": "caption-typography", "name": "Caption fonts that read on a phone", "category": "captions", "tasks": ["edit"],
+     "keywords": ["font", "fonts", "typeface", "typography", "bold", "thin", "script", "handwriting", "letters"],
+     "instructions": "Use a bold sans-serif (Montserrat ExtraBold, Poppins, Roboto Black, Anton for tall capitals). Never "
+                     "thin or light weights and no script fonts for the main captions: they vanish on busy footage. One "
+                     "caption font per Short; a second, different font only for the hook or big words. CAPITALS for "
+                     "energy, sentence case for calm and premium looks. Contrast first: white with a dark outline or "
+                     "shadow, or dark text on a light box."},
+    {"slug": "font-for-the-topic", "name": "Choose the font by the kind of Short", "category": "captions", "tasks": ["edit"],
+     "keywords": ["style", "look", "vibe", "aesthetic", "gaming", "podcast", "business", "vlog", "tech", "funny"],
+     "instructions": "Business and education: heavy rounded capitals (Poppins Black, Montserrat). Podcasts and interviews: "
+                     "calm sentence case (Poppins, Manrope) with a soft shadow. Gaming and reactions: playful (Luckiest "
+                     "Guy, Bangers, Bowlby One). Tech and premium: Apple-like clean (Inter, Manrope, Space Grotesk) with a "
+                     "soft glow or smooth fade. Vlogs and stories: a marker or brush font (Permanent Marker) for the big "
+                     "words only. Pick the editing style that matches, or let Auto pick it.",
+     "settings": {"clips.edit_style": "auto"}},
+    {"slug": "caption-placement", "name": "Where captions go", "category": "captions", "tasks": ["edit"],
+     "keywords": ["position", "placement", "covered", "buttons", "safe zone", "too low", "overlap", "on top of"],
+     "instructions": "Centre captions in the middle 80 % of the width, about 65-80 % down the frame. Never in the bottom "
+                     "~20 % (description, buttons) or the top ~12 %. Move a line off a face, and off any text already in "
+                     "the picture (a name strip, the video's own subtitles); a text hook sits above the caption line.",
+     "settings": {"clips.caption_face_aware": True, "clips.hide_source_subtitles": True}},
+    {"slug": "text-behind-speaker", "name": "Text behind the speaker", "category": "visual", "tasks": ["edit"],
+     "keywords": ["behind", "behind the person", "depth", "text behind", "cutout", "3d text", "layered"],
+     "instructions": "Put the strongest word of a moment huge behind the person: the footage, then the word, then the "
+                     "person cut out on top. Use it for a few key words (a number, the topic), not every line, and on "
+                     "steady talking-head shots: a fast-moving subject makes the cut-out flicker.",
+     "settings": {"clips.text_behind": "on"}},
+    {"slug": "bottom-focus-blur", "name": "Soft blur at the bottom", "category": "visual", "tasks": ["edit"],
+     "keywords": ["blur", "focus", "gradient", "readable", "background", "depth of field", "cinematic"],
+     "instructions": "A soft blur and slight darkening rising from the bottom of the frame keeps the captions steady to "
+                     "read and draws the eye up to the speaker. Keep it below the captions' top; never blur the face.",
+     "settings": {"clips.bottom_blur": "on"}},
+    {"slug": "sound-design", "name": "Sound effects that fit", "category": "audio", "tasks": ["edit"],
+     "keywords": ["sound", "sound effect", "sfx", "whoosh", "pop", "ding", "boom", "audio", "swoosh"],
+     "instructions": "Sound follows what happens: a whoosh on a transition, a pop when text lands, a short hit on a "
+                     "number, a riser into an answer. Keep them well under the voice, at most one every few seconds, and "
+                     "never the same sound over and over. Calm and emotional Shorts get few or none.",
+     "settings": {"clips.sound_effects": "auto"}},
+    {"slug": "keyword-icons", "name": "Icons that explain", "category": "visual", "tasks": ["edit"],
+     "keywords": ["icon", "icons", "emoji", "graphics", "motion graphics", "2d", "animation", "explain"],
+     "instructions": "When a concept is said (money, time, an idea, a win), a small animated icon above the captions makes "
+                     "it land without sound. One every few seconds at most, never over a face or the hook text.",
+     "settings": {"clips.keyword_icons": "on"}},
+    {"slug": "dialogue-animations", "name": "Animations that follow the words", "category": "visual", "tasks": ["edit"],
+     "keywords": ["animation", "animations", "2d", "counter", "number", "tick", "check", "arrow", "motion graphics"],
+     "instructions": "Small 2D motion graphics on the lines that matter: a said number counts up (a percentage fills a "
+                     "bar), a tick draws in on \"right\", a cross on \"wrong\", an arrow rises on \"grow\", a step badge on "
+                     "\"first\". Up to three a clip, never two at once, never over the hook text or a face.",
+     "settings": {"clips.animations": "auto"}},
+    {"slug": "end-after-the-payoff", "name": "End after the payoff", "category": "editing", "tasks": ["edit"],
+     "keywords": ["ending", "end", "payoff", "complete", "cut off", "mid scene", "reaction", "landing"],
+     "instructions": "A clip ends when its moment is over, not at a round number: finish the sentence, keep the laugh "
+                     "after the punchline and the answer after the question, and let an action (a jump, a fall, a reveal) "
+                     "play out until the shot changes. A few seconds more beats a clip that stops mid-moment.",
+     "settings": {"shorts.complete_moments": True}},
+    {"slug": "transitions", "name": "Transitions", "category": "editing", "tasks": ["edit"],
+     "keywords": ["transition", "transitions", "flash", "fade", "cut", "jump", "whip"],
+     "instructions": "Plain jump cuts on removed pauses (with a small zoom); a quick flash, dip or blur only where the "
+                     "clip skips ahead in time. Overused transitions look cheap: one every five seconds at most.",
+     "settings": {"clips.transitions": "auto"}},
     {"slug": "kinetic-captions", "name": "Energetic captions", "category": "captions", "tasks": ["edit"],
      "keywords": ["energetic", "hype", "fast", "kinetic", "animated", "pop", "bold"],
      "instructions": "For fast, energetic content: big phrase-by-phrase captions with power words popping as they are "

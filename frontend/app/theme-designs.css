@@ -1,0 +1,936 @@
+/*
+ * CLIPFORGE 0.7.20 — each Look is a whole design, not only colours (Customize theme → Looks).
+ *
+ * theme-visuals.css gives every look its colours; this file gives each its own shape and feel, on the same
+ * pages: the sidebar, the cards, the buttons, the fields, the icon tiles and the headings all change.
+ *
+ *   ClipForge (no data-visual)  the original: dark ink sidebar, glass cards, soft rounded corners
+ *   spatial    visionOS: a floating frosted sidebar, very round glass cards, pill buttons, big soft shadows
+ *   aurora     Aurora: a full-gradient sidebar, cards with a glowing gradient edge, rounded corners
+ *   rise       Hopeful: a calm light sidebar, borderless paper cards with soft raised shadows, gentle type
+ *   ignite     Fired up: a bold editorial look — square corners, thick outlines, hard offset shadows,
+ *              uppercase headings
+ *   sunshine   Sunshine: playful — a light sunny sidebar, bubbly round cards and pill buttons, round icons
+ *   custom / photo  keep the original shapes with your own colours / picture
+ *
+ * Plain CSS outside Tailwind's layers, so these rules win over the utility classes (rounded-xl …).
+ */
+
+/* ------------------------------------------------------------------ Spatial (visionOS) */
+:root[data-visual="spatial"] aside.ink {
+  margin: 12px 0 12px 12px;
+  height: calc(100dvh - 24px);
+  border-radius: 30px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--ink-bottom) 72%, transparent) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 24px 60px -20px rgba(0, 0, 0, 0.45);
+}
+:root[data-visual="spatial"] .glass-card {
+  border-radius: 30px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 30px 60px -30px rgba(20, 30, 60, 0.35);
+}
+:root[data-visual="spatial"] .press,
+:root[data-visual="spatial"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="spatial"] main select,
+:root[data-visual="spatial"] main textarea {
+  border-radius: 999px;
+}
+:root[data-visual="spatial"] main textarea {
+  border-radius: 22px;
+}
+:root[data-visual="spatial"] aside.ink nav a {
+  border-radius: 999px;
+}
+:root[data-visual="spatial"] .cf-ni {
+  border-radius: 999px;
+}
+:root[data-visual="spatial"] main h1 {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+/* ------------------------------------------------------------------ Aurora */
+:root[data-visual="aurora"] aside.ink,
+:root[data-visual="aurora"] aside.ink .ink-glow,
+:root[data-visual="aurora"] aside .ink.ink-glow {
+  background: linear-gradient(165deg, var(--brand-1), var(--brand-2) 55%, var(--brand-3)) !important;
+}
+:root[data-visual="aurora"] aside.ink nav a[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+:root[data-visual="aurora"] aside.ink {
+  --muted: rgba(255, 255, 255, 0.82);
+  --faint: rgba(255, 255, 255, 0.66);
+}
+:root[data-visual="aurora"] .glass-card {
+  border-radius: 22px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--glass-card), var(--glass-card)) padding-box,
+    linear-gradient(135deg, color-mix(in oklab, var(--brand-1) 70%, transparent), color-mix(in oklab, var(--brand-3) 55%, transparent)) border-box;
+  box-shadow: 0 18px 50px -28px color-mix(in oklab, var(--brand-2) 70%, transparent);
+}
+:root[data-visual="aurora"] .press {
+  border-radius: 14px;
+}
+:root[data-visual="aurora"] main h1 {
+  background: var(--brand-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ------------------------------------------------------------------ Hopeful (rise): calm paper */
+:root[data-visual="rise"] aside.ink {
+  --surface: #fffdf8;
+  --surface-2: rgba(120, 80, 40, 0.07);
+  --border: rgba(120, 80, 40, 0.12);
+  --text: #2b2118;
+  --muted: #6c5a48;
+  --faint: #8b7865;
+  --primary: var(--brand-1);
+  --primary-soft: color-mix(in oklab, var(--brand-1) 14%, transparent);
+  color-scheme: light;
+  color: var(--text);
+  background: linear-gradient(180deg, #fffaf1, #fdf1e3) !important;
+  border-right: 1px solid rgba(120, 80, 40, 0.12);
+}
+:root[data-visual="rise"] aside.ink .ink-glow,
+:root[data-visual="rise"] aside .ink.ink-glow {
+  background: transparent !important;
+  box-shadow: none;
+}
+:root[data-visual="rise"] aside.ink nav a[aria-current="page"] {
+  background: color-mix(in oklab, var(--brand-1) 12%, white);
+}
+:root[data-visual="rise"] .glass-card {
+  border-radius: 24px;
+  border-color: transparent;
+  background: var(--surface);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 10px 30px -12px rgba(120, 70, 30, 0.18), 0 2px 6px rgba(120, 70, 30, 0.06);
+}
+:root[data-visual="rise"] .press {
+  border-radius: 16px;
+}
+:root[data-visual="rise"] main h1,
+:root[data-visual="rise"] main h2 {
+  font-family: "Plus Jakarta Sans Variable", var(--font-sans);
+  font-weight: 600;
+}
+:root[data-visual="rise"] .cf-ni {
+  border-radius: 9px;
+}
+
+/* ------------------------------------------------------------------ Fired up (ignite): bold editorial */
+:root[data-visual="ignite"] aside.ink {
+  border-right: 3px solid var(--brand-1);
+}
+:root[data-visual="ignite"] aside.ink nav a {
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+:root[data-visual="ignite"] aside.ink nav a[aria-current="page"] {
+  background: var(--brand-1);
+  color: #fff;
+}
+:root[data-visual="ignite"] .glass-card {
+  border-radius: 6px;
+  border: 2px solid var(--text);
+  background: var(--surface);
+  box-shadow: 5px 5px 0 0 var(--text);
+}
+:root[data-visual="ignite"] .press {
+  border-radius: 4px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+:root[data-visual="ignite"] .press.bg-brand {
+  box-shadow: 3px 3px 0 0 var(--text);
+}
+:root[data-visual="ignite"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="ignite"] main select,
+:root[data-visual="ignite"] main textarea {
+  border-radius: 4px;
+  border-width: 2px;
+  border-color: var(--text);
+}
+:root[data-visual="ignite"] main h1,
+:root[data-visual="ignite"] main h2 {
+  font-family: "Geist Variable", var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-weight: 800;
+}
+:root[data-visual="ignite"] .cf-ni {
+  border-radius: 3px;
+}
+
+/* ------------------------------------------------------------------ Sunshine: playful and round */
+:root[data-visual="sunshine"] aside.ink {
+  --surface: #fffbea;
+  --surface-2: rgba(180, 120, 0, 0.09);
+  --border: rgba(180, 120, 0, 0.16);
+  --text: #2a2200;
+  --muted: #6b5a12;
+  --faint: #8a7630;
+  --primary: var(--brand-1);
+  --primary-soft: color-mix(in oklab, var(--brand-1) 16%, transparent);
+  color-scheme: light;
+  color: var(--text);
+  background: linear-gradient(180deg, #fff6c9, #ffe9a3) !important;
+}
+:root[data-visual="sunshine"] aside.ink .ink-glow,
+:root[data-visual="sunshine"] aside .ink.ink-glow {
+  background: transparent !important;
+  box-shadow: none;
+}
+:root[data-visual="sunshine"] aside.ink nav a {
+  border-radius: 999px;
+}
+:root[data-visual="sunshine"] aside.ink nav a[aria-current="page"] {
+  background: #fff;
+  box-shadow: 0 6px 16px -8px rgba(180, 120, 0, 0.6);
+}
+:root[data-visual="sunshine"] .glass-card {
+  border-radius: 28px;
+  border: 2px solid color-mix(in oklab, var(--brand-1) 22%, transparent);
+  box-shadow: 0 12px 28px -16px color-mix(in oklab, var(--brand-2) 70%, transparent);
+}
+:root[data-visual="sunshine"] .press,
+:root[data-visual="sunshine"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="sunshine"] main select {
+  border-radius: 999px;
+}
+:root[data-visual="sunshine"] main h1,
+:root[data-visual="sunshine"] main h2 {
+  font-family: "Plus Jakarta Sans Variable", var(--font-sans);
+  font-weight: 800;
+}
+:root[data-visual="sunshine"] .cf-ni {
+  border-radius: 999px;
+}
+
+/* The light sidebars keep their colours in dark mode too (their text tokens are set above). */
+:root[data-visual="rise"][data-theme="dark"] aside.ink {
+  background: linear-gradient(180deg, #2a2017, #1d1610) !important;
+  --text: #f5ebde;
+  --muted: #cdb9a3;
+  --faint: #a8927b;
+  color-scheme: dark;
+}
+:root[data-visual="sunshine"][data-theme="dark"] aside.ink {
+  background: linear-gradient(180deg, #3a3000, #261f00) !important;
+  --text: #fff6cf;
+  --muted: #e7d68e;
+  --faint: #c7b467;
+  color-scheme: dark;
+}
+:root[data-visual="ignite"][data-theme="dark"] .glass-card {
+  box-shadow: 5px 5px 0 0 var(--brand-1);
+  border-color: var(--brand-1);
+}
+
+/* =====================================================================================================
+ * 0.7.20 — three whole-layout designs (Customize theme → Designs). Each changes the layout itself:
+ *
+ *   glass    Liquid glass: a colourful wallpaper, a floating glass sidebar, every card and field frosted glass
+ *   studio   Pro editor: a dark, dense studio with the menu as a bar across the top (no sidebar)
+ *   minimal  Apple / Notion-like: neutral white, a slim icon rail instead of the sidebar, black buttons, no glow
+ * ===================================================================================================== */
+
+/* ------------------------------------------------------------------ Glass */
+:root[data-visual="glass"] {
+  --bg: #e9ecf7;
+  --surface: rgba(255, 255, 255, 0.62);
+  --surface-2: rgba(255, 255, 255, 0.42);
+  --border: rgba(255, 255, 255, 0.65);
+  --primary: #2b6bff;
+  --primary-hover: #1f5af0;
+  --primary-soft: rgba(43, 107, 255, 0.14);
+  --brand-1: #2b6bff;
+  --brand-2: #7a5cff;
+  --brand-3: #ff5fa2;
+  --glass-card: rgba(255, 255, 255, 0.5);
+  --glass-border: rgba(255, 255, 255, 0.75);
+  --aurora-1: rgba(43, 107, 255, 0.55);
+  --aurora-2: rgba(255, 95, 162, 0.45);
+  --aurora-3: rgba(0, 210, 190, 0.5);
+  --ink-top: rgba(255, 255, 255, 0.35);
+  --ink-bottom: rgba(255, 255, 255, 0.2);
+  --ink-primary: #2b6bff;
+  --ambient: cf-drift 36s ease-in-out infinite alternate;
+}
+:root[data-visual="glass"][data-theme="dark"] {
+  --bg: #090b16;
+  --surface: rgba(30, 34, 58, 0.55);
+  --surface-2: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 255, 255, 0.12);
+  --text: #f2f4ff;
+  --muted: #b1b6d4;
+  --faint: #8d92b3;
+  --primary: #7ea6ff;
+  --primary-soft: rgba(126, 166, 255, 0.16);
+  --glass-card: rgba(28, 32, 56, 0.5);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --ink-top: rgba(30, 34, 60, 0.55);
+  --ink-bottom: rgba(20, 22, 40, 0.45);
+}
+:root[data-visual="glass"] .cf-side {
+  background: transparent !important;
+  padding: 14px 0 14px 14px;
+}
+:root[data-visual="glass"] .cf-side-inner {
+  height: calc(100dvh - 28px);
+  top: 14px;
+  border-radius: 28px;
+  background: linear-gradient(180deg, var(--ink-top), var(--ink-bottom)) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(190%);
+  backdrop-filter: blur(34px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 30px 70px -30px rgba(30, 40, 90, 0.45);
+}
+:root[data-visual="glass"]:not([data-theme="dark"]) .cf-side {
+  --text: #10142a;
+  --muted: #3f4566;
+  --faint: #5b6184;
+  --surface-2: rgba(255, 255, 255, 0.45);
+  --border: rgba(255, 255, 255, 0.7);
+  color-scheme: light;
+  color: var(--text);
+}
+:root[data-visual="glass"] .cf-side .cf-link[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 18px -10px rgba(30, 40, 90, 0.5);
+}
+:root[data-visual="glass"][data-theme="dark"] .cf-side .cf-link[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.12);
+}
+:root[data-visual="glass"] .cf-link,
+:root[data-visual="glass"] .press,
+:root[data-visual="glass"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="glass"] main select {
+  border-radius: 999px;
+}
+:root[data-visual="glass"] .glass-card {
+  border-radius: 26px;
+  background: var(--glass-card);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 24px 60px -32px rgba(30, 40, 90, 0.45);
+}
+:root[data-visual="glass"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="glass"] main select,
+:root[data-visual="glass"] main textarea {
+  background: rgba(255, 255, 255, 0.35);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+:root[data-visual="glass"] .cf-ni {
+  border-radius: 999px;
+}
+:root[data-visual="glass"] body::before {
+  inset: -18%;
+  background:
+    radial-gradient(40% 40% at 15% 20%, var(--aurora-1), transparent 70%),
+    radial-gradient(38% 38% at 85% 15%, var(--aurora-2), transparent 70%),
+    radial-gradient(45% 40% at 60% 90%, var(--aurora-3), transparent 72%),
+    radial-gradient(30% 30% at 30% 80%, rgba(255, 190, 90, 0.35), transparent 70%);
+}
+
+/* ------------------------------------------------------------------ Studio: the menu across the top */
+:root[data-visual="studio"] {
+  --bg: #0b0c10;
+  --surface: #14161c;
+  --surface-2: #1b1e26;
+  --border: #262a34;
+  --text: #e9ebf1;
+  --muted: #a2a7b6;
+  --faint: #7f8597;
+  --primary: #ff7a1a;
+  --primary-hover: #ff8c38;
+  --primary-soft: rgba(255, 122, 26, 0.14);
+  --primary-fg: #0b0c10;
+  --brand-1: #ff7a1a;
+  --brand-2: #ff5a3c;
+  --brand-3: #ffb020;
+  --glass-card: #14161c;
+  --glass-border: #262a34;
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
+  --ink-top: #101217;
+  --ink-bottom: #101217;
+  --ink-primary: #ff7a1a;
+  color-scheme: dark;
+}
+@media (min-width: 1024px) {
+  :root[data-visual="studio"] .cf-shell {
+    flex-direction: column;
+  }
+  :root[data-visual="studio"] .cf-side {
+    width: 100%;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: #101217 !important;
+    border-bottom: 1px solid #262a34;
+  }
+  :root[data-visual="studio"] .cf-side-inner {
+    position: static;
+    height: 56px;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding: 0 14px;
+    background: #101217 !important;
+  }
+  :root[data-visual="studio"] .cf-brand {
+    margin: 0;
+  }
+  :root[data-visual="studio"] .cf-brand-name span + span {
+    display: none;
+  }
+  :root[data-visual="studio"] .cf-nav {
+    flex: 1;
+    overflow-x: auto;
+    overflow-y: hidden;
+    margin: 0;
+    padding: 0;
+  }
+  :root[data-visual="studio"] .cf-nav-list,
+  :root[data-visual="studio"] .cf-group,
+  :root[data-visual="studio"] .cf-group-items {
+    flex-direction: row;
+    align-items: center;
+    margin: 0;
+    gap: 2px;
+  }
+  :root[data-visual="studio"] .cf-group + .cf-group {
+    border-left: 1px solid #262a34;
+    margin-left: 6px;
+    padding-left: 6px;
+  }
+  :root[data-visual="studio"] .cf-group {
+    display: flex;
+  }
+  :root[data-visual="studio"] .cf-group-title,
+  :root[data-visual="studio"] .cf-guide {
+    display: none;
+  }
+  :root[data-visual="studio"] .cf-link {
+    white-space: nowrap;
+    padding: 6px 9px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    gap: 7px;
+  }
+  :root[data-visual="studio"] .cf-link > span[aria-hidden].absolute {
+    inset: auto 8px -9px 8px;
+    width: auto;
+    height: 2px;
+  }
+  :root[data-visual="studio"] .cf-account {
+    padding: 0;
+  }
+  :root[data-visual="studio"] .cf-account > div {
+    padding: 2px 4px;
+    border: 0;
+    background: transparent;
+  }
+}
+:root[data-visual="studio"] .glass-card {
+  border-radius: 8px;
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: none;
+}
+:root[data-visual="studio"] .press,
+:root[data-visual="studio"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="studio"] main select,
+:root[data-visual="studio"] main textarea {
+  border-radius: 6px;
+}
+:root[data-visual="studio"] .press.bg-brand {
+  background: var(--primary);
+  color: #0b0c10;
+  box-shadow: none;
+}
+:root[data-visual="studio"] .cf-ni {
+  border-radius: 5px;
+}
+:root[data-visual="studio"] main h1 {
+  font-family: "Geist Variable", var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* ------------------------------------------------------------------ Minimal: a slim icon rail */
+:root[data-visual="minimal"] {
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --border: #e4e4e7;
+  --text: #09090b;
+  --muted: #52525b;
+  --faint: #71717a;
+  --primary: #18181b;
+  --primary-hover: #000000;
+  --primary-soft: #f4f4f5;
+  --primary-fg: #ffffff;
+  --brand-1: #18181b;
+  --brand-2: #27272a;
+  --brand-3: #3f3f46;
+  --glass-card: #ffffff;
+  --glass-border: #e4e4e7;
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
+  --glow: none;
+  --ink-top: #ffffff;
+  --ink-bottom: #ffffff;
+  --ink-primary: #18181b;
+}
+:root[data-visual="minimal"][data-theme="dark"] {
+  --bg: #09090b;
+  --surface: #111113;
+  --surface-2: #18181b;
+  --border: #27272a;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --faint: #8a8a93;
+  --primary: #fafafa;
+  --primary-hover: #ffffff;
+  --primary-soft: #18181b;
+  --primary-fg: #09090b;
+  --brand-1: #fafafa;
+  --brand-2: #e4e4e7;
+  --brand-3: #d4d4d8;
+  --glass-card: #111113;
+  --glass-border: #27272a;
+}
+@media (min-width: 1024px) {
+  :root[data-visual="minimal"] .cf-side {
+    width: 72px;
+    background: var(--surface) !important;
+    border-right: 1px solid var(--border);
+    --text: inherit;
+    color-scheme: inherit;
+  }
+  :root[data-visual="minimal"] .cf-side-inner {
+    background: var(--surface) !important;
+    padding: 16px 10px;
+    align-items: center;
+  }
+  :root[data-visual="minimal"] .cf-brand-name,
+  :root[data-visual="minimal"] .cf-group-title,
+  :root[data-visual="minimal"] .cf-label,
+  :root[data-visual="minimal"] .cf-guide,
+  :root[data-visual="minimal"] .cf-account .flex > div + div {
+    display: none;
+  }
+  :root[data-visual="minimal"] .cf-brand > a {
+    padding: 0;
+  }
+  :root[data-visual="minimal"] .cf-link {
+    justify-content: center;
+    padding: 10px;
+    border-radius: 12px;
+  }
+  :root[data-visual="minimal"] .cf-link > span[aria-hidden].absolute {
+    display: none;
+  }
+  :root[data-visual="minimal"] .cf-group + .cf-group {
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  :root[data-visual="minimal"] .cf-account > div {
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+}
+:root[data-visual="minimal"] .cf-side {
+  --muted: #71717a;
+  --faint: #a1a1aa;
+  --surface-2: #f4f4f5;
+  --border: #e4e4e7;
+  --primary: #18181b;
+  color: #18181b;
+  color-scheme: light;
+}
+:root[data-visual="minimal"][data-theme="dark"] .cf-side {
+  --surface-2: #18181b;
+  --border: #27272a;
+  --primary: #fafafa;
+  color: #fafafa;
+  color-scheme: dark;
+}
+:root[data-visual="minimal"] .cf-link[aria-current="page"] {
+  background: var(--surface-2) !important;
+}
+:root[data-visual="minimal"] .cf-link:hover {
+  background: var(--surface-2) !important;
+}
+:root[data-visual="minimal"] .glass-card {
+  border-radius: 12px;
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+:root[data-visual="minimal"] .press,
+:root[data-visual="minimal"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="minimal"] main select,
+:root[data-visual="minimal"] main textarea {
+  border-radius: 8px;
+}
+:root[data-visual="minimal"] .press.bg-brand {
+  background: var(--primary);
+  color: var(--primary-fg);
+  box-shadow: none;
+}
+:root[data-visual="minimal"] .ink .cf-ni,
+:root[data-visual="minimal"] .cf-ni {
+  background: transparent;
+  box-shadow: none;
+  color: currentColor;
+}
+:root[data-visual="minimal"] main h1 {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+:root[data-visual="minimal"] .cf-ni > svg,
+:root[data-visual="minimal"] .cf-ni svg {
+  color: #3f3f46;
+  fill: currentColor;
+}
+:root[data-visual="minimal"][data-theme="dark"] .cf-ni svg {
+  color: #d4d4d8;
+}
+:root[data-visual="minimal"] .cf-link[aria-current="page"] .cf-ni svg {
+  color: #09090b;
+}
+
+/* =====================================================================================================
+ * 0.7.20 — macOS-style, Windows 11 Fluent and Terminal designs (no company logos: CLIPFORGE keeps its own).
+ * ===================================================================================================== */
+
+/* ------------------------------------------------------------------ macOS-style */
+:root[data-visual="macos"] {
+  --bg: #ececec;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --border: #dcdcdf;
+  --text: #1d1d1f;
+  --muted: #5e5e63;
+  --faint: #7a7a80;
+  --primary: #007aff;
+  --primary-hover: #0066d6;
+  --primary-soft: rgba(0, 122, 255, 0.12);
+  --primary-fg: #ffffff;
+  --brand-1: #007aff;
+  --brand-2: #007aff;
+  --brand-3: #007aff;
+  --glass-card: #ffffff;
+  --glass-border: #dcdcdf;
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
+  --glow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  --ink-top: rgba(232, 232, 236, 0.86);
+  --ink-bottom: rgba(225, 225, 230, 0.86);
+  --ink-primary: #007aff;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", "Segoe UI", sans-serif;
+}
+:root[data-visual="macos"][data-theme="dark"] {
+  --bg: #1e1e1e;
+  --surface: #2a2a2c;
+  --surface-2: #323234;
+  --border: #3d3d40;
+  --text: #f5f5f7;
+  --muted: #a8a8ad;
+  --faint: #8c8c92;
+  --primary: #0a84ff;
+  --primary-soft: rgba(10, 132, 255, 0.2);
+  --glass-card: #2a2a2c;
+  --glass-border: #3d3d40;
+  --ink-top: rgba(44, 44, 48, 0.88);
+  --ink-bottom: rgba(38, 38, 42, 0.88);
+}
+:root[data-visual="macos"] body {
+  font-family: var(--font-sans);
+}
+:root[data-visual="macos"] .cf-side,
+:root[data-visual="macos"] .cf-side-inner {
+  background: linear-gradient(180deg, var(--ink-top), var(--ink-bottom)) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  backdrop-filter: blur(40px) saturate(180%);
+}
+:root[data-visual="macos"] .cf-side {
+  border-right: 1px solid var(--border);
+}
+:root[data-visual="macos"]:not([data-theme="dark"]) .cf-side {
+  --text: #1d1d1f;
+  --muted: #4a4a4f;
+  --faint: #86868b;
+  --surface-2: rgba(0, 0, 0, 0.06);
+  --border: rgba(0, 0, 0, 0.1);
+  color: var(--text);
+  color-scheme: light;
+}
+/* the window buttons, drawn above the brand */
+:root[data-visual="macos"] .cf-side-inner::before {
+  content: "";
+  display: block;
+  height: 12px;
+  margin: -6px 0 16px 8px;
+  background:
+    radial-gradient(circle at 6px 6px, #ff5f57 5.5px, transparent 6px),
+    radial-gradient(circle at 26px 6px, #febc2e 5.5px, transparent 6px),
+    radial-gradient(circle at 46px 6px, #28c840 5.5px, transparent 6px);
+  background-repeat: no-repeat;
+}
+:root[data-visual="macos"] .cf-link {
+  border-radius: 6px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+:root[data-visual="macos"] .cf-link[aria-current="page"] {
+  background: rgba(0, 0, 0, 0.08) !important;
+}
+:root[data-visual="macos"][data-theme="dark"] .cf-link[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+:root[data-visual="macos"] .cf-link > span[aria-hidden].absolute {
+  display: none;
+}
+:root[data-visual="macos"] .cf-ni {
+  border-radius: 5px;
+}
+:root[data-visual="macos"] .glass-card {
+  border-radius: 12px;
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 24px -16px rgba(0, 0, 0, 0.25);
+}
+:root[data-visual="macos"] .press,
+:root[data-visual="macos"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="macos"] main select,
+:root[data-visual="macos"] main textarea {
+  border-radius: 7px;
+}
+:root[data-visual="macos"] .press.bg-brand {
+  background: var(--primary);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+:root[data-visual="macos"] main h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* ------------------------------------------------------------------ Windows 11 Fluent */
+:root[data-visual="fluent"] {
+  --bg: #f3f3f3;
+  --surface: #ffffff;
+  --surface-2: #f9f9f9;
+  --border: #e5e5e5;
+  --text: #1b1b1b;
+  --muted: #5d5d5d;
+  --faint: #767676;
+  --primary: #005fb8;
+  --primary-hover: #0067c0;
+  --primary-soft: rgba(0, 95, 184, 0.1);
+  --primary-fg: #ffffff;
+  --brand-1: #005fb8;
+  --brand-2: #005fb8;
+  --brand-3: #005fb8;
+  --glass-card: #fbfbfb;
+  --glass-border: #e5e5e5;
+  --aurora-1: rgba(0, 120, 212, 0.1);
+  --aurora-2: rgba(180, 160, 255, 0.08);
+  --aurora-3: transparent;
+  --glow: none;
+  --ink-top: #eef0f4;
+  --ink-bottom: #eef0f4;
+  --ink-primary: #005fb8;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Inter Variable", system-ui, sans-serif;
+}
+:root[data-visual="fluent"][data-theme="dark"] {
+  --bg: #202020;
+  --surface: #2b2b2b;
+  --surface-2: #323232;
+  --border: #3a3a3a;
+  --text: #ffffff;
+  --muted: #c5c5c5;
+  --faint: #a0a0a0;
+  --primary: #60cdff;
+  --primary-soft: rgba(96, 205, 255, 0.14);
+  --primary-fg: #000000;
+  --glass-card: #2b2b2b;
+  --glass-border: #3a3a3a;
+  --ink-top: #1c1c1c;
+  --ink-bottom: #1c1c1c;
+}
+:root[data-visual="fluent"] body {
+  font-family: var(--font-sans);
+}
+:root[data-visual="fluent"] .cf-side,
+:root[data-visual="fluent"] .cf-side-inner {
+  background: var(--ink-top) !important;
+}
+:root[data-visual="fluent"]:not([data-theme="dark"]) .cf-side {
+  --text: #1b1b1b;
+  --muted: #424242;
+  --faint: #6b6b6b;
+  --surface-2: rgba(0, 0, 0, 0.05);
+  --border: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+  color-scheme: light;
+}
+:root[data-visual="fluent"] .cf-link {
+  border-radius: 4px;
+}
+:root[data-visual="fluent"] .cf-link[aria-current="page"] {
+  background: rgba(0, 0, 0, 0.05) !important;
+}
+:root[data-visual="fluent"][data-theme="dark"] .cf-link[aria-current="page"] {
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+:root[data-visual="fluent"] .cf-link > span[aria-hidden].absolute {
+  background: var(--primary);
+  inset: 10px auto 10px 0;
+  width: 3px;
+}
+:root[data-visual="fluent"] .glass-card {
+  border-radius: 8px;
+  background: var(--glass-card);
+  border-color: var(--border);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+:root[data-visual="fluent"] .press,
+:root[data-visual="fluent"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="fluent"] main select,
+:root[data-visual="fluent"] main textarea {
+  border-radius: 4px;
+}
+:root[data-visual="fluent"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="fluent"] main select {
+  border-bottom: 2px solid var(--faint);
+}
+:root[data-visual="fluent"] .press.bg-brand {
+  background: var(--primary);
+  box-shadow: none;
+}
+:root[data-visual="fluent"] .cf-ni {
+  border-radius: 4px;
+}
+:root[data-visual="fluent"] main h1 {
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ Terminal */
+:root[data-visual="terminal"] {
+  --bg: #050805;
+  --surface: #0a100a;
+  --surface-2: #0f180f;
+  --border: #1f5a2a;
+  --text: #b8ffc4;
+  --muted: #6fdc85;
+  --faint: #4fae63;
+  --primary: #33ff66;
+  --primary-hover: #66ff8c;
+  --primary-soft: rgba(51, 255, 102, 0.12);
+  --primary-fg: #031003;
+  --brand-1: #33ff66;
+  --brand-2: #22cc55;
+  --brand-3: #00e5ff;
+  --glass-card: #0a100a;
+  --glass-border: #1f5a2a;
+  --aurora-1: rgba(51, 255, 102, 0.08);
+  --aurora-2: transparent;
+  --aurora-3: rgba(0, 229, 255, 0.05);
+  --glow: 0 0 14px rgba(51, 255, 102, 0.35);
+  --ink-top: #030603;
+  --ink-bottom: #030603;
+  --ink-primary: #33ff66;
+  --font-sans: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  color-scheme: dark;
+}
+:root[data-visual="terminal"] body {
+  font-family: var(--font-sans);
+}
+:root[data-visual="terminal"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px);
+}
+:root[data-visual="terminal"] .cf-side,
+:root[data-visual="terminal"] .cf-side-inner {
+  background: #030603 !important;
+}
+:root[data-visual="terminal"] .cf-side {
+  border-right: 1px dashed #1f5a2a;
+  --text: #b8ffc4;
+  --muted: #6fdc85;
+  --faint: #4fae63;
+}
+:root[data-visual="terminal"] .cf-link {
+  border-radius: 0;
+}
+:root[data-visual="terminal"] .cf-link::before {
+  content: ">";
+  color: var(--faint);
+  margin-right: -4px;
+}
+:root[data-visual="terminal"] .cf-link[aria-current="page"] {
+  background: rgba(51, 255, 102, 0.12) !important;
+  color: #33ff66;
+  text-shadow: 0 0 8px rgba(51, 255, 102, 0.6);
+}
+:root[data-visual="terminal"] .cf-link > span[aria-hidden].absolute {
+  display: none;
+}
+:root[data-visual="terminal"] .cf-ni {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #33ff66;
+}
+:root[data-visual="terminal"] .glass-card {
+  border-radius: 0;
+  border: 1px dashed #1f5a2a;
+  background: rgba(10, 16, 10, 0.92);
+  box-shadow: none;
+}
+:root[data-visual="terminal"] .press,
+:root[data-visual="terminal"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-visual="terminal"] main select,
+:root[data-visual="terminal"] main textarea {
+  border-radius: 0;
+}
+:root[data-visual="terminal"] .press.bg-brand {
+  background: #33ff66;
+  color: #031003;
+  box-shadow: 0 0 14px rgba(51, 255, 102, 0.45);
+}
+:root[data-visual="terminal"] main h1,
+:root[data-visual="terminal"] main h2 {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #33ff66;
+  text-shadow: 0 0 10px rgba(51, 255, 102, 0.45);
+}
+:root[data-visual="terminal"] main h1::before {
+  content: "$ ";
+  color: var(--faint);
+}

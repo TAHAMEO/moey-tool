@@ -99,13 +99,16 @@ class JobContext:
 
     # ------------------------------------------------------------- control
     def cancelled(self) -> bool:
-        return self.flags.get("cancel", False) or self.flags.get("lost", False)
+        """Stop now? Given as ``cancelled=`` to long steps (a download, an encode): true when the job was
+        cancelled, paused (0.7.30: a pause stops the download or render at once; the job resumes from
+        its last checkpoint) or lost."""
+        return any(self.flags.get(k, False) for k in ("cancel", "pause", "lost"))
 
     def check(self) -> None:
         """Call at safe points: raises when the user cancelled or paused, or the job was lost."""
         if self.flags.get("lost"):
             raise LeaseLost()
-        if self.cancelled():
+        if self.flags.get("cancel"):
             raise Cancelled()
         if self.flags.get("pause"):
             raise PauseRequested()

@@ -55,6 +55,12 @@ MODELS: dict[str, ModelSpec] = {
         "89ad3c74175dd8caa398cc22b657296d94302d20c525c12b58b29420f7249749", 6120274,
         "Universal Sentence Encoder (local semantic embeddings for memory and knowledge)",
     ),
+    "selfie_segmenter": ModelSpec(
+        "selfie_segmenter", "selfie_segmenter.tflite",
+        f"{_BASE}/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite",
+        "191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b", 249537,
+        "MediaPipe selfie segmenter (the person mask for text behind the speaker)",
+    ),
     "yamnet": ModelSpec(
         "yamnet", "yamnet.tflite",
         f"{_BASE}/audio_classifier/yamnet/float32/1/yamnet.tflite",

@@ -9,6 +9,7 @@ import "./theme-apple.css";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/plus-jakarta-sans";
 import "./theme-visuals.css";
+import "./theme-designs.css";
 import { appearanceScript } from "@/lib/appearance-script";
 
 export const metadata: Metadata = {

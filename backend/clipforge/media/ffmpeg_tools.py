@@ -51,6 +51,11 @@ class ProbeResult:
     rotation: int
     format_name: str
     bit_rate: int | None
+    #: Where the first picture sits after the file's start (seconds; 0.7.15). A cut lands on a
+    #: picture when it is this plus a whole number of frames.
+    video_offset_s: float = 0.0
+    #: The video's colour matrix as FFmpeg names it ("bt709", "smpte170m", ...; "" when untagged).
+    color_space: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -87,17 +92,32 @@ def probe(path: Path) -> ProbeResult:
         width=int(video["width"]) if video and video.get("width") else None,
         height=int(video["height"]) if video and video.get("height") else None,
         fps=fps,
+        color_space=str((video or {}).get("color_space") or "").replace("unknown", ""),
         video_codec=video.get("codec_name") if video else None,
         audio_codec=audio.get("codec_name") if audio else None,
         rotation=rotation,
         format_name=fmt.get("format_name", ""),
         bit_rate=int(fmt["bit_rate"]) if fmt.get("bit_rate", "").isdigit() else None,
+        video_offset_s=_video_offset(video, fmt),
     )
+
+
+def _video_offset(video: dict | None, fmt: dict) -> float:
+    try:
+        return max(0.0, float(video.get("start_time", 0) or 0) - float(fmt.get("start_time", 0) or 0)) if video else 0.0
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def run(args: list[str], *, duration_s: float | None = None, on_progress: Callable[[float], None] | None = None,
         cancelled: Callable[[], bool] | None = None, cwd: Path | None = None) -> None:
-    threads = get_settings().ffmpeg_threads
+    settings = get_settings()
+    vff.LOW_PRIORITY = settings.ffmpeg_low_priority
+    threads = settings.ffmpeg_threads
+    if not threads:
+        from . import machine
+
+        threads = machine.profile().ffmpeg_threads  # 0.7.60: capped on a light PC, FFmpeg's choice otherwise
     if threads:
         args = ["-threads", str(threads), *args]
     try:
@@ -120,7 +140,8 @@ def validate_source(info: ProbeResult) -> None:
         raise MediaError("Video resolution is above 8K and not supported.", code="too_large")
 
 
-def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None, cancelled=None) -> ProbeResult:
+def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None, cancelled=None,
+                   max_short: int = 1080) -> ProbeResult:
     """Normalise untrusted media into a safe, edit-friendly MP4 (or M4A)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     if info.has_video:
@@ -129,8 +150,11 @@ def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None
         fps = min(MAX_MEZZANINE_FPS, info.fps or 30.0) if (info.fps or 0) > 1 else 30.0
         # At most 1080 on the SHORT side: 4K -> 1920x1080 and a vertical 1080x1920 stays Full HD (capping
         # the height made it 608x1080, then blown back up for the Short). Even sizes for yuv420p.
-        vf = ("scale='if(gt(min(iw,ih),1080),if(gt(iw,ih),-2,1080),trunc(iw/2)*2)'"
-              ":'if(gt(min(iw,ih),1080),if(gt(iw,ih),1080,-2),trunc(ih/2)*2)':flags=lanczos,"
+        # ``max_short`` 1440 (clips.edit_copy_max, 0.7.15): a 1440p or 4K source keeps more detail,
+        # so its 9:16 crop is enlarged 1.33x instead of 1.78x.
+        m = int(max_short)
+        vf = (f"scale='if(gt(min(iw,ih),{m}),if(gt(iw,ih),-2,{m}),trunc(iw/2)*2)'"
+              f":'if(gt(min(iw,ih),{m}),if(gt(iw,ih),{m},-2),trunc(ih/2)*2)':flags=lanczos,"
               f"fps={fps:.3f},format=yuv420p,setsar=1")
         from . import hardware
 

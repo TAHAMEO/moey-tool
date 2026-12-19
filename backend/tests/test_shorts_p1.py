@@ -226,7 +226,8 @@ def test_p1_is_off_by_default_and_changes_nothing():
         cfg = app_settings.get_section(db, "shorts")
     assert not (cfg.rehook or cfg.kinetic_captions or cfg.seo_transcript or cfg.packaging_variants)
     words = words_for(LONG)
-    out = shorts_stage(words, {}, 0.0, 30.0, has_video=False, scores={}, cfg=cfg)
+    assert cfg.complete_moments  # 0.7.20: on by default (tested in test_v0720); off here
+    out = shorts_stage(words, {}, 0.0, 30.0, has_video=False, scores={}, cfg=cfg.model_copy(update={"complete_moments": False}))
     assert (out["plan_options"], out["record"]) == ({}, {})
 
 

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { BarChart3, Bot, Brain, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Palette, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
+import { BarChart3, Bot, Brain, Film, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Palette, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -20,6 +20,7 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
   { href: "/today", label: "What happened today", icon: ListChecks },
   { href: "/videos", label: "My Videos", icon: Clapperboard },
+  { href: "/editing", label: "Video editing", icon: Film },
   { href: "/schedule", label: "Schedule", icon: CalendarClock },
   { href: "/autopilot", label: "Full automation", icon: Rocket },
   { href: "/connections", label: "AI Connections", icon: Bot },
@@ -31,8 +32,8 @@ const NAV = [
 ];
 // The sidebar shows the same pages in the same order, in two groups.
 const NAV_GROUPS = [
-  { title: "Studio", items: NAV.slice(0, 6) },
-  { title: "AI & setup", items: NAV.slice(6) },
+  { title: "Studio", items: NAV.slice(0, 7) },
+  { title: "AI & setup", items: NAV.slice(7) },
 ];
 
 function ThemeToggle() {
@@ -99,10 +100,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const control = settings?.control;
   const nav = (
-    <nav className="flex flex-col">
+    <nav className="cf-nav-list flex flex-col">
       {guide && !guide.hidden && (
         <Link href="/start" aria-current={pathname === "/start" ? "page" : undefined}
-          className={clsx("mb-4 block rounded-xl border px-3 py-2.5 transition-colors",
+          className={clsx("cf-guide mb-4 block rounded-xl border px-3 py-2.5 transition-colors",
             pathname === "/start" ? "border-primary/50 bg-white/[0.08]" : "border-white/10 bg-white/[0.04] hover:border-primary/40 hover:bg-white/[0.06]")}>
           <span className="flex items-center justify-between gap-2 text-[13px] font-medium text-text">
             <span className="flex items-center gap-2"><Flag className="size-4 text-primary" aria-hidden />Get started</span>
@@ -112,24 +113,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </Link>
       )}
       {NAV_GROUPS.map((group) => (
-        <div key={group.title} className="mb-3">
-          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{group.title}</p>
-          <div className="flex flex-col gap-0.5">
+        <div key={group.title} className="cf-group mb-3">
+          <p className="cf-group-title px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{group.title}</p>
+          <div className="cf-group-items flex flex-col gap-0.5">
             {group.items.map(({ href, label, icon: Icon }) => {
               const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (
                 <Link
                   key={href}
                   href={href}
+                  title={label}
                   aria-current={active ? "page" : undefined}
                   className={clsx(
-                    "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                    "cf-link group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
                     active ? "bg-white/[0.08] text-text" : "text-muted hover:bg-white/[0.05] hover:text-text",
                   )}
                 >
                   {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
                   <NavIcon href={href} icon={Icon} />
-                  {label}
+                  <span className="cf-label">{label}</span>
                 </Link>
               );
             })}
@@ -164,7 +166,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const brand = (
     <Link href="/" className="flex items-center gap-3 px-2">
       <BrandMark />
-      <span className="leading-tight">
+      <span className="cf-brand-name leading-tight">
         <span className="block text-[15px] font-semibold tracking-[0.06em] text-text">CLIPFORGE</span>
         <span className="block text-[11px] text-faint">AI Shorts studio</span>
       </span>
@@ -172,12 +174,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-dvh">
-      <aside className="ink hidden w-64 shrink-0 lg:block">
-        <div className="ink-glow sticky top-0 flex h-dvh flex-col px-3 py-5">
-          <div className="mb-6">{brand}</div>
-          <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">{nav}</div>
-          <div className="pt-3">{account}</div>
+    <div className="cf-shell flex min-h-dvh">
+      <aside className="cf-side ink hidden w-64 shrink-0 lg:block">
+        <div className="cf-side-inner ink-glow sticky top-0 flex h-dvh flex-col px-3 py-5">
+          <div className="cf-brand mb-6">{brand}</div>
+          <div className="cf-nav -mx-1 min-h-0 flex-1 overflow-y-auto px-1">{nav}</div>
+          <div className="cf-account pt-3">{account}</div>
         </div>
       </aside>
 

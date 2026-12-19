@@ -40,6 +40,19 @@ export function SettingsSection({ id, title, description, children }: { id: stri
   );
 }
 
+/** 0.7.20: the less-used settings of a section, folded away under "Advanced settings". */
+export function Advanced({ children, label = "Advanced settings" }: { children: ReactNode; label?: string }) {
+  return (
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-[13px] font-medium text-muted transition-colors hover:text-text [&::-webkit-details-marker]:hidden">
+        <svg viewBox="0 0 16 16" className="size-3.5 transition-transform group-open:rotate-90" aria-hidden><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        {label}
+      </summary>
+      <div className="space-y-4 border-t border-dashed border-border px-4 pb-4 pt-3">{children}</div>
+    </details>
+  );
+}
+
 export function Row({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`p-4 ${className}`}>{children}</div>;
 }

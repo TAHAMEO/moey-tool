@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, Scissors, XCircle } from "lucide-react";
 import { useState } from "react";
+import { ClipAdjustPanel } from "./ClipAdjust";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
@@ -63,11 +64,21 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
           {render?.video_url ? (
             <video key={render.video_url} src={render.video_url} controls preload="metadata" playsInline poster={render.thumbnail_url ?? undefined}
               className={clsx("mx-auto max-h-[520px] w-full", render.aspect === "16:9" ? "aspect-video" : render.aspect === "1:1" ? "aspect-square" : "aspect-[9/16]")}>
-              {render.vtt_url && <track kind="captions" src={render.vtt_url} srcLang="en" label="Captions" />}
+              {/* 0.7.15: no caption track over captions that are already in the picture (two sets of words) */}
+              {render.vtt_url && !render.captions_burned && <track kind="captions" src={render.vtt_url} srcLang="en" label="Captions" />}
             </video>
           ) : (
             <div className="flex aspect-[9/16] items-center justify-center p-6 text-center text-[13px] text-white/60">
               {clip.status === "candidate" ? "Moment identified from the transcript — no media was available to render it."
+                : clip.status === "failed" ? (
+                  <span className="space-y-3">
+                    <span className="block font-medium text-white/80">This Short couldn&apos;t be made.</span>
+                    {clip.shorts?.render_error && <span className="block text-[12px] text-white/50">{clip.shorts.render_error}</span>}
+                    {can("editor") && (
+                      <Button size="sm" variant="secondary" onClick={() => void rerender()}>Try again</Button>
+                    )}
+                  </span>
+                )
                 : expired ? "The files of this clip were removed by storage clean-up. Use Adjust → Re-render to recreate them (possible while its source video is still kept, see Settings → Data)."
                 : "Rendering…"}
             </div>
@@ -106,6 +117,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
           <EditorialPanel clip={clip} />
           {render && <VisualPanel render={render} />}
           <ShortsStatus clip={clip} />
+          <EditPlan clip={clip} />
           <Variants clip={clip} onChanged={onChanged} />
 
           {render && (
@@ -119,6 +131,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
               </Badge>
               {render.edits.removed_silence_s ? <Badge>{render.edits.removed_silence_s.toFixed(1)}s dead air removed</Badge> : null}
               {render.edits.crop_strategies?.includes("track") && <Badge>Face-tracked framing</Badge>}
+              {render.edits.edit_style_reason && <Badge tone="primary">Style: {render.edits.edit_style_reason}</Badge>}
             </div>
           )}
 
@@ -138,17 +151,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
             )}
           </div>
 
-          {editing && (
-            <div className="mt-3 grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-4">
-              <Field label="Start (s)"><Input inputMode="decimal" value={edit.start} onChange={(e) => setEdit({ ...edit, start: e.target.value })} /></Field>
-              <Field label="End (s)"><Input inputMode="decimal" value={edit.end} onChange={(e) => setEdit({ ...edit, end: e.target.value })} /></Field>
-              <Field label="Captions"><Select value={edit.style} onChange={(v) => setEdit({ ...edit, style: v })} options={[
-                { value: "", label: "Keep style" }, { value: "bold_pop", label: "Bold pop" }, { value: "karaoke_fill", label: "Karaoke" },
-                { value: "clean_lower", label: "Clean" }, { value: "boxed", label: "Boxed" }, { value: "kinetic", label: "Kinetic" },
-                { value: "word_pop", label: "Word pop" }, { value: "highlight", label: "Highlighter" }]} /></Field>
-              <div className="flex items-end"><Button size="sm" className="w-full" onClick={rerender}>Re-render</Button></div>
-            </div>
-          )}
+          {editing && <ClipAdjustPanel clip={clip} onDone={() => { setEditing(false); onChanged(); }} />}
 
           <button onClick={() => setDetails(!details)} className="mt-4 flex items-center gap-1 text-[12px] font-medium text-muted hover:text-text">
             Score breakdown & transcript <ChevronDown className={clsx("size-3.5 transition-transform", details && "rotate-180")} />
@@ -309,6 +312,40 @@ function AlternateOpenings({ clip }: { clip: Clip }) {
           {can("editor") && <Button size="sm" variant="ghost" onClick={() => use(a.start, a.end)}>Use</Button>}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** 0.7.50: the plan written before this clip was edited, and what the review changed. */
+function EditPlan({ clip }: { clip: Clip }) {
+  const [open, setOpen] = useState(false);
+  const plan = clip.shorts?.production_plan;
+  if (!plan) return null;
+  return (
+    <div className="mt-3 rounded-xl border border-border p-3 text-[12px]">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 text-left font-medium">
+        <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-semibold text-primary">Plan</span>
+        <span className="truncate">A {plan.kind} clip — {plan.promise}</span>
+        <ChevronDown className={clsx("ml-auto size-3.5 shrink-0 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="font-semibold">Beats</p>
+            <ul className="mt-1 space-y-0.5 text-muted">
+              {plan.beats.map((b, i) => <li key={i}><span className="font-medium text-text">{b.kind}</span> · {Math.max(0, b.at).toFixed(1)} s · {b.text}</li>)}
+            </ul>
+            {plan.risks.length > 0 && (<>
+              <p className="mt-2 font-semibold">Risks it found</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">{plan.risks.map((r) => <li key={r}>{r}</li>)}</ul>
+            </>)}
+          </div>
+          <div>
+            <p className="font-semibold">Review — what it improved before editing</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">{plan.review.map((r) => <li key={r}>{r}</li>)}</ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

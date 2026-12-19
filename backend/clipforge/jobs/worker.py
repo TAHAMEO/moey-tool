@@ -204,7 +204,14 @@ class Worker:
         beat.start()
         parallel = self.parallel_types()
         slots = get_settings().worker_parallel_jobs if parallel else 0
+        # 0.7.60: on a strong PC several Shorts render at once (each FFmpeg filter graph runs largely
+        # on one thread, so one render leaves cores idle); sized by media/machine.py, and a second
+        # render starts only while enough memory is free.
+        from ..media import machine
+
+        render_lanes = machine.profile().render_lanes if "media.render" in HANDLERS and "media" in self.queues else 1
         main: threading.Thread | None = None
+        renders: list[threading.Thread] = []
         side: list[threading.Thread] = []
         handled = 0
         idle_since = time.monotonic()
@@ -215,20 +222,30 @@ class Worker:
             while not self._stop.is_set():
                 self._maintenance()
                 side = [lane for lane in side if lane.is_alive()]
-                main_free = main is None or not main.is_alive()
+                renders = [lane for lane in renders if lane.is_alive()]
+                main_free = (main is None or not main.is_alive()) and not renders
+                # another render beside running renders (never beside other heavy work)
+                render_free = (not main_free and (main is None or not main.is_alive()) and len(renders) < render_lanes
+                               and machine.free_memory_gb() is not None
+                               and machine.free_memory_gb() >= machine.MEMORY_FOR_RENDER_GB * 2)
                 side_free = len(side) < slots
                 job = None
-                if (max_jobs is None or handled < max_jobs) and (main_free or side_free):
+                if (max_jobs is None or handled < max_jobs) and (main_free or render_free or side_free):
                     with session_scope() as db:
                         paused = control.is_paused(db)
-                    job = queue.claim(self.worker_id, self.queues, self.lease, paused=paused,
-                                      types=None if main_free else parallel,
-                                      exclude_types=None if side_free else parallel)
+                    if main_free:
+                        types = None
+                    else:
+                        types = (["media.render"] if render_free else []) + (parallel if side_free else [])
+                    job = queue.claim(self.worker_id, self.queues, self.lease, paused=paused, types=types,
+                                      exclude_types=None if side_free else parallel) if types is None or types else None
                 if job is not None:
                     handled += 1
                     lane = threading.Thread(target=self._run_lane, args=(job,), name=f"job:{job.type}", daemon=True)
                     if job.type in parallel:
                         side.append(lane)
+                    elif job.type == "media.render" and render_lanes > 1:
+                        renders.append(lane)
                     else:
                         main = lane
                     lane.start()
@@ -243,7 +260,7 @@ class Worker:
                 redis_client.wait_signal(channels, 2 if idle_exit_s else 5)
         finally:
             self._stop.set()
-            for lane in (main, *side):
+            for lane in (main, *renders, *side):
                 if lane is not None:
                     lane.join()  # as before: a worker told to stop finishes the jobs it runs
             self._done.set()
@@ -294,27 +311,47 @@ class Worker:
                         job.id, job.type)
         except Cancelled:
             queue.mark_cancelled(job.id, "Cancelled by user", worker_id=self.worker_id)
-        except PermanentError as exc:
-            queue.fail(job.id, {"message": exc.user_message, "code": exc.code, **exc.details}, retryable=False,
-                       label=exc.label, worker_id=self.worker_id)
-        except Exception as exc:
-            transient = _is_transient(exc)
-            log.exception("Job %s (%s) failed%s", job.id, job.type, " (transient)" if transient else "")
-            # A RetryableError's text is written for the owner ("No speech model is installed ... press Retry"):
-            # show it as it is. Anything else is unexpected, so its kind stays in front for the error report.
-            text = str(exc)[:800]
-            queue.fail(
-                job.id,
-                {"message": text if isinstance(exc, RetryableError) and text else f"{exc.__class__.__name__}: {text}",
-                 "code": "exception",
-                 "trace": traceback.format_exc(limit=6)[-3000:]},
-                retryable=transient,
-                worker_id=self.worker_id,
-            )
+        except Exception as exc:  # noqa: BLE001 - recorded as the job's failure (or its pause/cancel)
+            if not self._stopped_by_user(job, ctx, exc):
+                self._failed(job, exc)
         finally:
             with self._running_lock:
                 self._running.pop(job.id, None)
             log.info("Job %s (%s) finished in %.1fs", job.id, job.type, time.monotonic() - started)
+
+    def _stopped_by_user(self, job: Job, ctx: JobContext, exc: Exception) -> bool:
+        """A long step (download, encode) stopped because the owner paused or cancelled: its own error
+        ("download cancelled", ffmpeg killed) is not a failure."""
+        if ctx.flags.get("lost"):
+            return True
+        if ctx.flags.get("cancel"):
+            queue.mark_cancelled(job.id, "Cancelled by user", worker_id=self.worker_id)
+            return True
+        if ctx.flags.get("pause"):
+            log.info("Job %s (%s) paused mid-step (%s)", job.id, job.type, exc.__class__.__name__)
+            queue.mark_paused(job.id, worker_id=self.worker_id)
+            return True
+        return False
+
+    def _failed(self, job: Job, exc: Exception) -> None:
+        if isinstance(exc, PermanentError):
+            queue.fail(job.id, {"message": exc.user_message, "code": exc.code, **exc.details}, retryable=False,
+                       label=exc.label, worker_id=self.worker_id)
+            return
+        transient = _is_transient(exc)
+        log.error("Job %s (%s) failed%s", job.id, job.type, " (transient)" if transient else "", exc_info=exc)
+        # A RetryableError's text is written for the owner ("No speech model is installed ... press Retry"):
+        # show it as it is. Anything else is unexpected, so its kind stays in front for the error report.
+        text = str(exc)[:800]
+        trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__, limit=6))
+        queue.fail(
+            job.id,
+            {"message": text if isinstance(exc, RetryableError) and text else f"{exc.__class__.__name__}: {text}",
+             "code": "exception",
+             "trace": trace[-3000:]},
+            retryable=transient,
+            worker_id=self.worker_id,
+        )
 
 
 def run_worker(queues: list[str]) -> None:

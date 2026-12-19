@@ -144,11 +144,56 @@ def build_tracks(
             tracks.append(track)
             open_tracks.append(track)
 
+    tracks = stitch_tracks(tracks)
     surviving = [t for t in tracks if t.duration_s >= min_duration_s or len(t.observations) >= 3]
     surviving.sort(key=lambda t: t.mean_area * t.duration_s, reverse=True)
 
     log.debug("Built %d tracks from %d observations.", len(surviving), len(observations))
     return surviving
+
+
+#: CLIPFORGE 0.7.15: a track that ends and a track that starts up to this long after it are the same
+#: person when the jump between them is plausible. Detection drops for a second or two whenever a
+#: head turns or moves fast; without stitching, one person became four tracks and the crop followed
+#: only one of them (the face left the frame for seconds).
+STITCH_MAX_GAP_S = 2.5
+#: Plausible travel while unseen: this many face widths, plus this speed (source pixels per second).
+STITCH_FACE_WIDTHS = 1.5
+STITCH_SPEED_PX_S = 450.0
+
+
+def stitch_tracks(tracks: list[FaceTrack], *, max_gap_s: float = STITCH_MAX_GAP_S) -> list[FaceTrack]:
+    """Join track fragments of one person across short detection drop-outs (0.7.15)."""
+    ordered = sorted(tracks, key=lambda t: t.start_s)
+    joined: list[FaceTrack] = []
+    for track in ordered:
+        best, best_cost = None, None
+        first = track.observations[0]
+        for earlier in joined:
+            last = earlier.last
+            if last is None or last.t >= first.t:
+                continue
+            gap = first.t - last.t
+            if gap > max_gap_s:
+                continue
+            # Another person seen during the gap would make the link ambiguous: then don't join.
+            size_ratio = max(last.width, first.width) / max(1e-6, min(last.width, first.width))
+            if size_ratio > 1.6:
+                continue
+            distance = ((last.cx - first.cx) ** 2 + (last.cy - first.cy) ** 2) ** 0.5
+            allowed = max(last.width, first.width) * STITCH_FACE_WIDTHS + STITCH_SPEED_PX_S * gap
+            if distance > allowed:
+                continue
+            if any(o is not earlier and o.observations_between(last.t + 1e-6, first.t) for o in joined):
+                continue
+            cost = distance / allowed + gap / max_gap_s
+            if best_cost is None or cost < best_cost:
+                best, best_cost = earlier, cost
+        if best is not None:
+            best.observations.extend(track.observations)
+        else:
+            joined.append(track)
+    return joined
 
 
 def _match_score(track: FaceTrack, observation: FaceObservation) -> float:

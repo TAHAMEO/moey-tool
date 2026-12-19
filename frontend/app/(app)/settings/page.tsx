@@ -1,13 +1,12 @@
 "use client";
 
 import clsx from "clsx";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AccountsSection } from "@/components/settings/AccountsSection";
 import { AutomationSection, UISection } from "@/components/settings/AutomationSection";
-import { BrandSection, ClipsSection } from "@/components/settings/ClipsSection";
+import { BrandSection } from "@/components/settings/ClipsSection";
 import { DataSection } from "@/components/settings/DataSection";
-import { EditorialSection } from "@/components/settings/EditorialSection";
-import { VisualSection } from "@/components/settings/VisualSection";
 import { LibrarySection } from "@/components/settings/LibrarySection";
 import { LiveSection } from "@/components/settings/LiveSection";
 import { PublishingSection } from "@/components/settings/PublishingSection";
@@ -20,21 +19,17 @@ import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AllSettings } from "@/lib/types";
 
-const SECTIONS = [
-  { id: "publishing", label: "Publishing" },
-  { id: "connections", label: "Accounts" },
-  { id: "sources", label: "Sources" },
-  { id: "clips", label: "Clips & editing" },
-  { id: "editorial", label: "Editorial modes" },
-  { id: "visual", label: "Visual editing" },
-  { id: "brand", label: "Brand" },
-  { id: "live", label: "Live streams" },
-  { id: "library", label: "Media library" },
-  { id: "automation", label: "Automation & safety" },
-  { id: "security", label: "Account & security" },
-  { id: "data", label: "Your data" },
-  { id: "advanced", label: "Advanced" },
+/** 0.7.20: grouped, the video editing first; each section keeps its rarely-changed settings under "Advanced settings". */
+const GROUPS: { title: string; sections: { id: string; label: string }[] }[] = [
+  { title: "Publishing", sections: [
+    { id: "publishing", label: "Publishing" }, { id: "connections", label: "Accounts" }, { id: "brand", label: "Brand" }] },
+  { title: "Sources", sections: [
+    { id: "sources", label: "Sources" }, { id: "library", label: "Media library" }, { id: "live", label: "Live streams" }] },
+  { title: "Safety and data", sections: [
+    { id: "automation", label: "Automation and safety" }, { id: "security", label: "Account and security" },
+    { id: "data", label: "Your data" }, { id: "advanced", label: "Advanced" }] },
 ];
+const SECTIONS = GROUPS.flatMap((g) => g.sections);
 
 const PLATFORM_NAMES: Record<string, string> = { youtube: "YouTube", instagram: "Instagram", google_drive: "Google Drive" };
 
@@ -86,24 +81,36 @@ export default function SettingsPage() {
       <PageHeader title="Settings" description={editable ? "Changes save automatically." : "You can view settings; an admin can change them."} />
       <div className="lg:grid lg:grid-cols-[200px_1fr] lg:gap-10">
         <nav aria-label="Settings sections" className="sticky top-14 z-10 -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border bg-bg/85 px-4 py-2 backdrop-blur-lg sm:-mx-6 sm:px-6 lg:top-8 lg:mx-0 lg:mb-0 lg:block lg:self-start lg:space-y-0.5 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
-          {SECTIONS.map((s) => (
-            <a key={s.id} href={`#${s.id}`} onClick={() => setActive(s.id)}
-              className={clsx("block whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
-                active === s.id ? "bg-primary-soft text-primary" : "text-muted hover:bg-surface-2 hover:text-text")}>
-              {s.label}
-            </a>
+          {GROUPS.map((g) => (
+            <div key={g.title} className="contents lg:mb-3 lg:block">
+              <p className="hidden px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-faint lg:block">{g.title}</p>
+              {g.sections.filter((s) => s.id !== "security" || !me?.local).map((s) => (
+                <a key={s.id} href={`#${s.id}`} onClick={() => setActive(s.id)}
+                  className={clsx("block whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
+                    active === s.id ? "bg-primary-soft text-primary" : "text-muted hover:bg-surface-2 hover:text-text")}>
+                  {s.label}
+                </a>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="min-w-0 space-y-10">
+          <Link href="/editing" className="glass-card flex items-center justify-between gap-3 rounded-2xl border p-4 transition-colors hover:border-primary/40">
+            <span>
+              <span className="block text-[14px] font-semibold">Video editing has its own page now</span>
+              <span className="block text-[13px] text-muted">Editing style, captions, fonts, cuts, picture and sound, hooks: in the menu, above Schedule.</span>
+            </span>
+            <span className="text-[13px] font-medium text-primary">Open Video editing →</span>
+          </Link>
+          <GroupTitle>Publishing</GroupTitle>
           <PublishingSection {...props} />
           <AccountsSection />
-          <SourcesSection {...props} />
-          <ClipsSection {...props} />
-          <EditorialSection {...props} />
-          <VisualSection {...props} />
           <BrandSection {...props} />
-          <LiveSection />
+          <GroupTitle>Sources</GroupTitle>
+          <SourcesSection {...props} />
           <LibrarySection />
+          <LiveSection />
+          <GroupTitle>Safety and data</GroupTitle>
           <AutomationSection {...props} reload={reload} />
           {!me?.local && <SecuritySection />}
           <DataSection />
@@ -115,6 +122,10 @@ export default function SettingsPage() {
       </div>
     </div>
   );
+}
+
+function GroupTitle({ children }: { children: React.ReactNode }) {
+  return <h2 className="border-b border-border pb-2 pt-2 text-[12px] font-semibold uppercase tracking-wider text-faint first:pt-0">{children}</h2>;
 }
 
 type Diag = Record<string, { ok?: boolean; [key: string]: unknown }>;

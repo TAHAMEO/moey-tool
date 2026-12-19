@@ -23,6 +23,7 @@ import statistics
 from dataclasses import dataclass
 
 from .tracker import FaceTrack
+import itertools
 
 log = logging.getLogger(__name__)
 
@@ -121,12 +122,40 @@ def assign_speakers(
     if len(visible) == 1:
         return [SpeakerAssignment(shot_start_s, shot_end_s, visible[0])]
 
+    sequential = _sequential_assignments(visible, shot_start_s, shot_end_s)
+    if sequential:
+        return sequential
+
     if turns and speaker_map:
         assignments = _assignments_from_turns(visible, shot_start_s, shot_end_s, turns, speaker_map)
         if assignments:
             return assignments
 
     return [_assignment_from_mouth_activity(visible, shot_start_s, shot_end_s)]
+
+
+#: Tracks that overlap by less than this are "one after the other" (0.7.15).
+SEQUENTIAL_OVERLAP_S = 0.3
+
+
+def _sequential_assignments(visible: list[FaceTrack], shot_start_s: float, shot_end_s: float
+                            ) -> list[SpeakerAssignment]:
+    """CLIPFORGE 0.7.15: faces seen one after another in a shot (never together) each hold the
+    frame while they are on screen; the switch is half-way between them. Before, one of them was
+    chosen for the whole shot and the frame stayed where that face had been, even when the person
+    on screen was elsewhere."""
+    spans = sorted(((max(t.start_s, shot_start_s), min(t.end_s, shot_end_s), t) for t in visible),
+                   key=lambda s: s[0])
+    for (a0, a1, _), (b0, b1, _) in itertools.pairwise(spans):
+        if a1 - b0 > SEQUENTIAL_OVERLAP_S:
+            return []
+    assignments = []
+    for i, (a0, a1, track) in enumerate(spans):
+        start = shot_start_s if i == 0 else (spans[i - 1][1] + a0) / 2
+        end = shot_end_s if i == len(spans) - 1 else (a1 + spans[i + 1][0]) / 2
+        if end > start:
+            assignments.append(SpeakerAssignment(start, end, track))
+    return assignments
 
 
 def _assignments_from_turns(
