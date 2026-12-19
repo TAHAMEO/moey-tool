@@ -180,6 +180,11 @@ class ClipSettings(_Section):
     #: first; others are left as they are), and a picture enlarged for the Short is sharpened (media/finish.py).
     #: Off: as in 0.8.0.
     finish_picture: bool = True
+    #: Check every Short when it is made: a black or frozen picture, sound that drops out or clips, captions
+    #: under the apps' own buttons and text, a face cut by the edge of the picture. Captions are moved clear
+    #: of the buttons before the Short is encoded; for the rest the Short is made again with the fix, and the
+    #: better of the two kept (media/qc.py). Off: as in 0.8.0.
+    auto_qc: bool = True
     #: Encoding of Shorts on the processor: "best" (x264 medium, CRF 18: sharper, a little slower) or
     #: "balanced" (x264 faster, CRF 20, as before 0.7.0). The graphics card keeps its own settings.
     render_quality: Literal["best", "balanced"] = "best"

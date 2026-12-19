@@ -121,6 +121,11 @@ class EditPlan:
     #: Picture finishing (clips.finish_picture, media/finish.py): a dark clip brightened and a grainy one
     #: cleaned (each measured first), and an enlarged picture sharpened.
     finish_picture: bool = False
+    #: Automatic check (clips.auto_qc, media/qc.py): captions are kept inside the apps' safe area before the
+    #: Short is encoded; the rest is checked after it, by the render job.
+    auto_qc: bool = False
+    #: A lower true-peak ceiling (dBTP) than loudness.TRUE_PEAK: the automatic check's fix for a Short that clipped.
+    true_peak: float | None = None
     #: Framing for a source whose shape is far from the output's (clips.framing): "fill" crops to
     #: fill the frame, "fit" shows the whole frame over a blurred fill, "auto" gives square and
     #: close-up shots a wider (4:5) window over a blurred fill so the person is not over-zoomed.
@@ -760,7 +765,7 @@ def finish_audio(parts: list[str], plan: EditPlan, speech: str, *, music_index: 
     # loudnorm leaves the channel layout open; FFmpeg 6.0 (the Windows build) then can't pick one
     # for the AAC encoder when it re-initialises the graph mid-render ("Cannot select channel
     # layout … format_out"). Naming the output format makes every FFmpeg version agree.
-    parts.append(f"{speech}{loudness or loudnesslib.one_pass(plan.loudness_lufs)},aresample=48000,"
+    parts.append(f"{speech}{loudness or loudnesslib.one_pass(plan.loudness_lufs, plan.true_peak)},aresample=48000,"
                  f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[{label}]")
     return f"[{label}]"
 
@@ -924,6 +929,16 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                     overlay["seconds"], width=out_w, height=out_h,
                                     accent=plan.caption_accent or "#FFE500", y_ratio=overlay.get("y", 0.42),
                                     fade_in_ms=120)
+    captions_check = None
+    if ass_path is not None and plan.auto_qc and plan.aspect == "9:16":
+        # Kept clear of the apps' own buttons and text (media/qc.py), before the Short is encoded.
+        from . import qc as qclib
+
+        captions_check = qclib.fit_captions(ass_path, width=out_w, height=out_h, duration=plan.output_duration,
+                                            cancelled=cancelled)
+        for style, done in (captions_check.get("moved") or {}).items():
+            what = "On-screen text" if style.startswith(HOOK_STYLE) else "Captions"
+            plan.notes.append(f"{what} kept clear of the apps' buttons and text: {', '.join(done)}")
     if ass_path is not None:
         cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass_path, vcaptions.FONT_DIR)
     # The same frames vid.stab measured (stabilize.input_args), whether or not it is used.
@@ -1024,10 +1039,12 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                    duration_s=plan.output_duration, on_progress=on_progress, cancelled=cancelled,
                                    cwd=cwd)
 
+    used = path
     if stab is not None and stab.stabilized:
         # One crop: every window (and the split screen's two) kept clear of the edge vid.stab may leave.
         inset = stab.margin + stabilizelib.SAFETY_PX
         steady_path, stab.zoom = stabilizelib.inset_path(path, inset)
+        used = steady_path
         layout = plan.layout
         if split_layout(plan) is not None:
             plan.layout = stabilizelib.inset_layout(layout, path.source_width, path.source_height, inset)
@@ -1043,6 +1060,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             plan.notes.append("Stabilizing failed while rendering; the clip was rendered without it")
             path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript, look=look,
                                               info=info)
+            used = path
             encoder = encode(path, None)
     else:
         if stab is not None and stab.reason == "this FFmpeg lacks vid.stab":
@@ -1082,8 +1100,13 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                                   else "Processor (x264)"),
         "smooth_camera": bool(plan.smooth_camera and has_video and split_layout(plan) is None and any(
             not s.fit and _smooth_crop(plan, s, path, plan.interpolate) for s in path.segments)),
+        "captions_check": captions_check,
         "notes": plan.notes,
         "words": [{"text": w.text, "start": w.start, "end": w.end} for w in out_words],
+        # For the automatic check (media/qc.py), not stored: the crop path the Short was made with (inset when
+        # stabilized) and the one it was made from.
+        "_crop_path": used if has_video else None,
+        "_base_crop_path": path if has_video else None,
     }
 
 
@@ -1109,7 +1132,7 @@ def _measure_sound(mezzanine: Path, plan: EditPlan, pieces: list, *, cleaning, h
     if music:
         sources += ["-stream_loop", "-1", "-i", str(plan.music)]
         music_index = 2 if audio_index else 1
-    measuring = loudnesslib.first_pass(plan.loudness_lufs)
+    measuring = loudnesslib.first_pass(plan.loudness_lufs, plan.true_peak)
     voice, loudness = None, None
     report: dict = {"de_ess": False, "loudness": {"passes": 1}}
     started = time.perf_counter()
@@ -1135,11 +1158,11 @@ def _measure_sound(mezzanine: Path, plan: EditPlan, pieces: list, *, cleaning, h
             plan.notes.append("Measuring the loudness failed; it was set in one pass, as before")
             measured = None
         if measured is not None:
-            loudness = loudnesslib.second_pass(plan.loudness_lufs, measured)
+            loudness = loudnesslib.second_pass(plan.loudness_lufs, measured, plan.true_peak)
             report["loudness"] = {"passes": 2, "measured_lufs": round(measured["input_i"], 1),
                                   "measured_true_peak": round(measured["input_tp"], 1),
                                   "measured_range": round(measured["input_lra"], 1),
-                                  "mode": loudnesslib.mode(plan.loudness_lufs, measured)}
+                                  "mode": loudnesslib.mode(plan.loudness_lufs, measured, plan.true_peak)}
     report["measuring_s"] = round(time.perf_counter() - started, 2)
     return voice, loudness, report
 

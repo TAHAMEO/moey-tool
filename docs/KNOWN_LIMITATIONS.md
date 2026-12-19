@@ -166,6 +166,13 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   that needs it: about 5–6 s for a 10 s Short sharpened and brightened, 15 s with grain cleaned, measured on 4
   cores; measuring a very high-bitrate file (78 Mbit/s) took 11 s. An FFmpeg without one of the filters leaves
   that step out (both builds the app ships have them all).
+- **The automatic check (0.8.1) fixes by making the Short once more, and checks what it can measure.** The safe
+  area is one zone for organic posts on TikTok, Reels and Shorts; ads need more room at the bottom (up to 35%),
+  and the apps change their layouts. Clipping that is already in the video is reported, not repaired (repairing
+  AAC sound made it worse in our tests). A cut face is checked only when the clip's one read found faces (not for
+  a split screen), and from where the face finder saw them, so a face it missed is not checked. Black that is in
+  the video is cut only where no one speaks, and at most a quarter of the Short. Each Short is made again at most
+  once, which adds one more render when something is fixed; the watermark is not checked.
 - **Exact loudness (0.8.1) changes the level gently over most clips.** FFmpeg's loudness filter keeps one
   fixed gain only when the clip's peaks leave room for it (true peak under −1.5 dB after the gain); most
   clips we measured did not, and are set in its "dynamic" mode, which follows the level slowly. Every Short

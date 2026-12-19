@@ -30,28 +30,30 @@ class MeasureFailed(RuntimeError):
     """The sound could not be measured; it is normalised in one pass, as before."""
 
 
-def one_pass(target: float) -> str:
-    return f"loudnorm=I={target}:TP={TRUE_PEAK}:LRA={RANGE}"
+def one_pass(target: float, true_peak: float | None = None) -> str:
+    """``true_peak``: a lower ceiling than TRUE_PEAK (the automatic check's fix for a Short that clipped)."""
+    return f"loudnorm=I={target}:TP={TRUE_PEAK if true_peak is None else true_peak}:LRA={RANGE}"
 
 
-def first_pass(target: float) -> str:
+def first_pass(target: float, true_peak: float | None = None) -> str:
     """The measuring pass: loudnorm prints what it found (JSON) at the end."""
-    return f"{one_pass(target)}:print_format=json"
+    return f"{one_pass(target, true_peak)}:print_format=json"
 
 
-def second_pass(target: float, measured: dict) -> str:
+def second_pass(target: float, measured: dict, true_peak: float | None = None) -> str:
     """loudnorm with the measured values: one steady gain when the peaks allow it, else as one pass but
     knowing the whole clip."""
-    return (f"{one_pass(target)}:measured_I={measured['input_i']:.2f}:measured_TP={measured['input_tp']:.2f}:"
-            f"measured_LRA={measured['input_lra']:.2f}:measured_thresh={measured['input_thresh']:.2f}:"
-            f"offset={measured['target_offset']:.2f}:linear=true")
+    return (f"{one_pass(target, true_peak)}:measured_I={measured['input_i']:.2f}:"
+            f"measured_TP={measured['input_tp']:.2f}:measured_LRA={measured['input_lra']:.2f}:"
+            f"measured_thresh={measured['input_thresh']:.2f}:offset={measured['target_offset']:.2f}:linear=true")
 
 
-def mode(target: float, measured: dict) -> str:
+def mode(target: float, measured: dict, true_peak: float | None = None) -> str:
     """What loudnorm will do with these values: "linear" (one gain) when the loudest peak stays under the
     ceiling and the range under RANGE at that gain, "dynamic" otherwise."""
     peak_after = measured["input_tp"] + (target - measured["input_i"])
-    return "linear" if peak_after <= TRUE_PEAK and measured["input_lra"] <= RANGE else "dynamic"
+    ceiling = TRUE_PEAK if true_peak is None else true_peak
+    return "linear" if peak_after <= ceiling and measured["input_lra"] <= RANGE else "dynamic"
 
 
 def parse(stderr: str) -> dict | None:

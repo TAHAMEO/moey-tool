@@ -232,6 +232,48 @@ its grain survived).
   clip: brightened by more than 20 steps, sharpened, 4.0 s long). The render check: brightened 2.0×,
   sharpened, mean level 55 → 110, measured in 0.65 s.
 
+**Automatic check (D4).** Settings → Clips → "Check and fix every Short" (on). Each Short is checked for a black
+or frozen picture, silence, clipping, text under the apps' own buttons and captions, and a face cut by the edge of
+the picture; each problem is compared with the video at the same moments, fixed by making the Short again where it
+can be, and the second Short is kept only when its problems weigh less and its quality check passes.
+
+- *The safe area.* Published templates disagree: YouTube Shorts ads 288 px top / 192 right / 672 bottom / 48 left
+  of 1080×1920 ([adwave](https://adwave.com/tools/safe-zones)); TikTok about 108 top, 320 bottom, 120 right, 60
+  left ([reap](https://reap.video/blog/short-form-video-safe-zones)); Meta Reels ads 14% top, 35% bottom, 6% sides
+  ([billo](https://billo.app/blog/meta-ads-safe-zones)); organic posts about 20% at the bottom
+  ([adaptlypost](https://adaptlypost.com/blog/social-media-safe-zones-2026-complete-guide),
+  [inro](https://www.inro.social/tools/instagram-reels-safe-zone-checker)). The check uses one zone for organic
+  posts on all three apps: 220 top, 420 bottom, 60 left, 120 right (8 px of outline may reach into it).
+- *Where the 7 caption styles fall* (libass draws them on a grey canvas at half size, 4 times a second; 14.5 s of
+  captions): bold_pop reaches 1028 px across (11% of frames over the right line), karaoke_fill 932 (inside),
+  clean_lower 1018 and its bottom at 1728 (in the bottom zone in every frame; 48% over the right line), kinetic
+  1024 (18%), word_pop 992 (7%), highlight 1010 (14%), boxed 952 (inside). The text hook was inside in every style.
+  Drawing them takes 0.15–0.2 s.
+- *Real videos* (balanced quality, every new 0.8.1 step on, 9:16): a kitchen video with bold_pop: right +16 px in
+  4 of 37 frames → wrapped, inside after; no other problem (checked in 0.07 s, faces checked). A phone video with
+  clean_lower: right +50 and bottom +228 px in 32 of 32 frames → wrapped and moved up 236 px, inside after. A
+  concert video with kinetic: right +46 px in 5 of 36 frames → wrapped, inside after. No false problem on any of
+  them. The caption check took 0.23–0.28 s per Short.
+- *Deliberately broken clips* (`tests/test_qc.py`, real renders): 2 s of black in the video with no one speaking
+  → found as the video's, cut out, the Short made again 8.0 s long with no black and kept; a second loudness pass
+  broken to drop 1.5 s of sound → found at 2.0–3.5 s with the video having sound there, made again with the 0.8.0
+  sound, no silence left; a still picture in the video → reported as the video's, not "fixed", not blocking; a
+  framing that cut a face (62% in) → the window moved 44 px, made again, no face cut; clean_lower captions moved
+  inside the zone.
+- *Clipping in the video itself is reported, not repaired.* FFmpeg's `adeclip` was measured on English and Urdu
+  speech clipped by +3, +6 and +12 dB: measured against the unclipped speech (dB, higher is better), on raw sound it helps (English 38.9 → 48.9, 25.1 → 33.9, 12.9 →
+  19.8 dB), but on AAC sound, which is what phones record, it makes it worse (English 38.9 → 33.2, 25.1 → 23.6,
+  12.9 → 12.7; Urdu 50.8 → 43.4, 36.9 → 32.8, 19.6 → 18.9), and after AAC the flat tops that would show where
+  sound clipped are gone (a clean clip measured 0.00011 of samples flat, a clipped one 0.00020–0.00025). Clipping
+  the render makes (samples at full level in the Short) is fixed with a lower ceiling, -3 dBTP.
+- *Faces are checked from the clip's one read, not on the Short.* The face finder (BlazeFace, short range) found a
+  face cut by the edge only when 60% or more of it was in the picture, not at 50% or less, so a cut face cannot be
+  found reliably on the finished Short; the check uses the faces found in the video and the crop window the
+  render used (with its zooms).
+- `tests/test_qc.py`: 33 passed (5 of them real renders, 76 s). The render check: captions outside
+  {right 50, bottom 228} → wrapped and moved up 236 px, inside after (0.23 s); the broken clip: black found as the
+  video's, cut, 10.0 → 8.0 s, no black after (checked in 0.24 s, then 0.11 s).
+
 ## Small things that save time (2026-12-13, 0.8.0, part L)
 
 Measured on the same 4 vCPU build machine, no GPU: the web app built for production (`next build`, `next

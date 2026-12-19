@@ -35,6 +35,7 @@ from ..db.models import (
 from ..ingestion import acquire as acq
 from ..jobs.registry import Cancelled, JobContext, PermanentError, RetryableError, handler
 from ..media import analysis, colour, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
+from ..media import qc as qclib
 from ..services import app_settings
 from ..storage import asset_present, get_storage, space
 from ..vendor.autoclip import ffmpeg as vff
@@ -742,6 +743,16 @@ def analysis_window(start: float, end: float, timeline: list[dict] | None) -> tu
     return max(0.0, lo - ANALYSIS_MARGIN_S), hi + ANALYSIS_MARGIN_S
 
 
+def output_time(keep: list[tuple[float, float]], source_t: float) -> float:
+    """Where a moment of the video (its own seconds) is in the Short; 0 when the Short does not show it."""
+    offset = 0.0
+    for a, b in keep:
+        if a <= source_t <= b:
+            return offset + (source_t - a)
+        offset += b - a
+    return 0.0
+
+
 def clip_look(mezzanine: Path, plan, info, *, faces: bool, enabled: bool, cancelled=None, shake: bool = False):
     """One read of the clip for faces, shot changes and the cover (media/clipscan.py) — and its camera
     shake when ``shake`` — kept for its other shapes and re-renders; None (read the 0.7 way) when
@@ -867,7 +878,7 @@ def render_job(ctx: JobContext) -> dict:
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         plan.standard_colour, plan.stabilize = clips_cfg.standard_colour, clips_cfg.stabilize
         plan.clean_speech, plan.exact_loudness = clips_cfg.clean_speech, clips_cfg.exact_loudness
-        plan.finish_picture = clips_cfg.finish_picture
+        plan.finish_picture, plan.auto_qc = clips_cfg.finish_picture, clips_cfg.auto_qc
         if plan.clean_speech:  # the sound analysis's windows inside the clip (music, laughter, applause)
             events = analyses.get("audio_events")  # not a list: the analysis failed, so the clip keeps its sound
             plan.audio_events = ([e for e in events if isinstance(e, dict) and isinstance(e.get("t"), (int, float))
@@ -893,30 +904,37 @@ def render_job(ctx: JobContext) -> dict:
             if best_src_t is None:
                 best_src_t = thumbnails.best_frame_time(paths["mezzanine"], start, end, scene_cuts=scene_cuts,
                                                         info=info) if paths["has_video"] else start
-        out_t = 0.0
-        offset = 0.0
-        for a, b in plan.keep:
-            if a <= best_src_t <= b:
-                out_t = offset + (best_src_t - a)
-                break
-            offset += b - a
         existed = out_path.exists()
+
+        def make(edit, crop=None, target=out_path, aspect=aspect, look=look, cover_t=best_src_t):
+            """Render ``edit`` to ``target`` (the loop's ending and the quality check included)."""
+            made = render.render(paths["mezzanine"], edit, words, target, work, has_video=paths["has_video"],
+                                 has_audio=True, cancelled=ctx.stopping, still_at=output_time(edit.keep, cover_t),
+                                 still_path=work / f"{target.stem}_frame.jpg", look=look, info=info, crop_path=crop)
+            if look is not None:
+                made["one_look"] = look.summary()
+            if shorts_cfg.loop_seam and aspect == "9:16":
+                finish_loop(target, edit.output_duration, shorts_plan, has_audio=True)
+            return made, render.quality_check(target, expected_duration=edit.output_duration, aspect=aspect,
+                                              loudness_target=edit.loudness_lufs,
+                                              expected_fps=edit.fps if paths["has_video"] else None)
+
         try:
-            decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
-                                      has_audio=True, cancelled=ctx.stopping,
-                                      still_at=out_t, still_path=work / f"{slug}_frame.jpg", look=look, info=info)
+            decisions, qc = make(plan)
+            if plan.auto_qc:  # checked, and made again when that fixes something (media/qc.py)
+                ctx.progress(n / len(aspects), label="Rendering", stage="render",
+                             message=f"Checking clip {rank} ({aspect})")
+                plan, decisions, qc, _ = qclib.run(plan, decisions, qc, short=out_path, mezzanine=paths["mezzanine"],
+                                                   words=words, look=look, has_video=paths["has_video"], make=make,
+                                                   cancelled=ctx.stopping)
         except vff.Cancelled:  # Stop or Pause: this shape is rendered again when it carries on
             if not ctx.flags.get("lost"):
                 if not existed:
                     out_path.unlink(missing_ok=True)
-                shutil.rmtree(work / slug, ignore_errors=True)
+                for folder in (slug, f"{slug}.qc"):  # the second render's (media/qc.py) too
+                    shutil.rmtree(work / folder, ignore_errors=True)
             raise
-        if look is not None:
-            decisions["one_look"] = look.summary()
-        if shorts_cfg.loop_seam and aspect == "9:16":
-            finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)
-        qc = render.quality_check(out_path, expected_duration=plan.output_duration, aspect=aspect,
-                                  loudness_target=plan.loudness_lufs, expected_fps=plan.fps if paths["has_video"] else None)
+        out_t = output_time(plan.keep, best_src_t)
         if visual_plan is not None:
             decisions["visual"] = {"pacing": visual_plan.pacing, "notes": visual_plan.notes,
                                    "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}
@@ -966,13 +984,15 @@ def render_job(ctx: JobContext) -> dict:
             render_row = Render(clip_id=clip_id, aspect=aspect, status="done", video_asset_id=video_asset.id,
                                 srt_asset_id=srt_asset.id, vtt_asset_id=vtt_asset.id, thumbnail_asset_id=thumb_asset.id,
                                 captions_burned=decisions["captions_burned"],
-                                edit_decisions={k: v for k, v in decisions.items() if k != "still"},
+                                edit_decisions={k: v for k, v in decisions.items()
+                                                if k != "still" and not k.startswith("_")},
                                 quality_report=qc, subtitle_report=sub_report.to_dict())
             db.add(render_row)
             db.flush()
             results.append({"aspect": aspect, "render_id": str(render_row.id), "qc_passed": qc["passed"],
                             "review_words": len(sub_report.review_words)})
-        shutil.rmtree(work / slug, ignore_errors=True)
+        for folder in (slug, f"{slug}.qc"):
+            shutil.rmtree(work / folder, ignore_errors=True)
     with session_scope() as db:
         repoint_packages(db, clip_id)
         clip = db.get(Clip, clip_id)

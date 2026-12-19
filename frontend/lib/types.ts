@@ -425,7 +425,7 @@ export type ClipSettings = {
   min_silence_to_cut_s: number; remove_filler_words: boolean; cut_discourse_fillers?: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
-  prepare_mode: "smart" | "full"; smooth_camera: boolean; standard_colour?: boolean; stabilize?: boolean; clean_speech?: boolean; exact_loudness?: boolean; finish_picture?: boolean; render_quality: "best" | "balanced"; batched_speech: boolean; detect_language_once?: boolean; reuse_same_speech_model?: boolean; urdu_speech_model?: "standard" | "urdu-whisper-turbo"; smarter_clip_finder?: boolean; ai_review_candidates?: number;
+  prepare_mode: "smart" | "full"; smooth_camera: boolean; standard_colour?: boolean; stabilize?: boolean; clean_speech?: boolean; exact_loudness?: boolean; finish_picture?: boolean; auto_qc?: boolean; render_quality: "best" | "balanced"; batched_speech: boolean; detect_language_once?: boolean; reuse_same_speech_model?: boolean; urdu_speech_model?: "standard" | "urdu-whisper-turbo"; smarter_clip_finder?: boolean; ai_review_candidates?: number;
   speech_threads?: "auto" | number; lower_priority?: boolean; leave_one_core?: boolean; one_look?: boolean;
 };
 export type ShortsSettings = {

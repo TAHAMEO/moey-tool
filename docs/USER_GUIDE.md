@@ -530,6 +530,14 @@ Each one measures the clip first and does nothing to a clip that doesn't need it
   seconds per clip (longer for a very high-bitrate camera file); the finishing adds about 5 seconds to a
   10-second Short, 15 when grain is cleaned. The job's details say what was done (*Picture: brightened
   1.70x (it was dark)*).
+- **Check and fix every Short** (on) — every Short is checked when it is made for a black or frozen picture,
+  missing or clipped sound, captions or text under the apps' own buttons and captions, and a face cut by the edge
+  of the picture. Captions are moved inside the safe area before the Short is made; the rest is fixed by making
+  the Short again (black in the video with no one speaking is cut out, sound that dropped out or a picture that
+  went black is made the 0.8.0 way, a cut face is framed again), and the new Short is kept only when it is
+  better. The clip's quality checks show the result and the job's details say
+  what was found and done. A problem that is in the video itself (a still slide, a fade to black) is shown, not
+  "fixed".
 
 ### Stop, pause and change running work (0.8.0)
 

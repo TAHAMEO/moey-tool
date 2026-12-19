@@ -74,6 +74,7 @@ def main() -> int:
     failed += colour_check(work)
     failed += stabilize_check(work)
     failed += finishing_check(work)
+    failed += qc_check(work)
     print("live:", live_check(work, src))
     return 1 if failed or hardware_failed else 0
 
@@ -388,6 +389,60 @@ def finishing_check(work: Path) -> int:
     except Exception:  # noqa: BLE001 - report everything
         failed += 1
         print("finishing: FAILED")
+        traceback.print_exc(limit=3)
+    return failed
+
+
+def qc_check(work: Path) -> int:
+    """0.8.1 automatic check with the shipped FFmpeg, on a deliberately broken clip: two seconds of black in the
+    middle (no one speaks over it) and captions in a style that sits low, under the apps' own text. The captions
+    must be moved inside the safe area before encoding, and the black found as the video's, cut out, and the
+    Short made again without it. Returns the number of failures."""
+    from clipforge.media import ffmpeg_tools, qc, render
+
+    src = work / "qc_black.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=10", "-f", "lavfi",
+                    "-i", "sine=f=220:r=48000:d=10", "-vf", "drawbox=c=black:t=fill:enable='between(t,4,6)'",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                    str(src)], check=True)
+    words = []
+    for a, b in ((0.0, 4.0), (6.0, 10.0)):
+        t = a + 0.2
+        while t + 0.35 < b:
+            words.append({"text": "something", "start": round(t, 2), "end": round(t + 0.3, 2)})
+            t += 0.45
+    out = work / "qc_clip.mp4"
+
+    def make(edit, crop=None, target=out):
+        made = render.render(src, edit, words, target, work / "wq", has_video=True, has_audio=True, crop_path=crop)
+        return made, render.quality_check(target, expected_duration=edit.output_duration, aspect="9:16",
+                                          loudness_target=edit.loudness_lufs, expected_fps=edit.fps)
+
+    failed = 0
+    try:
+        plan = render.plan_edits(0.0, 10.0, [], words, remove_silences=False, aspect="9:16", burn_captions=True,
+                                 caption_style="clean_lower", fade_in=False)
+        plan.fade_out, plan.auto_qc = False, True
+        decisions, quality = make(plan)
+        captions = decisions["captions_check"] or {}
+        ok = bool(captions.get("checked") and captions.get("moved") and captions.get("after") == {})
+        print(f"qc captions: {'OK' if ok else 'FAILED'} outside {captions.get('outside')} -> moved "
+              f"{captions.get('moved')}, after {captions.get('after')} ({captions.get('seconds')} s)")
+        failed += 0 if ok else 1
+        new_plan, decisions, quality, _path = qc.run(plan, decisions, quality, short=out, mezzanine=src, words=words,
+                                                     look=None, has_video=True, make=make)
+        record = quality.get("auto_qc", {})
+        found = [(p["kind"], p["in_video"], p["fix"]) for p in record.get("problems", [])]
+        black = ffmpeg_tools.detect_black_and_freeze(out, new_plan.output_duration)["black_s"]
+        ok = (found == [("black", True, "cut")] and record.get("kept") == "new" and record.get("after") == []
+              and abs(new_plan.output_duration - 8.0) < 0.2 and black == 0)
+        print(f"qc broken clip: {'OK' if ok else 'FAILED'} found {found}, kept {record.get('kept')}, "
+              f"{plan.output_duration:.1f} -> {new_plan.output_duration:.1f} s, black after {black} s "
+              f"(checked in {record.get('seconds')} + {record.get('seconds_after')} s)")
+        failed += 0 if ok else 1
+    except Exception:  # noqa: BLE001 - report everything
+        failed += 1
+        print("qc: FAILED")
         traceback.print_exc(limit=3)
     return failed
 

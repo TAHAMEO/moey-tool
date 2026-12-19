@@ -326,14 +326,37 @@ def measure_loudness(path: Path) -> dict:
     return out
 
 
+def detected_intervals(stderr: str, duration_s: float) -> dict[str, list[list[float]]]:
+    """The black and frozen stretches blackdetect and freezedetect printed, [[start, end], ...] in seconds. A
+    freeze that lasts to the end of the file is printed without an end: it ends at ``duration_s``."""
+    black, frozen, start = [], [], None
+    for line in stderr.splitlines():
+        try:
+            if "black_start:" in line and "black_end:" in line:
+                black.append([float(line.split("black_start:")[1].split()[0]),
+                              float(line.split("black_end:")[1].split()[0])])
+            elif "freeze_start:" in line:
+                start = float(line.split("freeze_start:")[1].split()[0])
+            elif "freeze_end:" in line and start is not None:
+                frozen.append([start, float(line.split("freeze_end:")[1].split()[0])])
+                start = None
+        except (ValueError, IndexError):
+            continue
+    if start is not None and duration_s > start:
+        frozen.append([start, duration_s])
+    return {"black": [[round(a, 3), round(b, 3)] for a, b in black],
+            "frozen": [[round(a, 3), round(b, 3)] for a, b in frozen]}
+
+
 def detect_black_and_freeze(path: Path, duration_s: float) -> dict:
     proc = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-vf",
                            "blackdetect=d=0.5:pix_th=0.10,freezedetect=n=-60dB:d=2", "-an", "-f", "null", "-"],
                           check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
-    black = sum(float(part.split("black_duration:")[1].split()[0]) for part in proc.stderr.splitlines() if "black_duration:" in part)
-    freezes = sum(float(part.split("freeze_duration:")[1].split()[0]) for part in proc.stderr.splitlines() if "freeze_duration:" in part)
+    spans = detected_intervals(proc.stderr, duration_s)
+    black = sum(b - a for a, b in spans["black"])
+    freezes = sum(b - a for a, b in spans["frozen"])
     return {"black_s": round(black, 2), "frozen_s": round(freezes, 2),
-            "black_ratio": round(black / duration_s, 3) if duration_s else 0.0}
+            "black_ratio": round(black / duration_s, 3) if duration_s else 0.0, **spans}
 
 
 @lru_cache(maxsize=1)
