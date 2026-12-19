@@ -243,7 +243,9 @@ class FasterWhisperEngine(Engine):
 
                 model = FasterWhisperEngine._models[key] = WhisperModel(
                     model_ref, device=device_name, compute_type=compute,
-                    cpu_threads=settings.faster_whisper_cpu_threads)
+                    # 0.7.60: 0 = sized to this PC (machine.py: one thread per real core, one
+                    # fewer on a light PC so the desktop stays responsive)
+                    cpu_threads=settings.faster_whisper_cpu_threads or _speech_threads())
             return model
 
     def decode_options(self, language: str | None) -> dict:
@@ -479,3 +481,9 @@ def restore_punctuation(words: list[dict], *, long_pause: float = 0.6, short_pau
 
 def has_ffmpeg() -> bool:
     return shutil.which("ffmpeg") is not None
+
+
+def _speech_threads() -> int:
+    from . import machine
+
+    return machine.profile().speech_threads

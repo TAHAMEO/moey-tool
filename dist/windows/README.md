@@ -1,17 +1,74 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.7.0.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
+`ClipForge-Setup-0.7.50.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
 ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
 it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.7.0.exe.sha256`. The previous installer, `ClipForge-Setup-0.6.0.exe`, is
-  kept next to it (installing 0.7.0 over it keeps your videos and settings); older ones remain in the
-  git history.
+- SHA-256: see `ClipForge-Setup-0.7.50.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.40.exe`, `ClipForge-Setup-0.7.30.exe`, `ClipForge-Setup-0.7.20.exe`, `ClipForge-Setup-0.7.15.exe`,
+  `ClipForge-Setup-0.7.0.exe` and `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.50 over them keeps
+  your videos and settings); older ones remain in the git history.
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).
 
 ## Tested
+
+**0.7.50** was built with `installer/windows/build.sh 0.7.50` from commit 94e74c2 (SHA-256
+4696119ec99d7e70161840e13fd24ca958dff9b4a76c5e057789c06336bf4750). Plan, review, then edit (shown on each clip);
+colour grading (Auto correction measured per clip, looks, your .cube LUTs, sliders); the person cut out on every
+frame with mood backgrounds (blur, black-and-white world, dim, dreamy, warm, cool); stock B-roll from Pexels with
+your key; a better timeline (handles, sentence snap, zoom, words under the player, keys); About: how a Short is
+made, our promise, open-source credits. Checked end to end on this machine with the real app (API + worker): an
+uploaded video became 2 clips (both passed QC) with their plans, reviews and colour corrections, and one clip was
+made again from Adjust in another style. Backend suite: 660 passed, 6 skipped. **Not yet run on real Windows**:
+this build was not pushed.
+
+**0.7.40** was built with `installer/windows/build.sh 0.7.40` from commit f6c69e5 (SHA-256
+6859bed2393d7ddefb21e4257636b858474a2624ce1390130298ccda75e59287). Hook and re-hook text never on a face; clip
+length Auto (the whole engaging part, up to the platforms' Shorts limit) or ~20/30/45/60 s; a podcast camera
+(slow drift on the speaker) and focus moments (background blurs, speaker sharp); generated explainer cards
+(B-roll); Podcast Cinema style; a timeline on the video page (play the source, mark a stretch and clip it, or
+Auto); Adjust on a clip changes its style and add-ons only. Memory: all zooms of a clip in one filter (a podcast
+clip went from 13 GB to ~1-2 GB). Checked on the app packed in this installer (Linux): version 0.7.40, all pages
+open, the timeline plays the source and seeks, a stretch can be marked. Backend suite: 655 passed, 6 skipped; real-
+video rounds 14-16 (the last: 5/5 clips passed QC). **Not yet run on real Windows**: this build was not pushed.
+
+**0.7.30** was built with `installer/windows/build.sh 0.7.30` from commit 9c806ed (SHA-256
+4d011e88e7080150358e25a0b4af60f47fde8c734c71497802168599bf394f14). Pause, resume and cancel a video from its card
+in the chat (a pause stops the download or render at once; resume carries on); four more caption motions (Bounce,
+Typewriter, One word, Hollow fill) and three editing styles (Punch Word, Typewriter Story, Hollow Pop); a Sound
+section where every built-in sound can be played; words behind the speaker redrawn only where they appear; the
+About page tells the story of why CLIPFORGE exists. Checked on the app packed in this installer (Linux): version
+0.7.30, all pages open without an error, sounds play from Settings. Backend suite: 648 passed, 6 skipped; 15 rounds
+of real-video tests (the last: 6/6 clips passed QC). **Not yet run on real Windows**: this build was not pushed.
+
+**0.7.20** was built with `installer/windows/build.sh 0.7.20` from commit d582b99 (SHA-256
+df8573c80a869dc50399c1095b2fd41ae643a023784e59f53a86b24ce74ade4b). Video editing gets its own page (above
+Schedule): editing styles with Auto and your own style files, 20 caption fonts with glow / neon / lightning /
+glass effects, font motion (Apple smooth, Rise), words behind the speaker (placed where the head hides least,
+only the bottom of the letters tucked behind it), bottom blur and dark fade, sound effects (Kenney CC0, or
+your own), keyword icons (Noto Emoji), transitions, **Animations** that follow the words (counter, tick,
+cross, arrows, step badge, burst) and clips that **end when the moment is over**. New whole-app designs in
+Appearance (Glass, Studio, Minimal, macOS-style, Fluent, Terminal). Clips that fail to render show
+"Failed" with a Try again button instead of staying on "Rendering…". Checked on the app packed in this
+installer (Linux): version 0.7.20, the menu pages open, the Animations section shows and a change survives
+a reload. Backend suite: all passed except the 4 tests of "off by default" stages, which were updated for
+the new default-on moment step and then passed; 14 rounds of real-video tests (the last: 7/7 clips passed
+QC). **Not yet run on real Windows**: this build was not pushed.
+
+**0.7.15** was built with `installer/windows/build.sh 0.7.15` from commit 10cfe75 (SHA-256
+ea78cec0f56a0103b71a7b353bc61bf003402bd844b95247ac941f235215acb5). Better-made Shorts (see
+`docs/STYLE_GUIDE.md`): the "Signature" caption style (one line, the spoken word in yellow, at most one
+green word, never on a face, no "um"/"uh"), the speaker tracked and framed closer, subtitles already in the
+video framed out, pauses and "um"s cut on the waveform, an evened-out and cleaned-up voice at −14 LUFS
+(AAC 320 kbps), light sharpening of the enlarged picture, a progress bar, and the founders titled
+"Founder" on About. New switches in Settings → Clips (*Progress bar*, *Sharpen enlarged picture*,
+*Clean up the voice*, *Sharper Shorts from 1440p and 4K videos*, and others). Checked on the app packed
+in this installer (Linux): version 0.7.15 and "Founder, CLIPFORGE" on About, "Co-founder" nowhere, all 13
+menu pages open without an error, the new switches show with their defaults and a change survives a
+reload. Backend suite: 616 passed, 6 skipped; 8 rounds of real-video tests (15/15 clips passed QC in the
+last). **Not yet run on real Windows**: the *Windows installer* workflow runs on GitHub after a push,
+and this build was not pushed.
 
 **0.7.0** was built with `installer/windows/build.sh 0.7.0` from commit 7e71579 (SHA-256
 c7a00dc36c53f9640c9cac5e03a23742d46509dc94b6dc95c7eee9c00745473c). Sharper and faster Shorts, nothing

@@ -7,6 +7,7 @@ disable a safety control.
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -114,14 +115,139 @@ class ClipSettings(_Section):
     default_count: int = Field(5, ge=1, le=30)
     min_seconds: float = Field(15, ge=3, le=180)
     max_seconds: float = Field(59, ge=5, le=900)
+    # 0.7.40: "auto" = each clip is the whole engaging part, however long (up to the platforms' Shorts
+    # limit); a number = clips of about that many seconds; "custom" = min_seconds .. max_seconds.
+    length_mode: Literal["auto", "20", "30", "45", "60", "custom"] = "auto"
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
-    caption_style: CaptionStyleName = "bold_pop"
+    #: 0.7.15: "signature" is the house style (docs/STYLE_GUIDE.md); a saved choice is kept.
+    caption_style: CaptionStyleName = "signature"
+    #: 0.7.20: the editing style (clipforge/styles.py): "auto" picks one per clip; a preset key
+    #: ("signature", "bold_creator", "high_energy", "clean_podcast", "apple_glow", "lightning_neon")
+    #: or "custom:<id>" for an uploaded one.
+    edit_style: str = Field("auto", max_length=80)
+    #: 0.7.20: the owner's own caption look over the style ("style" / "" = the style decides).
+    caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
+                               "word_pop", "highlight", "smooth", "rise", "bounce", "typewriter", "one_word",
+                               "hollow"] = "style"
+    caption_font: str = Field("", max_length=40)
+    caption_text_color: str = Field("", max_length=7)
+    caption_highlight_color: str = Field("", max_length=7)
+    caption_keyword_color: str = Field("", max_length=7)
+    caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning", "glass"] = "style"
+    caption_size: Literal["style", "small", "medium", "large"] = "style"
+    caption_case: Literal["style", "upper", "sentence"] = "style"
+    #: 0.7.20: a light contrast and colour lift on every Short (off: the source's own colours).
+    color_boost: bool = False
+    #: 0.7.20: sound effects (media/sfx.py): "auto" follows the editing style and the video,
+    #: "transitions" only a whoosh on transitions, "off" none; and their level.
+    sound_effects: Literal["auto", "full", "soft", "transitions", "off"] = "auto"
+    sfx_volume_db: float = Field(-16.0, ge=-30, le=-6)
+    #: 0.7.20: transitions where a clip skips content: "auto" (the editing style's), "off", or one kind.
+    transitions: Literal["auto", "off", "flash", "dip", "blur"] = "auto"
+    #: 0.7.20: keyword icons (media/icons.py): "auto" (the editing style's), "on" or "off".
+    keyword_icons: Literal["auto", "on", "off"] = "auto"
+    # 0.7.20: 2D animations that follow the dialogue (counters, ticks/crosses, arrows, step badges, bursts)
+    animations: Literal["auto", "more", "off"] = "auto"
+    animation_kinds: list[Literal["counter", "check", "cross", "arrow_up", "arrow_down", "step", "burst"]] = Field(
+        default_factory=lambda: ["counter", "check", "cross", "arrow_up", "arrow_down", "step", "burst"])
+    #: 0.7.20: big key words behind the speaker, and a soft blur rising from the bottom of the frame:
+    #: "auto" (the editing style's), "on" or "off".
+    text_behind: Literal["auto", "on", "off"] = "auto"
+    #: the words' colour: "auto" (white on a dark background, near-black on a light one) or #RRGGBB
+    behind_text_color: str = Field("auto", max_length=7)
+    bottom_blur: Literal["auto", "on", "off"] = "auto"
+    bottom_fade: Literal["auto", "on", "off"] = "auto"
+    # 0.7.40: the camera. "podcast": it drifts slowly in on the speaker during each shot (and resets on
+    # cuts); "still": it holds; "auto": the editing style decides. Focus: the background blurs (the
+    # speaker stays sharp) on the strongest lines, a couple per clip.
+    camera_moves: Literal["auto", "podcast", "still"] = "auto"
+    # 0.7.50: colour. Correction (Auto: exposure, levels, white balance, shadows of badly lit scenes,
+    # saturation — only what the clip needs), a creative look ("auto": the editing style's) or your own
+    # .cube LUT from the media library, and sliders on top (-1..1, 0 = untouched).
+    color_correct: bool = True
+    color_look: Literal["auto", "none", "cinematic", "warm", "cool", "moody", "vivid", "film", "bw", "vintage"] = "auto"
+    color_look_strength: float = Field(0.6, ge=0, le=1)
+    color_lut: str = Field("", max_length=64)          # a library item id (kind "lut"); overrides the look
+    color_exposure: float = Field(0.0, ge=-1, le=1)
+    color_contrast: float = Field(0.0, ge=-1, le=1)
+    color_saturation: float = Field(0.0, ge=-1, le=1)
+    color_temperature: float = Field(0.0, ge=-1, le=1)
+    color_tint: float = Field(0.0, ge=-1, le=1)
+    auto_sharpen: bool = True                          # a soft picture is gently sharpened
+    # 0.7.40: generated explainer cards (cut-aways: the frame blurred, a big icon of the concept, the word)
+    explainer_cards: Literal["auto", "on", "off"] = "auto"
+    focus_blur: Literal["auto", "on", "off"] = "auto"
+    # 0.7.50: what the background does then ("auto": blur, or the world turns grey on an emotional
+    # story) and when (the strongest moments, or the whole clip)
+    focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] = "auto"
+    focus_span: Literal["moments", "whole"] = "moments"
+    #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
+    custom_styles: list[dict] = Field(default_factory=list, max_length=30)
+
+    @field_validator("caption_font")
+    @classmethod
+    def _font(cls, value: str) -> str:
+        from ..vendor.autoclip.captions import FONTS
+
+        if value and value not in FONTS:
+            raise ValueError(f"caption_font must be one of {', '.join(FONTS)} (or empty for the style's font)")
+        return value
+
+    @field_validator("caption_text_color", "caption_highlight_color", "caption_keyword_color")
+    @classmethod
+    def _colour(cls, value: str) -> str:
+        if value and not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+            raise ValueError("colours are written like #FFE500 (or empty for the style's colour)")
+        return value.upper()
+
+    @field_validator("behind_text_color")
+    @classmethod
+    def _behind_colour(cls, value: str) -> str:
+        if value in ("", "auto"):
+            return "auto"
+        if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+            raise ValueError("the colour is \"auto\" or written like #FFFFFF")
+        return value.upper()
+
+    @field_validator("custom_styles")
+    @classmethod
+    def _styles(cls, value: list[dict]) -> list[dict]:
+        from ..styles import StyleSpec, slug
+
+        out, seen = [], set()
+        for raw in value:
+            spec = StyleSpec(**raw)
+            spec.id = spec.id or slug(spec.name)
+            if spec.id in seen:
+                raise ValueError(f"two styles share the id {spec.id!r}")
+            seen.add(spec.id)
+            out.append(spec.model_dump(exclude_none=True))
+        return out
+    #: 0.7.15: move a caption line off the speaker's face (below the chin, or above the head).
+    caption_face_aware: bool = True
+    #: 0.7.15: when the source already has subtitles in the picture, frame the Short above them.
+    hide_source_subtitles: bool = True
+    #: 0.7.60: an audio interview published as text cards (black screen, the words written on it) is
+    #: made as an audiogram: a waveform and CLIPFORGE's large captions, not the small cards shrunk.
+    text_card_audiogram: bool = True
+    #: 0.7.15: bring a small, far-away speaker closer (head and shoulders), within sharpness limits.
+    close_framing: bool = True
+    #: 0.7.15: a gentle compressor before loudness normalisation (single-pass loudnorm alone left
+    #: speech 2-3 LU under the -14 LUFS target, held back by its peaks).
+    voice_leveling: bool = True
+    #: 0.7.15: light sharpening after a crop is enlarged (a 9:16 crop of a landscape video is 1.8x).
+    sharpen_upscale: bool = True
+    #: 0.7.15: cut rumble and gently reduce steady background noise in the voice.
+    voice_cleanup: bool = True
+    #: 0.7.15: a thin bar along the top that fills as the clip plays (motion graphic).
+    progress_bar: bool = True
     burn_captions: bool = True
     languages: list[str] = Field(default_factory=lambda: ["en"])
     remove_silences: bool = True
-    min_silence_to_cut_s: float = Field(0.7, ge=0.2, le=5)
+    #: 0.7.15: 0.5 s (was 0.7) - short-form pacing; each side keeps 0.15 s, so a natural breath stays.
+    min_silence_to_cut_s: float = Field(0.5, ge=0.2, le=5)
     #: Cut single hesitation words ("um", "uh", Hindi/Urdu equivalents) found by speech recognition.
-    remove_filler_words: bool = False
+    remove_filler_words: bool = True  # 0.7.15: on by default
     punch_in_zoom: bool = True
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)
@@ -147,6 +273,9 @@ class ClipSettings(_Section):
     #: frame rate, up to 1080p) instead of re-encoding it — much faster and sharper Shorts; "full" always
     #: re-encodes, as before 0.7.0 (media/smart_source.py).
     prepare_mode: Literal["smart", "full"] = "smart"
+    #: 0.7.15: the edit copy's short side at most this; 1440 keeps more of a 1440p/4K source's
+    #: detail (sharper Shorts) at the cost of a slower preparation and render.
+    edit_copy_max: Literal[1080, 1440] = 1080
     #: Move the 9:16 camera by fractions of a pixel, so slow pans glide instead of stepping (media/smooth_camera.py).
     smooth_camera: bool = True
     #: Encoding of Shorts on the processor: "best" (x264 medium, CRF 18: sharper, a little slower) or
@@ -177,6 +306,7 @@ class ShortsSettings(_Section):
     prefer_max_s: float = Field(30, ge=10, le=90)
     max_s: float = Field(58, ge=15, le=180)
     min_s: float = Field(12, ge=3, le=60)
+    complete_moments: bool = True      # 0.7.20: end after the payoff (reaction, landing, answer), not mid-moment
     # P1 — retention inside the clip
     rehook: bool = False               # pattern interrupt (zoom + text) where a thought resolves, 20-25 s
     rehook_from_s: float = Field(15, ge=5, le=60)
@@ -237,6 +367,9 @@ class VisualSettings(_Section):
     #: Eased push-in on the hook, punch-in on the payoff/reaction, one emphasis punch-in.
     motion_effects: bool = False
     motion_intensity: Literal["subtle", "normal", "strong"] = "subtle"
+    # 0.7.40: the camera between effects: "drift" eases slowly in on the speaker during each shot
+    # (podcast camera); "still" holds.
+    camera_drift: bool = False
     #: A visual change every 2.5-5 s where the content calls for it (tighter framing cuts in).
     pacing: bool = False
     #: Two people on screen together -> one above the other in 9:16.
@@ -247,6 +380,9 @@ class VisualSettings(_Section):
     broll_min_match: float = Field(0.65, ge=0.2, le=0.95)
     #: Suggest B-roll prompts for lines that would benefit from a visual nobody supplied.
     broll_prompts: bool = True
+    # 0.7.50: B-roll from Pexels' free stock videos for what is said (needs your free Pexels API key,
+    # saved encrypted under Settings → Video editing; downloaded once into a cache)
+    broll_stock: bool = False
 
 
 class AutomationSettings(_Section):
@@ -369,3 +505,22 @@ def update_section(db: Session, name: str, patch: dict[str, Any], *, user_id: uu
     audit(db, "settings.update", user_id=user_id, target_type="settings", target_id=name, details=changed, ip=ip)
     db.flush()
     return validated
+
+
+#: The longest Short the platforms take as one (YouTube Shorts: up to 3 minutes; Instagram Reels: 90 s).
+SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok": 179.0, "pinterest": 60.0}
+
+
+def length_request(clips: ClipSettings, platforms: list[str] | None = None, *, min_s: float | None = None,
+                   max_s: float | None = None) -> dict:
+    """0.7.40: the clip-length part of a project's request. Asked lengths (from the chat) win."""
+    if min_s or max_s:
+        return {"min_seconds": min_s or clips.min_seconds, "max_seconds": max_s or clips.max_seconds, "length_mode": "custom"}
+    mode = clips.length_mode
+    if mode == "auto":
+        limit = min((SHORTS_LIMIT_S.get(p, 179.0) for p in (platforms or ["youtube"])), default=179.0)
+        return {"min_seconds": 20.0, "max_seconds": limit, "length_mode": "auto"}
+    if mode == "custom":
+        return {"min_seconds": clips.min_seconds, "max_seconds": clips.max_seconds, "length_mode": "custom"}
+    n = float(mode)
+    return {"min_seconds": max(10.0, n - 8), "max_seconds": n + 6, "target_seconds": n, "length_mode": mode}

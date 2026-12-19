@@ -112,7 +112,7 @@ def _emotional(text: str) -> bool:
 
 # ------------------------------------------------------------------ planning
 def plan(inputs: MotionInputs, *, intensity: str = "subtle", pacing: bool = True,
-         role_effects: bool = True) -> tuple[list[MotionEffect], dict]:
+         role_effects: bool = True, drift: bool = False) -> tuple[list[MotionEffect], dict]:
     """Effects in time order and a pacing report."""
     push, punch, pace_scale = INTENSITY.get(intensity, INTENSITY["subtle"])
     dur = inputs.duration
@@ -173,8 +173,34 @@ def plan(inputs: MotionInputs, *, intensity: str = "subtle", pacing: bool = True
     report: dict = {}
     if pacing:
         report = _pace(inputs, effects, add, pace_scale, cuts)
+    if drift:
+        report["drifts"] = _drift(inputs, effects, taken, cuts, push, focus)
     effects.sort(key=lambda e: e.start)
     return effects, report
+
+
+def _drift(inputs: MotionInputs, effects: list[MotionEffect], taken: list[tuple[float, float]], cuts: list[float],
+           push: float, focus) -> int:
+    """0.7.40 ("podcast" camera): the camera is never quite still. Every stretch of a shot left without
+    an effect (3 s or more) drifts slowly in on the speaker, about half the hook's push, eased; it
+    resets on the next cut, like a podcast camera operator easing in during an answer."""
+    dur = inputs.duration
+    points = sorted({0.0, dur, *cuts, *(t for a, b in taken for t in (a, b))})
+    added = 0
+    scale = round(1 + (push - 1) * 0.7, 4)
+    for a, b in itertools.pairwise(points):
+        a, b = a + 0.05, b - 0.02
+        # a drift may run right up to the cut that ends the one before (the cut is the change)
+        if b - a < 3.0 or any(x < b and a < y for x, y in taken):
+            continue
+        release = _release(b, cuts, dur, b - a)
+        effects.append(MotionEffect(kind="push_in", start=round(a, 3), end=round(b, 3), scale=scale,
+                                    attack_s=round(max(0.0, b - a - release), 3), release_s=release,
+                                    focus_y=round(focus(a, b), 3),
+                                    reason=f"camera: slow drift in on the speaker over {b - a:.1f}s"))
+        taken.append((a, b))
+        added += 1
+    return added
 
 
 def _changes(inputs: MotionInputs, effects: list[MotionEffect], cuts: list[float]) -> list[float]:
@@ -262,6 +288,42 @@ def perspective_filter(e: MotionEffect, *, fps: float, offset_s: float = 0.0, in
     right, bottom = f"({left}+W/{z})", f"({top}+H/{z})"
     corners = {"x0": left, "y0": top, "x1": right, "y1": top, "x2": left, "y2": bottom, "x3": right, "y3": bottom}
     return "perspective=" + ":".join(f"{k}='{v}'" for k, v in corners.items()) + f":interpolation={interpolation}:eval=frame"
+
+
+def combined_perspective(effects: list[MotionEffect], *, fps: float, interpolation: str = "cubic") -> str | None:
+    """0.7.40: every zoom of a clip in ONE ``perspective`` filter: the zoom and its focus point are
+    piecewise expressions of the time (effects never overlap), and the filter runs only while one
+    is on (``enable``). The earlier version laid a zoomed copy over the edit for each effect
+    (split + trim + overlay): with many effects (the podcast camera drifts through every shot) the
+    overlays held frames back and one 100 s clip took 13 GB of memory."""
+    if not effects:
+        return None
+    t = f"(in/{float(fps):.4f})"
+    zoom = "+".join(f"{e.scale - 1:.4f}*{_rise_fall(e, t)}*between({t},{e.start:.3f},{e.end:.3f})" for e in effects)
+    z = f"(1+{zoom})"
+    on = "+".join(f"between({t},{e.start:.3f},{e.end:.3f})" for e in effects)
+
+    def focus(attr: str) -> str:
+        return "(" + "+".join(f"{getattr(e, attr):.3f}*between({t},{e.start:.3f},{e.end:.3f})" for e in effects) + \
+            f"+0.5*(1-min(1,{on})))"
+
+    left, top = f"(W-W/{z})*{focus('focus_x')}", f"(H-H/{z})*{focus('focus_y')}"
+    right, bottom = f"({left}+W/{z})", f"({top}+H/{z})"
+    corners = {"x0": left, "y0": top, "x1": right, "y1": top, "x2": left, "y2": bottom, "x3": right, "y3": bottom}
+    enable = "+".join(f"between(t,{e.start:.3f},{e.end:.3f})" for e in effects)
+    return ("perspective=" + ":".join(f"{k}='{v}'" for k, v in corners.items())
+            + f":interpolation={interpolation}:eval=frame:enable='{enable}'")
+
+
+def _rise_fall(e: MotionEffect, t: str) -> str:
+    a, b = e.start, e.end
+    if e.attack_s > 0:
+        p_in = f"clip(({t}-{a:.3f})/{e.attack_s:.3f},0,1)"
+        rise = _ease(p_in) if e.kind == "push_in" else f"(1-(1-{p_in})*(1-{p_in}))"
+    else:
+        rise = "1"
+    fall = _ease(f"clip(({b:.3f}-{t})/{e.release_s:.3f},0,1)") if e.release_s > 0 else "1"
+    return f"({rise}*{fall})"
 
 
 def sample_zoom(e: MotionEffect, t: float) -> float:

@@ -127,6 +127,36 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **0.7.15 production fixes have limits.** *Hide subtitles that are already in the video* finds
+  centred subtitles in the lower part of the picture. A "text on black" interview card (the spoken
+  words shown in the middle of a still card) is recognised and CLIPFORGE's captions are left out, but
+  the card is shown whole, so its text stays as small as in the source; slides and other text in the
+  middle of a moving picture are not recognised, so CLIPFORGE's captions then repeat them: turn
+  *Burn captions into the video* off for such videos. *Frame far-away speakers closer* enlarges at
+  most 1.43x (the picture would get soft beyond that), so a speaker who sits very far away is shown
+  from the waist up rather than head and shoulders; it works on one tracked speaker, not on wide
+  shots of several people. A square video is widened to 4:5 over a blurred fill only when its
+  speaker is large; a small speaker is cropped to 9:16 instead. An "um" that runs straight into the
+  next word is kept rather than cut (cutting it would clip the word); with *Remove filler words* on,
+  it is still left out of the captions. Pauses shorter than *Shorten pauses longer than* (0.5 s by
+  default) are kept: a fast speaker may have few pauses to remove. *Sharpen enlarged picture* cannot
+  bring back detail that is not in the source: a 1080p landscape video still gives a softer 9:16
+  Short than a 4K one, and the edit copy is at most 1080 on the short side, so a 4K source is also
+  enlarged after cropping. *Motion effects* with *Pacing* add about 30 % to the render time.
+  *Clean up the voice* reduces steady noise (hiss, hum, air conditioning), not music or other voices.
+
+- **0.7.20 styles and on-screen text have limits.** *Auto* picks a style from simple signals (speech
+  speed and energy, words about money or tech, a funny moment); it can pick a calmer or livelier style
+  than you would, and you can always choose one yourself. On-screen text is found when it stays put
+  through the clip (a name strip, a title); text that moves or changes (a scrolling ticker, a slide
+  show) is not, and a caption may still cover it. Designs and Looks (Customize theme) change the app's design
+  through its shared parts (sidebar, cards, buttons, fields, headings); a few small elements keep
+  their original shape. A clip whose render failed now says so with the reason and a *Try again*
+  button; the cause itself (memory, a damaged source) still has to be fixed or retried. The macOS-style
+  and Windows 11 designs imitate those systems' look with CLIPFORGE's own logo (no company logos are
+  used). Transitions only appear where a clip skips content, so a clip cut from one continuous
+  stretch of speech has none.
+
 - **0.7.0 speed-ups apply only when they are safe.** *Keep the original picture* only works for H.264
   videos up to 1080p with a steady frame rate (most YouTube and phone videos); HEVC, VP9, AV1, 4K,
   10-bit and variable-frame-rate videos are encoded as before. *Smooth camera* applies to single-crop

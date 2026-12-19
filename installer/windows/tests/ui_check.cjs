@@ -214,7 +214,9 @@ async function check(name, fn) {
   });
 
   await check("Settings: the graphics-card switch says what makes the Shorts", async () => {
-    await page.goto(base + "/settings", { waitUntil: "networkidle" });
+    // 0.7.20 moved it to Video Editing → "Icons, transitions and picture" → Advanced settings
+    await page.goto(base + "/editing", { waitUntil: "networkidle" });
+    await page.locator("#picture summary").first().click();
     await page.getByText("Use the graphics card").first().waitFor();
     const note = page.getByText(/^Now used — making Shorts:/).first();
     await note.waitFor();

@@ -82,6 +82,8 @@ class BrollSuggestion(BaseModel):
 class VisualPlan(BaseModel):
     motion: list[MotionEffect] = Field(default_factory=list)
     layout: SplitLayout | None = None
+    #: 0.7.60: a facecam laid over another video (reaction layout): keep the frame whole
+    picture_in_picture: bool = False
     broll: list[BrollPlacement] = Field(default_factory=list)
     broll_suggestions: list[BrollSuggestion] = Field(default_factory=list)
     #: pacing analysis: target interval and the longest stretch without a visual change, before/after

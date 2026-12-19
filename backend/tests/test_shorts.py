@@ -150,7 +150,8 @@ def test_everything_is_off_by_default_and_changes_nothing():
         cfg = app_settings.get_section(db, "shorts")
     assert not (cfg.hook_scorer or cfg.hook_reconstruct or cfg.hook_gate or cfg.loop_seam or cfg.tension_first)
     words = words_for(WEAK)
-    out = shorts_stage(words, {}, 0.0, 20.0, has_video=False, scores={}, cfg=cfg)
+    assert cfg.complete_moments  # 0.7.20: on by default (tested in test_v0720); off here
+    out = shorts_stage(words, {}, 0.0, 20.0, has_video=False, scores={}, cfg=cfg.model_copy(update={"complete_moments": False}))
     assert (out["start"], out["end"], out["plan_options"], out["record"]) == (0.0, 20.0, {}, {})
 
 

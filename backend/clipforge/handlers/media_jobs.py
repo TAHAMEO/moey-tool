@@ -32,7 +32,7 @@ from ..db.models import (
 )
 from ..ingestion import acquire as acq
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
-from ..media import analysis, ffmpeg_tools, render, speech, subtitles, thumbnails, transcription
+from ..media import analysis, ffmpeg_tools, machine, render, speech, subtitles, thumbnails, transcription
 from ..services import app_settings
 from ..storage import asset_present, get_storage
 
@@ -95,6 +95,7 @@ def download_job(ctx: JobContext) -> dict:
     settings = get_settings()
     work = settings.work_dir / "download" / str(source_id)
     shutil.rmtree(work, ignore_errors=True)
+    _need_disk(work, 2.0, "downloading the video")
     ctx.progress(0.02, label="Downloading video", stage="acquire")
     try:
         result = public_download.download(
@@ -150,6 +151,7 @@ def prepare_job(ctx: JobContext) -> dict:
         original_id = original.id
     ctx.progress(0.05, label="Checking media", stage="prepare")
     src = _local(original_key)
+    _need_disk(get_settings().work_dir, src.stat().st_size / machine.GB * 1.5 + 1.0, "preparing the video")
     try:
         info = ffmpeg_tools.probe(src)
         ffmpeg_tools.validate_source(info)
@@ -169,7 +171,9 @@ def prepare_job(ctx: JobContext) -> dict:
     mez_info, prepared_by = _prepare_copy(ctx, src, info, mez_path, proxy_path, asr_path), "copy"
     if mez_info is None:  # the classic way: re-encode the edit copy, then proxy and speech audio from it
         prepared_by = "encode"
-        mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.cancelled,
+        with session_scope() as db:
+            max_short = app_settings.get_section(db, "clips").edit_copy_max
+        mez_info = ffmpeg_tools.make_mezzanine(src, mez_path, info, cancelled=ctx.cancelled, max_short=max_short,
                                                on_progress=lambda f: ctx.progress(0.1 + 0.6 * f))
         if mez_info.has_video and proxy_path:
             ffmpeg_tools.make_proxy(mez_path, proxy_path, mez_info.duration_s, cancelled=ctx.cancelled)
@@ -213,10 +217,10 @@ def _prepare_copy(ctx: JobContext, src: Path, info, mez_path: Path, proxy_path: 
     from ..media import smart_source
 
     with session_scope() as db:
-        mode = app_settings.get_section(db, "clips").prepare_mode
-    if mode != "smart":
+        clips_cfg = app_settings.get_section(db, "clips")
+    if clips_cfg.prepare_mode != "smart":
         return None
-    check = smart_source.can_copy(src, info)
+    check = smart_source.can_copy(src, info, max_short=clips_cfg.edit_copy_max)
     if not check.ok:
         ctx.event(f"Preparing with a fresh encode: {check.reason}", stage="prepare")
         return None
@@ -432,13 +436,98 @@ def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
     return speech.normalize_language(detected)
 
 
+def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str | None, list[str], str | None]:
+    """0.7.50: the clip's colour grade: correction measured on its own frames, the look (the owner's
+    LUT, the chosen look, or the style's), the owner's sliders, a gentle sharpen if it is soft."""
+    from ..media import grading
+
+    if not paths.get("has_video"):
+        return None, [], None
+    try:
+        stats = grading.analyze(Path(paths["mezzanine"]), start, end) if (clips_cfg.color_correct or clips_cfg.auto_sharpen) else None
+    except Exception as exc:  # noqa: BLE001 - grading is polish; never fail a render for it
+        log.warning("Colour analysis failed: %s", exc)
+        stats = None
+    lut = None
+    if clips_cfg.color_lut:
+        with session_scope() as db:
+            item = db.get(LibraryItem, uuid.UUID(clips_cfg.color_lut)) if _is_uuid(clips_cfg.color_lut) else None
+            if item is not None and item.kind == "lut" and item.asset_id:
+                lut = _local(db.get(MediaAsset, item.asset_id).storage_key)
+    name = (spec.look if clips_cfg.color_look == "auto" else clips_cfg.color_look) or None
+    grade = grading.combine(
+        grading.correction(stats) if clips_cfg.color_correct else grading.Grade(),
+        grading.look(None if name == "none" else name, clips_cfg.color_look_strength, lut=lut),
+        grading.manual(clips_cfg.color_exposure, clips_cfg.color_contrast, clips_cfg.color_saturation,
+                       clips_cfg.color_temperature, clips_cfg.color_tint),
+        grading.sharpen_if_soft(stats) if clips_cfg.auto_sharpen else grading.Grade())
+    return grade.chain(), grade.reasons, (str(lut) if lut is not None else None)
+
+
+def _power_words(words: list[dict], start: float, end: float) -> dict:
+    from ..shorts import captions as scaptions
+
+    text = " ".join(w["text"] for w in words if w["end"] > start and w["start"] < end)
+    return scaptions.power_scores(text, idf=scaptions.source_idf(words)) if text else {}
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+        return True
+    except ValueError:
+        return False
+
+
 def load_analysis(source_id: uuid.UUID) -> dict:
     with session_scope() as db:
         return {a.kind: a.data for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
 
 
+def _need_disk(path: Path, need_gb: float, what: str) -> None:
+    try:
+        machine.check_disk(path, need_gb, what=what)
+    except machine.NotEnoughDisk as exc:
+        raise PermanentError(str(exc), code="disk_full", label="Disk full") from exc
+
+
+def _throttled(report, *, every_s: float = 1.5, step: float = 0.01):
+    """0.7.60: a progress callback that writes at most every ``every_s`` seconds (or on a jump of
+    ``step``), so the time bar follows a render without a database write per FFmpeg line."""
+    import time as _time
+
+    last = {"t": 0.0, "f": -1.0}
+
+    def call(fraction: float) -> None:
+        now = _time.monotonic()
+        if fraction >= 0.999 or (now - last["t"] >= every_s and fraction - last["f"] >= step / 4) or fraction - last["f"] >= step * 5:
+            last["t"], last["f"] = now, fraction
+            report(fraction)
+
+    return call
+
+
 @handler("media.render", queue="media")
 def render_job(ctx: JobContext) -> dict:
+    """0.7.20: a render that fails marks its clip "failed" with the reason, so the app shows it
+    (with Re-render) instead of "Rendering…" for ever; a new attempt puts it back to "selected"."""
+    clip_id = uuid.UUID(ctx.payload["clip_id"])
+    with session_scope() as db:
+        clip = db.get(Clip, clip_id)
+        if clip is not None and clip.status == "failed":
+            clip.status = "selected"
+    try:
+        return _render_job(ctx)
+    except Exception as exc:
+        with session_scope() as db:
+            clip = db.get(Clip, clip_id)
+            if clip is not None and clip.status != "rendered":
+                clip.status = "failed"
+                clip.shorts = {**(clip.shorts or {}), "render_error": str(exc)[:500]}
+        raise
+
+
+def _render_job(ctx: JobContext) -> dict:
     clip_id = uuid.UUID(ctx.payload["clip_id"])
     options = ctx.payload.get("options", {})
     with session_scope() as db:
@@ -449,8 +538,24 @@ def render_job(ctx: JobContext) -> dict:
         start, end, rank, hook = clip.start_s, clip.end_s, clip.rank, clip.hook
         # CLIPFORGE 2.0: an editorial timeline (segments in play order) decides the cut.
         timeline = (clip.editorial or {}).get("segments") or None
+        clip_text, clip_mode = clip.transcript_text or clip.hook or "", (clip.editorial or {}).get("mode") or "standard"
         clips_cfg = app_settings.get_section(db, "clips")
+        # 0.7.40: this clip's own adjustments (Adjust on the clip) over the project's settings
+        adjust = dict((clip.features or {}).get("adjust") or {})
+        adjust.update(options.get("adjust") or {})
+        overrides = {k: v for k, v in adjust.items() if k != "edit_style" and k in type(clips_cfg).model_fields}
+        if overrides:
+            clips_cfg = clips_cfg.model_copy(update=overrides)
         shorts_cfg = app_settings.get_section(db, "shorts")
+        # 0.7.40: the length the project asked for (Auto: as long as the engaging part, up to the
+        # platforms' limit; a number: about that long) steers where the clip ends.
+        req = project.request or {}
+        if req.get("length_mode") == "auto" and req.get("max_seconds"):
+            top = float(req["max_seconds"])
+            shorts_cfg = shorts_cfg.model_copy(update={"prefer_max_s": top, "max_s": max(shorts_cfg.max_s, top)})
+        elif req.get("target_seconds") and req.get("length_mode") not in (None, "custom"):
+            shorts_cfg = shorts_cfg.model_copy(update={"prefer_max_s": float(req["target_seconds"]),
+                                                       "max_s": float(req.get("max_seconds") or shorts_cfg.max_s)})
         platforms = project.request.get("platforms") or app_settings.get_section(db, "publishing").platforms
         ab_arm = None
         if _ab_applies(shorts_cfg):
@@ -475,14 +580,32 @@ def render_job(ctx: JobContext) -> dict:
         visual_cfg = app_settings.get_section(db, "visual")
         visual_request = dict(project.request.get("visual") or {})
         broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
+        stock_key = None
+        if visual_cfg.broll_stock:
+            from ..api.routes.settings import stock_key as _stock_key
+
+            stock_key = _stock_key(db)
+            visual_cfg = visual_cfg.model_copy(update={"broll": True})
         if clips_cfg.use_licensed_music:
             item = db.execute(select(LibraryItem).where(LibraryItem.kind == "music", LibraryItem.rights_confirmed.is_(True))
                               .order_by(LibraryItem.created_at.desc())).scalars().first()
             if item is not None and item.asset_id:
                 library["music_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
+        # 0.7.20: the owner's own sound effects (media library, kind "sfx", rights confirmed)
+        sfx_items = [(str(_local(db.get(MediaAsset, i.asset_id).storage_key)), i.title or "", list(i.tags or []))
+                     for i in db.execute(select(LibraryItem).where(LibraryItem.kind == "sfx",
+                                                                   LibraryItem.rights_confirmed.is_(True))
+                                         .order_by(LibraryItem.created_at.desc())).scalars() if i.asset_id]
         options = {**library, **options}
     paths = _source_paths(source_id)
     words = load_words(source_id)
+    if stock_key and paths["has_video"]:
+        # 0.7.50: stock B-roll from Pexels for what this clip says (downloaded once, kept in a cache)
+        from ..visual import stock
+
+        ctx.progress(0.02, label="Finding B-roll", stage="broll", message="Searching Pexels for B-roll")
+        said = " ".join(w["text"] for w in words if start <= w["start"] < end)
+        broll_library = [*broll_library, *stock.fetch_for_clip(said, stock_key, get_settings().data_dir / "cache" / "pexels")]
     analyses = load_analysis(source_id)
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
@@ -498,24 +621,79 @@ def render_job(ctx: JobContext) -> dict:
         # caption, but must not move them (no reconstruction, alternate openings or loop trims).
         shorts_cfg = shorts_cfg.model_copy(update={"hook_reconstruct": False, "alternate_hooks": False,
                                                    "alternate_hooks_apply": False, "loop_seam": False,
-                                                   "adaptive_length": False, "tension_first": False})
+                                                   "adaptive_length": False, "tension_first": False,
+                                                   "complete_moments": False})
     shorts_plan = shorts_stage(words, analyses, start, end, has_video=paths["has_video"], scores=scores, cfg=shorts_cfg,
                                platforms=list(platforms), ab_arm=ab_arm, learned_band=learned_band)
     start, end = shorts_plan["start"], shorts_plan["end"]
+    # 0.7.20: the editing style (look, motion, pacing, progress bar), chosen or picked by Auto.
+    from .. import styles as edit_styles
+
+    style = edit_styles.resolve(options.get("edit_style") or adjust.get("edit_style") or project.request.get("edit_style")
+                                or clips_cfg.edit_style,
+                                clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
+                                mode=clip_mode,
+                                speakers=len({w.get("speaker") for w in words
+                                              if w.get("speaker") is not None and start <= w["start"] < end}) or 1,
+                                video=edit_styles.video_pick(
+                                    " ".join(w["text"] for w in words), duration_s=(words[-1]["end"] if words else 60.0),
+                                    speakers=len({w.get("speaker") for w in words if w.get("speaker") is not None}) or 1))
+    owner_look = {"font": clips_cfg.caption_font, "text_color": clips_cfg.caption_text_color,
+                  "highlight_color": clips_cfg.caption_highlight_color, "keyword_color": clips_cfg.caption_keyword_color,
+                  "effect": clips_cfg.caption_effect, "size": clips_cfg.caption_size, "case": clips_cfg.caption_case}
+    caption_look = edit_styles.merge_look(style.look, owner_look)
+    spec = style.spec
+    if spec.motion is not None or spec.pacing is not None:
+        visual_cfg = visual_cfg.model_copy(update={
+            **({"motion_effects": spec.motion != "off"} if spec.motion is not None else {}),
+            **({"motion_intensity": spec.motion} if spec.motion not in (None, "off") else {}),
+            **({"pacing": spec.pacing} if spec.pacing is not None else {})})
+    # 0.7.50: plan the edit, review the plan, then edit by it (where the owner left the choice on Auto)
+    from ..shorts import production_plan as pplan
+
+    ctx.progress(0.01, label="Planning the edit", stage="plan", message=f"Planning clip {rank}: beats, risks, edit")
+    edit_plan = pplan.review(pplan.make(
+        words, start, end, events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [],
+        style=style.key, style_spec=spec, cuts=len([c for c in scene_cuts if start < c < end]),
+        power=_power_words(words, start, end)))
+    ctx.event(f"Clip {rank} plan reviewed: " + "; ".join(edit_plan.review)[:400], stage="plan")
+    shorts_plan["record"]["production_plan"] = edit_plan.to_dict()
+    decided = edit_plan.decisions
+    # 0.7.60: the review found a weak opening (the middle of a sentence, an answer without its question)
+    # and a full sentence a little later: the clip starts there (never on a hand-edited timeline, and
+    # not when the hook stage already rebuilt the opening)
+    if (decided.get("start_at") is not None and not timeline and not shorts_plan["record"].get("hook")
+            and abs(float(decided["start_at"]) - start) > 0.05 and 0.0 <= float(decided["start_at"]) < end - 12.0):
+        start = float(decided["start_at"])
+    drift = clips_cfg.camera_moves == "podcast" or (clips_cfg.camera_moves == "auto" and
+                                                     (spec.camera == "drift" or decided.get("camera") == "drift"))
+    if (decided.get("text_hook") and not shorts_plan["plan_options"].get("hook_text") and shorts_cfg.text_hook
+            and paths["has_video"]):
+        from ..shorts import hook as shook
+
+        text_hook = shook.make_text_hook(words, start, end)
+        if text_hook:
+            shorts_plan["plan_options"].update(hook_text=text_hook, hook_text_s=shorts_cfg.text_hook_seconds, fade_in=False)
+    visual_cfg = visual_cfg.model_copy(update={"camera_drift": drift})
+    style_caption = (clips_cfg.caption_animation if clips_cfg.caption_animation != "style" else spec.caption_style)
     results = []
     for n, aspect in enumerate(aspects):
         if aspect in done:
             continue
         ctx.check()
         ctx.progress(n / len(aspects), label="Rendering", stage="render", message=f"Rendering clip {rank} ({aspect})")
+        # 0.7.60: room first — a render that starts without memory or disk fails half-way
+        _need_disk(settings.work_dir, 1.0, "rendering the Short")
+        if not machine.wait_for_memory(cancelled=ctx.cancelled):
+            ctx.event("Little free memory: rendering anyway (close other programs if this PC slows down)", stage="render")
         plan_options = dict(
             remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
             min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
             remove_hesitations=options.get("remove_filler_words", clips_cfg.remove_filler_words),
             caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
-            or project.request.get("caption_style") or clips_cfg.caption_style,
+            or project.request.get("caption_style") or style_caption or clips_cfg.caption_style,
             burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
-            punch_in=clips_cfg.punch_in_zoom, loudness_lufs=clips_cfg.loudness_lufs,
+            punch_in=clips_cfg.punch_in_zoom if spec.punch_in is None else spec.punch_in, loudness_lufs=clips_cfg.loudness_lufs,
             music=options.get("music_path"), music_db=clips_cfg.music_volume_db,
             watermark=options.get("watermark_path"), watermark_position=brand.watermark_position,
             caption_accent=brand.accent_color, wav=asr_wav, min_piece_s=clips_cfg.min_piece_s, fps=fps,
@@ -526,6 +704,41 @@ def render_job(ctx: JobContext) -> dict:
         else:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
+        plan.caption_face_aware = clips_cfg.caption_face_aware
+        plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
+        plan.text_card_audiogram = clips_cfg.text_card_audiogram
+        plan.close_framing = clips_cfg.close_framing
+        plan.voice_leveling = clips_cfg.voice_leveling
+        plan.sharpen_upscale = clips_cfg.sharpen_upscale
+        plan.voice_cleanup = clips_cfg.voice_cleanup
+        plan.progress_bar = clips_cfg.progress_bar if spec.progress_bar is None else spec.progress_bar and clips_cfg.progress_bar
+        plan.caption_look, plan.edit_style = caption_look, style.key
+        plan.transition = (spec.transition or "none") if clips_cfg.transitions == "auto" else (
+            "none" if clips_cfg.transitions == "off" else clips_cfg.transitions)
+        from ..media import sfx as sfx_mod
+
+        plan.sfx_level = {"off": "none", "transitions": "transitions", "soft": "soft", "full": "full"}.get(
+            clips_cfg.sound_effects, spec.sfx or ("transitions" if spec.transition_sound else "none"))
+        plan.sfx_db = clips_cfg.sfx_volume_db
+        plan.keyword_icons = clips_cfg.keyword_icons == "on" or (clips_cfg.keyword_icons == "auto" and bool(spec.icons))
+        plan.focus_blur = clips_cfg.focus_blur == "on" or (clips_cfg.focus_blur == "auto" and
+                                                           bool(spec.focus_blur or decided.get("focus_moments")))
+        plan.focus_look = (clips_cfg.focus_look if clips_cfg.focus_look != "auto"
+                           else decided.get("focus_look", "blur"))
+        plan.focus_span = clips_cfg.focus_span
+        plan.explainer_cards = clips_cfg.explainer_cards == "on" or (clips_cfg.explainer_cards == "auto" and
+                                                                     bool(spec.cards or decided.get("explainer_cards")))
+        plan.animations = clips_cfg.animations if clips_cfg.animations != "auto" or decided.get("animations", True) else "off"
+        plan.animation_kinds = list(clips_cfg.animation_kinds)
+        plan.text_behind = clips_cfg.text_behind == "on" or (clips_cfg.text_behind == "auto" and bool(spec.text_behind))
+        plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))
+        plan.behind_color = clips_cfg.behind_text_color
+        plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
+        plan.sfx_library = sfx_mod.library_sounds(sfx_items)
+        plan.color_boost = clips_cfg.color_boost
+        plan.grade_chain, plan.grade_reasons, plan.grade_lut = _grade(clips_cfg, spec, paths, start, end)
+        plan.notes.append(f"editing style: {style.reason}")
+        plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
         if shorts_cfg.rehook:
@@ -546,13 +759,17 @@ def render_job(ctx: JobContext) -> dict:
                 out_t = offset + (best_src_t - a)
                 break
             offset += b - a
+        # 0.7.60: the plan, grade, thumbnail moment and visual plan above are about a tenth of the job
+        ctx.progress((n + 0.1) / len(aspects))
         decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
                                   has_audio=True, cancelled=ctx.cancelled,
+                                  on_progress=_throttled(lambda f, n=n: ctx.progress((n + 0.1 + 0.82 * f) / len(aspects))),
                                   still_at=out_t, still_path=work / f"{slug}_frame.jpg")
         if shorts_cfg.loop_seam and aspect == "9:16":
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)
         qc = render.quality_check(out_path, expected_duration=plan.output_duration, aspect=aspect,
-                                  loudness_target=plan.loudness_lufs, expected_fps=plan.fps if paths["has_video"] else None)
+                                  loudness_target=plan.loudness_lufs, expected_fps=plan.fps if paths["has_video"] else None,
+                                  dark_by_design=plan.source_shows_words or plan.audiogram)
         if visual_plan is not None:
             decisions["visual"] = {"pacing": visual_plan.pacing, "notes": visual_plan.notes,
                                    "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}
@@ -610,6 +827,14 @@ def render_job(ctx: JobContext) -> dict:
         repoint_packages(db, clip_id)
         clip = db.get(Clip, clip_id)
         clip.status = "rendered"
+        if (clip.features or {}).get("manual"):
+            from ..services import clip_edits
+
+            try:  # 0.7.40: a clip marked on the timeline gets its titles and packages now
+                db.flush()
+                clip_edits.package_new_clip(db, clip)
+            except Exception as exc:  # noqa: BLE001 - the clip is made; packaging can be redone
+                log.warning("Packaging the hand-marked clip failed: %s", exc)
         if shorts_plan["record"]:
             record = shorts_plan["record"]
             clip.shorts = {**(clip.shorts or {}), **record}
@@ -772,6 +997,20 @@ def shorts_stage(words: list[dict], analyses: dict, start: float, end: float, *,
         out["record"]["loop"] = plan.to_dict()
         if cfg.loop_seam:
             out["plan_options"]["fade_out"] = False  # a loop must not end in black
+    if getattr(cfg, "complete_moments", True):
+        from ..shorts import payoff as spayoff
+
+        scenes = analyses.get("scenes") if isinstance(analyses.get("scenes"), list) else []
+        events = analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else []
+        visual = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
+        source_end = max((w["end"] for w in words), default=None)
+        if scenes:
+            source_end = max(source_end or 0.0, max(float(s.get("end", 0.0)) for s in scenes))
+        moment = spayoff.complete(words, out["start"], out["end"], scenes=scenes, events=events, visual=visual,
+                                  max_s=max(cfg.max_s, max_s), source_end=source_end)
+        if moment.end > out["end"]:
+            out["end"] = moment.end
+            out["record"]["moment"] = moment.to_dict()
     span_text = " ".join(w["text"] for w in words if w["end"] > out["start"] + 1e-6 and w["start"] < out["end"] - 1e-6)
     if cfg.kinetic_captions and span_text:
         from ..shorts import captions as scaptions

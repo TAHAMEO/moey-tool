@@ -85,7 +85,8 @@ def sample_faces(video: Path, keep: list[tuple[float, float]], *, fps: float = 1
 
 def detect(visual: list[dict], keep: list[tuple[float, float]], src_w: int, src_h: int, *,
            min_coverage: float = 0.6, min_separation: float = 0.25, min_area: float = 0.004,
-           min_samples: int = 4) -> tuple[SplitLayout | None, str]:
+           min_samples: int = 4, max_height_gap: float = 0.2,
+           max_spread: float = 0.06) -> tuple[SplitLayout | None, str]:
     """(layout or None, why)."""
     samples = [v for v in visual if any(a <= v.get("t", -1) <= b for a, b in keep)]
     if len(samples) < min_samples:
@@ -104,10 +105,137 @@ def detect(visual: list[dict], keep: list[tuple[float, float]], src_w: int, src_
     separation = right["cx"] - left["cx"]
     if separation < min_separation:
         return None, f"the two people are only {separation:.0%} of the width apart (one crop holds both)"
-    if min(left["area"], right["area"]) / max(left["area"], right["area"]) < 0.2:
-        return None, "one face is much smaller than the other (likely background)"
+    if min(left["area"], right["area"]) / max(left["area"], right["area"]) < 0.3:
+        return None, "one face is much smaller than the other (background, or a reaction cam over a video)"
+    # 0.7.60: a reaction video (a facecam laid over the video it reacts to) is ONE picture, not two
+    # people side by side: stacking a crop of each made two unrelated scenes. Two seated people sit
+    # at about the same height, away from the corners, and stay put; a facecam sits in a corner and
+    # the faces in the video under it come and go.
+    if abs(left["cy"] - right["cy"]) > max_height_gap:
+        return None, "the two faces are at different heights (a picture-in-picture or reaction layout)"
+    for side in (left, right):
+        if (side["cx"] < 0.22 or side["cx"] > 0.78) and (side["cy"] < 0.3 or side["cy"] > 0.7):
+            return None, "a face sits in a corner of the frame (a reaction cam over a video): kept as one picture"
+    for n in (0, 1):
+        spread = max(statistics.median(abs(p[n][k] - med[k]) for p in pairs)
+                     for med, k in (((left, right)[n], "cx"), ((left, right)[n], "cy")))
+        if spread > max_spread:
+            return None, "one of the faces keeps moving or changing (not two seated people): kept as one picture"
     layout = SplitLayout(top=_box(left["cx"], left["cy"], left["area"], src_w, src_h),
                          bottom=_box(right["cx"], right["cy"], right["area"], src_w, src_h),
                          coverage=round(coverage, 3),
                          reason=f"two people on screen in {coverage:.0%} of the clip, {separation:.0%} of the width apart")
     return layout, layout.reason
+
+
+def picture_in_picture(visual: list[dict], keep: list[tuple[float, float]], *, min_share: float = 0.5) -> bool:
+    """A small face that stays in one corner of the frame while other faces show elsewhere: a
+    reaction cam laid over a video (0.7.60)."""
+    samples = [v for v in visual if any(a <= v.get("t", -1) <= b for a, b in keep)]
+    if len(samples) < 4:
+        return False
+    corners = []
+    for v in samples:
+        faces = v.get("faces") or []
+        corner = [f for f in faces if (f["cx"] < 0.25 or f["cx"] > 0.75) and (f["cy"] < 0.32 or f["cy"] > 0.68)]
+        if corner and len(faces) >= 2:
+            corners.append(min(corner, key=lambda f: f["area"]))
+    if len(corners) < min_share * len(samples):
+        return False
+    cx = statistics.median(f["cx"] for f in corners)
+    cy = statistics.median(f["cy"] for f in corners)
+    steady = sum(abs(f["cx"] - cx) < 0.06 and abs(f["cy"] - cy) < 0.08 for f in corners)
+    return steady >= 0.8 * len(corners)
+
+
+def _key_frames(video: Path, start_s: float, end_s: float, *, width: int, most: int) -> list[np.ndarray]:
+    """Only the keyframes of a stretch (decoding them alone is a small fraction of decoding it all)."""
+    import subprocess
+
+    from ..media import ffmpeg_tools
+
+    info = ffmpeg_tools.probe(video)
+    if not info.width or not info.height:
+        return []
+    height = int(round(info.height * width / info.width / 2) * 2)
+    proc = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-skip_frame", "nokey",
+                           "-ss", f"{start_s:.3f}", "-t", f"{max(0.5, end_s - start_s):.3f}", "-i", str(video),
+                           "-vf", f"scale={width}:{height}", "-fps_mode", "passthrough", "-frames:v", str(most),
+                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=300, check=False)
+    size = width * height * 3
+    raw = proc.stdout
+    return [np.frombuffer(raw[i:i + size], np.uint8).reshape(height, width, 3)
+            for i in range(0, len(raw) - size + 1, size)]
+
+
+def inset_box(video: Path, start_s: float, end_s: float, *, samples: int = 16, width: int = 640) -> tuple | None:
+    """0.7.60: a picture-in-picture inset (a reaction facecam) found from its frame, not its face: a
+    rectangle in a corner whose straight edges stay in place in nearly every frame while the picture
+    around it changes. ``(x, y, w, h)`` as shares of the frame, or None. Faces in a small facecam are
+    often too small for the face detector; its border is not."""
+    import cv2
+
+    frames = _key_frames(video, start_s, end_s, width=width, most=samples * 2)
+    if len(frames) > samples:
+        frames = frames[::max(1, len(frames) // samples)][:samples]
+    if len(frames) < 6:
+        return None
+    grays = [cv2.cvtColor(f, cv2.COLOR_RGB2GRAY) for f in frames]
+    h, w = grays[0].shape
+    edges = np.mean([cv2.Canny(g, 20, 60) > 0 for g in grays], axis=0)
+    steady = edges >= 0.75
+    # the picture must change around the inset (a still image or a locked-off camera has steady
+    # edges everywhere; nothing there says "inset")
+    change = np.mean([np.abs(grays[i].astype(np.int16) - grays[i - 1].astype(np.int16)) > 18
+                      for i in range(1, len(grays))], axis=0)
+
+    def runs(line: np.ndarray) -> list[tuple[int, int]]:
+        out: list[list[int]] = []
+        start = None
+        for i, v in enumerate(list(line) + [False]):
+            if v and start is None:
+                start = i
+            elif not v and start is not None:
+                if out and start - out[-1][1] <= max(4, w // 40):  # bridge small breaks in a border
+                    out[-1][1] = i
+                else:
+                    out.append([start, i])
+                start = None
+        return [(a, b) for a, b in out]
+
+    best = None
+    for right in (True, False):
+        for bottom in (True, False):
+            for y in range(h // 4, 3 * h // 4):
+                row = steady[max(0, y - 2):y + 3].any(axis=0)
+                for a, b in runs(row):
+                    long = b - a
+                    if long < 0.14 * w or long > 0.55 * w:
+                        continue
+                    if right and (w - b) > 0.08 * w or not right and a > 0.08 * w:
+                        continue
+                    x_edge = a if right else b - 1
+                    col = steady[:, max(0, x_edge - 1):x_edge + 2].any(axis=1)
+                    # the side edge runs from this line to near the frame's top or bottom (an inset
+                    # usually keeps a small margin from the frame edge)
+                    marked = np.flatnonzero(col[y:] if bottom else col[:y + 1])
+                    if marked.size == 0:
+                        continue
+                    y0, y1 = (y, y + int(marked[-1]) + 1) if bottom else (int(marked[0]), y + 1)
+                    if (bottom and h - y1 > 0.08 * h) or (not bottom and y0 > 0.08 * h):
+                        continue
+                    if col[y0:y1].mean() < 0.8:
+                        continue
+                    box_h = y1 - y0
+                    if box_h < 0.14 * h or box_h > 0.6 * h:
+                        continue
+                    x0, x1 = (a, w) if right else (0, b)
+                    inside = change[y0:y1, x0:x1].mean()
+                    outside = np.concatenate([change[:, :x0].ravel(), change[:, x1:].ravel(),
+                                              change[:y0, x0:x1].ravel(), change[y1:, x0:x1].ravel()]).mean()
+                    if inside < 0.01 and outside < 0.01:
+                        continue  # nothing moves anywhere: a still frame, not a facecam
+                    area = (x1 - x0) * (y1 - y0) / (w * h)
+                    if best is None or area < best[0]:
+                        best = (area, (round(x0 / w, 3), round(y0 / h, 3), round((x1 - x0) / w, 3), round((y1 - y0) / h, 3)))
+    return best[1] if best else None

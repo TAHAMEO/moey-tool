@@ -101,6 +101,8 @@ export type Render = {
   subtitles: { passed?: boolean; issues?: { type: string; detail: string }[]; review_words?: { word: string; reason: string; time: number }[]; max_cps?: number; misspelled?: string[]; language?: string };
   edits: {
     removed_silence_s?: number; crop_strategies?: string[]; punch_in_cuts?: number; notes?: string[];
+    /** 0.7.20: the editing style used, and why (Auto's reason). */
+    edit_style?: string; edit_style_reason?: string;
     motion?: { kind: string; start: number; end: number; scale: number; reason: string }[];
     layout?: { kind: string; reason?: string; coverage?: number } | null;
     broll?: { start: number; end: number; title: string; reason: string; match: number }[];
@@ -188,6 +190,7 @@ export type Clip = {
   /** The owner's verdict: 1 = 👍, -1 = 👎, null = not rated. */
   rating?: number | null;
   rating_reason?: string | null;
+  adjust?: ClipAdjust;
 };
 
 export type EditorialSegment = {
@@ -205,7 +208,7 @@ export type Chapter = {
 };
 export type VisualSettings = {
   motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto";
-  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean;
+  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean; broll_stock?: boolean;
 };
 export type EditorialSettings = {
   default_mode: "standard" | "perfect30" | "funny"; chapters: boolean; min_chapter_s: number; use_llm: boolean;
@@ -214,6 +217,9 @@ export type EditorialSettings = {
 };
 
 export type ClipShorts = {
+  /** 0.7.50: the plan written before the edit, and the review that improved it. */
+  production_plan?: { kind: string; promise: string; duration_s: number; words_per_s: number;
+    beats: { kind: string; at: number; text: string }[]; risks: string[]; decisions: Record<string, unknown>; review: string[] };
   hook?: { status: "ok" | "improved" | "held"; text_hook: string | null; changes: string[]; alternate_used?: { change: string } | null;
            before: { score: number; reasons: string[] }; after: { score: number; reasons: string[]; parts: Record<string, number> } };
   loop?: { end: number; changes: string[]; bridge_s: number; bridged?: boolean; visual_similarity?: number | null;
@@ -223,6 +229,8 @@ export type ClipShorts = {
   retention_plan?: { at: number | null; text: string | null; text_kind: "own_words" | "framing" | null; zoom: [number, number] | null;
                      changes: string[]; skipped: string | null };
   first_frame_text?: string;
+  /** 0.7.20: why the render failed (the clip's status is then "failed"). */
+  render_error?: string;
   packaging_variants?: PackagingVariant[];
   seo?: { transcript_asset_id: string; keyword: string; keywords: string[]; words: number };
   originality_flags?: Record<string, { flagged: boolean; max_similarity: number; reasons: string[]; compared: number;
@@ -281,6 +289,7 @@ export type ProjectDetail = ProjectSummary & {
   clips: Clip[];
   chapters?: Chapter[];
   jobs: JobSummary[];
+  source_video?: { url: string; duration_s: number | null } | null;
 };
 
 export type ProviderModel = {
@@ -354,18 +363,45 @@ export type PublishingSettings = {
   youtube_daily_quota: number; force_publish: boolean;
 };
 export type SourceSettings = { public_downloads: boolean };
+/** 0.7.20: an editing style (built-in or uploaded); see backend/clipforge/styles.py. */
+export type EditStyle = {
+  key?: string; builtin?: boolean; id?: string; name: string; description?: string; caption_style?: string; font?: string;
+  text_color?: string; highlight_color?: string; keyword_color?: string; glow_color?: string;
+  effect?: string; size?: "small" | "medium" | "large"; case?: "upper" | "sentence";
+  punch_in?: boolean; motion?: "off" | "subtle" | "normal" | "strong"; pacing?: boolean; progress_bar?: boolean;
+  transition?: "none" | "flash" | "dip" | "blur"; transition_sound?: boolean; box_color?: string;
+  sfx?: "none" | "soft" | "full"; icons?: boolean; text_behind?: boolean; bottom_blur?: boolean; bottom_fade?: boolean;
+};
+export type StyleCatalog = {
+  styles: EditStyle[]; fonts: { key: string; family: string; file: string; description: string }[];
+  effects: { key: string; label: string }[]; animations: { key: string; label: string }[]; template: EditStyle;
+};
+
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
-  prepare_mode: "smart" | "full"; smooth_camera: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
+  prepare_mode: "smart" | "full"; smooth_camera: boolean; caption_face_aware?: boolean; hide_source_subtitles?: boolean; text_card_audiogram?: boolean; close_framing?: boolean; voice_leveling?: boolean; sharpen_upscale?: boolean; voice_cleanup?: boolean; edit_copy_max?: 1080 | 1440; progress_bar?: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
+  /** 0.7.20: editing style ("auto", a preset key or "custom:<id>") and the owner's caption look. */
+  edit_style?: string; caption_animation?: "style" | ClipSettings["caption_style"];
+  caption_font?: string; caption_text_color?: string; caption_highlight_color?: string; caption_keyword_color?: string;
+  caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass";
+  caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
+  custom_styles?: EditStyle[]; color_boost?: boolean;
+  sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
+  keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool"; focus_span?: "moments" | "whole"; explainer_cards?: "auto" | "on" | "off";
+  color_correct?: boolean; color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
+  color_look_strength?: number; color_lut?: string; color_exposure?: number; color_contrast?: number; color_saturation?: number;
+  color_temperature?: number; color_tint?: number; auto_sharpen?: boolean; focus_blur?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off";
+  animation_kinds?: ("counter" | "check" | "cross" | "arrow_up" | "arrow_down" | "step" | "burst")[]; text_behind?: "auto" | "on" | "off"; bottom_blur?: "auto" | "on" | "off";
+  bottom_fade?: "auto" | "on" | "off"; behind_text_color?: string;
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
   runway_search_s: number; text_hook: boolean; text_hook_seconds: number; tension_first: boolean; loop_seam: boolean;
-  loop_threshold: number; loop_search_s: number; prefer_max_s: number; max_s: number; min_s: number;
+  loop_threshold: number; loop_search_s: number; prefer_max_s: number; max_s: number; min_s: number; complete_moments?: boolean;
   rehook: boolean; rehook_from_s: number; rehook_to_s: number; rehook_min_clip_s: number; rehook_zoom: boolean; rehook_text: boolean;
   rehook_framing: boolean; kinetic_captions: boolean; seo_transcript: boolean; packaging_variants: boolean;
   title_min_chars: number; title_max_chars: number; first_frame_words: number;
@@ -554,6 +590,9 @@ export interface HardwareStatus {
   allowed: boolean;
   video: { device: "gpu" | "cpu"; label: string; tried: Record<string, string> };
   speech: { device: "gpu" | "cpu"; label: string; detail: string };
+  /** 0.7.60: this PC and how the work is sized to it. */
+  machine?: { ram_gb: number; cores: number; tier: "light" | "standard" | "strong" | "studio"; render_lanes: number;
+    speech_threads: number; summary: string };
 }
 
 /** POST /connections/{id}/test (quick check) or the result of an account.test job (test upload). */
@@ -602,4 +641,14 @@ export type DayReport = {
   upcoming: { title: string; platform: string; platform_name: string; at: string; project_id: string }[];
   automation: { enabled: boolean; runs: number; picked: { title: string; topic: string; rights: string; project_id: string | null }[];
     notes: string[]; failed: { at: string; why: string }[] };
+};
+
+/** 0.7.40: one clip's own editing over the project's ("Adjust" on the clip). */
+export type ClipAdjust = {
+  edit_style?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
+  text_behind?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off"; keyword_icons?: "auto" | "on" | "off";
+  explainer_cards?: "auto" | "on" | "off"; sound_effects?: "auto" | "full" | "soft" | "transitions" | "off";
+  transitions?: "auto" | "off" | "flash" | "dip" | "blur"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";
+  focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool";
+  color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
 };

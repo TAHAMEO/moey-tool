@@ -89,7 +89,7 @@ specific, in the owner's language. "steps" are the changes to make; use [] when 
 Possible steps:
 - {"action": "edit_clip", "clip": N, "trim_start_s": S, "trim_end_s": E, "caption_style": STYLE, "burn_captions": true/false} \
 — change clip N (0 = every clip) and render it again. trim_start_s cuts S seconds from the start (negative starts earlier), \
-trim_end_s cuts E seconds from the end (negative ends later). STYLE is one of bold_pop, karaoke_fill, clean_lower, boxed, word_pop, highlight, \
+trim_end_s cuts E seconds from the end (negative ends later). STYLE is one of signature, bold_pop, karaoke_fill, clean_lower, boxed, word_pop, highlight, \
 kinetic. Leave out what does not change.
 - {"action": "set_title", "clip": N, "title": "...", "platform": "youtube"|"instagram"|"tiktok"|"facebook"|"pinterest"|"all"} — a new title (max 100 characters).
 - {"action": "rerender", "clip": N} — render clip N again as it is.

@@ -134,6 +134,7 @@ def build_crop_path(
 
     tracks = build_tracks(observations)
     shots = detect_shots(video, start_s=start_s, end_s=end_s)
+    pip = _picture_in_picture(observations, source_w, source_h, duration)
 
     turns = _clip_relative_turns(transcript, start_s, end_s)
     speaker_map = map_tracks_to_speakers(tracks, turns) if turns else {}
@@ -174,7 +175,19 @@ def build_crop_path(
         len(segments),
         ", ".join(s.strategy.value for s in segments),
     )
-    return CropPath(source_width=source_w, source_height=source_h, segments=segments)
+    return CropPath(source_width=source_w, source_height=source_h, segments=segments, picture_in_picture=pip)
+
+
+def _picture_in_picture(observations, source_w: int, source_h: int, duration: float) -> bool:
+    """CLIPFORGE 0.7.60: the faces seen say "a facecam in a corner over another video" (a reaction)."""
+    from clipforge.visual.split import picture_in_picture
+
+    by_t: dict[float, list[dict]] = {}
+    for o in observations:
+        by_t.setdefault(round(o.t, 2), []).append({"cx": o.cx / source_w, "cy": o.cy / source_h,
+                                                   "area": o.width * o.height / (source_w * source_h)})
+    samples = [{"t": t, "faces": faces} for t, faces in sorted(by_t.items())]
+    return picture_in_picture(samples, [(0.0, duration + 1.0)])
 
 
 def _clip_relative_turns(
@@ -315,6 +328,7 @@ def _track_segment(
         if keyframes[-1].t < end_s:
             keyframes.append(CropKeyframe(end_s, keyframes[-1].x, keyframes[-1].y))
 
+    top, bottom = _face_band(observations, keyframes, crop_h)
     return CropSegment(
         start_s=start_s,
         end_s=end_s,
@@ -323,7 +337,46 @@ def _track_segment(
         keyframes=keyframes,
         strategy=Strategy.TRACK,
         subject_width=round(mean_face_width, 1),
+        subject_top=top,
+        subject_bottom=bottom,
+        subject_cx=_face_centre_x(observations, keyframes, crop_w),
     )
+
+
+def _face_band(observations: list[FaceObservation], keyframes: list[CropKeyframe], window_h: float
+               ) -> tuple[float, float]:
+    """CLIPFORGE 0.7.15: the vertical band the face(s) cover inside the crop window (shares of its
+    height): the 10th percentile of the tops to the 90th of the chins, so one odd detection does not
+    move the captions. The landmark box stops at the brow; the hair adds about a third of it."""
+    if not observations or window_h <= 0:
+        return 0.0, 0.0
+    import numpy as np
+
+    ts = [k.t for k in keyframes]
+    ys = [k.y for k in keyframes]
+    tops, bottoms = [], []
+    for o in observations:
+        y0 = float(np.interp(o.t, ts, ys)) if len(keyframes) > 1 else (keyframes[0].y if keyframes else 0.0)
+        tops.append((o.cy - 0.8 * o.height - y0) / window_h)
+        bottoms.append((o.cy + 0.55 * o.height - y0) / window_h)
+    top = float(np.clip(np.percentile(tops, 10), 0.0, 1.0))
+    bottom = float(np.clip(np.percentile(bottoms, 90), 0.0, 1.0))
+    return round(top, 3), round(bottom, 3)
+
+
+def _face_centre_x(observations: list[FaceObservation], keyframes: list[CropKeyframe], window_w: float) -> float:
+    """CLIPFORGE 0.7.15: where the face sits across the crop window (median, share of its width;
+    0.0 = unknown). When the window is as wide as the source (a phone video), the face is not in
+    its middle, and close framing must centre on the face, not on the window."""
+    if not observations or window_w <= 0 or not keyframes:
+        return 0.0
+    import numpy as np
+
+    ts = [k.t for k in keyframes]
+    xs = [k.x for k in keyframes]
+    shares = [(o.cx - (float(np.interp(o.t, ts, xs)) if len(keyframes) > 1 else keyframes[0].x)) / window_w
+              for o in observations]
+    return round(float(np.clip(np.median(shares), 0.0, 1.0)), 3)
 
 
 def _wide_segment(
@@ -360,6 +413,7 @@ def _wide_segment(
     spread = right - left
 
     if spread > crop_w * FIT_IF_SPREAD_EXCEEDS:
+        fit_top, fit_bottom = _face_band(observations, [CropKeyframe(t=start_s, x=0.0, y=0.0)], source_h)
         return CropSegment(
             start_s=start_s,
             end_s=end_s,
@@ -368,10 +422,14 @@ def _wide_segment(
             keyframes=[CropKeyframe(t=start_s, x=0.0, y=0.0)],
             strategy=Strategy.WIDE,
             fit=True,
+            subject_top=fit_top,
+            subject_bottom=fit_bottom,
         )
 
     centre_x = (left + right) / 2
     eye_y = sum(o.eye_y for o in observations) / len(observations)
+    crop_y = _clamp(eye_y - EYE_LINE_RATIO * crop_h, 0, source_h - crop_h)
+    top, bottom = _face_band(observations, [CropKeyframe(t=start_s, x=0.0, y=crop_y)], crop_h)
 
     return CropSegment(
         start_s=start_s,
@@ -382,10 +440,12 @@ def _wide_segment(
             CropKeyframe(
                 t=start_s,
                 x=_clamp(centre_x - crop_w / 2, 0, source_w - crop_w),
-                y=_clamp(eye_y - EYE_LINE_RATIO * crop_h, 0, source_h - crop_h),
+                y=crop_y,
             )
         ],
         strategy=Strategy.WIDE,
+        subject_top=top,
+        subject_bottom=bottom,
     )
 
 

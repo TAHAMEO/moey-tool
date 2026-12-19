@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     #: How often watched folders are checked for new videos.
     folder_scan_seconds: int = 60
     ffmpeg_threads: int = 0
+    #: 0.7.15: FFmpeg runs below normal priority so the computer stays usable during a render.
+    ffmpeg_low_priority: bool = True
     vosk_model_path: Path | None = None
     whisperx_python: Path | None = None  # interpreter of the isolated WhisperX venv
     #: Preferred faster-whisper model. ``large-v3-turbo`` (about 1.6 GB) is the large-v3 encoder

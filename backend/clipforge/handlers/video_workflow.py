@@ -258,7 +258,9 @@ def select_node(state: VideoState, config) -> VideoState:
     req = highlights.SelectionRequest(
         count=int(request.get("count", 5)), min_s=float(request.get("min_seconds", 15)),
         max_s=float(request.get("max_seconds", 59)), focus=request.get("focus"), interests=interests,
-        weights={**highlights.DEFAULT_WEIGHTS, **params.get("weights", {})}, target_s=params.get("target_seconds"),
+        weights={**highlights.DEFAULT_WEIGHTS, **params.get("weights", {})},
+        target_s=params.get("target_seconds") or request.get("target_seconds"),
+        length_free=request.get("length_mode") == "auto" and not params.get("target_seconds"),
         llm_rerank=ai.llm_rerank_clips, job_id=ctx.job_id, project_id=uuid.UUID(state["project_id"]),
     )
     with session_scope() as db:
@@ -351,6 +353,16 @@ def render_node(state: VideoState, config) -> VideoState:
         for cid in state["clip_ids"]
     ], label="Rendering clips")
     failed = [k for k, o in outcomes.items() if not o.ok]
+    if failed:
+        # 0.7.20: a clip whose render failed is marked so (with the reason): before, it kept its
+        # "selected" status with no video, and the app showed "Rendering…" on it for ever.
+        with session_scope() as db:
+            for key in failed:
+                clip = db.get(Clip, uuid.UUID(key.removeprefix("render-")))
+                if clip is not None and clip.status != "rendered":
+                    error = outcomes[key].error or {}
+                    clip.status = "failed"
+                    clip.shorts = {**(clip.shorts or {}), "render_error": str(error.get("message") or error)[:500]}
     if len(failed) == len(outcomes):
         _fail(state, "Rendering failed for every clip: " + str(next(iter(outcomes.values())).error), code="render")
     notes = [f"{len(failed)} clip(s) failed to render"] if failed else []

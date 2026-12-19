@@ -37,12 +37,31 @@ log = logging.getLogger(__name__)
 router = APIRouter(tags=["projects"])
 
 
+class ClipAdjust(BaseModel):
+    """0.7.40: one clip's own editing, over the project's (Adjust on the clip). None = as the project."""
+    model_config = {"extra": "forbid"}
+    edit_style: str | None = Field(None, max_length=80)
+    camera_moves: Literal["auto", "podcast", "still"] | None = None
+    focus_blur: Literal["auto", "on", "off"] | None = None
+    text_behind: Literal["auto", "on", "off"] | None = None
+    animations: Literal["auto", "more", "off"] | None = None
+    keyword_icons: Literal["auto", "on", "off"] | None = None
+    explainer_cards: Literal["auto", "on", "off"] | None = None
+    sound_effects: Literal["auto", "full", "soft", "transitions", "off"] | None = None
+    transitions: Literal["auto", "off", "flash", "dip", "blur"] | None = None
+    bottom_blur: Literal["auto", "on", "off"] | None = None
+    bottom_fade: Literal["auto", "on", "off"] | None = None
+    focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] | None = None
+    color_look: Literal["auto", "none", "cinematic", "warm", "cool", "moody", "vivid", "film", "bw", "vintage"] | None = None
+
+
 class ClipEdit(BaseModel):
     start_s: float | None = Field(None, ge=0)
     end_s: float | None = Field(None, gt=0)
     title: str | None = Field(None, max_length=300)
     caption_style: CaptionStyleName | None = None
     burn_captions: bool | None = None
+    adjust: ClipAdjust | None = None
     rerender: bool = True
 
 
@@ -89,6 +108,20 @@ class PublishRequest(BaseModel):
 
 def _asset_url(asset_id) -> str | None:
     return f"/api/media/{asset_id}" if asset_id else None
+
+
+def _source_video(db: Session, source_id) -> dict | None:
+    """0.7.40: the source video to play above the timeline (the light preview copy when there is one)."""
+    from ...storage import asset_present
+
+    assets = {a.kind: a for a in db.execute(select(MediaAsset).where(MediaAsset.source_id == source_id,
+                                                                     MediaAsset.kind.in_(("proxy", "mezzanine")))
+                                            .order_by(MediaAsset.created_at)).scalars()}
+    for kind in ("proxy", "mezzanine"):
+        asset = assets.get(kind)
+        if asset is not None and asset_present(asset):
+            return {"url": _asset_url(asset.id), "duration_s": asset.duration_s or (assets.get("mezzanine") or asset).duration_s}
+    return None
 
 
 def _project_summary(db: Session, p: Project) -> dict:
@@ -153,7 +186,8 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                             "edits": {k: (r.edit_decisions or {}).get(k) for k in ("removed_silence_s", "crop_strategies",
                                                                                    "punch_in_cuts", "notes", "kept_intervals",
                                                                                    "motion", "layout", "broll", "visual",
-                                                                                   "caption_style")}})
+                                                                                   "caption_style", "edit_style",
+                                                                                   "edit_style_reason")}})
         packages = []
         for pkg in db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip.id)).scalars():
             pubs = []
@@ -178,12 +212,14 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "hook_score": clip.hook_score, "loop_score": clip.loop_score, "shorts": clip.shorts or {},
                           "transcript_url": _asset_url(((clip.shorts or {}).get("seo") or {}).get("transcript_asset_id")),
                           "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial,
-                          "rating": clip.rating, "rating_reason": clip.rating_reason})
+                          "rating": clip.rating, "rating_reason": clip.rating_reason,
+                          "adjust": (clip.features or {}).get("adjust") or {}})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
     return {**_project_summary(db, project), "instruction": project.instruction, "request": project.request,
             "limitations": project.limitations, "errors": project.errors,
             "access": (source.access_detail if source else None), "clips": clips_out, "cost": clip_costs["total"],
             "chapters": _chapters(source.id) if source else [],
+            "source_video": _source_video(db, source.id) if source else None,
             "jobs": [queue.job_summary(j) for j in jobs]}
 
 
@@ -198,12 +234,78 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     try:
         job = clip_edits.edit_clip(db, clip, start_s=body.start_s, end_s=body.end_s, title=body.title,
                                    caption_style=body.caption_style, burn_captions=body.burn_captions,
+                                   adjust=body.adjust.model_dump() if body.adjust else None,
                                    rerender=body.rerender, user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
     audit(db, "clip.edit", user_id=principal.id, target_type="clip", target_id=clip_id,
           details=body.model_dump(exclude_none=True), ip=client_ip(request))
     return {"ok": True, "render_job_id": str(job.id) if job else None}
+
+
+@router.get("/projects/{project_id}/transcript")
+def project_transcript(project_id: uuid.UUID, db: Session = Depends(get_db, scope="function"),
+                       _: Principal = Depends(viewer)) -> dict:
+    """0.7.50: the source's words (start, end, text) for the timeline: shown under the player and used
+    to snap a marked stretch to whole sentences."""
+    from ...handlers.media_jobs import load_words
+
+    project = db.get(Project, project_id)
+    if project is None or project.source_id is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    words = load_words(project.source_id)
+    return {"words": [[round(w["start"], 2), round(w["end"], 2), w["text"]] for w in words]}
+
+
+class ClipAdd(BaseModel):
+    start_s: float = Field(ge=0)
+    end_s: float = Field(gt=0)
+    adjust: ClipAdjust | None = None
+
+
+@router.post("/projects/{project_id}/clips")
+def add_clip(project_id: uuid.UUID, body: ClipAdd, request: Request, db: Session = Depends(get_db, scope="function"),
+             principal: Principal = Depends(editor)) -> dict:
+    """0.7.40: a clip marked on the timeline (from here to there), made like the others."""
+    from ...services import clip_edits
+
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    try:
+        clip, job = clip_edits.add_clip(db, project, start_s=body.start_s, end_s=body.end_s,
+                                        adjust=body.adjust.model_dump(exclude_none=True) if body.adjust else None,
+                                        user_id=principal.id)
+    except clip_edits.EditError as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
+    audit(db, "clip.add", user_id=principal.id, target_type="clip", target_id=clip.id,
+          details={"start_s": body.start_s, "end_s": body.end_s}, ip=client_ip(request))
+    return {"ok": True, "clip_id": str(clip.id), "render_job_id": str(job.id) if job else None}
+
+
+class ClipAuto(BaseModel):
+    start_s: float | None = Field(None, ge=0)
+    end_s: float | None = Field(None, gt=0)
+    count: int = Field(1, ge=1, le=10)
+
+
+@router.post("/projects/{project_id}/clips/auto")
+def auto_clips(project_id: uuid.UUID, body: ClipAuto, request: Request, db: Session = Depends(get_db, scope="function"),
+               principal: Principal = Depends(editor)) -> dict:
+    """0.7.40: Auto on the timeline: the best new moments in the marked stretch (or the whole video)."""
+    from ...services import clip_edits
+
+    project = db.get(Project, project_id)
+    if project is None or project.source_id is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    try:
+        made = clip_edits.auto_clips(db, project, start_s=body.start_s, end_s=body.end_s, count=body.count,
+                                     user_id=principal.id)
+    except clip_edits.EditError as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
+    audit(db, "clip.auto", user_id=principal.id, target_type="project", target_id=project_id,
+          details=body.model_dump(), ip=client_ip(request))
+    return {"ok": True, "clips": [{"clip_id": str(c.id), "start_s": c.start_s, "end_s": c.end_s} for c, _ in made]}
 
 
 @router.put("/clips/{clip_id}/rating")

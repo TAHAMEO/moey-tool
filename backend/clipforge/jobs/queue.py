@@ -426,6 +426,10 @@ def pause(db: Session, job_id: uuid.UUID) -> Job:
         if job.status == "waiting":
             job.checkpoint = {**job.checkpoint, "paused_while_waiting": True}
     db.add(JobEvent(job_id=job.id, message="Pause requested", stage="pause"))
+    # 0.7.30: a video's download or render runs as a step of its own: pause that too, at once, so the
+    # worker is free for the next video straight away.
+    for child in db.execute(select(Job).where(Job.parent_id == job.id, Job.status.in_(("queued", "running", "waiting")))).scalars():
+        pause(db, child.id)
     return job
 
 
@@ -441,6 +445,9 @@ def unpause(db: Session, job_id: uuid.UUID) -> Job:
         job.run_after = utcnow()
         _signal(job.queue)
     db.add(JobEvent(job_id=job.id, message="Resumed by user", stage="resume"))
+    for child in db.execute(select(Job).where(Job.parent_id == job.id, Job.status.in_(("paused", "running", "waiting")))).scalars():
+        if child.status == "paused" or (child.checkpoint or {}).get("pause_requested"):
+            unpause(db, child.id)
     return job
 
 

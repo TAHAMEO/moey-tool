@@ -172,7 +172,7 @@ def _start(pick, cfg, run_id: uuid.UUID, user_id: uuid.UUID | None) -> str | Non
         auto = cfg.auto_publish and (pick.rights == "owned" or cleared)
         request = {
             "count": cfg.clips_per_video, "platforms": list(publishing.platforms), "aspects": ["9:16"],
-            "min_seconds": clips.min_seconds, "max_seconds": clips.max_seconds,
+            **app_settings.length_request(clips, list(publishing.platforms)),
             # A trending video on no particular topic: its best moments, whatever they are about.
             "focus": pick.topic if pick.meta.get("focus", True) else None,
             "caption_style": clips.caption_style, "burn_captions": clips.burn_captions, "languages": clips.languages,

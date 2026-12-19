@@ -105,7 +105,7 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
     if not has_video:
         out.notes.append("audio-only source: no visual effects")
         return out
-    want = {"motion": cfg.motion_effects, "pacing": cfg.pacing, "split": cfg.split_screen == "auto",
+    want = {"motion": cfg.motion_effects or getattr(cfg, "camera_drift", False), "pacing": cfg.pacing, "split": cfg.split_screen == "auto",
                "broll": cfg.broll, **{k: bool(v) for k, v in (request or {}).items() if k in ("motion", "pacing", "split", "broll")}}
     keep = list(plan.keep)
     duration = sum(b - a for a, b in keep)
@@ -132,8 +132,17 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
 
     # Split-screen (9:16 only)
     if want["split"] and plan.aspect == "9:16" and src_size and video is not None:
-        layout, why = vsplit.detect(vsplit.sample_faces(video, keep), keep, *src_size)
+        from ..media import machine
+
+        faces = vsplit.sample_faces(video, keep, max_samples=machine.profile().face_samples)
+        layout, why = vsplit.detect(faces, keep, *src_size)
+        if layout is not None and keep and vsplit.inset_box(video, keep[0][0], keep[-1][1]) is not None:
+            layout, why = None, "a facecam inset over the video (a reaction): kept as one picture"
+            out.picture_in_picture = True
         out.layout = layout
+        if layout is None and vsplit.picture_in_picture(faces, keep):
+            out.picture_in_picture = True
+            out.notes.append("reaction layout (a facecam over a video): the frame is kept whole as one picture")
         out.notes.append(f"split-screen: {why}" if layout else f"no split-screen: {why}")
 
     # Motion and pacing
@@ -151,7 +160,7 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
                                           focus_y=_focus_fn(visual, keep),
                                           energy=_energy_fn(analyses.get("audio_profile") or {}, keep))
             effects, report = vmotion.plan(inputs, intensity=cfg.motion_intensity, pacing=want["pacing"],
-                                           role_effects=want["motion"])
+                                           role_effects=cfg.motion_effects, drift=getattr(cfg, "camera_drift", False))
             out.motion, out.pacing = effects, report
     return out
 
@@ -160,6 +169,7 @@ def apply(plan, visual: VisualPlan) -> None:
     """Copy the visual plan into the edit plan the renderer reads."""
     plan.motion = [e.model_dump() for e in visual.motion]
     plan.layout = visual.layout.model_dump() if visual.layout else None
+    plan.picture_in_picture = bool(visual.picture_in_picture)
     plan.broll = [p.model_dump() for p in visual.broll]
 
 

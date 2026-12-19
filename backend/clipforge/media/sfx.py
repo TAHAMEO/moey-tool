@@ -1,0 +1,160 @@
+"""Sound effects (0.7.20): a whoosh on a transition, a pop when the text hook lands, a ding on the
+re-hook line, a soft impact on the payoff punch-in.
+
+The whoosh, impact and riser are synthesized by FFmpeg (filtered noise and tones); the pop, ding,
+click, swish, glitch and question sounds come from Kenney's "Interface Sounds" pack (CC0, bundled in
+assets/sfx). The owner can also add their own effects to the media library (kind "sfx", rights confirmed): an item
+whose title or tags name an effect ("whoosh", "pop", "ding", "impact", "riser", "click") is used
+instead of the synthesized one.
+
+Which effects a Short gets follows the video: they are tied to what happens in the edit
+(transitions, the hook text, the re-hook, emphasis zooms), at most one every 2.5 s and six per clip,
+never on top of each other, and always well under the voice. They also follow what is said: a pop on
+a number or a strong word, a rising tone just before the answer to a question.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+#: Bundled sound files (Kenney Interface Sounds, CC0), used instead of a synthesized recipe.
+SFX_DIR = Path(__file__).resolve().parents[1] / "assets" / "sfx"
+BUNDLED = {"pop": "pop.wav", "ding": "ding.wav", "click": "click.wav", "swish": "swish.wav", "glitch": "glitch.wav",
+           "question": "question.wav", "drop": "drop.wav"}
+#: Level offsets (dB) of the bundled sounds, and where their peak is (seconds).
+BUNDLED_LEVEL = {"pop": (-4.0, 0.0), "ding": (-8.0, 0.0), "click": (-8.0, 0.0), "swish": (-4.0, 0.12),
+                 "glitch": (-6.0, 0.0), "question": (-9.0, 0.0), "drop": (-5.0, 0.0)}
+
+#: name -> (FFmpeg lavfi source producing mono 48 kHz, its length in seconds, where its peak is,
+#: a level offset in dB). The peak is placed on the moment the effect belongs to.
+RECIPES: dict[str, tuple[str, float, float, float]] = {
+    # filtered pink noise that swells and fades: the classic transition whoosh
+    "whoosh": (("anoisesrc=c=pink:r=48000:a=0.35:d=0.45,highpass=f=350,lowpass=f=5200,"
+                "afade=t=in:d=0.2:curve=exp,afade=t=out:st=0.2:d=0.25"), 0.45, 0.22, 0.0),
+    # a short rounded blip: text popping in
+    "pop": ("aevalsrc='0.9*sin(2*PI*(520+900*exp(-30*t))*t)*exp(-26*t)':s=48000:d=0.16", 0.16, 0.01, -3.0),
+    # a soft bell (two partials): a new idea / the re-hook line
+    "ding": ("aevalsrc='0.5*sin(2*PI*1320*t)*exp(-5*t)+0.25*sin(2*PI*2640*t)*exp(-7*t)':s=48000:d=0.9",
+             0.9, 0.01, -6.0),
+    # a low thump with a little air: emphasis
+    "impact": ("aevalsrc='0.9*sin(2*PI*(48+60*exp(-18*t))*t)*exp(-7*t)':s=48000:d=0.6", 0.6, 0.01, -1.0),
+    # a rising tone: the build-up before a payoff
+    "riser": ("aevalsrc='0.35*sin(2*PI*(220+700*t*t)*t)*min(1,t*2)':s=48000:d=0.8,afade=t=out:st=0.7:d=0.1",
+              0.8, 0.78, -6.0),
+    # a dry tick: a cut or a number
+    "click": ("anoisesrc=c=white:r=48000:a=0.6:d=0.04,highpass=f=2000,afade=t=out:d=0.04", 0.04, 0.0, -8.0),
+}
+NAMES = tuple(RECIPES) + tuple(k for k in BUNDLED if k not in RECIPES)
+#: At most one effect every this many seconds, and this many per clip.
+SPACING_S = 2.5
+MAX_PER_CLIP = 6
+#: At most this many of one kind of moment per clip (a sound that keeps repeating gets annoying).
+MAX_PER_MOMENT = {"number": 2, "emphasis": 2, "question": 2, "rehook": 1, "hook": 1}
+#: Which moments get an effect, per intensity ("soft": only transitions and the hook text).
+LEVELS = {"none": set(), "transitions": {"transition"}, "soft": {"transition", "hook", "number"},
+          "full": {"transition", "hook", "rehook", "emphasis", "number", "question"}}
+KIND_FOR = {"transition": "whoosh", "hook": "pop", "rehook": "ding", "emphasis": "impact", "number": "drop",
+            "question": "riser"}
+#: The transition sound per transition kind (a white flash gets a brighter swish).
+TRANSITION_SOUND = {"flash": "swish", "dip": "whoosh", "blur": "whoosh"}
+
+
+@dataclass
+class Effect:
+    at: float          # the moment it belongs to (output seconds)
+    name: str          # a RECIPES key
+    path: str | None   # the owner's own sound, when one fits
+
+
+def plan_effects(*, level: str, total_s: float, transitions: list[float], hook: bool,
+                 rehooks: list[float], emphasis: list[float], library: dict[str, str] | None = None,
+                 numbers: list[float] | None = None, answers: list[float] | None = None,
+                 transition_kind: str = "dip") -> list[Effect]:
+    """The effects of one clip, in time order. ``library``: the owner's sounds by effect name;
+    ``numbers``: when a number or a strong word is said; ``answers``: when the answer to a question
+    starts (the riser ends there)."""
+    wanted = LEVELS.get(level, set())
+    moments: list[tuple[float, str, int]] = []  # (time, moment, priority: lower wins a clash)
+    if "hook" in wanted and hook:
+        moments.append((0.05, "hook", 1))
+    moments += [(t, "transition", 0) for t in transitions if "transition" in wanted]
+    moments += [(t, "rehook", 2) for t in rehooks if "rehook" in wanted]
+    moments += [(t, "question", 3) for t in (answers or []) if "question" in wanted]
+    moments += [(t, "emphasis", 4) for t in emphasis if "emphasis" in wanted]
+    moments += [(t, "number", 5) for t in (numbers or []) if "number" in wanted]
+    chosen: list[Effect] = []
+    counts: dict[str, int] = {}
+    for at, moment, _ in sorted(moments, key=lambda m: (m[2], m[0])):
+        if not 0 <= at < total_s - 0.3 or len(chosen) >= MAX_PER_CLIP:
+            continue
+        if any(abs(at - e.at) < SPACING_S for e in chosen):
+            continue
+        if counts.get(moment, 0) >= MAX_PER_MOMENT.get(moment, MAX_PER_CLIP):
+            continue
+        counts[moment] = counts.get(moment, 0) + 1
+        name = TRANSITION_SOUND.get(transition_kind, "whoosh") if moment == "transition" else KIND_FOR[moment]
+        own = (library or {}).get(name)
+        bundled = SFX_DIR / BUNDLED[name] if name in BUNDLED and (SFX_DIR / BUNDLED[name]).exists() else None
+        chosen.append(Effect(at=round(at, 3), name=name, path=own or (str(bundled) if bundled else None)))
+    return sorted(chosen, key=lambda e: e.at)
+
+
+def filter_parts(effects: list[Effect], volume_db: float, input_index: dict[str, int]) -> tuple[list[str], list[str]]:
+    """FFmpeg filtergraph parts for the effects (one labelled stereo stream each) and their labels.
+    ``input_index``: the FFmpeg input number of each owner sound file."""
+    parts, labels = [], []
+    for n, effect in enumerate(effects):
+        if effect.path and effect.path in input_index:
+            offset, peak = BUNDLED_LEVEL.get(effect.name, (-4.0, 0.0)) if Path(effect.path).parent == SFX_DIR else (0.0, 0.0)
+            source = f"[{input_index[effect.path]}:a]atrim=0:2,asetpts=PTS-STARTPTS"
+        elif effect.name in RECIPES:
+            source, _length, peak, offset = RECIPES[effect.name]
+        else:
+            continue
+        start_ms = round(max(0.0, effect.at - peak) * 1000)
+        parts.append(f"{source},volume={volume_db + offset:.1f}dB,aformat=sample_rates=48000:channel_layouts=stereo,"
+                     f"adelay={start_ms}:all=1[fx{n}]")
+        labels.append(f"[fx{n}]")
+    return parts, labels
+
+
+def bundled_paths() -> list[str]:
+    """The bundled sound files (added as inputs when effects are on)."""
+    return [str(SFX_DIR / f) for f in BUNDLED.values() if (SFX_DIR / f).exists()]
+
+
+def library_sounds(items: list[tuple[str, str, list[str]]]) -> dict[str, str]:
+    """The owner's sounds by effect name, from (path, title, tags) of rights-confirmed sfx items: the
+    newest item whose title or tags name an effect."""
+    found: dict[str, str] = {}
+    for path, title, tags in items:
+        words = f"{title} {' '.join(tags or [])}".lower()
+        for name in NAMES:
+            if name in words and name not in found:
+                found[name] = path
+    return found
+
+
+#: What each sound is for (Settings → Video editing → Sound, where each can be played).
+USED_FOR = {"whoosh": "a jump in time (transitions)", "swish": "a white-flash transition", "pop": "text popping in",
+            "ding": "a new idea, the re-hook line", "impact": "a strong word", "drop": "a number",
+            "riser": "a question, before the answer", "click": "a cut", "glitch": "a glitch transition",
+            "question": "a question"}
+
+
+def preview_file(name: str, cache_dir: Path) -> Path | None:
+    """A playable file of a built-in sound: the bundled file, or the synthesized one (made once)."""
+    if name in BUNDLED and (SFX_DIR / BUNDLED[name]).exists():
+        return SFX_DIR / BUNDLED[name]
+    if name not in RECIPES:
+        return None
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    out = cache_dir / f"{name}.wav"
+    if not out.exists():
+        import subprocess
+
+        source, length, _peak, gain = RECIPES[name]
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", source, "-t", f"{length:.3f}",
+                        "-af", f"volume={gain}dB", "-ac", "2", str(out)], check=True, timeout=60)
+    return out

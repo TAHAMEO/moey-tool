@@ -49,7 +49,12 @@ STAGE_STEP = {"resolve": "download", "acquire": "download", "download": "downloa
 #: Starting figures for a 4-core processor without a graphics card (measured for 0.7.0, see
 #: docs/TEST_RESULTS.md): seconds of work per second of source (per second of clip for rendering),
 #: or seconds per project for the steps without media work.
-DEFAULT_RATE = {"media.prepare": 0.3, "media.transcribe": 0.3, "media.analyze": 0.15, "media.render": 1.0}
+#: 0.7.60: re-measured on the whole app (two videos, five Shorts; docs/TEST_RESULTS.md): rendering
+#: is about 1.5 s per second of clip with everything around the encode, analysis about 0.05.
+DEFAULT_RATE = {"media.prepare": 0.3, "media.transcribe": 0.27, "media.analyze": 0.05, "media.render": 1.5}
+#: 0.7.20: preparing by copying the original picture ("Keep the original picture") takes a small
+#: fraction of a re-encode; the two are learned separately (mixing them made the bar far too long).
+DEFAULT_PREPARE = {"copy": 0.08, "encode": 0.3}
 DEFAULT_FIXED = {"select": 45.0, "package": 15.0}
 #: History kept per kind of job.
 HISTORY = 20
@@ -106,14 +111,25 @@ def _clip_seconds(db: Session, clip_id: str | None) -> float | None:
     return float(clip.end_s - clip.start_s) if clip is not None and clip.end_s > clip.start_s else None
 
 
+def _render_lanes() -> int:
+    try:
+        from ..media import machine
+
+        return machine.profile().render_lanes
+    except Exception:  # noqa: BLE001
+        return 1
+
+
 def _cores_factor() -> float:
     return max(0.35, min(2.0, 4.0 / float(os.cpu_count() or 4)))
 
 
-def rate(db: Session, job_type: str) -> tuple[float, int]:
-    """(seconds of work per second of media, how many past jobs it comes from) for a kind of job."""
+def rate(db: Session, job_type: str, mode: str | None = None) -> tuple[float, int]:
+    """(seconds of work per second of media, how many past jobs it comes from) for a kind of job.
+    ``mode`` (media.prepare only, 0.7.20): "copy" or "encode", each learned on its own."""
+    key = f"{job_type}:{mode}" if mode else job_type
     with _lock:
-        cached = _cache.get(job_type)
+        cached = _cache.get(key)
         if cached and time.monotonic() - cached[0] < _CACHE_S and cached[1] is not None:
             return cached[1], cached[2]
     rows = db.execute(select(Job).where(Job.type == job_type, Job.status == "completed")
@@ -121,7 +137,7 @@ def rate(db: Session, job_type: str) -> tuple[float, int]:
     rates: list[float] = []
     for job in rows:
         seconds = _seconds(job)
-        if seconds is None:
+        if seconds is None or (mode and (job.result or {}).get("prepared_by", "encode") != mode):
             continue
         media = (_clip_seconds(db, (job.payload or {}).get("clip_id")) if job_type == "media.render"
                  else _source_seconds(db, (job.payload or {}).get("source_id")))
@@ -129,7 +145,8 @@ def rate(db: Session, job_type: str) -> tuple[float, int]:
             rates.append(seconds / media)
         if len(rates) >= HISTORY:
             break
-    default = DEFAULT_RATE.get(job_type, 0.3) * _cores_factor()
+    default = (DEFAULT_PREPARE.get(mode or "", DEFAULT_RATE.get(job_type, 0.3)) if job_type == "media.prepare"
+               else DEFAULT_RATE.get(job_type, 0.3)) * _cores_factor()
     if not rates:
         value = default
     elif len(rates) == 1:
@@ -137,8 +154,37 @@ def rate(db: Session, job_type: str) -> tuple[float, int]:
     else:
         value = statistics.median(rates)
     with _lock:
-        _cache[job_type] = (time.monotonic(), value, len(rates))
+        _cache[key] = (time.monotonic(), value, len(rates))
     return value, len(rates)
+
+
+def prepare_mode(db: Session) -> str | None:
+    """How the next video will most likely be prepared: the way most of the last five were."""
+    rows = db.execute(select(Job.result).where(Job.type == "media.prepare", Job.status == "completed")
+                      .order_by(Job.finished_at.desc()).limit(5)).scalars().all()
+    modes = [(r or {}).get("prepared_by") for r in rows if (r or {}).get("prepared_by") and not (r or {}).get("reused")]
+    return max(set(modes), key=modes.count) if modes else None
+
+
+def typical_clips(db: Session) -> tuple[int | None, float | None]:
+    """0.7.20: how many clips recent projects made and how long they were (median), so the bar is
+    right before the clips are chosen (it assumed 5 clips halfway between the shortest and longest)."""
+    cache_key = "typical_clips"
+    with _lock:
+        cached = _cache.get(cache_key)
+        if cached and time.monotonic() - cached[0] < _CACHE_S:
+            return cached[1], cached[2]
+    clips = db.execute(select(Clip.project_id, Clip.start_s, Clip.end_s).where(Clip.status == "rendered")
+                       .order_by(Clip.created_at.desc()).limit(60)).all()
+    lengths = [float(e - s) for _, s, e in clips if e and s is not None and e > s]
+    per_project: dict = {}
+    for project_id, _, _ in clips:
+        per_project[project_id] = per_project.get(project_id, 0) + 1
+    count = int(statistics.median(per_project.values())) if len(per_project) >= 2 else None
+    length = statistics.median(lengths) if len(lengths) >= 4 else None
+    with _lock:
+        _cache[cache_key] = (time.monotonic(), count, length)  # type: ignore[assignment]
+    return count, length
 
 
 def _remaining_child(job: Job, planned: float, now: datetime) -> float:
@@ -150,8 +196,11 @@ def _remaining_child(job: Job, planned: float, now: datetime) -> float:
         return max(planned - elapsed, planned * 0.15)
     elapsed = (now - start).total_seconds()
     own = elapsed * (1 - progress) / progress
-    weight = min(1.0, progress / 0.3)
-    return max(0.0, weight * own + (1 - weight) * planned * (1 - progress))
+    # 0.7.60: a job's own pace is trusted from 15 % of the way on (fully from half way): its first
+    # steps (finding the speaker, planning) are slower per percent than the encode after them, and
+    # extrapolating from them made the bar jump up and down by half during every render.
+    weight = min(1.0, max(0.0, (progress - 0.15) / 0.3))
+    return max(0.0, weight * own + (1 - weight) * max(planned - elapsed, planned * (1 - progress) * 0.5))
 
 
 def estimate(db: Session, workflow: Job) -> dict[str, Any] | None:
@@ -181,8 +230,10 @@ def _estimate(db: Session, workflow: Job) -> dict[str, Any] | None:
         return None
     request = project.request or {}
     renders = [c for c in children if c.type == "media.render"]
-    clip_count = len(renders) or int(request.get("count") or 5)
-    clip_len = (float(request.get("min_seconds") or 15) + float(request.get("max_seconds") or 59)) / 2
+    usual_count, usual_len = typical_clips(db)
+    clip_count = len(renders) or int(request.get("count") or usual_count or 5)
+    low_s, high_s = float(request.get("min_seconds") or 15), float(request.get("max_seconds") or 59)
+    clip_len = min(high_s, max(low_s, usual_len)) if usual_len else (low_s + high_s) / 2
     current = STAGE_STEP.get(workflow.stage or "", "download")
     order = [key for key, _, _ in STEPS]
     at = order.index(current) if current in order else 0
@@ -203,17 +254,23 @@ def _estimate(db: Session, workflow: Job) -> dict[str, Any] | None:
             per_second, samples = rate(db, "media.render")
             learned += samples >= 2
             planned = 0.0
+            # 0.7.60: a strong PC renders several Shorts at once (media/machine.py)
+            lanes = max(1, _render_lanes())
             if renders:
+                longest = 0.0
                 for job in renders:
                     each = per_second * (_clip_seconds(db, (job.payload or {}).get("clip_id")) or clip_len)
-                    planned += each if job.status in ("queued", "waiting") else (
+                    left = each if job.status in ("queued", "waiting") else (
                         _remaining_child(job, each, now) if job.status == "running" else 0.0)
+                    planned += left
+                    longest = max(longest, left)
+                planned = max(longest, planned / lanes)
             else:
-                planned = per_second * clip_len * clip_count
+                planned = per_second * clip_len * clip_count / lanes
         else:
             planned = 0.0
             for job_type in types:
-                per_second, samples = rate(db, job_type)
+                per_second, samples = rate(db, job_type, prepare_mode(db) if job_type == "media.prepare" else None)
                 learned += samples >= 2
                 each = per_second * length
                 job = next((c for c in reversed(mine) if c.type == job_type), None)

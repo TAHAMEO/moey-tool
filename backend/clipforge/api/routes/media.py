@@ -15,7 +15,8 @@ from ..deps import Principal, viewer
 
 router = APIRouter(tags=["media"])
 
-SERVABLE = {"clip", "thumbnail", "subtitle", "transcript", "upload", "library"}
+#: 0.7.40: "proxy" and "mezzanine" too: the source video plays above the timeline on the video page.
+SERVABLE = {"clip", "thumbnail", "subtitle", "transcript", "upload", "library", "proxy", "mezzanine"}
 
 
 @router.get("/media/{asset_id}")
