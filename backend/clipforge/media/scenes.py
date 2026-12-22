@@ -118,6 +118,23 @@ def _icon_for(text: str) -> str:
     return ""
 
 
+def _number_label(words: list, i: int, unit: str, power: dict | None) -> str:
+    """What the number counts: words of its own sentence, without other numbers ("the 146th celebration" -> "celebration")."""
+    def ends(w) -> bool:
+        return w.text.strip().endswith((".", "!", "?", "।", "؟", "۔"))
+
+    a = next((k + 1 for k in range(i - 1, -1, -1) if ends(words[k])), 0)
+    b = next((k + 1 for k in range(i, len(words)) if ends(words[k])), len(words))
+
+    def named(part: list) -> list:
+        return [x for x in part if not any(ch.isdigit() for ch in x.text) and _core(x.text) != unit and _core(x.text) not in _SMALL]
+
+    after, before = named(words[i + 1:b]), named(words[a:i])
+    if words[i].text.strip().endswith((",", ".", "!", "?", ";")):
+        after, before = [], before or after  # "when I turned 15, it was ...": the number closes its own thought
+    return _key_words(after[:3] or before[-3:] or named(words), 3, power) if (after or before or named(words)) else ""
+
+
 def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
     """The scene that suits one thought, and how much it explains (0-1)."""
     text = " ".join(w.text.strip() for w in words)
@@ -133,7 +150,7 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
                     "unit": "" if unit == "percent" else unit, "at": float(w.start) - a, "whole": "." not in value, "year": 1500 <= n <= 2100 and len(value) == 4 and not unit}
             if (_UP.search(text) or _DOWN.search(text)) and not data["year"]:
                 return Scene(a, b, "chart", key, data={**data, "up": bool(_UP.search(text))}), 1.0
-            rest = _key_words([x for x in words if x is not w and _core(x.text) != unit], 3, power)
+            rest = _number_label(words, i, unit, power)
             return Scene(a, b, "number", rest, _icon_for(text), data), 0.95
     for i, w in enumerate(words):
         if _VS.match(_core(w.text)) and 0 < i < len(words) - 1:

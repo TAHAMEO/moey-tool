@@ -189,7 +189,8 @@ def test_sound_effects_follow_the_edit_and_never_crowd():
                                              rehooks=[], emphasis=[9.0])] == ["whoosh"]
     assert sfx.plan_effects(level="none", total_s=30, transitions=[4.0], hook=True, rehooks=[], emphasis=[]) == []
     own = sfx.library_sounds([("/x/whoosh1.wav", "My Whoosh", []), ("/x/b.wav", "boom", ["impact"])])
-    assert own == {"whoosh": "/x/whoosh1.wav", "impact": "/x/b.wav"}
+    # 0.8.2: "boom" is also a sound of its own (shocked moments), so a file of that name serves both
+    assert own == {"whoosh": "/x/whoosh1.wav", "impact": "/x/b.wav", "boom": "/x/b.wav"}
     with_own = sfx.plan_effects(level="soft", total_s=30, transitions=[4.0], hook=False, rehooks=[], emphasis=[],
                                 library=own)
     assert with_own[0].path == "/x/whoosh1.wav"

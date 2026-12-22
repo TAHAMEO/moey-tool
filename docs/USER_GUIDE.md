@@ -278,11 +278,25 @@ them, with a reminder about rights.
 
 ## Templates
 
-*Templates* has 24 ready-made looks. A template sets the layout, captions, font, colours, pacing and sound together.
+*Templates* has 36 ready-made looks. A template sets the layout, captions, font, colours, pacing and sound together.
 Click one and every new Short uses it; *Auto* chooses the best one for each clip. For one video, choose it under the
 message box in Brain Chat; for one clip, under *Adjust*. The copy button makes your own version, the download button
 saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
 "Gameplay stack" needs a second video: add one to the media library with the tag `gameplay`.
+
+## Memes, reactions, animation, backgrounds (0.8.2)
+
+All in *Video editing*; for one clip, under *Adjust → More choices for this clip*. On **Auto** the editing style decides;
+funny styles use memes, calm ones don't, and a sad story never gets a joke by itself.
+
+- **Memes** tab — how many, which kinds, English or Roman Urdu/Hindi jokes, sounds on or off. *Add a meme* takes your
+  own picture, GIF or short video; it pops in when a word from its tags is said. Below it: moves to the eyes, zooms on
+  strong words, and how a shocked moment looks.
+- **Animations and sound** tab → *Animated scenes* — between the speaker, or the whole Short.
+- **Picture** tab → *New background* and *Decoration*. A new background works best with one person and good light, and
+  takes noticeably longer to render: every frame is cut out.
+
+Use only memes and backgrounds you may use: famous meme pictures and film clips can get a Short muted or removed.
 
 ## AI Connections
 

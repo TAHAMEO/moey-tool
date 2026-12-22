@@ -307,8 +307,8 @@ def paper():
 
 def comic():
     img = np.zeros((H, W, 3), np.float32) + rgb("#ffd21f")
-    a = np.arctan2(Y - H * .55, (X % 640) - 320)
-    ray = (np.floor(a / (np.pi / 12)) % 2) == 0
+    a = np.arctan2(Y - H * 1.5, X - W / 2)  # one fan from below, so every crop of it looks whole
+    ray = (np.floor(a / (np.pi / 40)) % 2) == 0
     img[ray] = rgb("#ff9d14")
     cell = 26
     dx, dy = (X % cell) - cell / 2, (Y % cell) - cell / 2

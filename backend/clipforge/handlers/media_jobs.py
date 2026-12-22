@@ -747,7 +747,6 @@ def _render_job(ctx: JobContext) -> dict:
         plan.caption_look, plan.edit_style = caption_look, style.key
         plan.transition = (spec.transition or "none") if clips_cfg.transitions == "auto" else (
             "none" if clips_cfg.transitions == "off" else clips_cfg.transitions)
-        from ..media import moments as moments_mod
         from ..media import sfx as sfx_mod
 
         plan.sfx_level = {"off": "none", "transitions": "transitions", "soft": "soft", "full": "full"}.get(
@@ -767,22 +766,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))
         plan.behind_color = clips_cfg.behind_text_color
         plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
-        # 0.8.2: moments, memes, animated scenes, decoration, a new background
-        serious = len(moments_mod._SERIOUS.findall(clip_text or "")) >= 2  # no jokes by themselves on a sad story
-        plan.eye_focus = clips_cfg.eye_focus == "on" or (clips_cfg.eye_focus == "auto" and bool(spec.eye_focus))
-        plan.word_zoom = clips_cfg.word_zoom == "on" or (clips_cfg.word_zoom == "auto" and bool(spec.word_zoom))
-        plan.reactions = clips_cfg.reactions == "on" or (clips_cfg.reactions == "auto" and bool(spec.reactions))
-        plan.reaction_look = clips_cfg.reaction_look if clips_cfg.reaction_look != "auto" else (spec.reaction_look or "auto")
-        plan.memes = clips_cfg.memes if clips_cfg.memes != "auto" else ("off" if serious else spec.memes or "off")
-        plan.meme_kinds, plan.meme_sounds = list(clips_cfg.meme_kinds), clips_cfg.meme_sounds
-        if not plan.meme_kinds:
-            plan.memes = "off"
-        plan.meme_language, plan.own_memes = clips_cfg.meme_language, own_memes
-        plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or "off")
-        plan.scene_palette = clips_cfg.scene_palette
-        plan.decoration = clips_cfg.decoration if clips_cfg.decoration != "auto" else (spec.decoration or "off")
-        plan.frame = clips_cfg.frame if clips_cfg.frame != "auto" else (spec.frame or "off")
-        plan.background_swap, plan.background_path = clips_cfg.background_swap, background_path
+        _extras_onto(plan, clips_cfg, spec, text=clip_text or "", decided=decided, own_memes=own_memes, background_path=background_path)
         plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
         plan.grade_chain, plan.grade_reasons, plan.grade_lut = _grade(clips_cfg, spec, paths, start, end)
@@ -898,6 +882,28 @@ def _render_job(ctx: JobContext) -> dict:
                 clip.transcript_text = spoken or clip.transcript_text
     shutil.rmtree(work, ignore_errors=True)
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
+
+
+def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = None, own_memes: list[dict] | None = None, background_path: str | None = None) -> None:
+    """0.8.2: moments, memes, animated scenes, decoration and a new background, from the settings ("auto": the editing style)."""
+    from ..media import moments
+
+    serious = len(moments._SERIOUS.findall(text or "")) >= 2  # no jokes by themselves on a sad story
+    plan.eye_focus = clips_cfg.eye_focus == "on" or (
+        clips_cfg.eye_focus == "auto" and bool(spec.eye_focus or (decided or {}).get("eye_focus")))
+    plan.word_zoom = clips_cfg.word_zoom == "on" or (clips_cfg.word_zoom == "auto" and bool(spec.word_zoom))
+    plan.reactions = clips_cfg.reactions == "on" or (clips_cfg.reactions == "auto" and bool(spec.reactions))
+    plan.reaction_look = clips_cfg.reaction_look if clips_cfg.reaction_look != "auto" else (spec.reaction_look or "auto")
+    plan.memes = clips_cfg.memes if clips_cfg.memes != "auto" else ("off" if serious else spec.memes or "off")
+    plan.meme_kinds, plan.meme_sounds = list(clips_cfg.meme_kinds), clips_cfg.meme_sounds
+    if not plan.meme_kinds:
+        plan.memes = "off"
+    plan.meme_language, plan.own_memes = clips_cfg.meme_language, own_memes or []
+    plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or "off")
+    plan.scene_palette = clips_cfg.scene_palette
+    plan.decoration = clips_cfg.decoration if clips_cfg.decoration != "auto" else (spec.decoration or "off")
+    plan.frame = clips_cfg.frame if clips_cfg.frame != "auto" else (spec.frame or "off")
+    plan.background_swap, plan.background_path = clips_cfg.background_swap, background_path
 
 
 def _own_background(db, choice: str) -> str | None:
