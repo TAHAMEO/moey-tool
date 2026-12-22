@@ -1,5 +1,5 @@
 """The real platforms, without a real account: CLIPFORGE's own requests go to the real YouTube, Instagram,
-Facebook, TikTok and Pinterest APIs with a sign-in the platform must refuse.
+Facebook and TikTok APIs with a sign-in the platform must refuse.
 
 What it proves, for every address CLIPFORGE calls (reading an account, starting an upload, posting,
 statistics, deleting):
@@ -31,7 +31,7 @@ from pathlib import Path
 
 FAKE = "clipforge-real-platform-check-not-a-real-token"
 NAME = "CLIPFORGE real-platform check"
-PLATFORMS = ("youtube", "instagram", "facebook", "tiktok", "pinterest")
+PLATFORMS = ("youtube", "instagram", "facebook", "tiktok")
 #: Calls that answer quietly by design: only the address is checked (it must refuse the sign-in, not 404).
 #: Deleting the never-finished Facebook test upload is best effort (True/False); the test upload before it
 #: already used the same sign-in.
@@ -57,7 +57,7 @@ class Recorder:
         self.calls: list[dict] = []
 
     def install(self) -> None:
-        from clipforge.platforms import facebook, google, http, instagram, pinterest, tiktok, youtube
+        from clipforge.platforms import facebook, google, http, instagram, tiktok, youtube
 
         original = http.request
 
@@ -68,7 +68,7 @@ class Recorder:
                                "body": response.text[:400]})
             return response
 
-        for module in (facebook, google, instagram, pinterest, tiktok, youtube):
+        for module in (facebook, google, instagram, tiktok, youtube):
             module.request = recording
 
     def take(self) -> list[dict]:
@@ -87,7 +87,7 @@ def refused_for_sign_in(call: dict) -> bool:
 
 def api_calls(token: str) -> dict[str, list[tuple[str, object]]]:
     """Every platform address CLIPFORGE uses for posting, with the fake sign-in."""
-    from clipforge.platforms import facebook, instagram, pinterest, tiktok, youtube
+    from clipforge.platforms import facebook, instagram, tiktok, youtube
 
     auth = youtube.Auth(access_token=token)
     ig, page, video = "17841400000000000", "100000000000000", "1000000000000000"
@@ -129,14 +129,6 @@ def api_calls(token: str) -> dict[str, list[tuple[str, object]]]:
             ("start a direct post", lambda: tiktok.init_upload(token, 3_000_000, mode="direct", caption="check")),
             ("post status", lambda: tiktok.status(token, "v_pub_file~v2-1.0000000000000000000")),
             ("statistics", lambda: tiktok.video_stats(token, ["7000000000000000000"])),
-        ],
-        "pinterest": [
-            ("read the account", lambda: pinterest.me(token)),
-            ("list boards", lambda: pinterest.boards(token)),
-            ("start a video upload", lambda: pinterest.register_media(token)),
-            ("make a Pin", lambda: pinterest.create_pin(token, board_id="1", media_id="1", title="check",
-                                                        description="check", link=None)),
-            ("statistics", lambda: pinterest.pin_metrics(token, "1", "2026-01-01", "2026-01-31")),
         ],
     }
 
@@ -188,8 +180,7 @@ def _store_account(platform: str, tokens: dict, meta: dict, external_id: str) ->
 
 
 EXTERNAL = {"youtube": ("UC0000000000000000000000", {}), "instagram": ("17841400000000000", {"account_type": "BUSINESS"}),
-            "facebook": ("100000000000000", {"page_name": NAME}), "tiktok": ("clipforge-check", {"username": "check"}),
-            "pinterest": ("clipforge-check", {"board_id": "1"})}
+            "facebook": ("100000000000000", {"page_name": NAME}), "tiktok": ("clipforge-check", {"username": "check"})}
 
 
 def _fake_apps(only: set[str]) -> list[str]:
@@ -203,7 +194,7 @@ def _fake_apps(only: set[str]) -> list[str]:
             apps.save_google(db, client_id="000000000000-clipforgecheck.apps.googleusercontent.com",
                              client_secret="clipforge-check-secret", kind="web")
             saved.append("google")
-        for provider, client_id in (("tiktok", "clipforgecheck00"), ("pinterest", "1000000")):
+        for provider, client_id in (("tiktok", "clipforgecheck00"),):
             if provider in only and apps.oauth_app(db, provider) is None:
                 apps.save_oauth_app(db, provider, client_id=client_id, client_secret="clipforge-check-secret",
                                     relay_url=None)
@@ -224,7 +215,7 @@ def check_account_test(recorder: Recorder, only: set[str], created: list[uuid.UU
             continue
         external_id, meta = EXTERNAL[platform]
         cases = [("refused sign-in", {"access_token": FAKE, "refresh_token": FAKE, "expires_at": later})]
-        if platform in ("youtube", "tiktok", "pinterest"):  # these renew an expired sign-in at the platform
+        if platform in ("youtube", "tiktok"):  # these renew an expired sign-in at the platform
             cases.append(("expired sign-in", {"access_token": FAKE, "refresh_token": FAKE, "expires_at": gone}))
         for number, (case, tokens) in enumerate(cases):
             account_id = _store_account(platform, tokens, dict(meta), f"{external_id}-{number}")

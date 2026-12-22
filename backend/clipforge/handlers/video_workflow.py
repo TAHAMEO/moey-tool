@@ -264,9 +264,12 @@ def select_node(state: VideoState, config) -> VideoState:
         llm_rerank=ai.llm_rerank_clips, job_id=ctx.job_id, project_id=uuid.UUID(state["project_id"]),
     )
     with session_scope() as db:
-        from ..learning import taste
+        from ..learning import habits, taste
 
+        adapted = habits.for_selection(db, req)  # how the owner trims clips by hand
         learned = taste.for_selection(db, req)  # the owner's 👍 / 👎 on earlier clips
+    if adapted:
+        ctx.event(f"Aiming at about {req.target_s:.0f} seconds per clip: the length you usually trim clips to.", stage="select")
     if learned:
         ctx.event("Picking clips with what you liked and disliked before ("
                   + ", ".join(taste.CHANGE_LABELS[k] for k in learned) + ").", stage="select")
@@ -379,7 +382,8 @@ def package_node(state: VideoState, config) -> VideoState:
         brand = app_settings.get_section(db, "brand")
         publishing = app_settings.get_section(db, "publishing")
         shorts_cfg = app_settings.get_section(db, "shorts")
-        platforms = project.request.get("platforms") or publishing.platforms
+        # A project asked for before Pinterest was removed (0.7.72) gets no Pinterest package.
+        platforms = app_settings.without_removed(project.request.get("platforms") or publishing.platforms)
         owned = bool((source.access_detail or {}).get("owned")) or source.platform in ("upload", "gdrive")
         clips = db.execute(select(Clip).where(Clip.project_id == project.id).order_by(Clip.rank)).scalars().all()
         boost = None
@@ -480,9 +484,6 @@ def apply_variant(package, variant: dict) -> None:
         title = md.youtube_safe(variant["title"])
         package.title = (title + " #shorts") if len(title) <= md.YT_TITLE_MAX - 8 else title[:md.YT_TITLE_MAX]
         package.description = variant["youtube_description"]
-    elif package.platform == "pinterest":
-        package.title = variant["title"][:md.PIN_TITLE_MAX]
-        package.description = variant["youtube_description"].split("\n\n#shorts")[0][:md.PIN_DESCRIPTION_MAX]
     else:
         package.title = variant["title"]
         package.caption = variant["instagram_caption"][:md.IG_CAPTION_MAX]

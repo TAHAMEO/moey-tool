@@ -79,7 +79,7 @@ def wants_edit(text: str) -> bool:
 
 
 #: Every platform CLIPFORGE can publish to.
-PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook", "pinterest")
+PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook")
 
 #: Words that only make sense as settings ("60 fps", "framing", "watermark", "thinking"…).
 _SETTING_WORDS = re.compile(
@@ -241,8 +241,6 @@ def _platforms(lower: str) -> list[str]:
         platforms.append("tiktok")
     if re.search(r"\b(facebook|fb)\b", lower):
         platforms.append("facebook")
-    if re.search(r"\bpinterest\b", lower):
-        platforms.append("pinterest")
     if re.search(r"\b(all platforms|everywhere)\b", lower):
         platforms = list(PUBLISH_PLATFORMS)
     elif re.search(r"\b(both|both platforms)\b", lower) and not platforms:

@@ -19,6 +19,16 @@ from ..db.models import AppSetting
 from ..media.caption_styles import CaptionStyleName
 from ..security.audit import audit
 
+#: Platforms CLIPFORGE no longer supports (0.7.72: Pinterest). Saved lists that still name one are
+#: read without it, so the rest of a saved section is kept.
+REMOVED_PLATFORMS = ("pinterest",)
+
+
+def without_removed(value):
+    if isinstance(value, list | tuple):
+        return [v for v in value if v not in REMOVED_PLATFORMS]
+    return value
+
 
 class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -53,14 +63,13 @@ class AISettings(_Section):
 
 class PublishingSettings(_Section):
     policy: Literal["approval_required", "auto_publish", "draft_only"] = "approval_required"
-    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook", "pinterest"]] = Field(
+    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook"]] = Field(
         default_factory=lambda: ["youtube", "instagram"])
     default_privacy: Literal["private", "unlisted", "public"] = "private"
     max_per_day_youtube: int = Field(3, ge=0, le=50)
     max_per_day_instagram: int = Field(3, ge=0, le=25)
     max_per_day_tiktok: int = Field(3, ge=0, le=15)
     max_per_day_facebook: int = Field(3, ge=0, le=25)
-    max_per_day_pinterest: int = Field(5, ge=0, le=50)
     #: TikTok: "draft" sends the video to your TikTok inbox to finish posting in the app (works for every
     #: TikTok app); "direct" posts it (public posts need a TikTok app that passed TikTok's audit).
     tiktok_mode: Literal["draft", "direct"] = "draft"
@@ -69,8 +78,6 @@ class PublishingSettings(_Section):
     tiktok_allow_comments: bool = True
     tiktok_allow_duet: bool = True
     tiktok_allow_stitch: bool = True
-    #: Pinterest: link each Pin to the full video (the source link) when there is one.
-    pinterest_link_source: bool = True
     upload_youtube_captions: bool = True
     instagram_share_to_feed: bool = True
     youtube_category_id: str = "22"
@@ -87,6 +94,11 @@ class PublishingSettings(_Section):
     #: CLIPFORGE's daily limits and schedules. Platform limits (YouTube quota, upload limits) can't be
     #: skipped: a forced video waits for the reset and then goes out by itself.
     force_publish: bool = False
+
+    @field_validator("platforms", mode="before")
+    @classmethod
+    def _without_removed(cls, value):
+        return without_removed(value)
 
     @field_validator("timezone")
     @classmethod
@@ -267,6 +279,9 @@ class ClipSettings(_Section):
     framing: Literal["auto", "fill", "fit"] = "auto"
     #: Pick new clips with what the owner rated 👍 / 👎 before (learning/taste.py).
     learn_from_ratings: bool = True
+    #: 0.7.71: learn how the owner works (styles they pick, how they trim, when they post) and make it
+    #: the default for new clips; Brain Chat and Claude know it too (learning/habits.py).
+    adapt_to_habits: bool = True
     #: Encode video and recognise speech on the graphics card when it really works (media/hardware.py).
     use_gpu: bool = True
     #: Preparing a video: "smart" keeps the original picture when it is already edit-ready (H.264, constant
@@ -392,7 +407,12 @@ class AutomationSettings(_Section):
     enabled: bool = False
     #: Where trends are read (official APIs, metadata only). TikTok and Instagram offer apps no
     #: trending feed; Facebook and Twitch were left out on purpose.
-    scan_platforms: list[Literal["youtube", "pinterest"]] = Field(default_factory=lambda: ["youtube"])
+    scan_platforms: list[Literal["youtube"]] = Field(default_factory=lambda: ["youtube"])
+    @field_validator("scan_platforms", mode="before")
+    @classmethod
+    def _scan_without_removed(cls, value):
+        return without_removed(value)
+
     #: Country for trending charts (ISO 3166 code, e.g. US, GB, PK, IN).
     region: str = Field("US", pattern=r"^[A-Z]{2}$")
     #: Your niche: topics to look for (empty = whatever trends).
@@ -508,7 +528,7 @@ def update_section(db: Session, name: str, patch: dict[str, Any], *, user_id: uu
 
 
 #: The longest Short the platforms take as one (YouTube Shorts: up to 3 minutes; Instagram Reels: 90 s).
-SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok": 179.0, "pinterest": 60.0}
+SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok": 179.0}
 
 
 def length_request(clips: ClipSettings, platforms: list[str] | None = None, *, min_s: float | None = None,

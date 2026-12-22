@@ -1,4 +1,4 @@
-"""Shared OAuth plumbing for TikTok, Facebook and Pinterest (one pattern, like Instagram's):
+"""Shared OAuth plumbing for TikTok and Facebook (one pattern, like Instagram's):
 
 * ``start``: a single-use, user-bound ``state`` (15 minutes) that also tells the HTTPS relay page
   where to forward on this computer (``<provider>.<random>.l3000`` = http://localhost:3000);

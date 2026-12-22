@@ -220,6 +220,9 @@ def apply(db: Session, package: OutputPackage, when: datetime) -> datetime:
     package.status = "scheduled"
     package.force = False  # an owner-chosen time replaces a force publish
     db.flush()
+    from ..learning import habits
+
+    habits.post_scheduled(db, package.platform, when.astimezone(tz))
     return when
 
 

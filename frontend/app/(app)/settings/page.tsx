@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AccountsSection } from "@/components/settings/AccountsSection";
 import { AutomationSection, UISection } from "@/components/settings/AutomationSection";
+import { ClaudeSection } from "@/components/settings/ClaudeSection";
 import { BrandSection } from "@/components/settings/ClipsSection";
 import { DataSection } from "@/components/settings/DataSection";
 import { LibrarySection } from "@/components/settings/LibrarySection";
@@ -22,7 +23,8 @@ import type { AllSettings } from "@/lib/types";
 /** 0.7.20: grouped, the video editing first; each section keeps its rarely-changed settings under "Advanced settings". */
 const GROUPS: { title: string; sections: { id: string; label: string }[] }[] = [
   { title: "Publishing", sections: [
-    { id: "publishing", label: "Publishing" }, { id: "connections", label: "Accounts" }, { id: "brand", label: "Brand" }] },
+    { id: "publishing", label: "Publishing" }, { id: "connections", label: "Accounts" }, { id: "brand", label: "Brand" },
+    { id: "claude", label: "Claude (MCP)" }] },
   { title: "Sources", sections: [
     { id: "sources", label: "Sources" }, { id: "library", label: "Media library" }, { id: "live", label: "Live streams" }] },
   { title: "Safety and data", sections: [
@@ -84,7 +86,7 @@ export default function SettingsPage() {
           {GROUPS.map((g) => (
             <div key={g.title} className="contents lg:mb-3 lg:block">
               <p className="hidden px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-faint lg:block">{g.title}</p>
-              {g.sections.filter((s) => s.id !== "security" || !me?.local).map((s) => (
+              {g.sections.filter((s) => (s.id !== "security" || !me?.local) && (s.id !== "claude" || can("owner"))).map((s) => (
                 <a key={s.id} href={`#${s.id}`} onClick={() => setActive(s.id)}
                   className={clsx("block whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
                     active === s.id ? "bg-primary-soft text-primary" : "text-muted hover:bg-surface-2 hover:text-text")}>
@@ -106,6 +108,7 @@ export default function SettingsPage() {
           <PublishingSection {...props} />
           <AccountsSection />
           <BrandSection {...props} />
+          <ClaudeSection />
           <GroupTitle>Sources</GroupTitle>
           <SourcesSection {...props} />
           <LibrarySection />

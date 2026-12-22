@@ -97,16 +97,37 @@ def finish(db: Session, state: str, code: str, user_id: uuid.UUID) -> dict:
         "grant_type": "authorization_code", "redirect_uri": row.redirect_uri, "code": code})
     if short.status_code != 200:
         raise meta_error(short)
-    short_data = short.json()
+    short_data = _unwrap(short.json())
+    if not short_data.get("access_token"):
+        raise PlatformError("instagram", f"Instagram sign-in failed: no access token in the answer ({short.text[:200]}).",
+                            reason="token")
     long = request("instagram", "GET", f"{settings.instagram_graph_base.rstrip('/')}/access_token", params={
         "grant_type": "ig_exchange_token", "client_secret": app.app_secret,
         "access_token": short_data["access_token"]})
     if long.status_code != 200:
         raise meta_error(long)
-    data = long.json()
-    return {"access_token": data["access_token"], "user_id": str(short_data.get("user_id", "")),
-            "expires_at": (utcnow() + timedelta(seconds=int(data.get("expires_in", 5_184_000)))).isoformat(),
-            "permissions": short_data.get("permissions", [])}
+    data = _unwrap(long.json())
+    permissions = short_data.get("permissions") or []
+    if isinstance(permissions, str):
+        permissions = [p.strip() for p in permissions.split(",") if p.strip()]
+    return {"access_token": data.get("access_token") or short_data["access_token"],
+            "user_id": str(short_data.get("user_id") or ""),
+            "expires_at": (utcnow() + timedelta(seconds=int(data.get("expires_in") or 5_184_000))).isoformat(),
+            "permissions": permissions}
+
+
+def _unwrap(body) -> dict:
+    """Meta documents some Instagram Login answers as ``{"data": [{...}]}`` and returns others as a plain
+    object: accept both."""
+    if isinstance(body, dict) and isinstance(body.get("data"), list) and body["data"] \
+            and isinstance(body["data"][0], dict) and len(body) == 1:
+        return body["data"][0]
+    return body if isinstance(body, dict) else {}
+
+
+def professional(profile: dict) -> bool:
+    """A Business or Creator account (Meta writes the type as BUSINESS/MEDIA_CREATOR or Business/Media_Creator)."""
+    return str(profile.get("account_type") or "").upper() in ("BUSINESS", "MEDIA_CREATOR")
 
 
 def me(token: str) -> dict:
@@ -114,7 +135,10 @@ def me(token: str) -> dict:
         "fields": "user_id,username,account_type,name,profile_picture_url", "access_token": token})
     if response.status_code != 200:
         raise meta_error(response)
-    return response.json()
+    profile = _unwrap(response.json())
+    if not profile.get("user_id") and profile.get("id"):
+        profile["user_id"] = profile["id"]
+    return profile
 
 
 def access_token(db: Session, account: SocialAccount) -> str:

@@ -80,6 +80,26 @@ def _token(data: dict) -> dict:
             "refresh_expires_at": social.expires(body.get("refresh_expires_in"), 31_536_000)}
 
 
+def check_app(client_key: str, client_secret: str) -> tuple[bool | None, str]:
+    """Ask TikTok whether it knows this client key and secret, before anyone signs in (a client-credentials
+    token: TikTok answers ``invalid_client`` when either is wrong)."""
+    try:
+        response = request("tiktok", "POST", _api("/v2/oauth/token/"), max_attempts=1, timeout=15,
+                           data={"client_key": client_key, "client_secret": client_secret,
+                                 "grant_type": "client_credentials"},
+                           headers={"Content-Type": "application/x-www-form-urlencoded"})
+        body = response.json() if response.content else {}
+    except (PlatformError, OSError, ValueError) as exc:
+        return None, f"Saved, but TikTok couldn't be reached to check it ({exc.__class__.__name__})."
+    if response.status_code == 200 and body.get("access_token"):
+        return True, "TikTok recognised the app."
+    error = str(body.get("error") or "")
+    if error in ("invalid_client", "unauthorized_client") or "client" in str(body.get("error_description", "")).lower():
+        return False, ("TikTok doesn't recognise this client key and secret. Copy both again from TikTok for Developers "
+                       "→ your app → App details (Client key / Client secret), with no spaces.")
+    return None, f"Saved; TikTok's answer couldn't be interpreted ({error or response.status_code})."
+
+
 def finish(db: Session, state: str, code: str, user_id: uuid.UUID) -> dict:
     row = social.take_state(db, "tiktok", state, user_id)
     app = social.app_or_fail(db, "tiktok")
@@ -102,9 +122,18 @@ def access_token(db: Session, account: SocialAccount) -> str:
     return data["access_token"]
 
 
-def me(token: str) -> dict:
+#: Profile fields ``user.info.basic`` allows. ``username`` needs ``user.info.profile``: TikTok refuses
+#: the whole request (``scope_not_authorized``) when a field is asked for without its scope.
+BASIC_FIELDS = "open_id,union_id,avatar_url,display_name"
+
+
+def me(token: str, granted: str | list[str] | None = None) -> dict:
+    """The signed-in TikTok user. ``granted``: the scopes TikTok returned with the token; ``username``
+    is asked for only when ``user.info.profile`` is among them."""
+    scopes = set(granted.split(",") if isinstance(granted, str) else granted or [])
+    fields = BASIC_FIELDS + (",username" if "user.info.profile" in scopes else "")
     response = request("tiktok", "GET", _api("/v2/user/info/"), headers={"Authorization": f"Bearer {token}"},
-                       params={"fields": "open_id,union_id,avatar_url,display_name,username"})
+                       params={"fields": fields})
     return _ok(response).get("user") or {}
 
 

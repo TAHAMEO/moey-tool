@@ -68,6 +68,7 @@ def collect_due(ctx: JobContext) -> dict:
     created = 0
     with session_scope() as db:
         for publication in db.execute(select(Publication).where(Publication.status == "published",
+                                                                Publication.platform != "pinterest",  # removed in 0.7.72
                                                                 Publication.published_at >= utcnow() - timedelta(days=30))).scalars():
             latest = db.execute(select(MetricSnapshot.collected_at).where(MetricSnapshot.publication_id == publication.id)
                                 .order_by(MetricSnapshot.collected_at.desc())).scalars().first()

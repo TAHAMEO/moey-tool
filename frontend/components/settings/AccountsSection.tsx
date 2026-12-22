@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, Pin, PlayCircle, Tv, Users, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, PlayCircle, Tv, Users, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
@@ -21,13 +21,11 @@ const PLATFORMS = [
     blurb: "Post videos: as drafts in your TikTok inbox (you tap Post), or directly once your TikTok app passed TikTok's review." },
   { key: "facebook", label: "Facebook Pages", icon: Users, app: "facebook", purpose: null,
     blurb: "Post Reels to the Pages you manage. Every Page is connected as its own account." },
-  { key: "pinterest", label: "Pinterest", icon: Pin, app: "pinterest", purpose: null,
-    blurb: "Post video Pins to the board you pick, linked to the full video." },
   { key: "google_drive", label: "Google Drive", icon: HardDrive, app: "google", purpose: "google_drive",
     blurb: "Read-only access to fetch your original video files when a platform only gives a lower-quality copy." },
 ] as const;
-type SocialProvider = "tiktok" | "facebook" | "pinterest";
-const SOCIAL: SocialProvider[] = ["tiktok", "facebook", "pinterest"];
+type SocialProvider = "tiktok" | "facebook";
+const SOCIAL: SocialProvider[] = ["tiktok", "facebook"];
 const isSocial = (app: string): app is SocialProvider => (SOCIAL as string[]).includes(app);
 type Platform = (typeof PLATFORMS)[number];
 
@@ -64,7 +62,7 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
   );
 }
 
-/** The address to register with Instagram, TikTok, Facebook or Pinterest. With the shared relay page
+/** The address to register with Instagram, TikTok or Facebook. With the shared relay page
  *  (built in) it is one fixed address to copy — nothing to host, like YouTube. */
 function RedirectAddress({ label, https, direct, shared, relay, setRelay }: {
   label: string; https: boolean; direct: string; shared: string | null | undefined; relay: string; setRelay: (v: string) => void;
@@ -79,7 +77,7 @@ function RedirectAddress({ label, https, direct, shared, relay, setRelay }: {
     return (
       <div className="space-y-1.5">
         <CopyLine value={relay.trim() || shared} />
-        <p className="text-[12px]">The same address works for Instagram, TikTok, Facebook and Pinterest. It only sends the sign-in back to
+        <p className="text-[12px]">The same address works for Instagram, TikTok and Facebook. It only sends the sign-in back to
           CLIPFORGE on this computer — nothing to set up or host.</p>
         <details className="text-[12px]">
           <summary className="cursor-pointer text-faint">Use my own relay page instead (advanced)</summary>
@@ -97,7 +95,7 @@ function RedirectAddress({ label, https, direct, shared, relay, setRelay }: {
       <p>{label} only returns to https:// addresses, and this copy runs on http://. {" "}
         <a href="/api/connections/relay-page" download className="font-medium text-primary hover:underline">Download the relay page</a>{" "}
         (<span className="font-mono">connect.html</span>), publish it once on any HTTPS host (for example GitHub Pages — the same page
-        serves Instagram, TikTok, Facebook and Pinterest), enter its address below and register that address here. It only ever forwards the
+        serves Instagram, TikTok and Facebook), enter its address below and register that address here. It only ever forwards the
         sign-in to CLIPFORGE on this computer.</p>
       {own}
     </div>
@@ -131,7 +129,7 @@ function AppSetup({ provider, data, onClose, onSaved }: {
     try {
       const result = provider === "google"
         ? await api<{ detail: string }>("/connections/apps/google", { method: "PUT", body: { client_id: id, client_secret: secret, kind } })
-        : await api<{ detail: string }>("/connections/apps/instagram", { method: "PUT", body: { app_id: id, app_secret: secret, relay_url: relay || null } });
+        : await api<{ detail: string }>("/connections/apps/instagram", { method: "PUT", body: { app_id: id.trim(), app_secret: secret.trim(), relay_url: relay || null } });
       toast("success", result.detail);
       onSaved(popup);
     } catch (err) {
@@ -174,16 +172,38 @@ function AppSetup({ provider, data, onClose, onSaved }: {
             <Step n={5}><p>Paste the client ID and secret it shows:</p></Step>
           </ol>
         ) : (
-          <ol className="space-y-3">
-            <Step n={1}><p>{ext("https://developers.facebook.com/apps/creation/", "Create a Meta app")} (use case: <em>Manage messaging & content on Instagram</em>).</p></Step>
-            <Step n={2}><p>In the app, open <em>Instagram → API setup with Instagram login</em>. Under <em>Generate access tokens</em>, add your Instagram Business or Creator account (as a tester while the app is in development).</p></Step>
-            <Step n={3}>
-              <p>Under <em>Set up Instagram business login → Business login settings</em>, add this <em>OAuth redirect URI</em>:</p>
-              <RedirectAddress label="Instagram" https={ig.https} direct={ig.direct_redirect_uri} shared={ig.shared_relay_url}
-                relay={relay} setRelay={setRelay} />
-            </Step>
-            <Step n={4}><p>Copy the <em>Instagram app ID</em> and <em>Instagram app secret</em> from the same page:</p></Step>
-          </ol>
+          <>
+            <BeforeYouStart items={[
+              <>Your Instagram account must be <b>Business</b> or <b>Creator</b>: in the Instagram app open <em>Settings → Account type and tools →
+                Switch to professional account</em> (free, takes a minute).</>,
+              <>Sign in to {ext("https://developers.facebook.com/", "developers.facebook.com")} with your Facebook account <b>first</b> — signed out,
+                Meta shows a “page isn't available” error. The first time, click <em>Get started</em> and verify your phone number.</>,
+            ]} />
+            <ol className="space-y-3">
+              <Step n={1}><p>{ext("https://developers.facebook.com/apps/", "Open My Apps")} → <em>Create app</em>. Name it (e.g. “CLIPFORGE”) →
+                use case <em>Manage messaging & content on Instagram</em> → business portfolio: <em>I don't want to connect a business portfolio yet</em> →
+                <em>Create app</em>.</p></Step>
+              <Step n={2}><p>In the left menu: <em>Use cases → Manage messaging & content on Instagram → Customize</em> (or <em>Instagram → API setup with
+                Instagram login</em>).</p></Step>
+              <Step n={3}><p>Under <em>2. Generate access tokens</em> click <em>Add account</em> and log in with your Instagram Business/Creator account.
+                Accounts not added here can't connect while the app is in development mode. Someone else's account: <em>App roles → Roles → Add people →
+                Instagram tester</em>, then they accept at {ext("https://www.instagram.com/accounts/manage_access/", "instagram.com → Apps and websites → Tester invites")}.</p></Step>
+              <Step n={4}>
+                <p>Under <em>3. Set up Instagram business login → Business login settings</em>, paste this into <em>OAuth redirect URIs</em> and click <em>Save</em>:</p>
+                <RedirectAddress label="Instagram" https={ig.https} direct={ig.direct_redirect_uri} shared={ig.shared_relay_url}
+                  relay={relay} setRelay={setRelay} />
+              </Step>
+              <Step n={5}><p>Back under <em>1.</em> on the same page, copy the <b>Instagram app ID</b> and <b>Instagram app secret</b> (click <em>Show</em>).
+                <span className="text-warning"> Not the “App ID” in the top bar — that one is the Facebook app ID and Instagram rejects it.</span></p></Step>
+            </ol>
+            <Troubleshoot items={[
+              ["“Invalid platform app” / “Invalid app ID”", "You pasted the Facebook App ID. Use the Instagram app ID from step 5."],
+              ["“Invalid redirect_uri”", "The address from step 4 isn't saved exactly (no space, no slash at the end). Paste it again and click Save."],
+              ["“Insufficient developer role”", "That Instagram account isn't added to the app — do step 3 (and accept the tester invite)."],
+              ["“needs a Business or Creator account”", "Switch the account to professional (see “Before you start”) and connect again."],
+              ["The page says “Sorry, this page isn't available”", "You're not signed in to developers.facebook.com. Sign in, then open the link again."],
+            ]} />
+          </>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={provider === "google" ? "Client ID" : "Instagram app ID"}>
@@ -200,27 +220,92 @@ function AppSetup({ provider, data, onClose, onSaved }: {
   );
 }
 
-const SOCIAL_STEPS: Record<SocialProvider, (redirect: React.ReactNode) => React.ReactNode[]> = {
-  tiktok: (redirect) => [
-    <p key="1">{ext("https://developers.tiktok.com/apps", "Open TikTok for Developers")} → <em>Manage apps</em> → <em>Connect an app</em> (any name; category: video tools).</p>,
-    <p key="2">Add the products <em>Login Kit</em> and <em>Content Posting API</em> (turn on <em>Direct Post</em> if you want to post without the TikTok app). Scopes: <em>user.info.basic, video.upload, video.publish, video.list</em>.</p>,
-    <div key="3" className="space-y-1.5"><p>In <em>Login Kit</em>, add this <em>Redirect URI</em>:</p>{redirect}</div>,
-    <p key="4">Copy the <em>Client key</em> and <em>Client secret</em> from the app page. Until TikTok reviews your app, keep <em>Send to my TikTok inbox</em> (Settings → Publishing) — direct posts would be private.</p>,
-  ],
-  facebook: (redirect) => [
-    <p key="1">{ext("https://developers.facebook.com/apps/creation/", "Create a Meta app")} (use case: <em>Manage everything on your Page</em>).</p>,
-    <div key="2" className="space-y-1.5"><p>Add <em>Facebook Login for Business</em> (or <em>Facebook Login</em>) → <em>Settings</em> → <em>Valid OAuth Redirect URIs</em>:</p>{redirect}</div>,
-    <p key="3">Permissions: <em>pages_show_list, pages_read_engagement, pages_manage_posts, read_insights</em>. While the app is in development mode they work for your own Pages without Meta's review.</p>,
-    <p key="4">Copy the <em>App ID</em> and <em>App secret</em> (App settings → Basic).</p>,
-  ],
-  pinterest: (redirect) => [
-    <p key="1">{ext("https://developers.pinterest.com/apps/", "Open Pinterest for Developers")} → <em>Connect app</em> (Trial access is enough to start).</p>,
-    <div key="2" className="space-y-1.5"><p>In the app's settings, add this <em>Redirect URI</em>:</p>{redirect}</div>,
-    <p key="3">Copy the <em>App id</em> and <em>App secret key</em>.</p>,
-  ],
+/** The relay site also hosts a privacy policy and terms page — TikTok's and Meta's app forms ask for them. */
+const RELAY_SITE = "https://tahameo.github.io/moey-tool/";
+
+function BeforeYouStart({ items }: { items: React.ReactNode[] }) {
+  return (
+    <div className="rounded-xl border border-border bg-surface-2 p-3 text-[13px]">
+      <p className="mb-1 font-semibold text-text">Before you start</p>
+      <ul className="list-disc space-y-1 pl-5">{items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+    </div>
+  );
+}
+
+function Troubleshoot({ items }: { items: [string, string][] }) {
+  return (
+    <details className="rounded-xl border border-border p-3 text-[13px]">
+      <summary className="cursor-pointer font-semibold text-text">It doesn't connect? Common messages and the fix</summary>
+      <dl className="mt-2 space-y-2">
+        {items.map(([message, fix]) => (
+          <div key={message}><dt className="font-medium text-text">{message}</dt><dd>{fix}</dd></div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+type Guide = { before: React.ReactNode[]; steps: (redirect: React.ReactNode) => React.ReactNode[]; problems: [string, string][] };
+
+const SOCIAL_GUIDES: Record<SocialProvider, Guide> = {
+  tiktok: {
+    before: [
+      <>Sign in to {ext("https://developers.tiktok.com/", "developers.tiktok.com")} (with your TikTok account or an email) and accept the developer terms.</>,
+      <>You <b>don't</b> need a website or TikTok's review: a <b>Sandbox</b> works straight away for up to 10 TikTok accounts you add yourself.
+        Videos sent before TikTok reviews the app go to your TikTok inbox (or post as private) — that's TikTok's rule for every unreviewed app.</>,
+    ],
+    steps: (redirect) => [
+      <p key="1">{ext("https://developers.tiktok.com/apps", "Manage apps")} → <em>Connect an app</em> → pick <em>Individual</em> → give it a name
+        (e.g. “CLIPFORGE”), any square icon, category <em>Video tools</em>, and a one-line description.</p>,
+      <div key="2" className="space-y-1.5"><p>If the form asks for a <em>Terms of Service URL</em> and <em>Privacy Policy URL</em>, use these
+        (ready-made pages for CLIPFORGE):</p><CopyLine value={`${RELAY_SITE}terms.html`} /><CopyLine value={`${RELAY_SITE}privacy.html`} /></div>,
+      <p key="3">At the top of the app page switch <em>Production</em> to <b>Sandbox</b> → <em>Create sandbox</em> (any name). Do everything below
+        inside the sandbox.</p>,
+      <p key="4"><em>Add products</em>: <b>Login Kit</b> and <b>Content Posting API</b> (in Content Posting API also turn on <em>Direct Post</em>).
+        Under <em>Scopes</em> make sure <em>user.info.basic, video.upload, video.publish, video.list</em> are ticked.</p>,
+      <div key="5" className="space-y-1.5"><p>In <em>Login Kit → Web → Redirect URI</em> paste this and save:</p>{redirect}</div>,
+      <p key="6"><em>Sandbox settings → Target users → Add account</em> and sign in with each TikTok account you want to connect.</p>,
+      <p key="7">Copy the sandbox's <b>Client key</b> and <b>Client secret</b> (top of the app page). <span className="text-warning">The sandbox has its
+        own key — the Production key won't sign in until TikTok approves the app.</span> CLIPFORGE checks the key with TikTok when you save.</p>,
+    ],
+    problems: [
+      ["“client_key” error or “Something went wrong” on TikTok's page", "The key is from Production, or has a space in it. Copy the key shown inside the Sandbox (step 7)."],
+      ["“redirect_uri” error", "The address from step 5 isn't saved in Login Kit exactly as shown. Paste it again and save."],
+      ["“This account can't use the app” / nothing happens after you log in", "Add that TikTok account under Sandbox settings → Target users (step 6)."],
+      ["“scope_not_authorized”", "A scope from step 4 isn't ticked. Tick it, save, then connect again."],
+      ["The video arrives as a draft or private", "Expected until TikTok reviews the app. Open the TikTok app → inbox → finish the post."],
+    ],
+  },
+  facebook: {
+    before: [
+      <>You need a Facebook <b>Page</b> you're an admin of (a personal profile can't post Reels through the API).</>,
+      <>Sign in to {ext("https://developers.facebook.com/", "developers.facebook.com")} <b>first</b> — signed out, Meta shows a “page isn't available” error.
+        No website or Meta review is needed while you only post to your own Pages.</>,
+    ],
+    steps: (redirect) => [
+      <p key="1">{ext("https://developers.facebook.com/apps/", "Open My Apps")} → <em>Create app</em> → name it → use case <b>Manage everything on your Page</b>
+        → business portfolio: <em>I don't want to connect a business portfolio yet</em> → <em>Create app</em>.</p>,
+      <p key="2"><em>Use cases → Manage everything on your Page → Customize</em>: click <em>Add</em> next to <em>pages_show_list, pages_read_engagement,
+        pages_manage_posts</em> and <em>read_insights</em>.</p>,
+      <div key="3" className="space-y-1.5"><p>Left menu <em>Facebook Login for Business</em> (or <em>Facebook Login</em>) <em>→ Settings</em>: turn on
+        <em> Client OAuth login</em> and <em>Web OAuth login</em>, paste this into <em>Valid OAuth Redirect URIs</em> and <em>Save changes</em>:</p>{redirect}</div>,
+      <div key="4" className="space-y-1.5"><p>If the form asks for a <em>Privacy Policy URL</em> (App settings → Basic), use:</p><CopyLine value={`${RELAY_SITE}privacy.html`} /></div>,
+      <p key="5"><em>App settings → Basic</em>: copy the <b>App ID</b> and the <b>App secret</b> (click <em>Show</em>). CLIPFORGE checks them with Meta when you save.</p>,
+      <p key="6">Only if Meta says <em>“Feature unavailable”</em> or shows no Pages: <em>Facebook Login for Business → Configurations → Create configuration</em> →
+        <em>General</em> → token type <em>User access token</em> → assets <em>Pages</em> → the 4 permissions from step 2 → copy the <b>Configuration ID</b> into the
+        optional field below.</p>,
+    ],
+    problems: [
+      ["“URL blocked” / “redirect URI is not whitelisted”", "The address from step 3 isn't saved, or Client/Web OAuth login is off. Paste it again and Save changes."],
+      ["“Feature unavailable: Facebook Login is currently unavailable”", "Create a configuration (step 6) and paste its ID; also check you're signed in to Facebook with the account that created the app."],
+      ["“Invalid scopes”", "A permission from step 2 wasn't added. Add it — or use a configuration (step 6)."],
+      ["Connected, but “no Page” / no Pages listed", "During sign-in, tick your Page (“Opt in to all current and future Pages”). Then connect again."],
+      ["“Error validating client secret” when you save", "The App secret is wrong or has a space. Copy it again from App settings → Basic → Show."],
+    ],
+  },
 };
 
-/** One-time setup of the TikTok, Facebook or Pinterest app (saved encrypted; no files, no restart). */
+/** One-time setup of the TikTok or Facebook app (saved encrypted; no files, no restart). */
 function SocialAppSetup({ provider, app, onClose, onSaved }: {
   provider: SocialProvider; app: SocialAppStatus; onClose: () => void; onSaved: (popup: Window | null) => void;
 }) {
@@ -228,15 +313,18 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
   const [id, setId] = useState("");
   const [secret, setSecret] = useState("");
   const [relay, setRelay] = useState(app.relay_url && app.relay_url !== app.shared_relay_url ? app.relay_url : "");
+  const [configId, setConfigId] = useState(app.config_id ?? "");
   const [saving, setSaving] = useState(false);
+  const guide = SOCIAL_GUIDES[provider];
 
   async function save() {
     setSaving(true);
     const popup = window.open("about:blank", "clipforge-signin", "popup,width=520,height=720");
     try {
-      const result = await api<{ detail: string }>(`/connections/apps/${provider}`, { method: "PUT",
-        body: { client_id: id, client_secret: secret, relay_url: relay || null } });
-      toast("success", result.detail);
+      const result = await api<{ detail: string; verified: boolean | null }>(`/connections/apps/${provider}`, { method: "PUT",
+        body: { client_id: id.trim(), client_secret: secret.trim(), relay_url: relay || null,
+          ...(provider === "facebook" ? { config_id: configId.trim() || null } : {}) } });
+      toast("success", result.verified ? `${result.detail} Now sign in on the window that opened.` : result.detail);
       onSaved(popup);
     } catch (err) {
       popup?.close();
@@ -257,17 +345,25 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
           {app.label} only lets registered apps post for you. You register CLIPFORGE once (about 5 minutes); after that, connecting is one click.
           {app.source === null && " Whoever gives you CLIPFORGE can also build this in — then nobody has to do this step."}
         </p>
+        <BeforeYouStart items={guide.before} />
         <ol className="space-y-3">
-          {SOCIAL_STEPS[provider](redirect).map((step, i) => <Step key={i} n={i + 1}>{step}</Step>)}
+          {guide.steps(redirect).map((step, i) => <Step key={i} n={i + 1}>{step}</Step>)}
         </ol>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={app.id_name[0].toUpperCase() + app.id_name.slice(1)}>
             <Input value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" spellCheck={false} />
           </Field>
-          <Field label="App secret">
+          <Field label={provider === "tiktok" ? "Client secret" : "App secret"}>
             <Input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="off" />
           </Field>
+          {provider === "facebook" && (
+            <Field label="Configuration ID (optional — step 6)">
+              <Input value={configId} onChange={(e) => setConfigId(e.target.value.replace(/\D/g, ""))} inputMode="numeric"
+                autoComplete="off" placeholder="only if Meta asked for it" />
+            </Field>
+          )}
         </div>
+        <Troubleshoot items={guide.problems} />
         <p className="flex items-center gap-1.5 text-[12px]"><KeyRound className="size-3.5" /> Stored encrypted with your master key. Only admins can change it.</p>
       </div>
     </Modal>
@@ -358,7 +454,7 @@ export function AccountsSection() {
     }
   }
 
-  async function updateAccount(account: SocialAccount, patch: { board_id?: string; default?: boolean }) {
+  async function updateAccount(account: SocialAccount, patch: { default?: boolean }) {
     try {
       await api(`/connections/${account.id}`, { method: "PATCH", body: patch });
       reload();
@@ -408,12 +504,6 @@ export function AccountsSection() {
                         {a.meta.last_test.ok ? "Test passed" : "Last test failed"} {timeAgo(a.meta.last_test.at)}
                       </span>
                     )}
-                    {a.platform === "pinterest" && (a.meta?.boards?.length ?? 0) > 0 && (
-                      <label className="flex items-center gap-1.5 text-[12px] text-muted">board
-                        <Select value={a.meta?.board_id ?? ""} onChange={(v) => updateAccount(a, { board_id: v })}
-                          options={(a.meta?.boards ?? []).map((b) => ({ value: b.id, label: b.name }))} className="h-7 w-40" />
-                      </label>
-                    )}
                     {can("admin") && a.test_upload && <button className="text-[12px] text-primary underline-offset-2 hover:underline" onClick={() => setTesting(a)}>Test</button>}
                     {can("admin") && <button className="text-[12px] text-muted underline-offset-2 hover:text-danger hover:underline" onClick={() => setRemoving(a)}>Disconnect</button>}
                   </div>
@@ -430,7 +520,7 @@ export function AccountsSection() {
       })}
       {data && can("admin") && (
         <Row className="space-y-1.5 text-[12px] text-muted">
-          {(["google", "instagram", "tiktok", "facebook", "pinterest"] as const).map((provider) => {
+          {(["google", "instagram", "tiktok", "facebook"] as const).map((provider) => {
             const app = data.apps[provider];
             if (!app) return null;
             const name = provider === "google" ? "Google (YouTube, Drive)" : provider === "instagram" ? "Instagram" : data.apps[provider].label;

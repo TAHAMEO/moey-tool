@@ -28,8 +28,6 @@ YT_TAGS_MAX_CHARS = 450
 IG_CAPTION_MAX = 2200
 IG_HASHTAGS_MAX = 30
 TIKTOK_CAPTION_MAX = 2200
-PIN_TITLE_MAX = 100
-PIN_DESCRIPTION_MAX = 800
 
 
 @dataclass
@@ -42,10 +40,8 @@ class PlatformCopy:
     thumbnail_text: str
     method: str = "local_template"
     keywords: list[str] = field(default_factory=list)
-    #: TikTok caption (hook line + a few hashtags) and Pinterest title/description (keyword-rich, evergreen).
+    #: TikTok caption (hook line + a few hashtags).
     tiktok_caption: str = ""
-    pinterest_title: str = ""
-    pinterest_description: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -64,10 +60,6 @@ class PlatformCopy:
             body = self.instagram_caption.split("\n\n#")[0].strip()
             return {"title": title, "caption": (body + ("\n\n" + " ".join(tags) if tags else ""))[:IG_CAPTION_MAX],
                     "hashtags": tags}
-        if platform == "pinterest":
-            description = self.pinterest_description or self.youtube_description.split("\n\n#shorts")[0]
-            return {"title": (self.pinterest_title or title)[:PIN_TITLE_MAX], "description": description[:PIN_DESCRIPTION_MAX],
-                    "caption": "", "hashtags": []}
         return {"caption": self.instagram_caption, "hashtags": self.instagram_hashtags}
 
 
@@ -133,15 +125,12 @@ def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: st
         ig_caption += credit  # licensed / permission videos credit their creator on every platform
     ig_tags = list(dict.fromkeys(hashtags + ["#reels"]))[:IG_HASHTAGS_MAX]
     thumb = " ".join(hook_clean.split()[:7])
-    plain_title = title.replace(" #shorts", "").strip()
     return PlatformCopy(
         youtube_title=title, youtube_description=youtube_safe(yt_description)[:YT_DESCRIPTION_MAX], youtube_tags=tags,
         instagram_caption=(ig_caption + "\n\n" + " ".join(ig_tags))[:IG_CAPTION_MAX], instagram_hashtags=ig_tags,
         thumbnail_text=thumb, keywords=keywords,
         tiktok_caption=(f"{hook_clean}" + (credit if credit_text else "")
                         + ("\n\n" + " ".join(hashtags[:4]) if hashtags else ""))[:TIKTOK_CAPTION_MAX],
-        pinterest_title=plain_title[:PIN_TITLE_MAX],
-        pinterest_description=(f"{hook_clean}. {summary}{credit}" + (" — " + ", ".join(keywords[:5]) if keywords else ""))[:PIN_DESCRIPTION_MAX],
     )
 
 
@@ -153,8 +142,6 @@ class LLMCopy(BaseModel):
     instagram_hashtags: list[str] = Field(default_factory=list, max_length=12)
     thumbnail_text: str = Field(max_length=60)
     tiktok_caption: str = Field("", max_length=600)
-    pinterest_title: str = Field("", max_length=100)
-    pinterest_description: str = Field("", max_length=800)
 
 
 def generate(clip_text: str, hook: str, *, channel: str = "", source_title: str | None = None,
@@ -168,14 +155,13 @@ def generate(clip_text: str, hook: str, *, channel: str = "", source_title: str 
     prefs = "\n".join(f"- {p}" for p in (preferences or [])[:6]) or "- none recorded"
     from .. import skills
 
-    house_rules = skills.prompt_block(f"youtube shorts instagram reels tiktok pinterest facebook title hashtags "
+    house_rules = skills.prompt_block(f"youtube shorts instagram reels tiktok facebook title hashtags "
                                       f"{clip_text[:1500]}", task="copy", k=4)
     messages = [
         ChatMessage("system", "You write platform-native copy for short vertical videos. YouTube Shorts: title under 70 "
                               "characters, description with 2-3 hashtags including #shorts, up to 10 tags. Instagram "
                               "Reels: an engaging caption (hook line first) and 3-8 relevant hashtags. TikTok: a short "
-                              "caption (hook line plus 3-5 hashtags, under 300 characters). Pinterest: a keyword-rich "
-                              "title (under 100 characters) and a helpful, evergreen description. Describe only what "
+                              "caption (hook line plus 3-5 hashtags, under 300 characters). Describe only what "
                               "the clip actually says; no false promises or invented facts. Owner preferences:\n" + prefs
                               + house_rules + "\nReturn JSON only. " + GUARD_INSTRUCTION),
         ChatMessage("user", fence("clip_transcript", clip_text, 4000)),
@@ -204,7 +190,4 @@ def generate(clip_text: str, hook: str, *, channel: str = "", source_title: str 
         method=f"llm:{result.model}",
         keywords=base.keywords,
         tiktok_caption=parsed.tiktok_caption.strip()[:TIKTOK_CAPTION_MAX] or base.tiktok_caption,
-        pinterest_title=one_line(parsed.pinterest_title)[:PIN_TITLE_MAX] or base.pinterest_title,
-        pinterest_description=(parsed.pinterest_description.strip() + credit)[:PIN_DESCRIPTION_MAX]
-        if parsed.pinterest_description.strip() else base.pinterest_description,
     )

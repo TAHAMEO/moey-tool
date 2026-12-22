@@ -83,7 +83,7 @@ class LLMIntent(BaseModel):
     intent: Literal["process_source", "publish", "approve", "status", "analytics", "learning", "remember",
                     "forget", "costs", "connect", "help", "question", "chat", "need_source", "edit", "today"]
     count: int | None = Field(None, ge=1, le=30)
-    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook", "pinterest"]] = Field(default_factory=list)
+    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook"]] = Field(default_factory=list)
     publish: bool = False
     focus: str | None = None
 
@@ -135,6 +135,11 @@ def recall(state: ChatState) -> ChatState:
             "strategy": {"version": strategy.version, "name": strategy.name} if strategy else None,
             "paused": control.is_paused(db),
         }
+        from ..learning import habits
+
+        how_you_work = habits.for_chat(db)
+        if how_you_work:
+            context["how_the_owner_works"] = how_you_work  # learned from their actions (learning/habits.py)
     return {"memories": memories, "context": context}
 
 
@@ -201,6 +206,10 @@ def _act_process(state: ChatState) -> ChatState:
     wanted, tzname, time_problem = _wanted_time(state) if parsed.get("publish") else (None, "", None)
     with session_scope() as db:
         clips = app_settings.get_section(db, "clips")
+        if clips.adapt_to_habits:
+            from ..learning import habits
+
+            clips = habits.adapt_clip_settings(db, clips)
         params = _request_params(parsed, clips)
         if wanted is not None:
             params["schedule"] = {**wanted.to_dict(), "timezone": tzname}

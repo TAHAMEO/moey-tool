@@ -25,7 +25,7 @@ const WHY_USE = [
   { icon: Coins, title: "Zero editing bills",
     text: "Transcription, editing and rendering run on your own computer. No per-minute fees, no editor on payroll, no subscription that grows with you." },
   { icon: Send, title: "Post everywhere at once",
-    text: "YouTube Shorts, Instagram Reels, TikTok, Facebook and Pinterest — scheduled to the minute, on several accounts." },
+    text: "YouTube Shorts, Instagram Reels, TikTok and Facebook — scheduled to the minute, on several accounts." },
   { icon: TrendingUp, title: "Gets sharper every week",
     text: "It reads your real numbers, learns which hooks, lengths and times win, and leans into them." },
   { icon: Languages, title: "Speaks your audience's language",

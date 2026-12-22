@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import type { ForcePublishResult, Package } from "@/lib/types";
 
 const PLATFORM_FORMAT: Record<string, string> = {
-  youtube: "YouTube Shorts", instagram: "Instagram Reels", tiktok: "TikTok", facebook: "Facebook Reels", pinterest: "Pinterest",
+  youtube: "YouTube Shorts", instagram: "Instagram Reels", tiktok: "TikTok", facebook: "Facebook Reels",
 };
 
 export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: Package; onChanged: () => void; forceEnabled?: boolean }) {

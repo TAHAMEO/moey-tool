@@ -11,6 +11,7 @@ a popup that closes itself and tells the Settings page the result.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Literal
 from urllib.parse import quote, urlsplit
@@ -25,7 +26,7 @@ from ...config import get_settings
 from ...db.base import get_db
 from ...db.models import OAuthState, SocialAccount
 from ...jobs import queue
-from ...platforms import apps, drive, facebook, google, instagram, pinterest, social, tiktok, youtube
+from ...platforms import apps, drive, facebook, google, instagram, social, tiktok, youtube
 from ...platforms.http import PlatformError
 from ...publishing import account_test, schedule
 from ...security.audit import audit
@@ -33,6 +34,7 @@ from ...security.crypto import delete_secret, store_secret
 from ..deps import Principal, admin, client_ip, current_principal, viewer
 
 router = APIRouter(prefix="/connections", tags=["connections"])
+log = logging.getLogger(__name__)
 
 
 class GoogleStart(BaseModel):
@@ -62,14 +64,14 @@ def _account(a: SocialAccount) -> dict:
             "status": a.status, "scopes": a.scopes, "connected_at": a.connected_at, "token_expires_at": a.token_expires_at,
             "test_upload": account_test.UPLOAD_EXPLAINED.get(a.platform),
             "meta": {k: v for k, v in (a.meta or {}).items()
-                     if k in ("username", "account_type", "channel_title", "email", "page_name", "boards", "board_id",
+                     if k in ("username", "account_type", "channel_title", "email", "page_name",
                               "default", "label", "avatar_url", "last_test")}}
 
 
 @router.get("/relay-page")
 def relay_page(_: Principal = Depends(viewer)):
     """The sign-in relay page to publish once on any HTTPS host (GitHub Pages…): TikTok, Facebook,
-    Pinterest and Instagram only return to https:// addresses (docs/ONE_CLICK_CONNECT.md)."""
+    and Instagram only return to https:// addresses (docs/ONE_CLICK_CONNECT.md)."""
     from pathlib import Path
 
     from fastapi.responses import FileResponse
@@ -84,7 +86,9 @@ def relay_page(_: Principal = Depends(viewer)):
 @router.get("")
 def list_connections(origin: str | None = None, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     settings = get_settings()
-    accounts = db.execute(select(SocialAccount).order_by(SocialAccount.connected_at)).scalars()
+    # Pinterest was removed (0.7.72): an account connected before isn't shown or used.
+    accounts = db.execute(select(SocialAccount).where(SocialAccount.platform != "pinterest")
+                          .order_by(SocialAccount.connected_at)).scalars()
     return {
         "accounts": [_account(a) for a in accounts],
         "apps": {**apps.status(db, origin), "youtube_api_key": settings.youtube_api_key is not None},
@@ -127,29 +131,36 @@ class SocialAppIn(BaseModel):
     client_id: str = Field(..., max_length=80)
     client_secret: str = Field(..., max_length=200)
     relay_url: str | None = Field(None, max_length=500)
+    #: Facebook Login for Business only: the configuration's ID (it replaces the list of permissions).
+    config_id: str | None = Field(None, max_length=40)
 
 
-Social = Literal["tiktok", "facebook", "pinterest"]
-CLIENTS = {"tiktok": tiktok, "facebook": facebook, "pinterest": pinterest}
+Social = Literal["tiktok", "facebook"]
+CLIENTS = {"tiktok": tiktok, "facebook": facebook}
 
 
 @router.put("/apps/{provider}")
 def save_social_app(provider: Social, body: SocialAppIn, request: Request, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(admin)) -> dict:
-    """Save the TikTok, Facebook or Pinterest app once (encrypted); used right away."""
+    """Save the TikTok or Facebook app once (encrypted); used right away."""
     try:
-        apps.save_oauth_app(db, provider, client_id=body.client_id, client_secret=body.client_secret,
-                            relay_url=body.relay_url)
+        app = apps.save_oauth_app(db, provider, client_id=body.client_id, client_secret=body.client_secret,
+                                  relay_url=body.relay_url, config_id=body.config_id)
     except ValueError as exc:
         raise HTTPException(422, {"code": "invalid", "message": str(exc)}) from exc
+    verdict, detail = None, f"Saved. {apps.SOCIAL_APPS[provider]['label']} checks it when you connect."
+    if provider in ("tiktok", "facebook"):
+        verdict, detail = CLIENTS[provider].check_app(app.client_id, app.client_secret)
+        if verdict is False:
+            db.rollback()
+            raise HTTPException(422, {"code": "rejected", "message": detail})
     audit(db, "connection.app_saved", user_id=principal.id, target_type="oauth_app", target_id=None,
-          details={"provider": provider, "relay": bool(body.relay_url)}, ip=client_ip(request))
-    return {"ok": True, "verified": None,
-            "detail": f"Saved. {apps.SOCIAL_APPS[provider]['label']} checks it when you connect."}
+          details={"provider": provider, "relay": bool(body.relay_url), "verified": verdict}, ip=client_ip(request))
+    return {"ok": True, "verified": verdict, "detail": detail}
 
 
 @router.delete("/apps/{provider}")
-def forget_app(provider: Literal["google", "instagram", "tiktok", "facebook", "pinterest"], request: Request,
+def forget_app(provider: Literal["google", "instagram", "tiktok", "facebook"], request: Request,
                db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
     if provider in CLIENTS:
         apps.forget_oauth_app(db, provider)
@@ -177,6 +188,23 @@ def _landing(db: Session, state: str) -> str:
 def _done(origin: str, *, connected: str | None = None, error: str | None = None) -> RedirectResponse:
     query = f"connected={connected}" if connected else f"error={quote((error or 'cancelled')[:160])}"
     return RedirectResponse(f"{origin}/connected?{query}")
+
+
+def _refused(label: str, error: str, description: str = "", reason: str = "") -> str:
+    """What the platform said when it didn't sign in: its own explanation, not only a code."""
+    if not error:
+        return "cancelled"
+    if error in ("access_denied", "user_denied", "user_cancelled") and not description:
+        return "cancelled"
+    detail = description or reason
+    return f"{label} refused the sign-in: {error}" + (f" ({detail})" if detail and detail != error else "")
+
+
+def _unexpected(label: str, exc: Exception) -> str:
+    """A sign-in that broke on something CLIPFORGE didn't expect: logged in full, and a reason shown
+    instead of a bare "Internal Server Error" page in the pop-up."""
+    log.exception("%s sign-in failed unexpectedly", label)
+    return f"{label} sign-in failed: {exc.__class__.__name__}: {str(exc)[:120]}"
 
 
 @router.post("/google/start")
@@ -224,20 +252,25 @@ def instagram_start(body: InstagramStart | None = None, db: Session = Depends(ge
 
 
 @router.get("/instagram/callback")
-def instagram_callback(request: Request, state: str = "", code: str = "", error: str = "",
-                       db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(current_principal)):
+def instagram_callback(request: Request, state: str = "", code: str = "", error: str = "", error_description: str = "",
+                       error_reason: str = "", db: Session = Depends(get_db, scope="function"),
+                       principal: Principal = Depends(current_principal)):
     base = _landing(db, state)
     if error or not code:
-        return _done(base, error=error or "cancelled")
+        return _done(base, error=_refused("Instagram", error, error_description, error_reason))
     try:
         tokens = instagram.finish(db, state, code, principal.id)
         profile = instagram.me(tokens["access_token"])
-        if profile.get("account_type") not in ("BUSINESS", "MEDIA_CREATOR"):
-            raise PlatformError("instagram", "Publishing needs an Instagram Business or Creator account.")
+        if not instagram.professional(profile):
+            raise PlatformError("instagram", "Publishing needs an Instagram Business or Creator account. Switch it to a "
+                                "professional account in the Instagram app (it's free), then connect again.")
+        user_id = str(profile.get("user_id") or tokens.get("user_id") or "")
+        if not user_id:
+            raise PlatformError("instagram", "Instagram didn't say which account signed in. Please try again.")
         account = db.execute(select(SocialAccount).where(SocialAccount.platform == "instagram",
-                                                         SocialAccount.external_account_id == str(profile["user_id"]))).scalar_one_or_none()
+                                                         SocialAccount.external_account_id == user_id)).scalar_one_or_none()
         if account is None:
-            account = SocialAccount(platform="instagram", external_account_id=str(profile["user_id"]))
+            account = SocialAccount(platform="instagram", external_account_id=user_id)
             db.add(account)
             db.flush()
         if account.secret_id:
@@ -246,9 +279,12 @@ def instagram_callback(request: Request, state: str = "", code: str = "", error:
         account.display_name = profile.get("username", "")
         account.scopes = tokens.get("permissions") or instagram.SCOPES
         account.status = "connected"
-        account.meta = {"username": profile.get("username"), "account_type": profile.get("account_type")}
+        account.meta = {"username": profile.get("username"), "account_type": str(profile.get("account_type")).upper()}
     except PlatformError as exc:
         return _done(base, error=str(exc))
+    except Exception as exc:  # noqa: BLE001 - the pop-up must say what went wrong
+        db.rollback()
+        return _done(base, error=_unexpected("Instagram", exc))
     audit(db, "connection.add", user_id=principal.id, target_type="social_account", target_id=account.id,
           details={"platform": "instagram"}, ip=client_ip(request))
     return _done(base, connected="instagram")
@@ -269,14 +305,19 @@ def social_start(provider: Social, body: SocialStart | None = None, db: Session 
 
 @router.get("/{provider}/callback")
 def social_callback(provider: Social, request: Request, state: str = "", code: str = "", error: str = "",
+                    error_description: str = "", error_reason: str = "",
                     db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(current_principal)):
     base = _landing(db, state)
+    label = apps.SOCIAL_APPS[provider]["label"]
     if error or not code:
-        return _done(base, error=error or "cancelled")
+        return _done(base, error=_refused(label, error, error_description, error_reason))
     try:
         accounts = _connect(db, provider, state, code, principal.id)
     except PlatformError as exc:
         return _done(base, error=str(exc))
+    except Exception as exc:  # noqa: BLE001 - the pop-up must say what went wrong
+        db.rollback()
+        return _done(base, error=_unexpected(label, exc))
     for account in accounts:
         audit(db, "connection.add", user_id=principal.id, target_type="social_account", target_id=account.id,
               details={"platform": provider}, ip=client_ip(request))
@@ -284,26 +325,20 @@ def social_callback(provider: Social, request: Request, state: str = "", code: s
 
 
 def _connect(db: Session, provider: str, state: str, code: str, user_id) -> list[SocialAccount]:
-    """Finish the sign-in and save the account(s): TikTok and Pinterest give one account, Facebook
+    """Finish the sign-in and save the account(s): TikTok gives one account, Facebook
     one per Page the owner manages."""
     tokens = CLIENTS[provider].finish(db, state, code, user_id)
     if provider == "tiktok":
-        profile = tiktok.me(tokens["access_token"])
+        profile = tiktok.me(tokens["access_token"], tokens.get("scope"))
         return [social.save_account(db, platform="tiktok", external_id=str(profile.get("open_id") or tokens.get("open_id")),
                                     display_name=profile.get("display_name") or profile.get("username") or "TikTok",
                                     tokens=tokens, scopes=tokens.get("scope", "").split(","),
                                     meta={"username": profile.get("username"), "avatar_url": profile.get("avatar_url")})]
-    if provider == "pinterest":
-        profile = pinterest.me(tokens["access_token"])
-        found = pinterest.boards(tokens["access_token"])
-        return [social.save_account(db, platform="pinterest", external_id=str(profile.get("username") or "pinterest"),
-                                    display_name=profile.get("username") or "Pinterest", tokens=tokens,
-                                    scopes=tokens.get("scope", "").split(","),
-                                    meta={"username": profile.get("username"), "account_type": profile.get("account_type"),
-                                          "boards": found[:50], "board_id": found[0]["id"] if found else None})]
     pages = facebook.pages(tokens["access_token"])
     if not pages:
-        raise PlatformError("facebook", "This Facebook account doesn't manage any Page. Reels are posted to Pages.")
+        raise PlatformError("facebook", "Facebook gave CLIPFORGE no Page. Reels are posted to Pages: connect again and, "
+                            "in Facebook's dialog, choose Edit access (or Edit settings) and tick your Page(s). The "
+                            "account must manage a Page with full control.")
     return [social.save_account(db, platform="facebook", external_id=str(page["id"]), display_name=page.get("name", "Page"),
                                 tokens={"access_token": page["access_token"], "user_expires_at": tokens["expires_at"]},
                                 scopes=facebook.SCOPES, meta={"page_name": page.get("name"), "tasks": page.get("tasks")})
@@ -311,7 +346,6 @@ def _connect(db: Session, provider: str, state: str, code: str, user_id) -> list
 
 
 class AccountPatch(BaseModel):
-    board_id: str | None = Field(None, max_length=64)
     default: bool | None = None
     label: str | None = Field(None, max_length=60)
 
@@ -319,37 +353,17 @@ class AccountPatch(BaseModel):
 @router.patch("/{account_id}")
 def update_account(account_id: uuid.UUID, body: AccountPatch, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(admin)) -> dict:
-    """Account choices: the Pinterest board to pin to, the default account for its platform, a label."""
+    """Account choices: the default account for its platform, a label."""
     account = db.get(SocialAccount, account_id)
     if account is None:
         raise HTTPException(404, {"code": "not_found", "message": "Connection not found."})
     meta = dict(account.meta or {})
-    if body.board_id is not None:
-        if account.platform != "pinterest" or body.board_id not in {b["id"] for b in meta.get("boards", [])}:
-            raise HTTPException(400, {"code": "invalid", "message": "Pick one of this account's boards."})
-        meta["board_id"] = body.board_id
     if body.label is not None:
         meta["label"] = body.label.strip()
     if body.default:
         for other in db.execute(select(SocialAccount).where(SocialAccount.platform == account.platform)).scalars():
             other.meta = {**(other.meta or {}), "default": other.id == account.id}
         meta["default"] = True
-    account.meta = meta
-    return _account(account)
-
-
-@router.post("/{account_id}/boards")
-def refresh_boards(account_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
-    account = db.get(SocialAccount, account_id)
-    if account is None or account.platform != "pinterest":
-        raise HTTPException(404, {"code": "not_found", "message": "Pinterest connection not found."})
-    try:
-        found = pinterest.boards(pinterest.access_token(db, account))
-    except PlatformError as exc:
-        raise HTTPException(502, {"code": "platform", "message": str(exc)}) from exc
-    meta = {**(account.meta or {}), "boards": found[:50]}
-    if not meta.get("board_id") and found:
-        meta["board_id"] = found[0]["id"]
     account.meta = meta
     return _account(account)
 

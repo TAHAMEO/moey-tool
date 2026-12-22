@@ -1,4 +1,4 @@
-# One-click connection: YouTube, Instagram, TikTok, Facebook, Pinterest
+# One-click connection: YouTube, Instagram, TikTok, Facebook
 
 In **Settings → Accounts** each platform has a **Connect** button. You sign in on Google's or
 Instagram's own page in a small pop-up; it closes by itself and the account shows as connected.
@@ -49,7 +49,7 @@ apps); security comes from the user's consent and PKCE, which CLIPFORGE always u
 
 Instagram uses Meta's *Instagram API with Instagram login* (Business or Creator accounts).
 
-1. [Create a Meta app](https://developers.facebook.com/apps/creation/) with the use case *Manage
+1. Open [Meta for Developers → My Apps](https://developers.facebook.com/apps/) and click **Create app**, with the use case *Manage
    messaging & content on Instagram*.
 2. In the app: **Instagram → API setup with Instagram login**. Add the Instagram accounts that
    will connect as *Instagram testers* while the app is in development (each accepts the invite
@@ -75,10 +75,10 @@ Instagram uses Meta's *Instagram API with Instagram login* (Business or Creator 
    `instagram_business_basic`, `instagram_business_content_publish` and
    `instagram_business_manage_insights` and must be switched to *Live*.
 
-## TikTok, Facebook Pages and Pinterest
+## TikTok and Facebook Pages
 
 Same pattern: an app registered once (about 5 minutes; Settings → Accounts walks through it with
-the exact redirect address to copy), then one-click Connect. All three only return to `https://`
+the exact redirect address to copy), then one-click Connect. Both only return to `https://`
 addresses — on a PC every one of them uses the **same shared sign-in page**,
 `https://tahameo.github.io/moey-tool/connect.html` (the set-up shows it with a copy button), so there
 is nothing to host. It forwards the sign-in only to CLIPFORGE on the same computer (the platform and
@@ -94,9 +94,11 @@ an hour while it works, every 10 minutes while it doesn't), so nobody is sent to
 
 | Platform | Where | What to add | Notes |
 |---|---|---|---|
-| TikTok | developers.tiktok.com → Manage apps | Login Kit + Content Posting API (Direct Post optional); scopes `user.info.basic, video.upload, video.publish, video.list`; the redirect URI | Until TikTok reviews the app, use *Send to my TikTok inbox* (drafts you finish in the app); unaudited direct posts are private |
-| Facebook | developers.facebook.com → create app ("Manage everything on your Page") | Facebook Login (for Business) with the redirect URI; `pages_show_list, pages_read_engagement, pages_manage_posts, read_insights` | In development mode it works for your own Pages without review; each Page becomes its own account |
-| Pinterest | developers.pinterest.com/apps → Connect app | the redirect URI | Trial access to start; pick the board per account in Settings → Accounts |
+| TikTok | developers.tiktok.com → Manage apps → switch the app to **Sandbox** | Login Kit + Content Posting API (Direct Post optional); scopes `user.info.basic, video.upload, video.publish, video.list`; the redirect URI; your TikTok account under *Sandbox settings → Target users*. Use the **sandbox's** client key and secret | No review and no website needed for the sandbox (up to 10 accounts). If the form asks for terms / privacy URLs: `https://tahameo.github.io/moey-tool/terms.html` and `…/privacy.html`. CLIPFORGE sends videos as a file upload, so no URL-prefix verification is needed. Until TikTok reviews the app, use *Send to my TikTok inbox*; unaudited direct posts are private |
+| Facebook | developers.facebook.com → create app ("Manage everything on your Page") | Facebook Login (for Business) with the redirect URI (Client and Web OAuth login on); `pages_show_list, pages_read_engagement, pages_manage_posts, read_insights`. If Meta says "Feature unavailable": create a Login-for-Business configuration (User access token, Pages, those permissions) and paste its Configuration ID | In development mode it works for your own Pages without review; each Page becomes its own account |
+
+TikTok and Facebook app credentials are checked with the platform when you save them (0.7.71): a wrong
+key or secret is refused right there with the platform's own message.
 
 Twitch has no API for uploading videos, so it can't be a publishing target; Twitch past
 broadcasts and clips work as sources (public downloads).
@@ -111,8 +113,7 @@ Create `config/oauth-apps.json` (start from `config/oauth-apps.example.json`):
   "instagram": { "app_id": "…", "app_secret": "…", "relay_url": "https://you.github.io/clipforge-signin/instagram.html" },
   "relay_url": "https://you.github.io/clipforge-signin/connect.html",
   "tiktok": { "client_id": "client key", "client_secret": "…" },
-  "facebook": { "client_id": "app ID", "client_secret": "…" },
-  "pinterest": { "client_id": "app id", "client_secret": "…" }
+  "facebook": { "client_id": "app ID", "client_secret": "…" }
 }
 ```
 
@@ -134,6 +135,6 @@ guided set-up — or run the code-for-token exchange on a server you control.
 - Settings → Accounts shows where each app comes from (*built into this copy*, *set up in
   CLIPFORGE*, *from the server settings*) and lets admins change or remove a saved one.
 - `docker compose exec api clipforge doctor` lists the Google and Instagram apps and their type.
-- The TikTok, Facebook and Pinterest app secrets are confidential like Meta's: building them into an
+- The TikTok and Facebook app secrets are confidential like Meta's: building them into an
   installer exposes them to anyone with it — leave them out to have each user register their own.
 - Sign-in errors come back to the Settings page with Google's or Instagram's reason.

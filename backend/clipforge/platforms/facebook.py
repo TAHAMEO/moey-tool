@@ -47,9 +47,30 @@ def _json(response) -> dict:
 def start(db: Session, user_id: uuid.UUID, *, origin: str | None = None) -> str:
     settings = get_settings()
     app = social.app_or_fail(db, "facebook")
+    # Facebook Login for Business names its permissions in a configuration: config_id replaces scope.
+    params = {"client_id": app.client_id, "response_type": "code",
+              **({"config_id": app.config_id} if app.config_id else {"scope": ",".join(SCOPES)})}
     return social.start(db, "facebook", user_id,
                         f"{settings.facebook_auth_base.rstrip('/')}/{settings.facebook_api_version}/dialog/oauth",
-                        {"client_id": app.client_id, "scope": ",".join(SCOPES), "response_type": "code"}, origin=origin)
+                        params, origin=origin)
+
+
+def check_app(app_id: str, app_secret: str) -> tuple[bool | None, str]:
+    """Ask Meta whether this App ID and App secret belong together, before anyone signs in (an app access
+    token: Meta refuses it with an OAuthException when either is wrong)."""
+    try:
+        response = request("facebook", "GET", _graph("/oauth/access_token"), max_attempts=1, timeout=15, params={
+            "client_id": app_id, "client_secret": app_secret, "grant_type": "client_credentials"})
+        body = response.json() if response.content else {}
+    except (PlatformError, OSError, ValueError) as exc:
+        return None, f"Saved, but Facebook couldn't be reached to check it ({exc.__class__.__name__})."
+    if response.status_code == 200 and body.get("access_token"):
+        return True, "Facebook recognised the app."
+    error = body.get("error") if isinstance(body.get("error"), dict) else {}
+    if response.status_code in (400, 401) and error.get("type") == "OAuthException":
+        return False, ("Facebook doesn't accept this App ID and App secret together: " + str(error.get("message", ""))[:160]
+                       + " Copy both from App settings → Basic in your Meta app (click Show next to the App secret).")
+    return None, f"Saved; Facebook's answer couldn't be interpreted ({response.status_code})."
 
 
 def finish(db: Session, state: str, code: str, user_id: uuid.UUID) -> dict:

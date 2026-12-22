@@ -7,7 +7,7 @@ BLOCKED here; these tests check every request CLIPFORGE makes and every way it f
 from __future__ import annotations
 
 import json
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 from sqlalchemy import select
@@ -137,6 +137,56 @@ def test_instagram_through_the_relay_page(platforms, owner_client, monkeypatch, 
     get_settings.cache_clear()
     blocked = owner_client.post("/api/connections/instagram/start", json={"origin": "http://localhost:3000"})
     assert blocked.status_code == 400 and "https://" in blocked.json()["error"]["message"]
+
+
+def test_instagram_answers_in_the_documented_shape(platforms, owner_client, monkeypatch, no_env_apps):
+    """Meta documents the Instagram Login answers wrapped in {"data": [...]}, with permissions as one string
+    and the account type as "Business": connecting works with that shape too."""
+    monkeypatch.setattr(instagram, "TOKEN_URL", f"{platforms.base}/oauth/access_token")
+    platforms.ig_wrapped = True
+    owner_client.put("/api/connections/apps/instagram", json={"app_id": "1234567890", "app_secret": "a" * 32,
+                                                              "relay_url": "https://relay.example/ig.html"})
+    start = owner_client.post("/api/connections/instagram/start", json={"origin": "http://localhost:3000"})
+    state = parse_qs(urlsplit(start.json()["auth_url"]).query)["state"][0]
+    done = owner_client.get(f"/api/connections/instagram/callback?state={state}&code={platforms.instagram_code}",
+                            follow_redirects=False)
+    assert done.headers["location"] == "http://localhost:3000/connected?connected=instagram"
+    with session_scope() as db:
+        account = db.execute(select(SocialAccount).where(SocialAccount.platform == "instagram")).scalar_one()
+        assert account.external_account_id == platforms.ig_user_id and account.meta["account_type"] == "BUSINESS"
+        assert account.scopes == ["instagram_business_basic", "instagram_business_content_publish"]
+
+
+def test_a_refused_sign_in_says_why(platforms, owner_client, no_env_apps):
+    """The platform's own explanation comes back to Settings, not only its error code."""
+    owner_client.put("/api/connections/apps/instagram", json={"app_id": "1234567890", "app_secret": "a" * 32,
+                                                              "relay_url": "https://relay.example/ig.html"})
+    start = owner_client.post("/api/connections/instagram/start", json={"origin": "http://localhost:3000"})
+    state = parse_qs(urlsplit(start.json()["auth_url"]).query)["state"][0]
+    back = owner_client.get("/api/connections/instagram/callback", follow_redirects=False, params={
+        "state": state, "error": "invalid_request", "error_description": "Invalid redirect_uri"})
+    location = unquote(back.headers["location"])
+    assert location.startswith("http://localhost:3000/connected?error=")
+    assert "Instagram refused the sign-in: invalid_request (Invalid redirect_uri)" in location
+    # Pressing "Cancel" is still just "cancelled".
+    start = owner_client.post("/api/connections/instagram/start", json={"origin": "http://localhost:3000"})
+    state = parse_qs(urlsplit(start.json()["auth_url"]).query)["state"][0]
+    back = owner_client.get("/api/connections/instagram/callback", follow_redirects=False,
+                            params={"state": state, "error": "access_denied"})
+    assert back.headers["location"].endswith("/connected?error=cancelled")
+
+
+def test_an_unexpected_answer_is_explained_not_a_blank_error(platforms, owner_client, monkeypatch, no_env_apps):
+    monkeypatch.setattr(instagram, "TOKEN_URL", f"{platforms.base}/oauth/access_token")
+    owner_client.put("/api/connections/apps/instagram", json={"app_id": "1234567890", "app_secret": "a" * 32,
+                                                              "relay_url": "https://relay.example/ig.html"})
+    monkeypatch.setattr(instagram, "me", lambda token: (_ for _ in ()).throw(KeyError("username")))
+    start = owner_client.post("/api/connections/instagram/start", json={"origin": "http://localhost:3000"})
+    state = parse_qs(urlsplit(start.json()["auth_url"]).query)["state"][0]
+    done = owner_client.get(f"/api/connections/instagram/callback?state={state}&code={platforms.instagram_code}",
+                            follow_redirects=False)
+    assert done.status_code in (302, 307)
+    assert "Instagram sign-in failed: KeyError" in unquote(done.headers["location"])
 
 
 def test_loopback_origin_is_strict():

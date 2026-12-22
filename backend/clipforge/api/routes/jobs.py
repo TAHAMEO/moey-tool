@@ -121,6 +121,9 @@ def approve(job_id: uuid.UUID, body: Approval, request: Request, db: Session = D
     label = ("Scheduling approved clips" if times else "Publishing approved clips") if approved else "Finishing without publishing"
     queue.resume_with(db, job_id, {"approved": approved, "rejected": [str(p) for p in body.rejected], "by": str(principal.id),
                                    "scheduled": times, "publish_now": body.publish_now and not times}, label=label)
+    from ...learning import habits
+
+    habits.decided(db, len(approved), len([p for p in body.rejected if str(p) in allowed]))
     audit(db, "publish.approve", user_id=principal.id, target_type="job", target_id=job_id,
           details={"approved": approved, "scheduled": times}, ip=client_ip(request))
     return {"ok": True, "approved": approved, "scheduled": times}

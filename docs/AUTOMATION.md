@@ -15,7 +15,6 @@ When switched on, every *N* hours (default 6) a run:
    - with the **trending videos** source on: 50 chart entries instead of 25 (same 1 unit) and the
      most viewed Shorts of the last 7 days (YouTube's API has no Shorts chart, so one `search.list`
      for short videos tagged #shorts — with a niche, one niche topic per run, in turn);
-   - Pinterest: the Trends API's fastest-growing keywords (needs a connected Pinterest account).
    - TikTok and Instagram give apps no trending feed (TikTok's Research API is for approved academic
      research; Instagram Login has no hashtag search), so they are not scanned. Facebook and Twitch
      are left out as you asked.
@@ -120,7 +119,7 @@ The result is data shown on the page (`AppSetting automation:learned`), never a 
 | Setting | Default | |
 |---|---|---|
 | `enabled` | off | the switch (asks first) |
-| `scan_platforms` | youtube | youtube, pinterest |
+| `scan_platforms` | youtube | youtube (Pinterest was removed in 0.7.72) |
 | `region` | US | country for trends |
 | `topics` | — | your niche (empty: whatever trends) |
 | `sources` | own_videos | + trending_videos, creative_commons, permission_channels |

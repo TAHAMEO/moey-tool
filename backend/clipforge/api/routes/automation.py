@@ -21,7 +21,7 @@ from ..deps import Principal, admin, client_ip, viewer
 
 router = APIRouter(prefix="/automation", tags=["automation"])
 
-PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook", "pinterest")
+PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook")
 
 
 class AccountAutomation(BaseModel):

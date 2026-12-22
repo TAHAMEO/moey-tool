@@ -18,6 +18,7 @@ Commands (the Windows launcher and setup use them; they also work on Linux and m
     clipforge desktop stop    stop everything
     clipforge desktop status  what is running
     clipforge desktop models  download the AI models (--speech adds a speech model)
+    clipforge desktop mcp     let Claude control CLIPFORGE (an MCP server on stdin/stdout, docs/MCP.md)
 """
 
 from __future__ import annotations
@@ -570,7 +571,7 @@ def cmd_models(layout: Layout, vosk: bool, speech: bool = False) -> int:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="clipforge desktop")
-    parser.add_argument("action", choices=["init", "run", "stop", "status", "models"])
+    parser.add_argument("action", choices=["init", "run", "stop", "status", "models", "mcp"])
     parser.add_argument("--root", required=True, type=Path, help="the installation folder")
     parser.add_argument("--vosk", action="store_true", help="models: also the 1.8 GB Vosk speech model")
     parser.add_argument("--speech", action="store_true",
@@ -586,4 +587,26 @@ def main(argv: list[str]) -> int:
         return cmd_stop(layout)
     if args.action == "status":
         return cmd_status(layout)
+    if args.action == "mcp":
+        return cmd_mcp(layout)
     return cmd_models(layout, args.vosk, args.speech)
+
+
+def cmd_mcp(layout: Layout) -> int:
+    """Claude (MCP) over stdio for the Windows app: this installation's settings, then the MCP server.
+    Claude Desktop starts it (Settings → Claude (MCP) shows the exact lines to add). CLIPFORGE itself
+    must be running: its database answers only then."""
+    if not layout.config.is_file():
+        print(f"No CLIPFORGE installation at {layout.root}.", file=sys.stderr)
+        return 1
+    config = {**DEFAULT_PORTS, **read_config(layout.config)}
+    if not config.get("CLIPFORGE_DB_PASSWORD"):
+        print("This CLIPFORGE installation isn't set up yet: run its setup first.", file=sys.stderr)
+        return 1
+    os.environ.update(environment(layout, config))
+    from .config import get_settings
+    from .mcp_server.stdio import main as serve
+
+    get_settings.cache_clear()
+
+    return serve()

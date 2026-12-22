@@ -57,8 +57,8 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Account tests and posting with a real account** are contract-tested against local fakes of the
   platforms' documented APIs; a real upload needs the owner's own accounts. Since 0.5.8 the real
   services are also checked without an account (`installer/windows/tests/platform_check.py` on real
-  Windows): every address CLIPFORGE calls exists on the real YouTube, Instagram, Facebook, TikTok and
-  Pinterest and answers a fake sign-in with "refused", and CLIPFORGE turns each real answer into
+  Windows): every address CLIPFORGE calls exists on the real YouTube, Instagram, Facebook and TikTok
+  and answers a fake sign-in with "refused", and CLIPFORGE turns each real answer into
   *Reconnect the account*. That proves the addresses and the sign-in handling, not that a real video
   is accepted. Deleting a never-finished Facebook Reel is best effort (the Reel is never posted either
   way).
@@ -69,7 +69,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   the account itself to be private); *Send to my TikTok inbox* (default) works for every app — you
   finish posting in the TikTok app. Such a draft shows *in your TikTok inbox* until TikTok reports it
   posted; CLIPFORGE asks for a week, so a draft posted later than that keeps that label. TikTok and Instagram offer apps no trending feed, so Full
-  automation reads trends from YouTube and Pinterest only.
+  automation reads trends from YouTube only.
 - **Twitch** has no API for uploading videos: it can't be a publishing target (its past broadcasts and
   clips work as sources).
 - **90 fps**: Instagram, TikTok and YouTube Shorts play at most 60 fps (Instagram and TikTok refuse
@@ -105,7 +105,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Instagram has no scheduling in its API**, so scheduled Reels are published by CLIPFORGE at the
   time: CLIPFORGE must be running then. Public YouTube videos are scheduled with YouTube itself and
   go out even when CLIPFORGE is off.
-- **Instagram, TikTok, Facebook and Pinterest sign-in need an HTTPS redirect address**;
+- **Instagram, TikTok and Facebook sign-in need an HTTPS redirect address**;
   installations on `http://localhost` use the shared static sign-in page
   (`https://tahameo.github.io/moey-tool/connect.html`, from `deploy/oauth-relay/connect.html`). It
   only works once GitHub Pages is switched on for the repository (see ONE_CLICK_CONNECT.md); until

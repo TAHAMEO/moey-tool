@@ -55,6 +55,9 @@ class FakePlatforms:
         self.google_clients = {("cid", "csecret")}
         self.google_code = "4/good-code"
         self.instagram_code = "AQ-good-code"
+        #: Answer Instagram Login like Meta's documentation shows it: the token and the profile wrapped in
+        #: {"data": [...]}, permissions as one comma-separated string, the account type as "Business".
+        self.ig_wrapped = False
         self.token_requests: list[dict] = []
         self.publish_calls: list[float] = []  # time.time() of each Instagram media_publish
         self.lose_publish_answer = False  # the next media_publish works, but its answer is a 502
@@ -155,6 +158,9 @@ class FakePlatforms:
                 if path == "/access_token" and q.get("grant_type") == "ig_exchange_token":
                     return self._send(200, {"access_token": "IGQlong", "token_type": "bearer", "expires_in": 5183944})
                 if path.endswith("/me"):
+                    if server.ig_wrapped:
+                        return self._send(200, {"data": [{"user_id": server.ig_user_id, "id": server.ig_user_id,
+                                                          "username": "owner_reels", "account_type": "Business"}]})
                     return self._send(200, {"user_id": server.ig_user_id, "username": "owner_reels", "account_type": "BUSINESS"})
                 if m := re.fullmatch(r"/v[\d.]+/(\d+)/content_publishing_limit", path):
                     return self._send(200, {"data": [{"quota_usage": 1, "config": {"quota_total": 50}}]})
@@ -204,6 +210,10 @@ class FakePlatforms:
                     server.token_requests.append(form)
                     if form.get("code") != server.instagram_code:
                         return self._send(400, {"error_type": "OAuthException", "code": 400, "error_message": "Invalid code"})
+                    if server.ig_wrapped:
+                        return self._send(200, {"data": [{"access_token": "IGQshort", "user_id": server.ig_user_id,
+                                                          "permissions": "instagram_business_basic,"
+                                                                         "instagram_business_content_publish"}]})
                     return self._send(200, {"access_token": "IGQshort", "user_id": int(server.ig_user_id),
                                             "permissions": ["instagram_business_basic", "instagram_business_content_publish"]})
                 if path == "/upload/youtube/v3/videos" and q.get("uploadType") == "resumable":

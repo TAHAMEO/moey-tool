@@ -1,4 +1,4 @@
-"""Publishing to TikTok, Facebook Pages and Pinterest — the same lifecycle as YouTube and Instagram
+"""Publishing to TikTok and Facebook Pages — the same lifecycle as YouTube and Instagram
 (``service.py``): every step's result is saved on the Publication (``upload_state``) so a retried
 job resumes instead of posting twice; a scheduled post waits for its minute before it goes live; the
 result is verified with the platform before the package counts as published.
@@ -8,33 +8,28 @@ result is verified with the platform before the package counts as published.
   draft counts as ``in_inbox``, not published, until TikTok says the creator posted it
   (``check_tiktok_inbox``).
 * Facebook: Reel upload to the Page -> finish with ``PUBLISHED`` -> status until live -> permalink.
-* Pinterest: media upload -> wait until processed -> Pin on the chosen board -> the Pin read back
-  from Pinterest (it exists, on that board) -> Pin link.
 """
 
 from __future__ import annotations
 
 import logging
-import time
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
 from ..db.base import session_scope, utcnow
 from ..db.models import Clip, MediaAsset, OutputPackage, Project, Publication, Render, SocialAccount, Source
-from ..platforms import facebook, pinterest, tiktok
+from ..platforms import facebook, tiktok
 from ..platforms.http import PlatformError
 from ..services import app_settings
 from . import schedule
 from .service import (
-    SENT_SLACK,
     Prepared,
     PublishError,
     _finish,
     _update,
     _wait_for_slot,
     _when,
-    platform_time,
 )
 
 log = logging.getLogger(__name__)
@@ -232,79 +227,7 @@ def publish_facebook(prep: Prepared, *, cancelled=None, poll_interval_s: float |
     return {"platform": "facebook", "url": url, "verification": verification}
 
 
-# ------------------------------------------------------------------ Pinterest
-def publish_pinterest(prep: Prepared, *, cancelled=None, poll_interval_s: float | None = None) -> dict:
-    ctx = _context(prep)
-    publishing = ctx["publishing"]
-    state = dict(ctx["publication"])
-    board = ctx["account_meta"].get("board_id")
-    if not board:
-        raise PublishError("Pick the Pinterest board to pin to (Settings → Accounts → Pinterest).", code="no_board")
-    token = _token(prep, pinterest)
-    if not state.get("media_id"):
-        media = pinterest.register_media(token)
-        state = {**media, "uploaded": False}
-        _update(prep.publication_id, status="uploading", upload_state=state)
-    if not state.get("uploaded"):
-        pinterest.upload_media(state["upload_url"], state["upload_parameters"], prep.video_path)
-        state["uploaded"] = True
-        _update(prep.publication_id, upload_state=state)
-    pinterest.wait_media(token, state["media_id"], cancelled=cancelled,
-                         interval_s=POLL_S / 2 if poll_interval_s is None else poll_interval_s)
-    if not state.get("pin_id"):
-        _hold_until_due(prep, "pinterest", cancelled)
-        title = (ctx["title"] or ctx["caption"])[:100]
-        if state.get("pin_sent_at"):  # an earlier try's answer was lost: the Pin may exist already
-            state["pin_id"] = _sent_pin(token, board, title, state["pin_sent_at"])
-        if not state.get("pin_id"):
-            state["pin_sent_at"] = utcnow().isoformat()
-            _update(prep.publication_id, upload_state=state)
-            pin = pinterest.create_pin(token, board_id=board, media_id=state["media_id"], title=title,
-                                       description=ctx["description"] or ctx["caption"],
-                                       link=ctx["source_url"] if publishing.pinterest_link_source else None,
-                                       cover_time_s=ctx["cover_s"])
-            state["pin_id"] = str(pin["id"])
-        _update(prep.publication_id, status="processing", external_id=state["pin_id"], upload_state=state)
-    pin = _read_pin(token, state["pin_id"], board, cancelled=cancelled,
-                    interval_s=POLL_S / 2 if poll_interval_s is None else poll_interval_s)
-    url = pinterest.pin_url(state["pin_id"])
-    verification = {"pin_id": state["pin_id"], "board_id": board, "media_id": state["media_id"],
-                    "created_at": pin.get("created_at"), "link": pin.get("link")}
-    _finish(prep.publication_id, external_id=state["pin_id"], url=url, verification=verification,
-            published_at=platform_time(pin.get("created_at")))
-    return {"platform": "pinterest", "status": "published", "url": url, "verification": verification}
-
-
-def _read_pin(token: str, pin_id: str, board: str, *, cancelled=None, interval_s: float) -> dict:
-    """The new Pin as Pinterest shows it: it exists, on the chosen board. A Pin not shown yet is
-    tried again later (its id is kept, so it is never made twice)."""
-    for attempt in range(PIN_CHECKS):
-        pin = pinterest.get_pin(token, pin_id)
-        if pin is not None:
-            if str(pin.get("board_id") or board) != str(board):
-                raise PublishError(f"Pinterest put the Pin on another board ({pin.get('board_id')}).",
-                                   code="wrong_board")
-            return pin
-        if cancelled and cancelled():
-            raise PlatformError("pinterest", "Publishing cancelled", reason="cancelled")
-        if attempt + 1 < PIN_CHECKS:
-            time.sleep(interval_s)
-    raise PublishError("Pinterest doesn't show the new Pin yet; checking again shortly.", code="unconfirmed",
-                       retryable=True)
-
-
-def _sent_pin(token: str, board: str, title: str, sent_at: str) -> str | None:
-    """The Pin an earlier, unanswered create made on the board, or None when it made none."""
-    since = datetime.fromisoformat(sent_at) - SENT_SLACK
-    for pin in pinterest.board_pins(token, board):
-        made = platform_time(pin.get("created_at"))
-        if made is not None and made >= since and (pin.get("title") or "").strip() == title.strip():
-            log.info("Pinterest: Pin %s was made by an earlier try", pin.get("id"))
-            return str(pin["id"])
-    return None
-
-
-PUBLISHERS = {"tiktok": publish_tiktok, "facebook": publish_facebook, "pinterest": publish_pinterest}
+PUBLISHERS = {"tiktok": publish_tiktok, "facebook": publish_facebook}
 
 
 def quota_retry(platform: str, exc: PlatformError) -> PublishError:

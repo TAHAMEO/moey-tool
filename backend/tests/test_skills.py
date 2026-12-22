@@ -34,8 +34,7 @@ def test_the_bundled_library_is_valid_and_covers_every_kind_of_decision():
         assert any(task in s.tasks for s in bundled), task
     assert {s.slug for s in bundled if "select" in s.always} == {"standalone-moment", "hook-first-3-seconds",
                                                                  "payoff-ending"}
-    for platform in ("platform-tiktok", "platform-reels", "platform-youtube-shorts", "platform-facebook-reels",
-                     "platform-pinterest"):
+    for platform in ("platform-tiktok", "platform-reels", "platform-youtube-shorts", "platform-facebook-reels"):
         assert platform in skills.BUNDLED_SKILLS
     # Recommended settings are real settings with valid values.
     assert skills.BUNDLED_SKILLS["gaming-highlights"].settings == {"clips.output_fps": "60"}
@@ -48,8 +47,8 @@ def test_skills_are_picked_by_task_and_what_the_text_is_about():
                                             use_meaning=False)]
     assert picked[:3] == ["standalone-moment", "hook-first-3-seconds", "payoff-ending"]  # the core rules first
     assert {"interview-podcast", "comedy-timing", "story-arc"} <= set(picked)
-    copy = [s.slug for s in skills.select("titles for tiktok and pinterest", "copy", skills=every, use_meaning=False)]
-    assert {"shorts-titles", "platform-tiktok", "platform-pinterest"} <= set(copy)
+    copy = [s.slug for s in skills.select("titles for tiktok and facebook", "copy", skills=every, use_meaning=False)]
+    assert {"shorts-titles", "platform-tiktok", "platform-facebook-reels"} <= set(copy)
     assert "comedy-timing" not in copy  # wrong task
     # Nothing in the text: only the core rules.
     assert [s.slug for s in skills.select("hello", "edit", skills=every, use_meaning=False)] == ["clean-audio-cuts"]

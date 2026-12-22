@@ -18,9 +18,5 @@
   "facebook": {
     "client_id": "1234567890123456",
     "client_secret": "replace-me"
-  },
-  "pinterest": {
-    "client_id": "1234567",
-    "client_secret": "replace-me"
   }
 }

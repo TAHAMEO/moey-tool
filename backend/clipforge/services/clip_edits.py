@@ -36,6 +36,7 @@ def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: f
     """Apply the changes; returns the re-render job when the video has to be made again."""
     if caption_style is not None and caption_style not in CAPTION_STYLES:
         raise EditError(f"Unknown caption style {caption_style!r}.", code="caption_style")
+    length_before = clip.end_s - clip.start_s
     if start_s is not None:
         clip.start_s = max(0.0, float(start_s))
     if end_s is not None:
@@ -60,6 +61,12 @@ def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: f
                 raise EditError(f"Unknown editing style {adjust['edit_style']!r}.", code="edit_style")
         merged = {**(clip.features or {}).get("adjust", {}), **adjust}
         clip.features = {**(clip.features or {}), "adjust": {k: v for k, v in merged.items() if v is not None}}
+    if user_id is not None:  # a person's own choice: learn from it (learning/habits.py)
+        from ..learning import habits
+
+        habits.clip_edited(db, before_s=length_before if (start_s is not None or end_s is not None) else None,
+                           after_s=clip.end_s - clip.start_s, caption_style=caption_style,
+                           edit_style=(adjust or {}).get("edit_style"))
     changed_video = (start_s is not None or end_s is not None or caption_style or burn_captions is not None
                      or adjust is not None)
     if not (rerender and (changed_video or force_render)):

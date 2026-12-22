@@ -15,7 +15,9 @@ PAYLOAD="$BUILD/payload"
 rm -rf "$PAYLOAD"
 mkdir -p "$PAYLOAD"
 ( cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- backend installer/windows/scripts docs config deploy/oauth-relay \
-    README.md LICENSE* THIRD_PARTY_NOTICES* | grep -zv '^backend/tests/' | tar --null -T - -cf - ) | tar -xf - -C "$PAYLOAD"
+    README.md LICENSE* THIRD_PARTY_NOTICES* | grep -zv '^backend/tests/' \
+    | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done \
+    | tar --null -T - -cf - ) | tar -xf - -C "$PAYLOAD"  # files deleted but not yet committed are left out
 if [[ -f "$ROOT/config/oauth-apps.json" ]]; then
   echo "Including config/oauth-apps.json (one-click Connect for everyone using this build)"
   cp "$ROOT/config/oauth-apps.json" "$PAYLOAD/config/oauth-apps.json"

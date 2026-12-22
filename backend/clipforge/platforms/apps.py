@@ -1,5 +1,5 @@
 """OAuth app credentials for Google (YouTube, Google Drive), Meta (Instagram), TikTok, Facebook
-(Pages) and Pinterest.
+(Pages).
 
 Signing in with Google or Instagram needs an "app" registered with them once.
 Where CLIPFORGE finds it, first match wins:
@@ -262,7 +262,7 @@ def instagram_redirect(app: MetaApp | None, origin: str | None) -> tuple[str | N
 
 
 def status(db: Session, origin: str | None = None) -> dict:
-    """Sign-in apps for every platform (Google, Instagram, and TikTok/Facebook/Pinterest)."""
+    """Sign-in apps for every platform (Google, Instagram, and TikTok/Facebook)."""
     google = google_app(db)
     meta = meta_app(db)
     g_redirect, g_problem = google_redirect(google, origin)
@@ -286,17 +286,21 @@ def new_state_id() -> str:
     return uuid.uuid4().hex
 
 
-# ------------------------------------------------- TikTok, Facebook, Pinterest
+# ------------------------------------------------- TikTok, Facebook
 @dataclass
 class OAuthApp:
-    """A sign-in app for TikTok (client key), Facebook (Meta app with Facebook Login) or Pinterest."""
+    """A sign-in app for TikTok (client key), Facebook (Meta app with Facebook Login)."""
 
     provider: str
     client_id: str
     client_secret: str
     relay_url: str | None
     source: str  # saved | built_in | env
+    #: Facebook Login for Business: the configuration that names the permissions (sent instead of scope).
+    config_id: str | None = None
 
+
+CONFIG_ID_RE = re.compile(r"^[0-9]{6,25}$")
 
 #: provider -> (label, how its id looks, where the app is made, setting names for the env pair)
 SOCIAL_APPS: dict[str, dict] = {
@@ -304,8 +308,6 @@ SOCIAL_APPS: dict[str, dict] = {
                "console": "https://developers.tiktok.com/apps", "env": ("tiktok_client_key", "tiktok_client_secret")},
     "facebook": {"label": "Facebook", "id_re": META_ID_RE, "id_name": "app ID",
                  "console": "https://developers.facebook.com/apps", "env": ("facebook_app_id", "facebook_app_secret")},
-    "pinterest": {"label": "Pinterest", "id_re": re.compile(r"^[0-9]{4,20}$"), "id_name": "app ID",
-                  "console": "https://developers.pinterest.com/apps/", "env": ("pinterest_app_id", "pinterest_app_secret")},
 }
 
 
@@ -319,11 +321,12 @@ def oauth_app(db: Session | None, provider: str) -> OAuthApp | None:
         return None
     purpose = f"oauth-app:{provider}"
     if db is not None and (saved := _saved(db, purpose)):
-        return OAuthApp(provider, saved["client_id"], saved["client_secret"], saved.get("relay_url") or shared_relay(), "saved")
+        return OAuthApp(provider, saved["client_id"], saved["client_secret"], saved.get("relay_url") or shared_relay(), "saved",
+                        saved.get("config_id"))
     built = _built_in().get(provider) or {}
     if built.get("client_id") and built.get("client_secret"):
         return OAuthApp(provider, str(built["client_id"]), built["client_secret"],
-                        built.get("relay_url") or shared_relay(), "built_in")
+                        built.get("relay_url") or shared_relay(), "built_in", built.get("config_id"))
     settings = get_settings()
     id_name, secret_name = SOCIAL_APPS[provider]["env"]
     client_id, secret = getattr(settings, id_name), getattr(settings, secret_name)
@@ -333,9 +336,12 @@ def oauth_app(db: Session | None, provider: str) -> OAuthApp | None:
 
 
 def save_oauth_app(db: Session, provider: str, *, client_id: str, client_secret: str,
-                   relay_url: str | None) -> OAuthApp:
+                   relay_url: str | None, config_id: str | None = None) -> OAuthApp:
     spec = SOCIAL_APPS[provider]
     client_id, client_secret = client_id.strip(), client_secret.strip()
+    config_id = (config_id or "").strip() or None
+    if config_id and (provider != "facebook" or not CONFIG_ID_RE.match(config_id)):
+        raise ValueError("The configuration ID is a number (Facebook Login for Business → Configurations).")
     if not spec["id_re"].match(client_id):
         raise ValueError(f"That doesn't look like a {spec['label']} {spec['id_name']} (copy it from {spec['console']}).")
     if len(client_secret) < 12:
@@ -343,8 +349,8 @@ def save_oauth_app(db: Session, provider: str, *, client_id: str, client_secret:
     relay = validate_relay_url(relay_url)
     forget_oauth_app(db, provider)
     store_secret(db, f"oauth-app:{provider}", {"client_id": client_id, "client_secret": client_secret,
-                                               "relay_url": relay}, hint=client_id[:12])
-    return OAuthApp(provider, client_id, client_secret, relay, "saved")
+                                               "relay_url": relay, "config_id": config_id}, hint=client_id[:12])
+    return OAuthApp(provider, client_id, client_secret, relay, "saved", config_id)
 
 
 def forget_oauth_app(db: Session, provider: str) -> None:
@@ -367,7 +373,7 @@ def oauth_redirect(app: OAuthApp | None, origin: str | None) -> tuple[str | None
     base = public_origin()
     if not base.startswith("https://"):
         return None, None, (f"{SOCIAL_APPS[app.provider]['label']} only returns to https:// addresses. Add the sign-in "
-                            "relay page (one copy serves Instagram, TikTok, Facebook and Pinterest — see "
+                            "relay page (one copy serves Instagram, TikTok and Facebook — see "
                             "docs/ONE_CLICK_CONNECT.md) or run CLIPFORGE on a server with HTTPS.")
     return base + callback_path(app.provider), None, None
 
@@ -382,6 +388,6 @@ def social_status(db: Session, origin: str | None = None) -> dict:
                          "redirect_uri": redirect, "relay_target": target, "problem": problem,
                          "direct_redirect_uri": public_origin() + callback_path(provider),
                          "https": public_origin().startswith("https://"), "shared_relay_url": shared_relay(),
-                         "console": spec["console"],
+                         "console": spec["console"], "config_id": app.config_id if app else None,
                          "label": spec["label"], "id_name": spec["id_name"]}
     return out

@@ -320,6 +320,8 @@ export function CutsSection({ settings, save, editable }: SectionProps) {
           onCommit={(v) => set({ min_piece_s: v })} />
         <Toggle checked={c.learn_from_ratings ?? true} disabled={!editable} onChange={(v) => set({ learn_from_ratings: v })}
           label="Learn from my 👍 / 👎" description="New clips are picked with what you liked and disliked before. See what was learned in the Learning Center." />
+        <Toggle checked={c.adapt_to_habits ?? true} disabled={!editable} onChange={(v) => set({ adapt_to_habits: v })}
+          label="Adapt to how I work" description="CLIPFORGE learns from what you do — the caption and editing styles you keep picking, how you trim clips, when you post — and makes it the default. Brain Chat and Claude know it too. See and forget it in the Learning Center." />
       </Advanced>
     </SettingsSection>
   );

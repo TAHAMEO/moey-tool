@@ -38,7 +38,7 @@ from ..jobs import queue
 from .daily_report import cut, sentence
 
 #: Where CLIPFORGE posts (the accounts a Test can check).
-PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook", "pinterest")
+PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook")
 #: Render states that mean a Short was made (it may have been re-made or cleaned up since).
 RENDERED = ("done", "superseded", "expired")
 #: The optional rating step: how many 👍/👎 teach CLIPFORGE enough to notice a taste.
@@ -169,8 +169,8 @@ def _connect_step(accounts: list[SocialAccount]) -> dict[str, Any]:
                      f"{_account_label(accounts[0])} needs reconnecting: it stopped accepting CLIPFORGE's sign-in.",
                      state="problem", action={"label": "Reconnect", "href": ACCOUNTS})
     return _step("connect", "Connect YouTube",
-                 "Connect your YouTube channel in Settings → Accounts (or Instagram, TikTok, Facebook or "
-                 "Pinterest). The page shows each step.",
+                 "Connect your YouTube channel in Settings → Accounts (or Instagram, TikTok or "
+                 "Facebook). The page shows each step.",
                  action={"label": "Connect an account", "href": ACCOUNTS})
 
 

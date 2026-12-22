@@ -286,11 +286,6 @@ BUNDLED: list[dict] = [
      "tasks": ["copy", "edit", "strategy"], "keywords": ["facebook", "fb", "meta"],
      "instructions": "A broader, often older audience: clear context, captions always on (many watch muted), 15-30 s, "
                      "story-driven. Caption with a plain-language hook; fewer hashtags (2-3)."},
-    {"slug": "platform-pinterest", "name": "Pinterest video pins", "category": "platform",
-     "tasks": ["copy", "edit", "strategy"], "keywords": ["pinterest", "pin", "pins", "idea pin"],
-     "instructions": "Evergreen, useful content (how-to, recipes, DIY, style, tips) works; news and drama don't. Hook in "
-                     "the first few seconds and keep most pins under a minute. Text overlay with the keyword; a "
-                     "keyword-rich title (up to 100 characters) and description; a link to the full video or site."},
     # ------------------------------------------------------------------ strategy and automation
     {"slug": "trend-riding", "name": "Riding trends", "category": "growth", "tasks": ["strategy", "select"],
      "keywords": ["trend", "trending", "viral", "popular", "hot", "news"],

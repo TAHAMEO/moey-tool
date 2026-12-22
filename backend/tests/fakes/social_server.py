@@ -1,8 +1,8 @@
-"""Local fake of the documented TikTok (Content Posting API v2), Facebook Graph (Pages, Reels) and
-Pinterest (API v5) behaviour, for CONTRACT tests only.
+"""Local fake of the documented TikTok (Content Posting API v2) and Facebook Graph (Pages, Reels)
+behaviour, for CONTRACT tests only.
 
 It checks the request shapes CLIPFORGE sends — tokens, chunked uploads with Content-Range, the Reels
-start/upload/finish phases, Pinterest's media registration and form upload — and answers with the
+start/upload/finish phases — and answers with the
 documented response shapes. It is never reported as real platform integration.
 """
 
@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import re
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Self
 from urllib.parse import parse_qs, urlsplit
@@ -30,11 +29,6 @@ class FakeSocial:
         self.facebook_reels: dict[str, dict] = {}
         self.facebook_pages = {"111": "Moey Clips", "222": "Moey Gaming"}
         self.facebook_deleted: list[str] = []
-        self.pinterest_code = "pin-good-code"
-        self.pinterest_media: dict[str, dict] = {}
-        self.pins: list[dict] = []
-        self.pinterest_lose_pin_answer = False  # the next Pin is made, but its answer is a 504
-        self.pinterest_hide_pins = 0  # this many reads of a Pin answer 404, as if Pinterest were slow to show it
         self.counter = 0
         server = self
 
@@ -71,6 +65,13 @@ class FakeSocial:
                 if path == "/v2/oauth/token/":
                     form = self._form(body)
                     good = form.get("client_key") == "ttkey12345" and form.get("client_secret") == "tt-secret-value-1"
+                    if form.get("grant_type") == "client_credentials":  # the check when the app is saved
+                        if good:
+                            self._send(200, {"access_token": "clt.app", "expires_in": 7200, "token_type": "Bearer"})
+                        else:
+                            self._send(401, {"error": "invalid_client", "log_id": "x",
+                                             "error_description": "Client key or secret is incorrect."})
+                        return True
                     if form.get("grant_type") == "authorization_code" and good and form.get("code") == server.tiktok_code \
                             and form.get("redirect_uri", "").startswith("https://"):
                         self._send(200, {"access_token": "tt-access", "refresh_token": "tt-refresh", "open_id": "tt-open-1",
@@ -89,8 +90,14 @@ class FakeSocial:
                     return True
                 ok = {"code": "ok", "message": "", "log_id": "x"}
                 if path == "/v2/user/info/":
-                    self._send(200, {"data": {"user": {"open_id": "tt-open-1", "display_name": "Moey", "username": "moey"}},
-                                     "error": ok})
+                    # Like TikTok: a field outside the granted scopes refuses the whole request
+                    # (username needs user.info.profile, which this app's token doesn't have).
+                    fields = set(query.get("fields", "").split(","))
+                    if "username" in fields:
+                        self._send(401, {"data": {}, "error": {"code": "scope_not_authorized", "log_id": "x",
+                                         "message": "The user did not authorize the scope required for completing this request."}})
+                    else:
+                        self._send(200, {"data": {"user": {"open_id": "tt-open-1", "display_name": "Moey"}}, "error": ok})
                 elif path == "/v2/post/publish/creator_info/query/":
                     self._send(200, {"data": {"creator_username": "moey", "creator_nickname": "Moey",
                                               "privacy_level_options": server.tiktok_privacy_options,
@@ -158,6 +165,13 @@ class FakeSocial:
                 sub = m.group(1)
                 token = query.get("access_token", "")
                 if sub == "/oauth/access_token":
+                    if query.get("grant_type") == "client_credentials":  # the check when the app is saved
+                        if query.get("client_id") == "1234567890" and query.get("client_secret") == "fb-secret-value-1":
+                            self._send(200, {"access_token": "1234567890|app", "token_type": "bearer"})
+                        else:
+                            self._send(400, {"error": {"message": "Error validating client secret.",
+                                                       "type": "OAuthException", "code": 1}})
+                        return True
                     if query.get("code") == server.facebook_code and query.get("client_secret") == "fb-secret-value-1":
                         self._send(200, {"access_token": "fb-user-short", "token_type": "bearer", "expires_in": 3600})
                     elif query.get("grant_type") == "fb_exchange_token" and query.get("fb_exchange_token") == "fb-user-short":
@@ -235,97 +249,12 @@ class FakeSocial:
                 self._send(200, {"success": True})
                 return True
 
-            # ------------------------------------------------------------ Pinterest
-            def _pinterest(self, path: str, query: dict, body: bytes) -> bool:
-                if path == "/v5/oauth/token":
-                    import base64
-
-                    auth = self.headers.get("Authorization", "")
-                    expected = "Basic " + base64.b64encode(b"1234567:pin-secret-value-1").decode()
-                    form = self._form(body)
-                    if auth != expected:
-                        self._send(401, {"code": 2, "message": "Authentication failed."})
-                    elif form.get("grant_type") == "authorization_code" and form.get("code") == server.pinterest_code:
-                        self._send(200, {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_in": 2592000,
-                                         "refresh_token_expires_in": 31536000, "scope": "boards:read,pins:read,pins:write",
-                                         "token_type": "bearer"})
-                    elif form.get("grant_type") == "refresh_token" and form.get("refresh_token") == "pin-refresh":
-                        self._send(200, {"access_token": "pin-access-2", "expires_in": 2592000, "scope": "pins:write",
-                                         "token_type": "bearer"})
-                    else:
-                        self._send(400, {"code": 1, "message": "Invalid code"})
-                    return True
-                if not path.startswith("/v5/"):
-                    return False
-                if not self.headers.get("Authorization", "").startswith("Bearer pin-access"):
-                    self._send(401, {"code": 2, "message": "Authentication failed."})
-                    return True
-                if path == "/v5/user_account":
-                    self._send(200, {"username": "moeyclips", "account_type": "BUSINESS"})
-                elif path == "/v5/boards":
-                    self._send(200, {"items": [{"id": "b-1", "name": "Shorts", "privacy": "PUBLIC"},
-                                               {"id": "b-2", "name": "Tips", "privacy": "PUBLIC"}], "bookmark": None})
-                elif path == "/v5/media" and self.command == "POST":
-                    media_id = self._next()
-                    server.pinterest_media[media_id] = {"uploaded": False, "polls": 0}
-                    self._send(201, {"media_id": media_id, "media_type": "video",
-                                     "upload_url": f"http://127.0.0.1:{server.port}/pinterest-upload/{media_id}",
-                                     "upload_parameters": {"key": f"uploads/{media_id}", "policy": "abc", "x-amz-signature": "sig"}})
-                elif re.match(r"^/v5/media/\d+$", path):
-                    media = server.pinterest_media.get(path.rsplit("/", 1)[1])
-                    media["polls"] += 1
-                    status = "succeeded" if media["uploaded"] and media["polls"] > 1 else "processing"
-                    self._send(200, {"media_id": path.rsplit("/", 1)[1], "media_type": "video", "status": status})
-                elif path == "/v5/pins" and self.command == "POST":
-                    data = json.loads(body or b"{}")
-                    source = data.get("media_source") or {}
-                    media = server.pinterest_media.get(str(source.get("media_id")))
-                    if source.get("source_type") != "video_id" or media is None or not data.get("board_id"):
-                        self._send(400, {"code": 1, "message": "Invalid parameters."})
-                        return True
-                    pin = {"id": f"98{self._next()}", **data,
-                           "created_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())}
-                    server.pins.append(pin)
-                    if server.pinterest_lose_pin_answer:  # pinned, but the answer never arrives
-                        server.pinterest_lose_pin_answer = False
-                        self._send(504, {"code": 504, "message": "Gateway timeout"})
-                        return True
-                    self._send(201, {"id": pin["id"], "board_id": data["board_id"], "title": data.get("title")})
-                elif (m := re.match(r"^/v5/pins/(\d+)$", path)) and self.command == "GET":
-                    pin = next((p for p in server.pins if p["id"] == m.group(1)), None)
-                    if pin is None or server.pinterest_hide_pins > 0:
-                        server.pinterest_hide_pins = max(0, server.pinterest_hide_pins - 1)
-                        self._send(404, {"code": 50, "message": "Pin not found."})
-                        return True
-                    self._send(200, pin)
-                elif m := re.match(r"^/v5/boards/([\w-]+)/pins$", path):
-                    items = [p for p in reversed(server.pins) if p["board_id"] == m.group(1)]
-                    self._send(200, {"items": items[:int(query.get("page_size", 25))], "bookmark": None})
-                else:
-                    self._send(404, {"code": 404, "message": path})
-                return True
-
-            def _pinterest_upload(self, path: str, body: bytes) -> bool:
-                match = re.match(r"^/pinterest-upload/(\d+)$", path)
-                if not match:
-                    return False
-                media = server.pinterest_media.get(match.group(1))
-                ctype = self.headers.get("Content-Type", "")
-                # A browser-style form upload: the signed fields first, then the file.
-                if media is None or "multipart/form-data" not in ctype or b'name="key"' not in body \
-                        or b'name="file"' not in body:
-                    self._send(400, {"code": 1, "message": "bad form upload"})
-                    return True
-                media["uploaded"] = True
-                self._send(204)
-                return True
-
             def _route(self):
                 path, query, body = self._read()
-                for handler in (self._tiktok_upload, self._facebook_upload, self._pinterest_upload):
+                for handler in (self._tiktok_upload, self._facebook_upload):
                     if handler(path, body):
                         return
-                for handler in (self._tiktok, self._pinterest, self._facebook):
+                for handler in (self._tiktok, self._facebook):
                     if handler(path, query, body):
                         return
                 self._send(404, {"error": {"message": f"no route {path}"}})

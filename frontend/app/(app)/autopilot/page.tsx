@@ -117,7 +117,7 @@ export default function AutopilotPage() {
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
             <p>Your own videos come first. Shorts made from other creators' trending videos credit the creator and wait for your OK before posting
               (YouTube can claim the views or give a copyright strike for reposts). Creators who allow clipping can post by themselves.
-              Trends come from official APIs (YouTube, Pinterest) — TikTok and Instagram give apps no trending feed.</p>
+              Trends come from YouTube's official API — TikTok and Instagram give apps no trending feed.</p>
           </div>
         </Card>
       )}
@@ -135,10 +135,7 @@ export default function AutopilotPage() {
                   onBlur={(e) => { const v = e.target.value.trim().toUpperCase(); if (/^[A-Z]{2}$/.test(v) && v !== s.region) save({ region: v }); }} />
               </Field>
             </div>
-            <Field label="Read trends from" group>
-              <Chips value={s.scan_platforms} disabled={!admin} onChange={(scan_platforms) => scan_platforms.length && save({ scan_platforms })}
-                options={[{ value: "youtube", label: "YouTube (trending + searches)" }, { value: "pinterest", label: "Pinterest Trends" }]} />
-            </Field>
+            <p className="text-[12px] text-muted">Trends are read from YouTube: its trending chart and searches for your topics.</p>
           </div>
           <div className="space-y-4 p-4">
             <SectionHeader title="Where videos come from" />

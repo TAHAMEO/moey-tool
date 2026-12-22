@@ -4,7 +4,7 @@ the owner's accounts and learn what works — on a schedule, explainably.
 One run (:func:`run`):
 
 1. **Trends** (``trends.py``): official APIs only — YouTube's trending chart and searches for the
-   niche topics, Pinterest's growing keywords.
+   niche topics.
 2. **Topics** (``topics.py``): what many trending items are about, weighted by growth, matched to the
    owner's niche and to what worked on their own posts (``learn.py``).
 3. **Sources** (``sources.py``): the owner's own videos first (transcripts, their YouTube channel),
@@ -175,7 +175,7 @@ def _start(pick, cfg, run_id: uuid.UUID, user_id: uuid.UUID | None) -> str | Non
             **app_settings.length_request(clips, list(publishing.platforms)),
             # A trending video on no particular topic: its best moments, whatever they are about.
             "focus": pick.topic if pick.meta.get("focus", True) else None,
-            "caption_style": clips.caption_style, "burn_captions": clips.burn_captions, "languages": clips.languages,
+            "caption_style": _adapted_caption(db, clips), "burn_captions": clips.burn_captions, "languages": clips.languages,
             # Always asked to publish: what isn't published by itself waits for your approval (not a draft).
             "publish_requested": True, "auto_publish": auto,
             "automation": {"run_id": str(run_id), "topic": pick.topic, "rights": pick.rights, "reason": pick.reason},
@@ -194,3 +194,12 @@ def _start(pick, cfg, run_id: uuid.UUID, user_id: uuid.UUID | None) -> str | Non
         db.add(AutomationPick(run_id=run_id, source_key=pick.source_key, topic=pick.topic, rights=pick.rights,
                               score=pick.score, reason=pick.reason, project_id=project.id))
         return str(project.id)
+
+
+def _adapted_caption(db, clips) -> str:
+    """The caption style the owner keeps choosing (learning/habits.py), else the saved one."""
+    if not getattr(clips, "adapt_to_habits", True):
+        return clips.caption_style
+    from ..learning import habits
+
+    return habits.adapt_clip_settings(db, clips).caption_style
