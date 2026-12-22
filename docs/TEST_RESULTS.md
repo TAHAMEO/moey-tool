@@ -4,6 +4,23 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Templates, edit by words, simpler interface, older Windows (2026-12-22, 0.8.0)
+
+Whole backend suite on the final backend code, slow media tests included: **721 passed, 0 failed, 6 skipped**. Frontend
+type check and production build pass.
+
+- **Memory fault found and fixed**: with a progress bar or icons plus cuts, the thumbnail still made FFmpeg hold
+  every finished frame (up to 4.2 GB, then killed by the system). Peak now 934 MB on the same test
+  (`test_the_still_does_not_make_ffmpeg_hold_the_whole_short`: 1748 MB without the fix, 667 MB with it).
+- **Light PC** (`CLIPFORGE_MACHINE_TIER=light`): Words behind you, Gameplay below and Dark motivation all rendered
+  and passed the quality check. No feature is switched off by the size of the PC.
+- **Running copy**: upload → template → 2 Shorts (1080x1920, 29.97 fps) in 446 s on a busy 4-core machine; edit by
+  words, undo, redo and find a moment used on them.
+- **Setup** under Wine set to Windows 7 and 8.1: detected, the shortcut to another PC is made, uninstall removes it;
+  set to Windows 10: goes on to the full installation.
+
+Not tested: 0.8.0 on a real Windows PC, a graphics card, publishing to real accounts, very long videos.
+
 ## Pinterest removed (2026-12-19, 0.7.72)
 
 Pinterest is no longer a platform CLIPFORGE connects to or publishes to: its sign-in, publishing, account
