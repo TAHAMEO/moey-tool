@@ -146,7 +146,7 @@ def _render(talk, tmp_path, aspect="9:16", has_video=True, **fields):
         setattr(plan, k, v)
     out = tmp_path / "out.mp4"
     done = render.render(path, plan, words, out, tmp_path / "w", has_video=has_video, has_audio=True)
-    q = render.quality_check(out, expected_duration=plan.output_duration, aspect=aspect, loudness_target=plan.loudness_lufs, expected_fps=plan.fps)
+    q = render.quality_check(out, expected_duration=plan.output_duration, aspect=aspect, loudness_target=plan.loudness_lufs, expected_fps=plan.fps, expect_audio=True)
     assert q.get("passed", q.get("ok")), q
     return done, plan
 
@@ -174,3 +174,51 @@ def test_decoration_names_match_the_settings():
     allowed = lambda f: set(fields[f].annotation.__args__) - {"auto", "off"}
     assert allowed("decoration") == set(decoration.AIR) and allowed("frame") == set(decoration.FRAMES)
     assert allowed("reaction_look") == set(moments.LOOKS) and allowed("scene_palette") == set(scenes.PALETTES)
+
+
+@pytest.mark.parametrize("piece_inputs", [True, False])
+def test_a_new_background_keeps_the_right_stretch_and_its_sound(tmp_path, monkeypatch, piece_inputs):
+    """The clip starts at 4 s and a pause is cut out: picture and sound must be those of the plain clip."""
+    import numpy as np
+
+    src = tmp_path / "s.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=24:d=14", "-f", "lavfi", "-i",
+                    "aevalsrc=0.3*sin(2*PI*(200*t+40*t*t)):d=14:s=48000", "-c:v", "libx264", "-preset", "ultrafast", "-g", "12", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", str(src)], check=True, timeout=60)
+
+    def copied(video, start, end, key, out, **_):
+        out.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start}", "-t", f"{end - start}", "-i", str(video), "-c:v", "libx264", "-crf", "5",
+                        "-preset", "ultrafast", "-c:a", "pcm_s16le", str(out)], check=True, timeout=60)
+        return {"background": key}
+
+    monkeypatch.setattr(background, "replace", copied)
+    if not piece_inputs:
+        monkeypatch.setattr(render, "MAX_PIECE_INPUTS", 0)
+
+    def make(name, swap):
+        plan = render.plan_edits(4.0, 10.0, [], [], remove_silences=False, aspect="9:16", caption_style="signature", framing="auto",
+                                 caption_accent="#FFE500", punch_in=False)
+        plan.keep = [(4.0, 6.0), (7.0, 10.0)]
+        plan.background_swap, plan.render_quality, plan.sfx_level, plan.progress_bar = swap, "balanced", "none", False
+        out = tmp_path / f"{name}.mp4"
+        render.render(src, plan, [], out, tmp_path / name, has_video=True, has_audio=True)
+        assert render.quality_check(out, expected_duration=5.0, aspect="9:16", loudness_target=plan.loudness_lufs, expected_fps=plan.fps, expect_audio=True)["passed"]
+        pic = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-vf", "scale=90:160", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True)
+        snd = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], capture_output=True, check=True)
+        return np.frombuffer(pic.stdout, np.uint8).reshape(-1, 160, 90).astype(float), np.frombuffer(snd.stdout, np.int16).astype(float)
+
+    (a, x), (b, y) = make("plain", "off"), make("swapped", "studio")
+    n = min(len(a), len(b))
+    assert abs(len(a) - len(b)) <= 1 and np.abs(a[:n] - b[:n]).mean() < 3.0
+    assert np.abs(a[:n] - b[:n]).mean() < np.abs(a[1:n] - b[: n - 1]).mean(), "not even one frame late"
+    n = min(len(x), len(y))
+    assert np.corrcoef(x[:n], y[:n])[0, 1] > 0.95
+
+
+def test_a_short_without_its_sound_does_not_pass(tmp_path):
+    out = tmp_path / "mute.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=30:d=2", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p", str(out)], check=True, timeout=60)
+    q = render.quality_check(out, expected_duration=2.0, aspect="9:16", loudness_target=-14, expected_fps=30, expect_audio=True)
+    assert not q["passed"] and any(c["name"] == "has_sound" and not c["ok"] for c in q["checks"])

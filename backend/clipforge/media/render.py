@@ -2030,7 +2030,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
 
 def quality_check(path: Path, *, expected_duration: float, aspect: str, loudness_target: float,
-                  expected_fps: float | None = None, dark_by_design: bool = False) -> dict:
+                  expected_fps: float | None = None, dark_by_design: bool = False, expect_audio: bool = False) -> dict:
     """Verify the rendered file meets the platform package requirements."""
     out_w, out_h = RATIOS[aspect]
     report: dict = {"checks": [], "passed": True}
@@ -2048,6 +2048,8 @@ def quality_check(path: Path, *, expected_duration: float, aspect: str, loudness
     check("container", path.suffix == ".mp4", "MP4 container")
     check("video_codec", info.video_codec == "h264", f"video codec {info.video_codec}")
     check("audio_codec", info.audio_codec in ("aac", None), f"audio codec {info.audio_codec}")
+    if expect_audio:
+        check("has_sound", bool(info.has_audio), "sound" if info.has_audio else "the video came out without its sound")
     check("dimensions", (info.width, info.height) == (out_w, out_h), f"{info.width}x{info.height} (expected {out_w}x{out_h})")
     if expected_fps:
         check("frame_rate", info.fps is not None and abs(info.fps - expected_fps) <= 0.5,

@@ -43,8 +43,8 @@ def swap_background(plan, source: Path, work: Path, *, cancelled=None, on_progre
     key = plan.background_swap
     if key in ("", "off"):
         return source, 0.0
-    start = max(0.0, plan.clip_start + min(a for a, _ in plan.keep))
-    end = plan.clip_start + max(b for _, b in plan.keep) + 0.3
+    start = max(0.0, min(a for a, _ in plan.keep))  # (plan.keep is in the source's time)
+    end = max(b for _, b in plan.keep) + 0.3
     out = work / "background.mkv"
     try:
         info = background.replace(source, start, end, key, out, path=plan.background_path, cancelled=cancelled, on_progress=on_progress)

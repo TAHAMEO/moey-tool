@@ -65,9 +65,9 @@ function Cards({ options, on, onPick, disabled, folder, wide, label }: {
     <div role="group" aria-label={label} className={clsx("grid gap-2", wide ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : "grid-cols-3 sm:grid-cols-4 lg:grid-cols-7")}>
       {options.map((o) => (
         <button key={o.value} type="button" disabled={disabled} aria-pressed={on(o.value)} onClick={() => onPick(o.value)}
-          className={clsx("overflow-hidden rounded-xl border text-left transition-all disabled:cursor-not-allowed disabled:opacity-60",
+          className={clsx("flex flex-col overflow-hidden rounded-xl border text-left transition-all disabled:cursor-not-allowed disabled:opacity-60",
             on(o.value) ? "border-primary ring-2 ring-primary/30" : "border-border hover:border-primary/40")}>
-          <div className="relative">
+          <div className="relative w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/fx-previews/${folder}-${o.value}.webp`} alt="" loading="lazy" className={clsx("w-full bg-surface-2 object-cover", wide ? "aspect-video" : "aspect-[9/16]")} />
             {on(o.value) && <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-primary text-white"><Check className="size-3" /></span>}
@@ -91,7 +91,7 @@ export function MemesSection(props: SectionProps) {
   const kinds = c.meme_kinds ?? MEME_KINDS.map((k) => k.value);
   return (
     <SettingsSection id="memes" title="Memes"
-      description="Funny things that land on what is said, one at a time, never on the face or the captions. The stickers, jokes and sounds are free to use, so no Short is muted or taken down for them.">
+      description="Funny things that land on what is said, one at a time, never on the face or the captions. The stickers, jokes and sounds are free to use: made for CLIPFORGE or openly licensed.">
       <Row>
         <Field label="How many" group>
           <Chips value={[mode]} disabled={!props.editable} onChange={(v) => v.length && set({ memes: v[v.length - 1] as ClipSettings["memes"] })} options={[
@@ -106,9 +106,9 @@ export function MemesSection(props: SectionProps) {
               return (
                 <button key={k.value} type="button" aria-pressed={on} disabled={!props.editable}
                   onClick={() => { const next = on ? kinds.filter((x) => x !== k.value) : [...kinds, k.value]; if (next.length) set({ meme_kinds: next }); }}
-                  className={clsx("overflow-hidden rounded-xl border text-left transition-all disabled:cursor-not-allowed",
+                  className={clsx("flex flex-col overflow-hidden rounded-xl border text-left transition-all disabled:cursor-not-allowed",
                     on ? "border-primary ring-2 ring-primary/30" : "border-border opacity-70 hover:opacity-100")}>
-                  <div className="relative">
+                  <div className="relative w-full">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`/fx-previews/meme-${k.value}.webp`} alt="" loading="lazy" className="aspect-[4/5] w-full bg-surface-2 object-cover object-top" />
                     {on && <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-primary text-white"><Check className="size-3" /></span>}
