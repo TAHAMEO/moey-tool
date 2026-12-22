@@ -166,9 +166,12 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
             named = p.split()
             while len(named) > 1 and _core(named[0]) in _SMALL | {"need", "want", "like"}:
                 named = named[1:]  # "you need patience" is the item "patience"
-            items.append((" ".join(named).strip(" .!?"), float(words[min(clock, len(words) - 1)].start) - a))
+            item = " ".join(named).strip(" .!?")
+            if _core(item) not in _SMALL and item.lower() not in [x.lower() for x, _ in items]:  # "the, the breads": no empty line
+                items.append((item, float(words[min(clock, len(words) - 1)].start) - a))
             clock += len(p.split()) + (1 if text.find(p + " and ") >= 0 else 0)
-        return Scene(a, b, "list", key, data={"items": items}), 0.9
+        if len(items) >= 2:
+            return Scene(a, b, "list", key, data={"items": items}), 0.9
     if any(_STEP.match(_core(w.text)) for w in words[:2]) and len(words) > 3:
         return Scene(a, b, "icon", key, _icon_for(text)), 0.7
     if text.rstrip().endswith(("?", "؟")):

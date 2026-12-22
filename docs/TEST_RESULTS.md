@@ -4,6 +4,21 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Memes, reactions, animated scenes, new backgrounds (2026-12-22, 0.8.2)
+
+Whole backend suite, slow media tests included: **SUITE_LINE**. Frontend type check and production build pass.
+
+- **Fault found and fixed before release**: with a new background, a clip that did not start at the beginning of its
+  video took its picture from the wrong place and came out without sound. Now measured: 0 ms and 0 frames apart from the
+  same clip without the new background. The quality check also refuses any Short whose sound is missing.
+- **Real renders looked at**: all 6 reaction looks, 7 decorations, 6 frames, 6 kinds of memes, 15 backgrounds, the new
+  templates, a fully animated Short.
+- **Running copy in a browser**: every new setting changed and saved, an own meme and an own background added, phone width.
+- **Crash checks**: 195 broken values for the new settings (no server error); the worker killed in the middle of a Short
+  with every new effect on: picked up again by itself after 3 minutes and finished (54 s, sound and picture complete).
+
+Not tested: a real Windows PC, a graphics card, real accounts. A new background is the slowest effect: every frame is cut out.
+
 ## Connect all, phone QR, posting by hand (2026-12-22, 0.8.1)
 
 Whole backend suite, slow media tests included: **762 passed, 0 failed, 6 skipped**. Frontend type check and

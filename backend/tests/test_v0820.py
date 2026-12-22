@@ -222,3 +222,9 @@ def test_a_short_without_its_sound_does_not_pass(tmp_path):
                     "-pix_fmt", "yuv420p", str(out)], check=True, timeout=60)
     q = render.quality_check(out, expected_duration=2.0, aspect="9:16", loudness_target=-14, expected_fps=30, expect_audio=True)
     assert not q["passed"] and any(c["name"] == "has_sound" and not c["ok"] for c in q["checks"])
+
+
+def test_a_list_has_no_empty_lines_and_a_number_says_what_it_counts():
+    scene, _ = scenes.scene_for(said("the, the breads and the pies and the ham"))
+    assert scene.kind == "list" and [x.lower() for x, _ in scene.data["items"]] == ["breads", "pies", "ham"]
+    assert scenes.scene_for(said("So this year is the 146th celebration"))[0].text == "celebration"

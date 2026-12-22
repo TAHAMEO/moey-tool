@@ -8,9 +8,11 @@ local fake servers that implement documented API behaviour and are marked
 
 from __future__ import annotations
 
+import atexit
 import base64
 import os
 import secrets
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -18,6 +20,7 @@ from pathlib import Path
 import pytest
 
 _TMP = Path(tempfile.mkdtemp(prefix="clipforge-test-"))
+atexit.register(shutil.rmtree, _TMP, ignore_errors=True)  # up to 760 MB a run
 os.environ.setdefault("CLIPFORGE_ENV", "test")
 os.environ.setdefault(
     "CLIPFORGE_DATABASE_URL", "postgresql+psycopg://clipforge:clipforge_dev_pw@127.0.0.1:5432/clipforge_test"
