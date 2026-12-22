@@ -6,7 +6,7 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 
 ## Memes, reactions, animated scenes, new backgrounds (2026-12-22, 0.8.2)
 
-Whole backend suite, slow media tests included: **SUITE_LINE**. Frontend type check and production build pass.
+Whole backend suite, slow media tests included: **780 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
 
 - **Fault found and fixed before release**: with a new background, a clip that did not start at the beginning of its
   video took its picture from the wrong place and came out without sound. Now measured: 0 ms and 0 frames apart from the
