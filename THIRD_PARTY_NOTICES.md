@@ -13,7 +13,7 @@ anywhere in CLIPFORGE.
 | FFmpeg (system package in the Docker image) | GPL-2.0-or-later (Ubuntu builds with `--enable-gpl`, libx264) | Run as a separate program, not linked. If you **distribute** the Docker image, you must also offer the corresponding source of the GPL packages it contains — Ubuntu publishes them (`apt-get source ffmpeg x264`) |
 | psycopg 3 | LGPL-3.0 | Used unmodified as a separately installed, replaceable library |
 | sharp / libvips (Next.js image optimisation) | Apache-2.0 / LGPL-3.0-or-later | Prebuilt, dynamically loaded library, unmodified |
-| Fonts Anton, Inter, Bebas Neue, Poppins, Bangers, Archivo Black, Lilita One, Righteous, Montserrat, Roboto, Manrope, Outfit, Oswald, Space Grotesk, Caveat Brush, Bowlby One, Titan One (`backend/clipforge/assets/fonts/`; Montserrat, Roboto, Manrope, Outfit, Oswald and Space Grotesk as single-weight files made from the variable originals) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
+| Fonts Anton, Inter, Bebas Neue, Poppins, Bangers, Archivo Black, Lilita One, Righteous, Montserrat, Roboto, Manrope, Outfit, Oswald, Space Grotesk, Caveat Brush, Bowlby One, Titan One, TikTok Sans, Gabarito, Instrument Serif, Rubik, Kanit, Barlow Condensed, League Spartan, Unbounded, Bricolage Grotesque, Plus Jakarta Sans, DM Serif Display, Fredoka, Baloo 2, Alfa Slab One, Russo One, Teko, Bungee, Nunito, Courier Prime (`backend/clipforge/assets/fonts/`; Montserrat, Roboto, Manrope, Outfit, Oswald, Space Grotesk and most fonts added in 0.8.0 as single-weight files made from the variable originals; see `OFL.txt`) | SIL Open Font License 1.1 | Licence text in `OFL.txt`; the fonts are not sold on their own |
 | Fonts Luckiest Guy and Permanent Marker (`backend/clipforge/assets/fonts/`) | Apache License 2.0 | Licence text in `LuckiestGuy-LICENSE.txt` and `PermanentMarker-LICENSE.txt` |
 | MediaPipe selfie segmenter model (downloaded from Google's official host on first use, SHA-256 pinned) | Apache License 2.0 | the person mask for "words behind the speaker" |
 | Sound effects "Interface Sounds" by Kenney (`backend/clipforge/assets/sfx/`) | CC0 1.0 (public domain) | `Kenney-LICENSE.txt`; www.kenney.nl |
@@ -49,6 +49,25 @@ libass caption builder.
 - Caveat Brush — Copyright 2015 Google Inc., OFL-1.1
 - Bowlby One — Copyright (c) 2011 by vernon adams, OFL-1.1
 - Titan One — Copyright (c) 2011, Rodrigo Fuenzalida, OFL-1.1
+- TikTok Sans — Copyright 2024 TikTok Inc. (https://github.com/tiktok/TikTokSans), OFL-1.1
+- Gabarito — Copyright 2023 The Gabarito Project Authors (https://github.com/naipefoundry/gabarito), OFL-1.1
+- Instrument Serif — Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif), OFL-1.1
+- Rubik — Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik), OFL-1.1
+- Kanit — Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit), OFL-1.1
+- Barlow Condensed — Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), OFL-1.1
+- League Spartan — Copyright 2020 The League Spartan Project Authors (https://github.com/theleagueof/league-spartan), OFL-1.1
+- Unbounded — Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded), OFL-1.1
+- Bricolage Grotesque — Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage), OFL-1.1
+- Plus Jakarta Sans — Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans), OFL-1.1
+- DM Serif Display — Copyright 2014-2018 Adobe, with Reserved Font Name 'Source'; 2019 Google LLC (https://github.com/googlefonts/dm-fonts), OFL-1.1
+- Fredoka — Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One), OFL-1.1
+- Baloo 2 — Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2), OFL-1.1
+- Alfa Slab One — Copyright 2016 The Alfa Slab One Project Authors, with Reserved Font Name "Alfa Slab" (http://www.jmsole.cl), OFL-1.1
+- Russo One — Copyright 2011-2012 Jovanny Lemonad, with Reserved Font Name "Russo" (jovanny.ru), OFL-1.1
+- Teko — Copyright 2023 The Teko Project Authors (https://github.com/googlefonts/teko), OFL-1.1
+- Bungee — Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee), OFL-1.1
+- Nunito — Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito), OFL-1.1
+- Courier Prime — Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime), OFL-1.1
 - Permanent Marker — by Font Diner, Apache License 2.0 (from Google Fonts)
   (also used in the web app via `@fontsource-variable/inter`)
 

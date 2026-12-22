@@ -33,6 +33,8 @@ class NewConversation(BaseModel):
 class NewMessage(BaseModel):
     text: str = Field("", max_length=8000)
     attachments: list[uuid.UUID] = Field(default_factory=list, max_length=5)
+    #: 0.8.0: a ready-made template for the clips this message asks for (clipforge/templates.py)
+    template: str | None = Field(None, max_length=80)
     #: The browser's IANA time zone, so "tomorrow at 6pm" means the owner's 6pm.
     timezone: str | None = Field(None, max_length=64)
 
@@ -101,7 +103,7 @@ def send_message(conversation_id: uuid.UUID, body: NewMessage, db: Session = Dep
     db.commit()  # the Brain opens its own transactions
     try:
         return handle_message(conversation_id, principal.user, body.text, [str(a) for a in body.attachments],
-                              timezone=body.timezone)
+                              timezone=body.timezone, template=body.template)
     except LookupError as exc:
         raise HTTPException(404, {"code": "not_found", "message": str(exc)}) from exc
 

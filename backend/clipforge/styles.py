@@ -335,10 +335,14 @@ def resolve(choice: str, custom: list[dict] | None, *, text: str = "", duration_
     else:
         key, reason = choice, f"{styles[choice].name} (chosen in Settings)"
     spec = styles[key]
-    look = {k: v for k, v in {"font": spec.font, "text_color": spec.text_color, "highlight_color": spec.highlight_color,
+    return StyleChoice(key=key, spec=spec, reason=reason, look=look_of(spec))
+
+
+def look_of(spec: StyleSpec) -> dict:
+    """The caption look (font, colours, effect, size, case) a style asks for."""
+    return {k: v for k, v in {"font": spec.font, "text_color": spec.text_color, "highlight_color": spec.highlight_color,
                               "keyword_color": spec.keyword_color, "glow_color": spec.glow_color, "effect": spec.effect,
                               "size": spec.size, "case": spec.case, "box_color": spec.box_color}.items() if v}
-    return StyleChoice(key=key, spec=spec, reason=reason, look=look)
 
 
 def merge_look(style_look: dict, owner: dict) -> dict:

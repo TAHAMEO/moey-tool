@@ -41,6 +41,8 @@ class ClipAdjust(BaseModel):
     """0.7.40: one clip's own editing, over the project's (Adjust on the clip). None = as the project."""
     model_config = {"extra": "forbid"}
     edit_style: str | None = Field(None, max_length=80)
+    #: 0.8.0: a ready-made template for this clip ("none": without the project's template)
+    template: str | None = Field(None, max_length=80)
     camera_moves: Literal["auto", "podcast", "still"] | None = None
     focus_blur: Literal["auto", "on", "off"] | None = None
     text_behind: Literal["auto", "on", "off"] | None = None
@@ -62,6 +64,8 @@ class ClipEdit(BaseModel):
     caption_style: CaptionStyleName | None = None
     burn_captions: bool | None = None
     adjust: ClipAdjust | None = None
+    #: 0.8.0 (edit by the words): the stretches of the source to keep, in play order
+    pieces: list[tuple[float, float]] | None = Field(None, min_length=1, max_length=200)
     rerender: bool = True
 
 
@@ -213,7 +217,9 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "transcript_url": _asset_url(((clip.shorts or {}).get("seo") or {}).get("transcript_asset_id")),
                           "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial,
                           "rating": clip.rating, "rating_reason": clip.rating_reason,
-                          "adjust": (clip.features or {}).get("adjust") or {}})
+                          "adjust": (clip.features or {}).get("adjust") or {},
+                          "can_undo": len((clip.features or {}).get("versions") or []),
+                          "can_redo": len((clip.features or {}).get("undone") or [])})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
     return {**_project_summary(db, project), "instruction": project.instruction, "request": project.request,
             "limitations": project.limitations, "errors": project.errors,
@@ -234,13 +240,60 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     try:
         job = clip_edits.edit_clip(db, clip, start_s=body.start_s, end_s=body.end_s, title=body.title,
                                    caption_style=body.caption_style, burn_captions=body.burn_captions,
-                                   adjust=body.adjust.model_dump() if body.adjust else None,
+                                   adjust=body.adjust.model_dump() if body.adjust else None, pieces=body.pieces,
                                    rerender=body.rerender, user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
     audit(db, "clip.edit", user_id=principal.id, target_type="clip", target_id=clip_id,
           details=body.model_dump(exclude_none=True), ip=client_ip(request))
     return {"ok": True, "render_job_id": str(job.id) if job else None}
+
+
+def _step(clip_id: uuid.UUID, redo: bool, request: Request, db: Session, principal: Principal) -> dict:
+    from ...services import clip_edits
+
+    clip = db.get(Clip, clip_id)
+    if clip is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Clip not found."})
+    try:
+        job = clip_edits.step_version(db, clip, redo=redo, user_id=principal.id)
+    except clip_edits.EditError as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
+    audit(db, "clip.redo" if redo else "clip.undo", user_id=principal.id, target_type="clip", target_id=clip_id, ip=client_ip(request))
+    return {"ok": True, "render_job_id": str(job.id) if job else None}
+
+
+@router.post("/clips/{clip_id}/undo")
+def undo_clip(clip_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
+              principal: Principal = Depends(editor)) -> dict:
+    """0.8.0: the clip as it was before the last change."""
+    return _step(clip_id, False, request, db, principal)
+
+
+@router.post("/clips/{clip_id}/redo")
+def redo_clip(clip_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
+              principal: Principal = Depends(editor)) -> dict:
+    return _step(clip_id, True, request, db, principal)
+
+
+class MomentSearch(BaseModel):
+    query: str = Field(min_length=2, max_length=300)
+    count: int = Field(6, ge=1, le=20)
+
+
+@router.post("/projects/{project_id}/find")
+def find_moments(project_id: uuid.UUID, body: MomentSearch, db: Session = Depends(get_db, scope="function"),
+                 _: Principal = Depends(viewer)) -> dict:
+    """0.8.0: "find the part where …": the closest passages of this video; nothing is made."""
+    from ...services import clip_edits
+
+    project = db.get(Project, project_id)
+    if project is None or project.source_id is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    try:
+        return {"moments": clip_edits.find_moments(db, project, body.query, count=body.count)}
+    except clip_edits.EditError as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
 
 
 @router.get("/projects/{project_id}/transcript")

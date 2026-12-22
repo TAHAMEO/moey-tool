@@ -12,6 +12,31 @@ fonts-noto-core 20201225-2, which distributes them under the OFL 1.1.
 Inter and Anton were obtained from the AutoClip project (MIT, https://github.com/artbyjazi/autoclip,
 commit 5d0eac36fa615b79dd2104083bf273a96f8d68bb), which bundles them unmodified under the OFL.
 
+Added in CLIPFORGE 0.8.0 (from Google Fonts). Instrument Serif, DM Serif Display, Alfa Slab One and Russo One
+are unmodified. Kanit, Barlow Condensed and Courier Prime carry a changed internal name only; Bungee also has its line
+height changed; the others are single weights made from the variable originals:
+
+TikTokSans-Black.ttf — Copyright 2024 TikTok Inc. (https://github.com/tiktok/TikTokSans)
+Gabarito-Black.ttf — Copyright 2023 The Gabarito Project Authors (https://github.com/naipefoundry/gabarito)
+InstrumentSerif-Regular.ttf — Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
+Rubik-Black.ttf — Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
+Kanit-Black.ttf — Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)
+BarlowCondensed-Black.ttf — Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+LeagueSpartan-Black.ttf — Copyright 2020 The League Spartan Project Authors (https://github.com/theleagueof/league-spartan)
+Unbounded-ExtraBold.ttf — Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
+BricolageGrotesque-ExtraBold.ttf — Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+PlusJakartaSans-ExtraBold.ttf — Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+DMSerifDisplay-Regular.ttf — Copyright 2014-2018 Adobe, with Reserved Font Name 'Source'; 2019 Google LLC (https://github.com/googlefonts/dm-fonts)
+Fredoka-Bold.ttf — Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+Baloo2-ExtraBold.ttf — Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
+AlfaSlabOne-Regular.ttf — Copyright 2016 The Alfa Slab One Project Authors, with Reserved Font Name "Alfa Slab" (http://www.jmsole.cl)
+RussoOne-Regular.ttf — Copyright 2011-2012 Jovanny Lemonad, with Reserved Font Name "Russo" (jovanny.ru)
+Teko-Bold.ttf — Copyright 2023 The Teko Project Authors (https://github.com/googlefonts/teko)
+Bungee-Regular.ttf — Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
+Nunito-Black.ttf — Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+CourierPrime-Bold.ttf — Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime)
+
+
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1
 -----------------------------------------------------------

@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -387,6 +388,8 @@ def service_command(name: str, config: dict[str, str], layout: Layout) -> tuple[
         return _cli("api", "--host", "127.0.0.1", "--port", config["CLIPFORGE_API_PORT"]), extra
     if name == "worker":
         return _cli("worker", "--queues", "default"), extra
+    if name == "share":
+        return _cli("share"), {"CLIPFORGE_WEB_PORT": config["CLIPFORGE_WEB_PORT"]}
     if name == "media-worker":
         return _cli("worker", "--queues", "media"), extra
     node = node_binary()
@@ -420,8 +423,13 @@ class Part:
         return self.proc is not None and self.proc.poll() is None
 
     def may_restart(self) -> bool:
-        recent = [t for t in self.starts if time.monotonic() - t < 600]
-        return len(recent) < 5  # five crashes in ten minutes: stop trying, the log says why
+        """0.8.0: at once the first times, then with longer and longer pauses (up to five minutes), but
+        never given up: a part that crashed five times in ten minutes used to stay dead until the PC
+        was restarted, even when its cause (a full disk, a sleeping database) had long passed."""
+        now = time.monotonic()
+        recent = len([t for t in self.starts if now - t < 1800])
+        pause = 0.0 if recent < 4 else min(300.0, 10.0 * 2 ** (recent - 4))
+        return not self.starts or now - self.starts[-1] >= pause
 
     def stop(self) -> None:
         if self.running():
@@ -490,6 +498,8 @@ def cmd_run(layout: Layout, *, idle_exit: float | None = None) -> int:
     env = environment(layout, config)
     status = layout.run / "status.txt"
     parts: list[Part] = []
+    share: Part | None = None
+    trim_logs(layout)
     try:
         status.write_text("starting database", encoding="utf-8")
         start_database(layout, config)
@@ -504,11 +514,15 @@ def cmd_run(layout: Layout, *, idle_exit: float | None = None) -> int:
             part.start()
         status.write_text("running", encoding="utf-8")
         started = time.monotonic()
+        share = Part("share", layout, config, env)
+        guard = Guard(layout, config, parts)
         while not stop_flag.exists():
+            guard.check()
             for part in parts:
                 if not part.running() and part.may_restart():
                     _log(layout, f"{part.name} stopped (exit {part.proc.returncode}); restarting")
                     part.start()
+            _keep_share(layout, share)
             if idle_exit is not None and time.monotonic() - started > idle_exit:
                 break
             time.sleep(1)
@@ -518,13 +532,123 @@ def cmd_run(layout: Layout, *, idle_exit: float | None = None) -> int:
         _say(f"CLIPFORGE could not start: {exc}")
         return 1
     finally:
-        for part in reversed(parts):
+        for part in reversed([*parts, *([share] if share else [])]):
             part.stop()
         stop_database(layout)
         stop_flag.unlink(missing_ok=True)
         if status.exists() and status.read_text(encoding="utf-8") == "running":
             status.write_text("stopped", encoding="utf-8")
         lock.close()
+
+
+def _keep_share(layout: Layout, share: Part) -> None:
+    """The door for other PCs at home (clipforge/share.py) runs only while the owner has it switched on."""
+    from . import share as sharing
+
+    wanted = bool(sharing.load(layout.data).get("enabled"))
+    if wanted and not share.running() and share.may_restart():
+        share.start()
+        _log(layout, "other PCs on this network may connect (with the code)")
+    elif not wanted and share.running():
+        share.stop()
+        _log(layout, "other PCs may no longer connect")
+
+
+class Guard:
+    """0.8.0: watches what a crashed program does not show. The database (nothing restarted it before:
+    if it died, every part failed until CLIPFORGE was closed and opened) and an API or web app that still
+    runs but no longer answers."""
+
+    EVERY_S = 15.0
+    #: How long a part may be silent before it is restarted (a PC waking from sleep needs a moment).
+    SILENT_S = 120.0
+    #: A part this young may still be starting.
+    GRACE_S = 180.0
+
+    def __init__(self, layout: Layout, config: dict[str, str], parts: list[Part]):
+        self.layout, self.config, self.parts = layout, config, parts
+        self._last, self._last_logs = 0.0, time.monotonic()
+        self._answered: dict[str, float] = {}
+        self._db_tries: list[float] = []
+
+    def check(self) -> None:
+        now = time.monotonic()
+        # this loop itself stood still (the PC slept): everyone gets a new chance to answer
+        if self._last and now - self._last > self.EVERY_S * 4:
+            self._answered = dict.fromkeys(self._answered, now)
+        if now - self._last < self.EVERY_S:
+            return
+        self._last = now
+        try:
+            self._database(now)
+            self._silent(now)
+            if now - self._last_logs > 3600:
+                self._last_logs = now
+                trim_logs(self.layout)
+        except Exception as exc:  # noqa: BLE001 - the guard must never be what stops CLIPFORGE
+            _log(self.layout, f"check failed: {exc}")
+
+    def _database(self, now: float) -> None:
+        if database_running(self.layout):
+            return
+        recent = [t for t in self._db_tries if now - t < 1800]
+        if recent and now - recent[-1] < min(300.0, 15.0 * 2 ** len(recent)):
+            return
+        self._db_tries = [*recent, now]
+        _log(self.layout, "the database stopped; starting it again")
+        start_database(self.layout, self.config)
+        _log(self.layout, "the database runs again")
+
+    def _silent(self, now: float) -> None:
+        urls = {"api": f"http://127.0.0.1:{self.config['CLIPFORGE_API_PORT']}/api/health/ready",
+                "web": f"http://127.0.0.1:{self.config['CLIPFORGE_WEB_PORT']}/favicon.ico"}
+        for part in self.parts:
+            if part.name not in urls or not part.running():
+                self._answered.pop(part.name, None)
+                continue
+            if _answers(urls[part.name]):
+                self._answered[part.name] = now
+                continue
+            since = max(self._answered.get(part.name, 0.0), part.starts[-1] + self.GRACE_S - self.SILENT_S)
+            if now - since > self.SILENT_S:
+                _log(self.layout, f"{part.name} runs but has not answered for {round(now - since)} s; restarting it")
+                part.stop()
+                self._answered.pop(part.name, None)
+                break  # one at a time: the web app is silent too while the API is
+
+
+def _answers(url: str) -> bool:
+    """Any answer counts, an error too: the question is whether the program still reacts."""
+    try:
+        with urllib.request.urlopen(url, timeout=8):  # a fixed local address
+            return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+#: A log grows to this size, then its older half is dropped.
+LOG_LIMIT = 20 * 1024 * 1024
+
+
+def trim_logs(layout: Layout, limit: int = LOG_LIMIT) -> int:
+    """0.8.0: logs never fill the disk. The file is shortened in place: the program writing it (in
+    append mode) keeps its handle. Returns how many were shortened."""
+    trimmed = 0
+    for path in layout.logs.glob("*.log"):
+        with contextlib.suppress(OSError):
+            if path.stat().st_size <= limit:
+                continue
+            with path.open("r+b") as handle:
+                handle.seek(-limit // 2, os.SEEK_END)
+                handle.readline()
+                tail = handle.read()
+                handle.seek(0)
+                handle.write(b"(older lines were removed)\n" + tail)
+                handle.truncate()
+            trimmed += 1
+    return trimmed
 
 
 def cmd_stop(layout: Layout, wait: float = 90) -> int:

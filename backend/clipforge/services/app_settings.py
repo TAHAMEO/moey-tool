@@ -140,7 +140,8 @@ class ClipSettings(_Section):
     #: 0.7.20: the owner's own caption look over the style ("style" / "" = the style decides).
     caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
                                "word_pop", "highlight", "smooth", "rise", "bounce", "typewriter", "one_word",
-                               "hollow"] = "style"
+                               "hollow", "word_box", "lyrics", "glow_word", "flip", "zoom_line",
+                               "editorial"] = "style"
     caption_font: str = Field("", max_length=40)
     caption_text_color: str = Field("", max_length=7)
     caption_highlight_color: str = Field("", max_length=7)
@@ -193,6 +194,10 @@ class ClipSettings(_Section):
     # story) and when (the strongest moments, or the whole clip)
     focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] = "auto"
     focus_span: Literal["moments", "whole"] = "moments"
+    #: 0.8.0: the ready-made template new clips use (clipforge/templates.py): "" none, "auto", a key or
+    #: "custom:<id>"; and the owner's own templates.
+    template: str = Field("", max_length=80)
+    custom_templates: list[dict] = Field(default_factory=list, max_length=50)
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
 
@@ -220,6 +225,13 @@ class ClipSettings(_Section):
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
             raise ValueError("the colour is \"auto\" or written like #FFFFFF")
         return value.upper()
+
+    @field_validator("custom_templates")
+    @classmethod
+    def _templates(cls, value: list[dict]) -> list[dict]:
+        from ..templates import clean_custom
+
+        return clean_custom(value) if value else []
 
     @field_validator("custom_styles")
     @classmethod
@@ -529,6 +541,14 @@ def update_section(db: Session, name: str, patch: dict[str, Any], *, user_id: uu
 
 #: The longest Short the platforms take as one (YouTube Shorts: up to 3 minutes; Instagram Reels: 90 s).
 SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok": 179.0}
+
+
+def caption_request(clips: ClipSettings) -> dict:
+    """0.8.0: the caption style a new project asks for: only one the owner chose. (The default was
+    written into every project before, so the editing style's own captions were never used.)"""
+    default = ClipSettings.model_fields["caption_style"].default
+    chosen = clips.caption_style != default and clips.caption_animation == "style" and not clips.template
+    return {"caption_style": clips.caption_style} if chosen else {}
 
 
 def length_request(clips: ClipSettings, platforms: list[str] | None = None, *, min_s: float | None = None,

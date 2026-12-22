@@ -66,6 +66,8 @@ class ChatState(TypedDict, total=False):
     text: str
     timezone: str  # the browser's IANA zone, for "tomorrow at 6pm"
     attachments: list[str]
+    #: 0.8.0: the template picked next to the message box ("" = the one in Settings)
+    template: str
     parsed: dict
     memories: list[dict]
     context: dict
@@ -184,7 +186,7 @@ def _request_params(parsed: dict, clips) -> dict[str, Any]:
                          max_s=parsed.get("max_seconds")),
         "publish_requested": bool(parsed.get("publish")),
         "focus": parsed.get("focus"),
-        "caption_style": parsed.get("caption_style") or clips.caption_style,
+        **({"caption_style": parsed["caption_style"]} if parsed.get("caption_style") else app_settings.caption_request(clips)),
         "burn_captions": clips.burn_captions if parsed.get("burn_captions") is None else parsed["burn_captions"],
         "languages": parsed.get("languages") or clips.languages,
         "live_hint": bool(parsed.get("live_hint")),
@@ -210,7 +212,17 @@ def _act_process(state: ChatState) -> ChatState:
             from ..learning import habits
 
             clips = habits.adapt_clip_settings(db, clips)
+        from .. import templates
+
+        chosen = state.get("template") or templates.named_in(state["text"], clips.custom_templates)
+        found = templates.resolve(chosen or clips.template, clips.custom_templates)
+        if found and chosen != "auto" and found[1].length:
+            clips = clips.model_copy(update={"length_mode": found[1].length})
+        if chosen and chosen != "none":
+            clips = clips.model_copy(update={"template": chosen})
         params = _request_params(parsed, clips)
+        if chosen:
+            params["template"] = chosen
         if wanted is not None:
             params["schedule"] = {**wanted.to_dict(), "timezone": tzname}
         sources: list[tuple[str, dict]] = []
@@ -1080,7 +1092,7 @@ def get_graph():
 
 
 def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: list[str] | None = None,
-                   timezone: str | None = None) -> dict[str, Any]:
+                   timezone: str | None = None, template: str | None = None) -> dict[str, Any]:
     """Persist the user message, run the Brain, persist and return the reply."""
     text = (text or "").strip()[:8000]
     with session_scope() as db:
@@ -1094,7 +1106,7 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         conversation.updated_at = utcnow()
     state = get_graph().invoke(
         {"conversation_id": str(conversation_id), "user_id": str(user.id), "user_role": user.role, "text": text,
-         "timezone": timezone or "", "attachments": attachments or [], "actions": [], "cards": [], "facts": {}, "plan": []},
+         "timezone": timezone or "", "template": template or "", "attachments": attachments or [], "actions": [], "cards": [], "facts": {}, "plan": []},
         thread_config(f"chat:{conversation_id}"),
     )
     meta = {"intent": state["parsed"]["intent"], "understood_by": state["parsed"].get("understood_by"),

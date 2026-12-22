@@ -152,10 +152,77 @@ def rate(db: Session, job_type: str, mode: str | None = None) -> tuple[float, in
     elif len(rates) == 1:
         value = (rates[0] + default) / 2
     else:
-        value = statistics.median(rates)
+        value = recent_median(rates)
     with _lock:
         _cache[key] = (time.monotonic(), value, len(rates))
     return value, len(rates)
+
+
+def recent_median(values: list[float], keep: float = 0.85) -> float:
+    """0.8.0: the median with newer jobs (first in the list) counting more, so the estimate follows a
+    change on this PC (another caption style, a graphics driver, a cooler summer) within a few videos."""
+    pairs = sorted((v, keep ** n) for n, v in enumerate(values))
+    half, seen = sum(w for _, w in pairs) / 2, 0.0
+    for n, (value, weight) in enumerate(pairs):
+        seen += weight
+        if abs(seen - half) < 1e-9 and n + 1 < len(pairs):
+            return (value + pairs[n + 1][0]) / 2
+        if seen >= half:
+            return value
+    return pairs[-1][0]
+
+
+#: Finished projects needed before the estimate is corrected by how far earlier ones were off.
+CALIBRATE_FROM = 3
+
+
+def calibration(db: Session) -> tuple[float, float | None]:
+    """0.8.0: (factor, spread) from how this PC's last projects really went: the whole time from start to
+    the last finished Short, against what the per-step figures say for the same video and clips. The sum
+    of the steps misses what lies between them (waiting for a free lane, saving, loading a model). The
+    spread is how much projects differed from each other, and becomes the range shown."""
+    with _lock:
+        cached = _cache.get("calibration")
+        if cached and time.monotonic() - cached[0] < _CACHE_S:
+            return cached[1], cached[2]  # type: ignore[return-value]
+    ratios: list[float] = []
+    for wf in db.execute(select(Job).where(Job.type == "workflow.video", Job.status.in_(("completed", "waiting")))
+                         .order_by(Job.created_at.desc()).limit(HISTORY)).scalars():
+        kids = db.execute(select(Job).where(Job.parent_id == wf.id)).scalars().all()
+        ratio = _actual_over_planned(db, wf, kids)
+        if ratio is not None:
+            ratios.append(ratio)
+    factor, spread = 1.0, None
+    if len(ratios) >= CALIBRATE_FROM:
+        factor = max(0.6, min(1.8, recent_median(ratios)))
+        spread = max(0.08, min(0.4, 1.5 * statistics.median(abs(r - factor) for r in ratios) / factor))
+    with _lock:
+        _cache["calibration"] = (time.monotonic(), factor, spread)  # type: ignore[assignment]
+    return factor, spread
+
+
+def _actual_over_planned(db: Session, wf: Job, kids: list[Job]) -> float | None:
+    if any(k.status != "completed" or (k.result or {}).get("reused") or (k.attempts or 1) > 1 for k in kids):
+        return None  # a retry, a pause or an earlier result says nothing about the next video
+    work = [k for k in kids if k.type in DEFAULT_RATE]
+    renders = [k for k in work if k.type == "media.render"]
+    starts = [_aware(k.started_at) for k in work if k.started_at]
+    ends = [_aware(k.finished_at) for k in renders if k.finished_at]
+    if not renders or not starts or not ends or len(work) == len(renders):
+        return None
+    media = _source_seconds(db, next(((k.payload or {}).get("source_id") for k in work if (k.payload or {}).get("source_id")), None))
+    if not media:
+        return None
+    planned = _fixed_history(db, "select") or DEFAULT_FIXED["select"] * _cores_factor()
+    for k in work:
+        if k.type != "media.render":
+            mode = (k.result or {}).get("prepared_by") if k.type == "media.prepare" else None
+            planned += rate(db, k.type, mode)[0] * media
+    clips = [_clip_seconds(db, (k.payload or {}).get("clip_id")) or 0.0 for k in renders]
+    each = rate(db, "media.render")[0]
+    planned += max(max(clips) * each, sum(clips) * each / max(1, _render_lanes()))
+    actual = (max(ends) - min(starts)).total_seconds()
+    return actual / planned if planned > 1 and 0.2 < actual / planned < 5 else None
 
 
 def prepare_mode(db: Session) -> str | None:
@@ -300,6 +367,15 @@ def _estimate(db: Session, workflow: Job) -> dict[str, Any] | None:
     started = _aware(workflow.started_at) or _aware(workflow.created_at) or now
     elapsed = max(0.0, (now - started).total_seconds())
     spread = 0.15 if learned >= 3 else 0.35
+    # 0.8.0: corrected by how earlier projects on this PC really went; what already runs keeps its own pace
+    factor, measured = calibration(db)
+    if factor != 1.0:
+        todo = sum(s["seconds"] for s in steps if s["state"] == "todo")
+        remaining += (factor - 1.0) * todo
+        for s in steps:
+            if s["state"] == "todo":
+                s["seconds"] = round(s["seconds"] * factor, 1)
+    spread = measured if measured is not None and learned >= 3 else spread
     return {
         "remaining_s": round(remaining),
         "low_s": round(remaining * (1 - spread)),

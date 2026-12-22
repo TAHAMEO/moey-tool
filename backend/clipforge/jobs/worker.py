@@ -24,7 +24,7 @@ from datetime import timedelta
 
 import httpx
 from sqlalchemy import select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from ..config import get_settings
 from ..db.base import session_scope, utcnow
@@ -58,7 +58,7 @@ DEFAULT_SCHEDULES = [
 ]
 
 TRANSIENT_EXCEPTIONS: tuple[type[BaseException], ...] = (
-    ConnectionError, TimeoutError, httpx.TransportError, OperationalError, RetryableError,
+    ConnectionError, TimeoutError, httpx.TransportError, OperationalError, InterfaceError, RetryableError,
 )
 
 
@@ -197,9 +197,9 @@ class Worker:
         up to ``worker_parallel_jobs`` side lanes. While both have room the next job in queue order
         is taken, whatever its kind; while one is full, the next job the other can take.
         """
-        self._register()
+        self._when_database_answers(self._register)
         if "default" in self.queues:
-            seed_schedules()
+            self._when_database_answers(seed_schedules)
         beat = threading.Thread(target=self._heartbeat_loop, name="heartbeat", daemon=True)
         beat.start()
         parallel = self.parallel_types()
@@ -231,14 +231,22 @@ class Worker:
                 side_free = len(side) < slots
                 job = None
                 if (max_jobs is None or handled < max_jobs) and (main_free or render_free or side_free):
-                    with session_scope() as db:
-                        paused = control.is_paused(db)
                     if main_free:
                         types = None
                     else:
                         types = (["media.render"] if render_free else []) + (parallel if side_free else [])
-                    job = queue.claim(self.worker_id, self.queues, self.lease, paused=paused, types=types,
-                                      exclude_types=None if side_free else parallel) if types is None or types else None
+                    try:
+                        with session_scope() as db:
+                            paused = control.is_paused(db)
+                        job = queue.claim(self.worker_id, self.queues, self.lease, paused=paused, types=types,
+                                          exclude_types=None if side_free else parallel) if types is None or types else None
+                    except (OperationalError, InterfaceError) as exc:
+                        # 0.8.0: the database is restarting: wait for it. Before, this ended the worker (and
+                        # with it the video it was working on).
+                        log.warning("The database does not answer (%s); trying again", exc.__class__.__name__)
+                        self._stop.wait(3)
+                        idle_since = time.monotonic()
+                        continue
                 if job is not None:
                     handled += 1
                     lane = threading.Thread(target=self._run_lane, args=(job,), name=f"job:{job.type}", daemon=True)
@@ -264,11 +272,27 @@ class Worker:
                 if lane is not None:
                     lane.join()  # as before: a worker told to stop finishes the jobs it runs
             self._done.set()
-            with session_scope() as db:
-                row = db.get(WorkerHeartbeat, self.worker_id)
-                if row is not None:
-                    db.delete(row)
+            try:
+                with session_scope() as db:
+                    row = db.get(WorkerHeartbeat, self.worker_id)
+                    if row is not None:
+                        db.delete(row)
+            except (OperationalError, InterfaceError):
+                log.warning("The database is gone: this worker's heartbeat row is left to expire")
         return handled
+
+    def _when_database_answers(self, action, *, wait_s: float = 300.0) -> None:
+        """0.8.0: do ``action``, waiting for a database that is still starting."""
+        deadline, pause = time.monotonic() + wait_s, 1.0
+        while True:
+            try:
+                return action()
+            except (OperationalError, InterfaceError):
+                if time.monotonic() > deadline or self._stop.is_set():
+                    raise
+                log.warning("Waiting for the database")
+                self._stop.wait(pause)
+                pause = min(10.0, pause * 2)
 
     def _run_lane(self, job: Job) -> None:
         try:

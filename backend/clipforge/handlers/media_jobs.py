@@ -527,6 +527,10 @@ def render_job(ctx: JobContext) -> dict:
         raise
 
 
+def speakers_in(words: list[dict], start: float, end: float) -> int:
+    return len({w.get("speaker") for w in words if w.get("speaker") is not None and start <= w["start"] < end}) or 1
+
+
 def _render_job(ctx: JobContext) -> dict:
     clip_id = uuid.UUID(ctx.payload["clip_id"])
     options = ctx.payload.get("options", {})
@@ -547,7 +551,15 @@ def _render_job(ctx: JobContext) -> dict:
         # 0.7.40: this clip's own adjustments (Adjust on the clip) over the project's settings
         adjust = dict((clip.features or {}).get("adjust") or {})
         adjust.update(options.get("adjust") or {})
-        overrides = {k: v for k, v in adjust.items() if k != "edit_style" and k in type(clips_cfg).model_fields}
+        # 0.8.0: a ready-made template: the clip's, the project's, or the one in Settings
+        from .. import templates
+
+        template = templates.resolve(
+            adjust.get("template") or project.request.get("template") or clips_cfg.template, clips_cfg.custom_templates,
+            text=clip_text, speakers=speakers_in(load_words(source_id), start, end))
+        if template:
+            clips_cfg = clips_cfg.model_copy(update=templates.settings_over(template[1]))
+        overrides = {k: v for k, v in adjust.items() if k not in ("edit_style", "template") and k in type(clips_cfg).model_fields}
         if overrides:
             clips_cfg = clips_cfg.model_copy(update=overrides)
         shorts_cfg = app_settings.get_section(db, "shorts")
@@ -583,7 +595,10 @@ def _render_job(ctx: JobContext) -> dict:
                 library["watermark_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
         visual_cfg = app_settings.get_section(db, "visual")
         visual_request = dict(project.request.get("visual") or {})
+        if template and template[1].layout in ("split", "headline", "stack", "fill", "fit"):
+            visual_request["split"] = template[1].layout == "split"
         broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
+        stack_library = _broll_library(db) if template and template[1].layout == "stack" else []
         stock_key = None
         if visual_cfg.broll_stock:
             from ..api.routes.settings import stock_key as _stock_key
@@ -642,6 +657,10 @@ def _render_job(ctx: JobContext) -> dict:
                                 video=edit_styles.video_pick(
                                     " ".join(w["text"] for w in words), duration_s=(words[-1]["end"] if words else 60.0),
                                     speakers=len({w.get("speaker") for w in words if w.get("speaker") is not None}) or 1))
+    if template and not (options.get("edit_style") or adjust.get("edit_style")):
+        style = edit_styles.StyleChoice(key=f"template:{template[0]}", spec=template[1].style,
+                                        reason=f"{template[1].name} template ({template[2]})",
+                                        look=edit_styles.look_of(template[1].style))
     owner_look = {"font": clips_cfg.caption_font, "text_color": clips_cfg.caption_text_color,
                   "highlight_color": clips_cfg.caption_highlight_color, "keyword_color": clips_cfg.caption_keyword_color,
                   "effect": clips_cfg.caption_effect, "size": clips_cfg.caption_size, "case": clips_cfg.caption_case}
@@ -679,6 +698,7 @@ def _render_job(ctx: JobContext) -> dict:
         if text_hook:
             shorts_plan["plan_options"].update(hook_text=text_hook, hook_text_s=shorts_cfg.text_hook_seconds, fade_in=False)
     visual_cfg = visual_cfg.model_copy(update={"camera_drift": drift})
+    panel = render.panel_for(template[1], hook, broll_library or stack_library) if template else None
     style_caption = (clips_cfg.caption_animation if clips_cfg.caption_animation != "style" else spec.caption_style)
     results = []
     for n, aspect in enumerate(aspects):
@@ -707,6 +727,8 @@ def _render_job(ctx: JobContext) -> dict:
             plan = render.plan_timeline(timeline, silences, words, **plan_options)
         else:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
+        if panel and aspect == "9:16" and paths["has_video"]:
+            render.set_panel(plan, dict(panel))
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         plan.caption_face_aware = clips_cfg.caption_face_aware
         plan.hide_source_subtitles = clips_cfg.hide_source_subtitles

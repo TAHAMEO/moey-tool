@@ -1,0 +1,242 @@
+"""Ready-made templates (0.8.0): the layout, captions, colours, camera, sound and length of a Short in
+one choice. A template is data (this file, or a ``.cftemplate`` JSON file the owner imports).
+
+A template never touches how sharply a Short is encoded: only the settings in ``ALLOWED`` can be set,
+and frame rate, resolution and encoder quality are not among them."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from .styles import StyleSpec, slug
+
+Layout = Literal["auto", "fill", "fit", "split", "headline", "stack"]
+Category = Literal["podcast", "education", "business", "story", "motivation", "entertainment", "news", "minimal", "mine"]
+
+#: ClipSettings a template may set. Picture and sound quality are the owner's, never a template's.
+ALLOWED = frozenset({
+    "remove_silences", "min_silence_to_cut_s", "remove_filler_words", "punch_in_zoom", "sound_effects", "transitions",
+    "keyword_icons", "animations", "text_behind", "bottom_blur", "bottom_fade", "camera_moves", "color_look",
+    "color_look_strength", "explainer_cards", "focus_blur", "focus_look", "focus_span", "progress_bar", "burn_captions"})
+#: The owner's own caption look; a chosen template replaces it (that is what choosing one means).
+LOOK_FIELDS = {"caption_animation": "style", "caption_font": "", "caption_text_color": "", "caption_highlight_color": "",
+               "caption_keyword_color": "", "caption_effect": "style", "caption_size": "style", "caption_case": "style"}
+#: Media-library tags that mark a video as the lower half of the "stack" layout.
+STACK_TAGS = ("gameplay", "satisfying", "background", "loop")
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+class Template(BaseModel):
+    id: str = Field("", max_length=60)
+    name: str = Field(..., min_length=1, max_length=60)
+    description: str = Field("", max_length=300)
+    category: Category = "mine"
+    best_for: str = Field("", max_length=160)
+    layout: Layout = "auto"
+    #: "blur" (the picture itself, blurred) or a colour behind the panel ("headline" layout)
+    background: str = "blur"
+    #: the headline: words in a box, or plain words
+    title: Literal["box", "plain"] = "box"
+    title_color: str = "#111111"
+    title_box: str = "#FFFFFF"
+    #: how long the clips are when the request does not say
+    length: Literal["", "auto", "20", "30", "45", "60"] = ""
+    style: StyleSpec
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("background")
+    @classmethod
+    def _background(cls, value: str) -> str:
+        if value != "blur" and not _HEX.fullmatch(value):
+            raise ValueError('background is "blur" or a colour like #101820')
+        return value
+
+    @field_validator("title_color", "title_box")
+    @classmethod
+    def _colour(cls, value: str) -> str:
+        if not _HEX.fullmatch(value):
+            raise ValueError("colours are written like #FFE500")
+        return value.upper()
+
+    @field_validator("settings")
+    @classmethod
+    def _settings(cls, value: dict) -> dict:
+        from .services.app_settings import ClipSettings
+
+        unknown = set(value) - ALLOWED
+        if unknown:
+            raise ValueError(f"a template cannot set {', '.join(sorted(unknown))}")
+        checked = ClipSettings(**value)
+        return {k: getattr(checked, k) for k in value}
+
+
+def _t(id: str, name: str, category: Category, description: str, best_for: str, style: dict, *, layout: Layout = "auto",
+       settings: dict | None = None, **more) -> Template:
+    return Template(id=id, name=name, category=category, description=description, best_for=best_for, layout=layout,
+                    style=StyleSpec(name=name, **style), settings=settings or {}, **more)
+
+
+_YELLOW, _GREEN, _RED, _WHITE, _BLACK = "#FFE500", "#3CF07A", "#FF3B30", "#FFFFFF", "#111111"
+
+BUILTIN: tuple[Template, ...] = (
+    # ---------------------------------------------------------------- podcast / interview
+    _t("podcast_split", "Podcast split", "podcast", "Both people on screen, one above the other, captions on the line between them.",
+       "Interviews and two-person podcasts", {"caption_style": "bold_pop", "font": "montserrat", "highlight_color": _YELLOW,
+       "keyword_color": _GREEN, "motion": "off", "sfx": "soft"}, layout="split", length="60"),
+    _t("podcast_headline", "Podcast headline", "podcast", "A headline box on top, the speaker in the middle, captions underneath.",
+       "Podcast quotes that need context", {"caption_style": "word_box", "font": "gabarito", "highlight_color": "#7C3AED",
+       "keyword_color": _YELLOW, "case": "sentence", "motion": "off"}, layout="headline", length="45"),
+    _t("podcast_cinema", "Podcast cinema", "podcast", "Warm film colours, a slow push-in and calm captions.",
+       "Long, thoughtful conversations", {"caption_style": "smooth", "font": "jakarta", "case": "sentence", "effect": "shadow",
+       "highlight_color": _WHITE, "keyword_color": "#FFD166", "camera": "drift", "motion": "off", "look": "cinematic", "bottom_fade": True},
+       settings={"camera_moves": "podcast"}, length="60"),
+    _t("clean_interview", "Clean interview", "podcast", "White words, one accent colour, no effects in the way.",
+       "Experts and guests", {"caption_style": "lyrics", "font": "inter", "case": "sentence", "effect": "shadow", "highlight_color": _WHITE,
+       "keyword_color": "#5AC8FA", "motion": "subtle", "sfx": "none"}, length="45"),
+    # ---------------------------------------------------------------- education
+    _t("hook_teach", "Hook and teach", "education", "Big bold captions, icons and counters for what is explained.",
+       "Tips, how-to and lessons", {"caption_style": "bold_pop", "font": "montserrat", "highlight_color": _YELLOW,
+       "keyword_color": _GREEN, "motion": "normal", "pacing": True, "icons": True, "sfx": "soft", "progress_bar": True},
+       settings={"animations": "more", "keyword_icons": "on"}, length="45"),
+    _t("list_countdown", "List countdown", "education", "Step badges, ticks and a headline that stays: people wait for the last point.",
+       "“5 ways to…”, rankings, mistakes", {"caption_style": "boxed", "font": "poppins", "text_color": _BLACK, "box_color": _WHITE,
+       "highlight_color": "#FF2D78", "motion": "off", "icons": True, "sfx": "full", "progress_bar": True}, layout="headline",
+       settings={"animations": "more", "progress_bar": True}, title_box="#FFE500", length="45"),
+    _t("whiteboard", "Notebook", "education", "Highlighter-pen key words on friendly rounded type.",
+       "Study tips and explainers", {"caption_style": "highlight", "font": "nunito", "case": "sentence", "highlight_color": _YELLOW,
+       "keyword_color": _YELLOW, "motion": "subtle", "icons": True}, length="45"),
+    _t("screen_demo", "Whole frame demo", "education", "The whole picture is kept, nothing on the screen is cut off.",
+       "Tutorials, screens, slides", {"caption_style": "clean_lower", "font": "roboto", "motion": "off", "sfx": "none"}, layout="fit",
+       settings={"text_behind": "off", "focus_blur": "off"}, length="60"),
+    # ---------------------------------------------------------------- business
+    _t("bold_money", "Bold money", "business", "Heavy caps, yellow and green, quick zooms: the business-advice look.",
+       "Sales, money and marketing advice", {"caption_style": "bold_pop", "font": "anton", "highlight_color": _YELLOW,
+       "keyword_color": _GREEN, "motion": "strong", "pacing": True, "sfx": "full", "transition": "flash"}, length="30"),
+    _t("founder_note", "Founder note", "business", "Neat modern type on a quiet picture.",
+       "Founders, SaaS, product stories", {"caption_style": "word_box", "font": "bricolage", "case": "sentence",
+       "highlight_color": "#2563EB", "keyword_color": "#FFFFFF", "motion": "subtle", "sfx": "none"}, length="45"),
+    _t("proof_numbers", "Proof in numbers", "business", "Every number counts up and hits with a sound.",
+       "Case studies and results", {"caption_style": "kinetic", "font": "league_spartan", "highlight_color": _GREEN,
+       "keyword_color": _GREEN, "motion": "normal", "sfx": "full", "cards": True}, settings={"animations": "more"}, length="30"),
+    # ---------------------------------------------------------------- story
+    _t("storytime", "Storytime", "story", "Hand-written captions and a warm picture.",
+       "Personal stories", {"caption_style": "signature", "font": "permanent_marker", "highlight_color": "#FF7A59", "motion": "subtle",
+       "look": "warm", "camera": "drift"}, length="60"),
+    _t("typewriter_case", "Case file", "story", "Typewriter words, cold colours, dark edges.",
+       "True crime, mystery, history", {"caption_style": "typewriter", "font": "courier", "case": "sentence", "highlight_color": _WHITE,
+       "keyword_color": _RED, "effect": "shadow", "look": "moody", "bottom_fade": True, "camera": "drift", "sfx": "soft"}, length="60"),
+    _t("documentary", "Documentary", "story", "Elegant serif captions, slow camera, film colours.",
+       "Biographies and deep stories", {"caption_style": "editorial", "font": "instrument_serif", "case": "sentence", "effect": "shadow",
+       "highlight_color": _WHITE, "keyword_color": "#FFD166", "look": "film", "camera": "drift", "motion": "off", "sfx": "none"}, length="60"),
+    # ---------------------------------------------------------------- motivation
+    _t("motivation_dark", "Dark motivation", "motivation", "Black and white, one huge word at a time.",
+       "Speeches and discipline clips", {"caption_style": "one_word", "font": "bebas", "highlight_color": _WHITE, "keyword_color": _RED,
+       "effect": "shadow", "look": "bw", "motion": "normal", "sfx": "soft", "transition": "dip"}, length="30"),
+    _t("words_behind", "Words behind you", "motivation", "Giant key words stand behind the speaker.",
+       "One person facing the camera", {"caption_style": "signature", "font": "anton", "highlight_color": _YELLOW, "effect": "shadow",
+       "text_behind": True, "motion": "subtle", "sfx": "soft"}, settings={"text_behind": "on"}, length="30"),
+    _t("golden_quote", "Golden quote", "motivation", "A calm serif line with a golden key word.",
+       "Quotes, faith and reflection", {"caption_style": "editorial", "font": "dm_serif", "case": "sentence", "effect": "shadow",
+       "highlight_color": _WHITE, "keyword_color": "#F5C451", "look": "warm", "motion": "off", "camera": "drift", "sfx": "none", "focus_blur": True},
+       length="30"),
+    # ---------------------------------------------------------------- entertainment
+    _t("gameplay_stack", "Gameplay below", "entertainment",
+       "You on top, a second video looping below. Add one to the media library as B-roll with the tag “gameplay”.",
+       "Stories, opinions, Reddit-style clips", {"caption_style": "word_pop", "font": "luckiest", "highlight_color": _YELLOW,
+       "keyword_color": _RED, "motion": "off", "sfx": "soft"}, layout="stack", length="45"),
+    _t("comic_react", "Comic reaction", "entertainment", "Comic lettering, bounces and full sound effects.",
+       "Funny moments and reactions", {"caption_style": "bounce", "font": "bangers", "highlight_color": _YELLOW, "keyword_color": _RED,
+       "motion": "strong", "pacing": True, "sfx": "full", "transition": "flash", "look": "vivid"}, length="20"),
+    _t("neon_gamer", "Neon gamer", "entertainment", "Glowing words on deep colours.",
+       "Gaming, tech and music", {"caption_style": "glow_word", "font": "russo", "highlight_color": "#22D3EE", "keyword_color": "#F472B6",
+       "effect": "glow", "glow_color": "#22D3EE", "motion": "normal", "sfx": "full", "look": "cool"}, length="30"),
+    _t("lyric_flow", "Lyric flow", "entertainment", "Words light up in time, like a lyric video.",
+       "Music, poetry and singing", {"caption_style": "lyrics", "font": "outfit", "case": "sentence", "highlight_color": _WHITE,
+       "keyword_color": "#F9A8D4", "effect": "shadow", "look": "film", "motion": "off", "sfx": "none"},
+       settings={"remove_silences": False, "remove_filler_words": False}, length="30"),
+    # ---------------------------------------------------------------- news / minimal
+    _t("breaking_news", "News headline", "news", "A red headline bar, the picture on black, clean captions.",
+       "News, sport and commentary", {"caption_style": "clean_lower", "font": "barlow", "motion": "off", "sfx": "none"}, layout="headline",
+       background="#0B0B0F", title_color="#FFFFFF", title_box="#E11D2E", length="30"),
+    _t("white_card", "White card", "minimal", "The picture on a clean white page with a plain black headline.",
+       "Quotes, brands and design", {"caption_style": "boxed", "font": "jakarta", "case": "sentence", "text_color": _WHITE,
+       "box_color": _BLACK, "highlight_color": _YELLOW, "motion": "off", "sfx": "none"}, layout="headline", background="#FFFFFF",
+       title="plain", title_color=_BLACK, length="30"),
+    _t("native_clean", "Platform native", "minimal", "Looks typed inside the app: simple type, full screen, no effects.",
+       "Vlogs, day-in-the-life, casual talking", {"caption_style": "word_pop", "font": "tiktok_sans", "case": "sentence",
+       "highlight_color": _WHITE, "keyword_color": _YELLOW, "motion": "subtle", "sfx": "none"}, layout="fill",
+       settings={"animations": "off", "keyword_icons": "off", "explainer_cards": "off", "progress_bar": False}, length="30"),
+)
+PRESETS: dict[str, Template] = {t.id: t for t in BUILTIN}
+
+
+def all_templates(custom: list[dict] | None = None) -> dict[str, Template]:
+    """Built-in templates, then the owner's (keys ``custom:<id>``). One broken file never hides the rest."""
+    out = dict(PRESETS)
+    for raw in custom or []:
+        try:
+            t = Template(**raw)
+        except (ValueError, TypeError):
+            continue
+        out[f"custom:{t.id or slug(t.name)}"] = t
+    return out
+
+
+def clean_custom(value: list[dict]) -> list[dict]:
+    out, seen = [], set()
+    for raw in value:
+        t = Template(**raw)
+        t.id, t.category = t.id or slug(t.name), "mine"
+        if t.id in seen:
+            raise ValueError(f"two templates share the id {t.id!r}")
+        seen.add(t.id)
+        out.append(t.model_dump(exclude_none=True))
+    return out
+
+
+_LIST = re.compile(r"\b(number (one|two|three|\d)|first(ly)?|second(ly)?|third(ly)?|\d+ (ways|tips|things|mistakes|reasons|steps))\b", re.IGNORECASE)
+_MONEY = re.compile(r"(\$\s?\d|\b(money|sales|clients?|revenue|business|marketing|profit|customers?|million)\b)", re.IGNORECASE)
+_STORY = re.compile(r"\b(when i was|one day|i remember|my (mother|father|mom|dad)|years ago|that night|suddenly)\b", re.IGNORECASE)
+_DRIVE = re.compile(r"\b(discipline|dream|never give up|hard work|success|believe|pain|fear|winner|champion)\b", re.IGNORECASE)
+
+
+def auto_pick(text: str, *, speakers: int = 1) -> tuple[str, str]:
+    """(template id, why) for one clip."""
+    if speakers >= 2:
+        return "podcast_split", "two people talking"
+    found = {"list_countdown": len(_LIST.findall(text)), "bold_money": len(_MONEY.findall(text)),
+             "storytime": len(_STORY.findall(text)), "motivation_dark": len(_DRIVE.findall(text))}
+    key = max(found, key=lambda k: found[k])
+    if found[key] >= 2:
+        return key, {"list_countdown": "a list of points", "bold_money": "money and business", "storytime": "a personal story",
+                     "motivation_dark": "a motivating speech"}[key]
+    return "hook_teach", "one person explaining"
+
+
+def resolve(choice: str | None, custom: list[dict] | None = None, *, text: str = "", speakers: int = 1) -> tuple[str, Template, str] | None:
+    """(key, template, why), or None when no template is chosen (or it was deleted)."""
+    if not choice or choice == "none":
+        return None
+    templates = all_templates(custom)
+    if choice == "auto":
+        key, why = auto_pick(text, speakers=speakers)
+        return key, templates[key], f"Auto: {why}"
+    return (choice, templates[choice], "chosen") if choice in templates else None
+
+
+def settings_over(t: Template) -> dict[str, Any]:
+    """The ClipSettings changes that put a template in charge of the look."""
+    framing = {"fill": "fill", "fit": "fit"}.get(t.layout)
+    return {**LOOK_FIELDS, **t.settings, **({"framing": framing} if framing else {})}
+
+
+def named_in(text: str, custom: list[dict] | None = None) -> str | None:
+    """The template a chat message asks for by name ("with the Podcast split template")."""
+    low = text.lower()
+    if "template" not in low and "टेम्पलेट" not in low:
+        return None
+    hits = [(len(t.name), key) for key, t in all_templates(custom).items() if t.name.lower() in low]
+    return max(hits)[1] if hits else ("auto" if re.search(r"\b(auto|best|suitable) template", low) else None)
