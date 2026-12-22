@@ -18,7 +18,7 @@ from clipforge.jobs.worker import Worker
 from clipforge.platforms import google
 from clipforge.publishing import account_test
 from tests.conftest import connect
-from tests.test_social_platforms import _account, _later, social  # noqa: F401 - the fake TikTok/Facebook/Pinterest
+from tests.test_social_platforms import _account, _later, social  # noqa: F401 - the fake TikTok/Facebook
 
 pytestmark = pytest.mark.contract
 
@@ -116,7 +116,7 @@ def test_instagram_personal_accounts_are_explained(platforms, monkeypatch):
     assert platforms.containers == {}  # nothing was uploaded
 
 
-# ------------------------------------------------------------------ Facebook, Pinterest, TikTok
+# ------------------------------------------------------------------ Facebook, TikTok
 def test_facebook_test_reel_is_never_finished_and_is_deleted(social):  # noqa: F811
     account_id = _account("facebook", "111", {"access_token": "fb-page-111"}, {"page_name": "Moey Clips"})
     result = account_test.run(account_id, "upload")
@@ -125,22 +125,6 @@ def test_facebook_test_reel_is_never_finished_and_is_deleted(social):  # noqa: F
     assert social.facebook_deleted and social.facebook_reels == {}
     finishes = [r for r in social.requests if r["query"].get("upload_phase") == "finish"]
     assert finishes == []  # never posted
-
-
-def test_pinterest_test_upload_makes_no_pin(social):  # noqa: F811
-    account_id = _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh",
-                                                     "expires_at": _later()}, {"board_id": "b-1"})
-    result = account_test.run(account_id, "upload")
-    assert result["ok"], result
-    assert any(m["uploaded"] for m in social.pinterest_media.values())
-    assert social.pins == []
-
-
-def test_pinterest_without_a_board_says_what_to_do(social):  # noqa: F811
-    account_id = _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh",
-                                                     "expires_at": _later()})
-    result = account_test.run(account_id, "check")
-    assert not result["ok"] and "Pick the board" in result["summary"]
 
 
 def test_tiktok_test_upload_goes_to_the_inbox_as_a_draft(social):  # noqa: F811

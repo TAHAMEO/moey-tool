@@ -395,7 +395,7 @@ jobs:
             foreach ($log in Get-ChildItem "$env:CLIPFORGE_DIR\logs" -Filter *.log) { "----- $($log.Name) -----"; Get-Content $log.FullName -Tail 60 }
           }
           exit $code
-      # The real YouTube, Instagram, Facebook, TikTok and Pinterest APIs, without a real account: every address
+      # The real YouTube, Instagram, Facebook and TikTok APIs, without a real account: every address
       # CLIPFORGE calls is sent a sign-in the platform must refuse, and Settings -> Accounts -> Test must say
       # "Reconnect". Nothing can be posted (the sign-in is fake). Then the same Test window in Edge, on the real TikTok.
       - name: Real platforms - every address CLIPFORGE calls, with a fake sign-in

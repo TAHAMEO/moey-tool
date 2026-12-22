@@ -83,7 +83,7 @@ POST_FIXES: dict[str, Fix] = {
     "too_long": Fix("Make the clip shorter (Adjust in My Videos), then publish it again.", "Open the video", "project"),
     "tiktok_privacy": Fix("Pick a privacy this TikTok account allows in Settings → Publishing, then press Retry.",
                           "Open Publishing settings", "/settings#publishing", True),
-    "no_board": Fix("Pick a Pinterest board in Settings → Accounts, then press Retry.", "Open Accounts", ACCOUNTS, True),
+    "unsupported_platform": Fix("CLIPFORGE no longer publishes to Pinterest; this post can't go out."),
     "missing": Fix("The clip was deleted, so there is nothing to post."),
     "platform": Fix("The platform said no (the reason is above). Press Retry later. If it keeps failing, press "
                     "Test on the account in Settings → Accounts.", "Open Accounts", ACCOUNTS, True),

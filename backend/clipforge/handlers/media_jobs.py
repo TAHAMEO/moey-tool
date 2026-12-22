@@ -540,6 +540,10 @@ def _render_job(ctx: JobContext) -> dict:
         timeline = (clip.editorial or {}).get("segments") or None
         clip_text, clip_mode = clip.transcript_text or clip.hook or "", (clip.editorial or {}).get("mode") or "standard"
         clips_cfg = app_settings.get_section(db, "clips")
+        if clips_cfg.adapt_to_habits:  # 0.7.71: the caption / editing style the owner keeps choosing
+            from ..learning import habits
+
+            clips_cfg = habits.adapt_clip_settings(db, clips_cfg)
         # 0.7.40: this clip's own adjustments (Adjust on the clip) over the project's settings
         adjust = dict((clip.features or {}).get("adjust") or {})
         adjust.update(options.get("adjust") or {})

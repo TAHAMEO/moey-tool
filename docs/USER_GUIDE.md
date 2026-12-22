@@ -141,12 +141,12 @@ Every source you've sent, newest first, filterable by *In progress*, *Ready*, *P
 - **Adjust** — change the start/end or the caption style and re-render.
 - **Packages** — the YouTube title, description, tags and visibility, and the Instagram caption
   and hashtags. Edit, save, then **Publish…** (now) or **Schedule…** (an exact date and time —
-  see *Scheduling* below). A video is marked *published* only after the platform confirms it
-  (a new Pinterest Pin is read back from Pinterest first); uploading the same file twice is
+  see *Scheduling* below). A video is marked *published* only after the platform confirms it;
+  uploading the same file twice is
   blocked. A TikTok draft sent to your TikTok inbox shows *in your TikTok inbox*, not published:
   open TikTok to finish posting it. CLIPFORGE asks TikTok about it for a week and marks it
   published (and starts collecting its views) once TikTok says it's posted. When the answer to "post it" is lost on the way back
-  (a timeout, a server error), CLIPFORGE looks on Instagram or Pinterest for the post before it
+  (a timeout, a server error), CLIPFORGE looks on Instagram for the post before it
   tries again, so a bad connection can't post a clip twice.
 - **Results** — views, likes, comments and more as the platform reports them. Metrics a platform
   doesn't provide are listed as unavailable, never shown as zero.
@@ -311,7 +311,7 @@ titles come from templates.
 ## Full automation
 
 The **Full automation** page runs CLIPFORGE by itself: every few hours it reads what's trending
-(YouTube's trending chart, your niche searches and the week's most viewed Shorts, Pinterest Trends),
+(YouTube's trending chart, your niche searches and the week's most viewed Shorts),
 finds videos about those topics (your own; if you switch them on: the **trending videos and
 Shorts themselves** — used first, before your own — Creative Commons videos and creators who allow
 clipping, always credited),
@@ -386,8 +386,8 @@ and this PC's details.
 
 | Section | |
 |---|---|
-| Publishing | Ask me first / Publish automatically / Drafts only; **Force publish** (see above); your YouTube API quota; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels, Pinterest); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); Pinterest link to the full video; made-for-kids |
-| Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages, Pinterest and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; the Pinterest board; **Test** on each account (see *Testing an account* below); a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
+| Publishing | Ask me first / Publish automatically / Drafts only; **Force publish** (see above); your YouTube API quota; platforms (YouTube Shorts, Instagram Reels, TikTok, Facebook Reels); time zone; late-post limit; daily limits per platform; YouTube visibility, playlist, caption track; Instagram feed sharing; TikTok inbox drafts or direct posts (privacy, comments, Duet, Stitch); made-for-kids |
+| Accounts | Connect or disconnect YouTube, Instagram, TikTok, Facebook Pages and Google Drive with one click (sign-in on the platform's own page in a pop-up); several accounts per platform with a default; **Test** on each account (see *Testing an account* below); a guided one-time set-up (copy-paste steps) if this copy doesn't have the platform's app built in — see [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md) |
 | Sources | Download public videos (on/off): YouTube, Instagram, TikTok, Facebook, Twitch past broadcasts and clips, Pinterest, X, Vimeo, Reddit, Dailymotion — up to Full HD |
 | Clips & editing | Clips per video, length range, formats, caption style and languages, burned-in captions, silence removal, cuts checked on the audio, shortest piece between cuts, zoom, frame rate (same as the video / 30 / 60 / 90), framing of square videos and close-ups, loudness, licensed music; **Shorts** switches (all off until you turn them on); **Learn from my 👍 / 👎** (on); **Use the graphics card** (on — see *Faster Shorts* below); **Keep the original picture**, **Smooth camera**, **Best picture quality for Shorts** (on), **Faster speech recognition** (off) — see *Sharper Shorts* below; score and fix the first 3 seconds, hold weak openings for review, make clips loop, re-hook at 20–25 s, kinetic captions, save each clip's transcript, 2–3 title and first-frame options, check against my last posts, early-retention feedback, length by kind of clip, other openings, A/B tests |
 | Brand | Channel name, accent colour (highlighted caption word), watermark and its position |
@@ -400,16 +400,16 @@ and this PC's details.
 
 ### Testing an account
 
-*Settings → Accounts → Test* next to a YouTube, Instagram, TikTok, Facebook or Pinterest account:
+*Settings → Accounts → Test* next to a YouTube, Instagram, TikTok or Facebook account:
 
 - **Quick check** — makes sure the saved sign-in still works and the platform still lets
-  CLIPFORGE post (it reads the channel, Page, board, Instagram account type and 24-hour limit, or
+  CLIPFORGE post (it reads the channel, Page, Instagram account type and 24-hour limit, or
   TikTok's privacy options). Nothing is uploaded; it costs 1 YouTube quota unit.
 - **Test upload** — sends one 6-second test video the same way a Short is sent, but nobody else
   ever sees it: YouTube uploads it as *private*, checks it, then deletes it again (about 1,650 of the
   day's quota units; refused when fewer are left, and if YouTube won't delete it you get the link to
   delete it in YouTube Studio); Instagram processes it but it is never published; the Facebook Reel
-  is never finished (so never posted) and is then deleted; Pinterest processes it but no Pin is made;
+  is never finished (so never posted) and is then deleted;
   TikTok puts it in your TikTok inbox as a draft that only you see (delete it there — TikTok has no
   way to upload without that).
 

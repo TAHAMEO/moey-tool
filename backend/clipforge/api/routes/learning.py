@@ -14,7 +14,7 @@ from ...analytics import compare, costs, retention
 from ...db.base import get_db, utcnow
 from ...db.models import Experiment, LearningRecord, MetricSnapshot, OutputPackage, Publication, Strategy
 from ...jobs import queue
-from ...learning import engine, taste
+from ...learning import engine, habits, taste
 from ...security.audit import audit
 from ...services import app_settings
 from ..deps import Principal, admin, client_ip, editor, viewer
@@ -184,3 +184,30 @@ def taste_summary(db: Session = Depends(get_db, scope="function"), _: Principal 
     """What CLIPFORGE learned from the owner's 👍 / 👎 on clips."""
     return {**taste.compute(db).to_dict(), "enabled": app_settings.get_section(db, "clips").learn_from_ratings,
             "reasons": taste.reason_options()}
+
+
+# ------------------------------------------------------------------ 0.7.71: adapts to how you work
+@router.get("/learning/habits")
+def habits_summary(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """What CLIPFORGE learned from what the owner does (styles, trims, posting times, approvals)."""
+    return habits.compute(db).to_dict()
+
+
+@router.delete("/learning/habits")
+def forget_all_habits(request: Request, db: Session = Depends(get_db, scope="function"),
+                      principal: Principal = Depends(admin)) -> dict:
+    gone = habits.forget(db)
+    audit(db, "learning.habits_forgotten", user_id=principal.id, target_type="habits", target_id=None,
+          details={"forgot": gone}, ip=client_ip(request))
+    return habits.compute(db).to_dict()
+
+
+@router.delete("/learning/habits/{key}")
+def forget_habit(key: str, request: Request, db: Session = Depends(get_db, scope="function"),
+                 principal: Principal = Depends(admin)) -> dict:
+    if key.split(":", 1)[0] not in habits.KINDS:
+        raise HTTPException(404, {"code": "not_found", "message": "No such habit."})
+    gone = habits.forget(db, key)
+    audit(db, "learning.habits_forgotten", user_id=principal.id, target_type="habits", target_id=None,
+          details={"forgot": gone}, ip=client_ip(request))
+    return habits.compute(db).to_dict()

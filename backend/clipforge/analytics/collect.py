@@ -36,8 +36,11 @@ def collect(db: Session, publication: Publication) -> MetricSnapshot:
     if account is None or account.status != "connected":
         raise PlatformError(publication.platform, "The publishing account is no longer connected.", reason="reauth")
     age_hours = round((utcnow() - publication.published_at).total_seconds() / 3600, 2)
-    collectors = {"youtube": _youtube, "tiktok": _tiktok, "facebook": _facebook, "pinterest": _pinterest}
-    metrics, unavailable, source = collectors.get(publication.platform, _instagram)(db, account, publication)
+    collectors = {"youtube": _youtube, "instagram": _instagram, "tiktok": _tiktok, "facebook": _facebook}
+    if publication.platform not in collectors:  # e.g. Pinterest, removed in 0.7.72
+        raise PlatformError(publication.platform, f"CLIPFORGE no longer reads {publication.platform.title()} statistics.",
+                            reason="unsupported")
+    metrics, unavailable, source = collectors[publication.platform](db, account, publication)
     snapshot = MetricSnapshot(publication_id=publication.id, platform=publication.platform, age_hours=age_hours,
                               metrics=metrics, unavailable=unavailable, source=source)
     db.add(snapshot)
@@ -141,15 +144,3 @@ def _facebook(db: Session, account: SocialAccount, publication: Publication) -> 
     metrics = {ours: raw[theirs] for theirs, ours in names.items() if theirs in raw}
     unavailable = {ours: "not returned by the Facebook Reels insights" for ours in names.values() if ours not in metrics}
     return metrics, unavailable, "facebook_video_insights"
-
-
-def _pinterest(db: Session, account: SocialAccount, publication: Publication) -> tuple[dict, dict, str]:
-    from ..platforms import pinterest
-
-    start = (publication.published_at or utcnow()).date().isoformat()
-    raw = pinterest.pin_metrics(pinterest.access_token(db, account), publication.external_id, start, utcnow().date().isoformat())
-    names = {"video_mrc_view": "views", "impression": "impressions", "save": "saves", "pin_click": "clicks",
-             "outbound_click": "outbound_clicks"}
-    metrics = {ours: raw[theirs] for theirs, ours in names.items() if theirs in raw}
-    unavailable = {ours: "not returned by Pinterest analytics" for ours in names.values() if ours not in metrics}
-    return metrics, unavailable, "pinterest_pin_analytics"

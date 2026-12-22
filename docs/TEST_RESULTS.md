@@ -4,6 +4,72 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Pinterest removed (2026-12-19, 0.7.72)
+
+Pinterest is no longer a platform CLIPFORGE connects to or publishes to: its sign-in, publishing, account
+test, statistics, Pinterest Trends (Full automation), settings (platform choice, daily limit, "link Pins to
+the full video"), Brain Chat / Claude (MCP) wording, the Pinterest skill and its docs are gone. Public
+Pinterest **links still work as a video source** (a download, like X or Vimeo).
+
+Left from before the update, and handled: a connected Pinterest account isn't listed or used; saved
+settings, batch recipes and project requests that name Pinterest keep everything else (Pinterest is
+dropped when they are read); a Pinterest post still waiting fails with "CLIPFORGE no longer publishes to
+Pinterest" instead of going anywhere else; its statistics are no longer requested.
+`test_pinterest_is_gone_and_what_was_left_of_it_is_harmless`.
+
+Whole backend suite (not the slow media tests): 681 passed, 8 failed, 1 skipped. All 8 fail the same way
+without these changes, in this container (MediaPipe / libEGL missing, an FFmpeg read timing out).
+Frontend type check and production build pass; in a running copy, Settings → Accounts lists YouTube,
+Instagram, TikTok, Facebook Pages and Google Drive.
+
+## Easier connections, one-click Claude, adapts to how you work (2026-12-19, 0.7.71)
+
+**Connections**
+
+| Change | Why | Check |
+|---|---|---|
+| TikTok and Facebook check the client key / App ID and secret with the platform when they are saved (client-credentials request), and refuse wrong ones right there | A wrong or Production-instead-of-Sandbox key only showed up after the sign-in, as a vague error on the platform's page | `test_saving_an_app_checks_it_with_the_platform` (wrong key → 422 with the platform's message, nothing kept; right key → "verified") |
+| Facebook Login for Business: optional Configuration ID, sent as `config_id` instead of `scope` | Business-type Meta apps answer "Feature unavailable" / show no Pages to a plain `scope` request | `test_facebook_login_for_business_uses_the_configuration` |
+| Step-by-step set-up guides for Instagram, TikTok and Facebook in Settings → Accounts: "before you start", exact menus, the Sandbox route for TikTok (no review, no website), the Instagram-vs-Facebook app ID trap, testers, and a "common messages and the fix" list | The old 3–4 line guides left the owner stuck | Screenshots of each dialog in a running copy |
+| Privacy policy and terms pages next to the sign-in relay (`deploy/oauth-relay/privacy.html`, `terms.html`; the Pages workflow publishes them) | TikTok's and Meta's app forms ask for them | Static, no scripts (CSP `default-src 'none'`); **live only after the next deploy from the default branch** |
+
+**Claude (MCP)**: Settings → Claude (MCP) → *Add CLIPFORGE to Claude Desktop* merges the entry into
+`claude_desktop_config.json` (backup first, every other setting kept, a broken file never overwritten),
+and the page shows *Claude is connected* once Claude has talked to CLIPFORGE. Checked in a running copy:
+the button merged the entry into a config with existing preferences, the command written there was run
+exactly as Claude Desktop runs it (initialize → 8 tools → a tool call), and the page turned to
+"Claude is connected — last used by claude-ai just now". `test_mcp.py`: 12 passed.
+
+**Adapts to how you work** (`learning/habits.py`): caption and editing styles you keep choosing, how you
+trim clips, when you schedule posts and what you approve become habits once they are clear (3–10
+actions, see the module); new clips follow them, Brain Chat and Claude know them, and they are mirrored
+into memory. Shown (and forgettable) in Learning Center → How you work; Settings → Clips → Advanced →
+"Adapt to how I work" turns it off. `test_habits.py`: 7 passed; in a running copy, changing five clips'
+captions to Bold Pop showed "Prefers the bold pop captions for clips".
+
+Regression run of the related suites (social, connect, account test, MCP, habits, brain chat, automation,
+publishing, scheduling, force publish, settings, learning, ratings, memory): 208 passed, 2 failed — both
+fail the same way on 0.7.70 without these changes (`test_memory_survives_process_restart`,
+`test_diagnostics_say_when_text_is_matched_by_words_only`: MediaPipe can't run in this container).
+
+## Account connections and Claude (MCP) (2026-12-19, 0.7.70)
+
+**Connections fixed** (contract-tested against local fakes; the real platforms were not reachable):
+
+| Problem | Cause | Fix | Check |
+|---|---|---|---|
+| Connecting TikTok always failed after the sign-in | The profile was read with `username`, which needs the `user.info.profile` scope CLIPFORGE never asks for: TikTok refuses the whole request (`scope_not_authorized`) | Only the `user.info.basic` fields are read (`username` only when that scope was granted) | The TikTok fake now refuses like TikTok; the old code fails it with TikTok's own message, the new code connects |
+| Instagram could fail on the answer's shape | Meta documents the token and profile answers wrapped in `{"data": [...]}`, permissions as one string and the type as "Business" | Both shapes accepted; the account type compared in any case | `test_instagram_answers_in_the_documented_shape` |
+| A refused sign-in said only `access_denied`/`invalid_request`; an unexpected answer showed "Internal Server Error" in the pop-up | The platform's `error_description` was dropped; only `PlatformError` was caught | The platform's reason is shown; any other failure is logged and explained | `test_a_refused_sign_in_says_why`, `test_an_unexpected_answer_is_explained_not_a_blank_error` |
+
+The shared sign-in page (`https://tahameo.github.io/moey-tool/connect.html`) was checked live: it answers and is identical to `deploy/oauth-relay/connect.html`.
+
+**Claude (MCP)**: CLIPFORGE is an MCP server ([MCP.md](MCP.md)) — stdio (`clipforge mcp`, Windows:
+`clipforge desktop mcp --root …`) and HTTP (`POST /api/mcp` with an owner-made access token). Checked:
+the protocol, every tool, the token (shown once, stored as a hash, replaced, removed, refused from other
+websites), and the real `clipforge mcp` / `clipforge desktop mcp` processes driven over stdin/stdout
+(a link starts a video job; stdout carries protocol messages only).
+
 ## Renders that never fail, faster, sized to the PC (2026-12-18, 0.7.60)
 
 Measured on 4 vCPU, 15 GiB, no GPU, FFmpeg 6.1 (and FFmpeg 7.0.2 where it says so). "Same picture"

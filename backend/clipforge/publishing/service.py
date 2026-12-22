@@ -461,7 +461,7 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
         publishing = app_settings.get_section(db, "publishing")
         publication = db.get(Publication, prep.publication_id)
         state = dict(publication.upload_state or {})
-        if (account.meta or {}).get("account_type") not in (None, "BUSINESS", "MEDIA_CREATOR"):
+        if str((account.meta or {}).get("account_type") or "BUSINESS").upper() not in ("BUSINESS", "MEDIA_CREATOR"):
             raise PublishError("Instagram publishing needs a Business or Creator (professional) account.", code="account_type")
         token = instagram.access_token(db, account)
         render = db.get(Render, package.render_id)
@@ -632,6 +632,8 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
             return publish_youtube(prep, on_progress=on_progress, cancelled=cancelled)
         if prep.platform in social_publish.PUBLISHERS:
             return social_publish.PUBLISHERS[prep.platform](prep, cancelled=cancelled)
+        if prep.platform != "instagram":  # e.g. Pinterest, removed in 0.7.72: never posted anywhere else
+            raise PublishError(f"CLIPFORGE no longer publishes to {prep.platform.title()}.", code="unsupported_platform")
         return publish_instagram(prep, cancelled=cancelled)
     except PlatformError as exc:
         _update(prep.publication_id, last_error=str(exc)[:1000])

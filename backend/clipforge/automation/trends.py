@@ -4,7 +4,6 @@
   viewed recent videos (``search.list``, 100 units — skipped when the day's quota is needed for
   uploads). With the "trending videos" source on, also the most viewed Shorts of the last 7 days
   (YouTube's API has no Shorts chart; one ``search.list`` for short videos tagged #shorts).
-* Pinterest: the Trends API's growing keywords for the region (needs a connected Pinterest account).
 * TikTok and Instagram give apps no trending feed (TikTok's Research API is for approved academic
   research; Instagram Login has no hashtag search), so they are not scanned — the run says so.
 """
@@ -154,18 +153,6 @@ def youtube_search(db: Session, auth: youtube.Auth, query: str, region: str, *, 
     return out
 
 
-def pinterest_keywords(db: Session, region: str) -> list[Signal]:
-    from ..platforms import pinterest
-
-    account = db.execute(select(SocialAccount).where(SocialAccount.platform == "pinterest",
-                                                     SocialAccount.status == "connected")).scalars().first()
-    if account is None:
-        raise PlatformError("pinterest", "Connect a Pinterest account to read Pinterest trends.", reason="not_connected")
-    rows = pinterest.trends(pinterest.access_token(db, account), region)
-    return [Signal(platform="pinterest", kind="keyword", external_id=row["keyword"][:200], title=row["keyword"],
-                   velocity=float(row.get("pct_growth_wow") or 0.0), keywords=[row["keyword"].lower()]) for row in rows]
-
-
 def scan(db: Session, cfg) -> tuple[list[Signal], list[str]]:
     """Trending signals for the configured platforms, stored for the Autopilot page; plus notes on
     what could not be read and why."""
@@ -198,13 +185,8 @@ def scan(db: Session, cfg) -> tuple[list[Signal], list[str]]:
                     signals += youtube_search(db, auth, query, cfg.region, days=7, duration="short", max_results=25)
                 except PlatformError as exc:
                     notes.append(f"Trending Shorts search skipped: {exc}")
-    if "pinterest" in cfg.scan_platforms:
-        try:
-            signals += pinterest_keywords(db, cfg.region)
-        except PlatformError as exc:
-            notes.append(f"Pinterest trends unavailable: {exc}")
     notes.append("TikTok and Instagram give apps no trending feed, so they aren't scanned (their trends show up on "
-                 "YouTube and Pinterest too).")
+                 "YouTube too).")
     # The same video can be in the chart and in a search: count it once.
     seen: set[tuple[str, str, str]] = set()
     signals = [s for s in signals if (s.platform, s.kind, s.external_id) not in seen

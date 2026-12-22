@@ -356,7 +356,7 @@ def test_hold_and_resume_publishing_from_chat(owner_client):
     reply = _say(owner_client, conv, "let's hold off posting for now")
     assert "on hold" in reply["content"]
     control = owner_client.get("/api/settings").json()["control"]
-    # Every platform CLIPFORGE publishes to is held (YouTube, Instagram, TikTok, Facebook, Pinterest).
+    # Every platform CLIPFORGE publishes to is held (YouTube, Instagram, TikTok, Facebook).
     assert set(control["disabled_integrations"]) == {f"publish:{p}" for p in intents.PUBLISH_PLATFORMS}
     assert control["paused"] is False  # processing continues
     _say(owner_client, conv, "ok, resume publishing")

@@ -1,4 +1,4 @@
-"""Trending topics: what many trending videos (or growing Pinterest searches) are about, weighted
+"""Trending topics: what many trending videos are about, weighted
 by how fast they are growing, matched to the owner's niche and to what worked on their own posts.
 
 A topic's score is explainable: "in 4 trending videos (top: 'X', 52,000 views/hour)", "your niche",

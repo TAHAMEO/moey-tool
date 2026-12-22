@@ -353,13 +353,13 @@ export type LocalAIActivity = {
   summary: { calls: number; ok: number; timeouts: number; avg_seconds: number | null };
 };
 export type PublishingSettings = {
-  policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram" | "tiktok" | "facebook" | "pinterest")[]; default_privacy: "private" | "unlisted" | "public";
+  policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram" | "tiktok" | "facebook")[]; default_privacy: "private" | "unlisted" | "public";
   max_per_day_youtube: number; max_per_day_instagram: number; upload_youtube_captions: boolean; instagram_share_to_feed: boolean;
   youtube_category_id: string; youtube_playlist_id: string | null; made_for_kids: boolean;
   timezone: string; late_grace_minutes: number;
-  max_per_day_tiktok: number; max_per_day_facebook: number; max_per_day_pinterest: number;
+  max_per_day_tiktok: number; max_per_day_facebook: number;
   tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
-  tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean; pinterest_link_source: boolean;
+  tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean;
   youtube_daily_quota: number; force_publish: boolean;
 };
 export type SourceSettings = { public_downloads: boolean };
@@ -382,7 +382,7 @@ export type ClipSettings = {
   caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
-  framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; use_gpu: boolean;
+  framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; adapt_to_habits?: boolean; use_gpu: boolean;
   prepare_mode: "smart" | "full"; smooth_camera: boolean; caption_face_aware?: boolean; hide_source_subtitles?: boolean; text_card_audiogram?: boolean; close_framing?: boolean; voice_leveling?: boolean; sharpen_upscale?: boolean; voice_cleanup?: boolean; edit_copy_max?: 1080 | 1440; progress_bar?: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
   /** 0.7.20: editing style ("auto", a preset key or "custom:<id>") and the owner's caption look. */
   edit_style?: string; caption_animation?: "style" | ClipSettings["caption_style"];
@@ -418,14 +418,14 @@ export type AllSettings = {
   clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
 };
 
-export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook" | "pinterest";
+export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook";
 export type SocialAccount = {
-  id: string; platform: "youtube" | "instagram" | "google_drive" | "tiktok" | "facebook" | "pinterest"; display_name: string;
+  id: string; platform: "youtube" | "instagram" | "google_drive" | "tiktok" | "facebook"; display_name: string;
   external_id: string; status: string; scopes: string[]; connected_at: string; token_expires_at: string | null;
   /** What "Test upload" does on this platform (null: it can't be tested, e.g. Google Drive). */
   test_upload?: string | null;
   meta: { username?: string | null; account_type?: string | null; channel_title?: string | null; email?: string | null;
-    page_name?: string | null; board_id?: string | null; boards?: { id: string; name: string }[]; default?: boolean;
+    page_name?: string | null; default?: boolean;
     label?: string | null; avatar_url?: string | null;
     /** The last Settings → Accounts → Test (cleared when a failed one is followed by a reconnect). */
     last_test?: { ok: boolean; mode: "check" | "upload"; at: string; summary: string } | null };
@@ -433,7 +433,7 @@ export type SocialAccount = {
 export type SocialAppStatus = {
   configured: boolean; source: AppSource; client_id: string | null; relay_url: string | null; redirect_uri: string | null;
   relay_target: string | null; problem: string | null; direct_redirect_uri: string; https: boolean; console: string;
-  label: string; id_name: string; shared_relay_url?: string | null;
+  label: string; id_name: string; shared_relay_url?: string | null; config_id?: string | null;
 };
 export type AppSource = "saved" | "built_in" | "env" | null;
 export type GoogleAppStatus = {
@@ -448,8 +448,7 @@ export type InstagramAppStatus = {
 
 export type ConnectionsResponse = {
   accounts: SocialAccount[];
-  apps: { google: GoogleAppStatus; instagram: InstagramAppStatus; tiktok: SocialAppStatus; facebook: SocialAppStatus;
-    pinterest: SocialAppStatus; youtube_api_key: boolean };
+  apps: { google: GoogleAppStatus; instagram: InstagramAppStatus; tiktok: SocialAppStatus; facebook: SocialAppStatus; youtube_api_key: boolean };
   youtube_quota_remaining: number;
   youtube_quota?: YouTubeQuota;
 };
@@ -544,7 +543,7 @@ export type EditingSkill = {
 
 export type AutomationSource = "own_videos" | "creative_commons" | "permission_channels" | "trending_videos";
 export type AutomationSettings = {
-  enabled: boolean; scan_platforms: ("youtube" | "pinterest")[]; region: string; topics: string[];
+  enabled: boolean; scan_platforms: "youtube"[]; region: string; topics: string[];
   sources: AutomationSource[]; permission_channels: string[]; trending_min_seconds: number; skip_music: boolean; prefer_trending: boolean;
   run_every_hours: number; videos_per_run: number; clips_per_video: number; auto_publish: boolean;
   auto_publish_licensed: boolean; reuse_after_days: number;
@@ -579,6 +578,12 @@ export type YouTubeQuota = {
 };
 
 /** What CLIPFORGE learned from the owner's 👍 / 👎 on clips (GET /api/learning/taste). */
+export type HabitsSummary = {
+  enabled: boolean;
+  habits: { key: string; title: string; text: string; evidence: string; value: unknown; applies: string;
+    suggestion: { section: string; setting: string; value: unknown; label: string } | null }[];
+  observed: Record<string, number>;
+};
 export type TasteSummary = {
   liked: number; disliked: number; weights: Record<string, number>; target_s: number | null; interests: number; avoid: number;
   notes: string[]; active: boolean; needs: string | null; enabled: boolean;

@@ -260,6 +260,36 @@ def cmd_doctor(_: argparse.Namespace) -> int:
     return 1 if any(not ok and essential for _, ok, _, essential in results) else 0
 
 
+def cmd_mcp(_: argparse.Namespace) -> int:
+    """Claude (MCP) over stdio: Claude Desktop / Claude Code start this (docs/MCP.md)."""
+    from .mcp_server.stdio import main as serve
+
+    return serve()
+
+
+def cmd_mcp_token(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from .db.base import session_scope
+    from .db.models import User
+    from .mcp_server import tokens
+
+    with session_scope() as db:
+        if args.remove:
+            print("Access token removed." if tokens.revoke(db) else "There was no access token.")
+            return 0
+        user = db.execute(select(User).where(User.role == "owner", User.is_active.is_(True))
+                          .order_by(User.created_at).limit(1)).scalar_one_or_none()
+        if user is None:
+            print("Create the owner account first.", file=sys.stderr)
+            return 1
+        token = tokens.create(db, user.id)
+    print(token)
+    print("Shown once. The previous token (if any) no longer works. Use it as: Authorization: Bearer <token>",
+          file=sys.stderr)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["desktop"]:  # the Windows app (see clipforge/desktop.py)
@@ -310,6 +340,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="download this faster-whisper model instead (e.g. large-v3-turbo, medium, small)")
     p.set_defaults(func=cmd_download_models)
     sub.add_parser("doctor", help="check that this installation is complete").set_defaults(func=cmd_doctor)
+    sub.add_parser("mcp", help="let Claude control CLIPFORGE: an MCP server on stdin/stdout (docs/MCP.md)").set_defaults(
+        func=cmd_mcp)
+    p = sub.add_parser("mcp-token", help="print a new access token for the HTTP MCP endpoint /api/mcp")
+    p.add_argument("--remove", action="store_true", help="remove the token instead (switches the HTTP endpoint off)")
+    p.set_defaults(func=cmd_mcp_token)
 
     args = parser.parse_args(argv)
     return int(args.func(args) or 0)

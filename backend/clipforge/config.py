@@ -177,15 +177,13 @@ class Settings(BaseSettings):
     google_oauth_base: str = "https://oauth2.googleapis.com"
     youtube_oembed_url: str = "https://www.youtube.com/oembed"
     youtube_analytics_base: str = "https://youtubeanalytics.googleapis.com/v2"
-    #: TikTok (Content Posting API), Facebook Pages (Reels) and Pinterest (API v5). Each needs an app
+    #: TikTok (Content Posting API) and Facebook Pages (Reels). Each needs an app
     #: of the owner's (Settings → Accounts) or one built into this copy; the env pairs are optional.
     tiktok_client_key: str | None = None
     tiktok_client_secret: SecretStr | None = None
     facebook_app_id: str | None = None
     facebook_app_secret: SecretStr | None = None
-    pinterest_app_id: str | None = None
-    pinterest_app_secret: SecretStr | None = None
-    #: HTTPS relay page (deploy/oauth-relay/connect.html) for TikTok, Facebook and Pinterest sign-ins.
+    #: HTTPS relay page (deploy/oauth-relay/connect.html) for TikTok and Facebook sign-ins.
     oauth_relay_url: str | None = None
     #: The shared sign-in relay every copy can use (the same static page, published once by the CLIPFORGE
     #: project). It only ever forwards a sign-in to CLIPFORGE on the same computer, so nobody has to host
@@ -200,8 +198,6 @@ class Settings(BaseSettings):
     facebook_graph_base: str = "https://graph.facebook.com"
     facebook_upload_base: str = "https://rupload.facebook.com"
     facebook_api_version: str = "v24.0"
-    pinterest_auth_base: str = "https://www.pinterest.com"
-    pinterest_api_base: str = "https://api.pinterest.com"
 
     # --- Misc -----------------------------------------------------------------------
     log_level: str = "INFO"

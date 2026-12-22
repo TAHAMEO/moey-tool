@@ -12,7 +12,6 @@ Two kinds of test, both in plain words, step by step:
   - Instagram: uploaded and processed in a Reel container that is never published (Instagram
     discards it after 24 hours).
   - Facebook: uploaded to a Reel that is never finished, so it is never posted; then deleted.
-  - Pinterest: uploaded and processed, but no Pin is made.
   - TikTok: sent to the account's TikTok inbox as a draft — only its owner sees it there (delete it in
     the app). TikTok has no way to upload without that.
 
@@ -30,12 +29,12 @@ from pathlib import Path
 
 from ..db.base import session_scope
 from ..db.models import SocialAccount
-from ..platforms import facebook, google, instagram, pinterest, tiktok, youtube
+from ..platforms import facebook, google, instagram, tiktok, youtube
 from ..platforms.http import PlatformError, sign_in_refused
 
 log = logging.getLogger(__name__)
 
-PLATFORMS = ("youtube", "instagram", "facebook", "pinterest", "tiktok")
+PLATFORMS = ("youtube", "instagram", "facebook", "tiktok")
 TEST_SECONDS = 6
 CAPTION = "CLIPFORGE test upload: checking the connection. It is not posted."
 #: YouTube quota a test upload spends: the upload, one status check and the delete.
@@ -50,7 +49,6 @@ UPLOAD_EXPLAINED = {
     "instagram": f"Uploads a {TEST_SECONDS}-second test video to Instagram and lets it process, but never publishes it.",
     "facebook": f"Uploads a {TEST_SECONDS}-second test video to your Page as a Reel that is never finished, so it is "
                 "never posted, then deletes it.",
-    "pinterest": f"Uploads a {TEST_SECONDS}-second test video to Pinterest and lets it process, but makes no Pin.",
     "tiktok": f"Sends a {TEST_SECONDS}-second test video to your TikTok inbox as a draft. Only you see it there; "
               "delete it in the TikTok app afterwards.",
 }
@@ -123,8 +121,7 @@ def _account(account_id: uuid.UUID) -> tuple[str, str, dict, str]:
 
 def _token(account_id: uuid.UUID, platform: str) -> str:
     """A working access token (refreshed if needed); a lost sign-in marks the account for reconnecting."""
-    client = {"youtube": google, "instagram": instagram, "facebook": facebook, "pinterest": pinterest,
-              "tiktok": tiktok}[platform]
+    client = {"youtube": google, "instagram": instagram, "facebook": facebook, "tiktok": tiktok}[platform]
     error: PlatformError | None = None
     with session_scope() as db:  # committed even when the token is refused (the account shows "reconnect")
         account = db.get(SocialAccount, account_id)
@@ -160,6 +157,7 @@ def _check(platform: str, token: str, external_id: str, meta: dict, steps: _Step
     elif platform == "instagram":
         info = instagram.me(token)
         kind = info.get("account_type") or meta.get("account_type")
+        kind = str(kind).upper() if kind else None
         steps.ok("Read the account", "@" + str(info.get("username") or meta.get("username") or external_id))
         if kind not in (None, "BUSINESS", "MEDIA_CREATOR"):
             raise _Stop("Account type", "Instagram only lets apps post for Business or Creator (professional) "
@@ -173,15 +171,6 @@ def _check(platform: str, token: str, external_id: str, meta: dict, steps: _Step
     elif platform == "facebook":
         page = facebook.page_info(token, external_id)
         steps.ok("Read the Page", page.get("name") or external_id)
-    elif platform == "pinterest":
-        info = pinterest.me(token)
-        steps.ok("Read the account", info.get("username") or external_id)
-        found = pinterest.boards(token)
-        board = next((b for b in found if b["id"] == meta.get("board_id")), None)
-        if board is None:
-            raise _Stop("Board to pin to", "Pick the board Shorts are pinned to (Settings → Accounts → Pinterest)."
-                        if found else "This Pinterest account has no boards yet. Create one on Pinterest first.")
-        steps.ok("Board to pin to", board["name"])
     elif platform == "tiktok":
         info = tiktok.creator_info(token)
         options = [o.replace("_", " ").lower() for o in info.get("privacy_level_options") or []]
@@ -214,13 +203,6 @@ def _upload(account_id: uuid.UUID, platform: str, token: str, external_id: str, 
         except PlatformError as exc:
             log.info("Could not delete the Facebook test upload: %s", exc)
         steps.ok("Clean up", "deleted" if removed else "Facebook keeps the unfinished upload hidden; it was never posted")
-        return {"left_behind": None}
-    if platform == "pinterest":
-        media = pinterest.register_media(token)
-        pinterest.upload_media(media["upload_url"], media["upload_parameters"], path)
-        steps.ok("Upload the test video", f"{path.stat().st_size / 1e6:.1f} MB")
-        pinterest.wait_media(token, media["media_id"], interval_s=POLL_S, cancelled=cancelled)
-        steps.ok("Pinterest processed it", "ready to pin — and no Pin was made")
         return {"left_behind": None}
     if platform == "tiktok":
         init = tiktok.init_upload(token, path.stat().st_size, mode="draft")

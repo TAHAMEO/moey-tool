@@ -46,7 +46,7 @@ class Step(BaseModel):
     caption_style: CaptionStyle | None = None
     burn_captions: bool | None = None
     title: str | None = Field(None, max_length=150)
-    platform: Literal["youtube", "instagram", "tiktok", "facebook", "pinterest", "all"] | None = None
+    platform: Literal["youtube", "instagram", "tiktok", "facebook", "all"] | None = None
     setting: Literal["default_count", "min_seconds", "max_seconds", "caption_style", "remove_silences",
                      "punch_in_zoom", "burn_captions"] | None = None
     value: str | float | bool | list[str | float] | None = None
@@ -91,7 +91,7 @@ Possible steps:
 — change clip N (0 = every clip) and render it again. trim_start_s cuts S seconds from the start (negative starts earlier), \
 trim_end_s cuts E seconds from the end (negative ends later). STYLE is one of signature, bold_pop, karaoke_fill, clean_lower, boxed, word_pop, highlight, \
 kinetic. Leave out what does not change.
-- {"action": "set_title", "clip": N, "title": "...", "platform": "youtube"|"instagram"|"tiktok"|"facebook"|"pinterest"|"all"} — a new title (max 100 characters).
+- {"action": "set_title", "clip": N, "title": "...", "platform": "youtube"|"instagram"|"tiktok"|"facebook"|"all"} — a new title (max 100 characters).
 - {"action": "rerender", "clip": N} — render clip N again as it is.
 - {"action": "change_default", "setting": NAME, "value": V} — suggest a default for future videos (the owner confirms). \
 NAME is one of default_count, min_seconds, max_seconds, caption_style, remove_silences, punch_in_zoom, burn_captions.
@@ -323,7 +323,7 @@ def _skills_prompt(text: str) -> list:
 
     blocks = [skills.prompt_block(text, task="edit")]
     if re.search(r"\b(post|posting|publish|grow|growth|followers|views|trend|schedule|tiktok|instagram|youtube|"
-                 r"facebook|pinterest)\b", text, re.IGNORECASE):
+                 r"facebook)\b", text, re.IGNORECASE):
         strategy = skills.prompt_block(text, task="strategy", k=2)
         relabelled = skills.SkillsBlock(strategy.replace("Editing skills to apply", "Posting skills to apply"))
         relabelled.slugs = strategy.slugs

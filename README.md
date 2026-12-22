@@ -65,9 +65,9 @@ Instagram accounts, then learns from the results.
   container polling, publishing limits). A video is marked *published* only after the platform
   confirms it; duplicate uploads are blocked. Also TikTok (direct posts, or inbox drafts that count
   as published only once you post them in TikTok), Facebook
-  Page Reels and Pinterest video Pins, with several accounts per platform. Accounts connect with one
+  Page Reels, with several accounts per platform. Accounts connect with one
   click (sign-in pop-up); see [ONE_CLICK_CONNECT.md](docs/ONE_CLICK_CONNECT.md).
-- **Full automation.** Reads trends (YouTube, Pinterest), makes Shorts from your videos or from
+- **Full automation.** Reads trends (YouTube), makes Shorts from your videos or from
   the trending videos and Shorts themselves (credited; you OK each one), posts different Shorts on
   each account at its best hours and learns from your own numbers — every run explained
   ([AUTOMATION.md](docs/AUTOMATION.md)).
@@ -80,6 +80,9 @@ Instagram accounts, then learns from the results.
   first post, each ticked by itself when it really happens. One page per day lists what was posted,
   what didn't work, why, and what to do about it — with *Retry* and *Reconnect* buttons; Brain Chat
   answers "what happened today?" ([USER_GUIDE.md](docs/USER_GUIDE.md#what-happened-today)).
+- **Claude can drive it (MCP).** Connect CLIPFORGE to Claude Desktop or Claude Code and ask Claude to
+  make Shorts from a link, follow the progress, edit clips or schedule posts — through the same Brain
+  and approval rules ([MCP.md](docs/MCP.md)).
 - **Safety controls.** Approval-first publishing, pause, emergency stop, per-integration switches,
   spending limits, roles, audit log, encrypted secrets, SSRF protection, untrusted-content fencing.
 
@@ -128,7 +131,7 @@ then add *Ollama (local)* in AI Connections with `http://ollama:11434/v1`.
 | [User guide](docs/USER_GUIDE.md) | Using Brain Chat, My Videos, AI Connections, Learning Center, Settings |
 | [Installation](docs/INSTALL.md) | Docker and bare-metal installation, models, upgrades |
 | [Windows](docs/WINDOWS.md) | The Windows 10/11 installer: what it does, everyday use, troubleshooting |
-| [One-click connect](docs/ONE_CLICK_CONNECT.md) | Registering the Google, Instagram, TikTok, Facebook and Pinterest apps once, or building them into your copy |
+| [One-click connect](docs/ONE_CLICK_CONNECT.md) | Registering the Google, Instagram, TikTok and Facebook apps once, or building them into your copy |
 | [Deployment](docs/DEPLOYMENT.md) | Cloud servers, HTTPS, backups and restore, monitoring, scaling |
 | [API setup](docs/API_SETUP.md) | Google/YouTube, Meta/Instagram and AI provider credentials |
 | [Source access](docs/SOURCE_ACCESS.md) | The 12 access states and what CLIPFORGE will and won't do |
@@ -138,6 +141,7 @@ then add *Ollama (local)* in AI Connections with `http://ollama:11434/v1`.
 | [Local AI and skills](docs/LOCAL_AI_AND_SKILLS.md) | Thinking mode, time limits, the full-access assistant, editing skills |
 | [Full automation](docs/AUTOMATION.md) | Trends, rights-safe sources, several accounts, learning |
 | [Editorial intelligence](docs/EDITORIAL.md) | Perfect 30-second and Funny modes, chapters, speech and local-model settings |
+| [Claude (MCP)](docs/MCP.md) | Let Claude Desktop or Claude Code control CLIPFORGE |
 | [Known limitations](docs/KNOWN_LIMITATIONS.md) | What doesn't work yet, and why |
 | [Test results](docs/TEST_RESULTS.md) | Acceptance tests: passed, contract-tested and blocked |
 | [Repository integration report](docs/REPOSITORY_INTEGRATION_REPORT.md) | Every evaluated open-source project and the decision taken |

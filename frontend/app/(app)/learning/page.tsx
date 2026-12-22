@@ -9,7 +9,7 @@ import { Button, Card, EmptyState, ErrorState, Input, Modal, PageHeader, Section
 import { api, formatDate, platformName, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { ABTestResult, AnalyticsSummary, CostReport, Experiment, KnowledgeItem, LearningRecord, MemoryItem, PublicationAnalytics, RetentionReport, Strategy, TasteSummary } from "@/lib/types";
+import type { ABTestResult, AnalyticsSummary, CostReport, Experiment, KnowledgeItem, LearningRecord, MemoryItem, PublicationAnalytics, RetentionReport, Strategy, TasteSummary, HabitsSummary } from "@/lib/types";
 
 type Tab = "insights" | "strategy" | "memory" | "knowledge";
 
@@ -56,6 +56,69 @@ function YourTaste() {
   );
 }
 
+/** What CLIPFORGE learned from what you do — the styles you pick, how you trim, when you post (learning/habits.py). */
+function HowYouWork() {
+  const toast = useToast();
+  const { can } = useAuth();
+  const { data, error, reload } = useResource<HabitsSummary>("/learning/habits");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function forget(key?: string) {
+    setBusy(key ?? "all");
+    try {
+      await api(key ? `/learning/habits/${encodeURIComponent(key)}` : "/learning/habits", { method: "DELETE" });
+      toast("success", key ? "Forgotten. CLIPFORGE learns it again only if you keep doing it." : "Everything CLIPFORGE learned about how you work is forgotten.");
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not forget it");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const seen = data ? Object.values(data.observed).reduce((a, b) => a + b, 0) : 0;
+  return (
+    <section>
+      <SectionHeader title="How you work" description="CLIPFORGE watches what you do — the caption and editing styles you pick, how you trim clips, when you post, what you approve — and makes it the default. What you ask for always wins." />
+      <Card className="p-5" data-habits={data?.habits.length ?? 0}>
+        {!data && error ? <ErrorState compact title="Couldn't load what CLIPFORGE learned" message={error} onRetry={reload} />
+          : !data ? <Skeleton className="h-12" /> : !data.enabled ? (
+            <p className="text-sm text-muted">Adapting is switched off (Settings → Clips → Advanced → “Adapt to how I work”).</p>
+          ) : data.habits.length === 0 ? (
+            <p className="text-sm text-muted">
+              Nothing clear yet{seen ? ` (${seen} action${seen === 1 ? "" : "s"} noted so far)` : ""}. Keep working as usual — after a few
+              edits, trims or scheduled posts that point the same way, they show up here and new clips follow them.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {data.habits.map((h) => (
+                <li key={h.key} className="flex flex-wrap items-start gap-3">
+                  <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1 text-sm">
+                    <p className="font-medium">{h.text}</p>
+                    <p className="text-[12px] text-muted">{h.applies} <span className="text-faint">· {h.evidence}</span></p>
+                    {h.suggestion && (
+                      <p className="mt-1 text-[12px] text-muted">Suggestion: <em>{h.suggestion.label}</em> (Settings → {h.suggestion.section === "publishing" ? "Publishing" : "Clips"}). Nothing was changed.</p>
+                    )}
+                  </div>
+                  {can("admin") && (
+                    <Button size="sm" variant="ghost" loading={busy === h.key} disabled={busy !== null} onClick={() => forget(h.key)}>Forget</Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        {data?.enabled && seen > 0 && can("admin") && (
+          <div className="mt-4 border-t border-border pt-3">
+            <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={busy === "all"} disabled={busy !== null}
+              onClick={() => forget()}>Forget everything it learned</Button>
+          </div>
+        )}
+      </Card>
+    </section>
+  );
+}
+
 function confidenceLabel(c: number) {
   return c >= 0.75 ? "High confidence" : c >= 0.45 ? "Medium confidence" : "Low confidence";
 }
@@ -93,6 +156,7 @@ function Insights() {
 
   return (
     <div className="space-y-10">
+      <HowYouWork />
       <YourTaste />
       <section>
         <SectionHeader title="Performance" description="Only numbers the platforms actually report. Nothing is estimated or filled in."
@@ -105,7 +169,7 @@ function Insights() {
           <div className="grid gap-4 md:grid-cols-2">
             {platforms.map(([platform, p]) => (
               <Card key={platform} className="p-5">
-                <p className="text-sm font-semibold">{({ youtube: "YouTube Shorts", instagram: "Instagram Reels", tiktok: "TikTok", facebook: "Facebook Reels", pinterest: "Pinterest" } as Record<string, string>)[platform] ?? platform}</p>
+                <p className="text-sm font-semibold">{({ youtube: "YouTube Shorts", instagram: "Instagram Reels", tiktok: "TikTok", facebook: "Facebook Reels" } as Record<string, string>)[platform] ?? platform}</p>
                 <div className="mt-3 flex gap-6">
                   <div><p className="text-2xl font-semibold tabular-nums">{Math.round(p.median_views).toLocaleString()}</p><p className="text-[12px] text-muted">median views</p></div>
                   {p.median_engagement_rate !== null && (

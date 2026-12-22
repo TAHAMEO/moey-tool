@@ -42,8 +42,16 @@ class Recipe(BaseModel):
     count: int | None = Field(None, ge=1, le=30)
     min_seconds: float | None = Field(None, ge=3, le=180)
     max_seconds: float | None = Field(None, ge=5, le=900)
-    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook", "pinterest"]] = Field(
+    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook"]] = Field(
         default_factory=lambda: ["youtube", "instagram"], min_length=1)
+
+    @field_validator("platforms", mode="before")
+    @classmethod
+    def _without_removed(cls, value):
+        """A recipe saved before Pinterest was removed (0.7.72) keeps its other platforms."""
+        if isinstance(value, list | tuple) and "pinterest" in value:
+            return [p for p in value if p != "pinterest"] or ["youtube", "instagram"]
+        return value
     aspects: list[Literal["9:16", "1:1", "16:9"]] | None = None
     caption_style: CaptionStyleName | None = None
     focus: str | None = Field(None, max_length=200)

@@ -20,7 +20,6 @@ INTEGRATIONS = {
     "publish:instagram": "Publishing to Instagram",
     "publish:tiktok": "Publishing to TikTok",
     "publish:facebook": "Publishing to Facebook",
-    "publish:pinterest": "Publishing to Pinterest",
     "source:youtube": "Fetching YouTube links",
     "source:instagram": "Fetching Instagram links",
     "source:gdrive": "Fetching Google Drive links",

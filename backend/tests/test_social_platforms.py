@@ -1,4 +1,4 @@
-"""TikTok, Facebook Pages and Pinterest: sign-in, publishing and new download sources.
+"""TikTok and Facebook Pages: sign-in, publishing and new download sources (Pinterest links among them).
 
 CONTRACT tests against a local fake of the documented APIs (tests/fakes/social_server.py) — real
 posting needs the owner's own platform apps and is not claimed here.
@@ -34,7 +34,7 @@ pytestmark = pytest.mark.contract
 def social(monkeypatch):
     with FakeSocial() as fake:
         for key in ("TIKTOK_AUTH_BASE", "TIKTOK_API_BASE", "FACEBOOK_AUTH_BASE", "FACEBOOK_GRAPH_BASE",
-                    "FACEBOOK_UPLOAD_BASE", "PINTEREST_AUTH_BASE", "PINTEREST_API_BASE"):
+                    "FACEBOOK_UPLOAD_BASE"):
             monkeypatch.setenv(f"CLIPFORGE_{key}", fake.base)
         monkeypatch.setenv("CLIPFORGE_PUBLIC_BASE_URL", "https://clips.example.com")
         monkeypatch.setattr(social_publish, "POLL_S", 0.05)
@@ -78,27 +78,47 @@ def _sign_in(owner_client, provider: str, client_id: str, secret: str, code: str
     return query
 
 
-def test_connect_tiktok_facebook_and_pinterest(owner_client, social):
+def test_connect_tiktok_and_facebook(owner_client, social):
     query = _sign_in(owner_client, "tiktok", "ttkey12345", "tt-secret-value-1", social.tiktok_code)
     assert query["client_key"] == ["ttkey12345"] and "video.publish" in query["scope"][0]
     _sign_in(owner_client, "facebook", "1234567890", "fb-secret-value-1", social.facebook_code)
-    _sign_in(owner_client, "pinterest", "1234567", "pin-secret-value-1", social.pinterest_code)
     accounts = owner_client.get("/api/connections").json()["accounts"]
     by_platform = {}
     for a in accounts:
         by_platform.setdefault(a["platform"], []).append(a)
     assert by_platform["tiktok"][0]["display_name"] == "Moey"
     assert sorted(a["display_name"] for a in by_platform["facebook"]) == ["Moey Clips", "Moey Gaming"]  # one per Page
-    pin = by_platform["pinterest"][0]
-    assert pin["meta"]["board_id"] == "b-1" and len(pin["meta"]["boards"]) == 2
-    picked = owner_client.patch(f"/api/connections/{pin['id']}", json={"board_id": "b-2"}).json()
-    assert picked["meta"]["board_id"] == "b-2"
-    assert owner_client.patch(f"/api/connections/{pin['id']}", json={"board_id": "nope"}).status_code == 400
     with session_scope() as db:
         page = db.execute(select(SocialAccount).where(SocialAccount.external_account_id == "111")).scalar_one()
         assert read_secret_json(db, page.secret_id)["access_token"] == "fb-page-111"  # the Page's own token
     apps_status = owner_client.get("/api/connections").json()["apps"]
     assert apps_status["tiktok"]["configured"] and apps_status["tiktok"]["source"] == "saved"
+
+
+def test_saving_an_app_checks_it_with_the_platform(owner_client, social):
+    """A wrong client key / App secret is caught when it is saved, not after the owner has signed in."""
+    bad = owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-wrong-secret-9"})
+    assert bad.status_code == 422 and "doesn't recognise this client key" in bad.json()["error"]["message"]
+    assert owner_client.get("/api/connections").json()["apps"]["tiktok"]["configured"] is False  # nothing kept
+    good = owner_client.put("/api/connections/apps/tiktok", json={"client_id": "ttkey12345", "client_secret": "tt-secret-value-1"})
+    assert good.status_code == 200 and good.json()["verified"] is True
+    bad = owner_client.put("/api/connections/apps/facebook", json={"client_id": "1234567890", "client_secret": "fb-wrong-secret-9"})
+    assert bad.status_code == 422 and "Error validating client secret" in bad.json()["error"]["message"]
+    good = owner_client.put("/api/connections/apps/facebook", json={"client_id": "1234567890", "client_secret": "fb-secret-value-1"})
+    assert good.status_code == 200 and good.json()["verified"] is True
+
+
+def test_facebook_login_for_business_uses_the_configuration(owner_client, social):
+    saved = owner_client.put("/api/connections/apps/facebook", json={
+        "client_id": "1234567890", "client_secret": "fb-secret-value-1", "config_id": "987654321012345"})
+    assert saved.status_code == 200, saved.text
+    started = owner_client.post("/api/connections/facebook/start", json={"origin": "https://clips.example.com"}).json()
+    query = parse_qs(urlsplit(started["auth_url"]).query)
+    assert query["config_id"] == ["987654321012345"] and "scope" not in query
+    assert owner_client.get("/api/connections").json()["apps"]["facebook"]["config_id"] == "987654321012345"
+    wrong = owner_client.put("/api/connections/apps/tiktok", json={
+        "client_id": "ttkey12345", "client_secret": "tt-secret-value-1", "config_id": "987654321012345"})
+    assert wrong.status_code == 422  # only Facebook has configurations
 
 
 def test_sign_in_needs_https_or_the_relay(owner_client, social, monkeypatch):
@@ -250,62 +270,31 @@ def test_facebook_reel_on_a_page(social, tmp_path):
     assert pub.external_url.startswith("https://www.facebook.com/reel/") and pub.verification["page_id"] == "111"
 
 
-# ------------------------------------------------------------------ Pinterest
-def test_pinterest_video_pin_on_the_chosen_board(social, tmp_path):
-    _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()},
-             {"board_id": "b-2", "boards": [{"id": "b-2", "name": "Tips"}]})
-    social.pinterest_hide_pins = 1  # Pinterest is a moment slow to show the new Pin
-    job = _publish(_make_package(tmp_path, "pinterest"))
-    assert job.status == "completed", job.error
-    pin = social.pins[0]
-    assert pin["board_id"] == "b-2" and pin["title"] == "Never compete on price #shorts"[:100]
-    assert pin["media_source"]["cover_image_key_frame_time"] == 0
-    publication = _publication()
-    assert publication.external_url == f"https://www.pinterest.com/pin/{pin['id']}/"
-    # Read back from Pinterest before it counts as published.
-    reads = [r for r in social.requests if r["path"] == f"/v5/pins/{pin['id']}"]
-    assert len(reads) == 2 and publication.verification["created_at"] == pin["created_at"]
-
-
-def test_a_pin_pinterest_does_not_show_is_not_counted_as_published(social, tmp_path):
-    _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()},
-             {"board_id": "b-2", "boards": [{"id": "b-2", "name": "Tips"}]})
-    social.pinterest_hide_pins = social_publish.PIN_CHECKS
-    job = _publish(_make_package(tmp_path, "pinterest"))
-    assert job.status == "queued" and "doesn't show the new Pin" in job.error["message"]  # checked again later
-    publication = _publication()
-    assert publication.status == "processing" and publication.external_id == social.pins[0]["id"]
-    with session_scope() as db:
-        db.get(Job, job.id).run_after = utcnow()
-    Worker(["default"], worker_id="pin-check").run(max_jobs=1)
-    with session_scope() as db:
-        assert db.get(Job, job.id).status == "completed"
-    assert len(social.pins) == 1 and _publication().status == "published"  # the same Pin, not a second one
-
-
-def test_a_pin_whose_answer_was_lost_is_not_pinned_twice(social, tmp_path):
-    """The Pin was made but its answer never came back (a gateway timeout). The retry finds it on the
-    board instead of pinning the clip a second time."""
-    _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()},
-             {"board_id": "b-2", "boards": [{"id": "b-2", "name": "Tips"}]})
-    social.pinterest_lose_pin_answer = True
-    job = _publish(_make_package(tmp_path, "pinterest"))
-    assert job.status == "queued" and "may have gone through" in job.error["message"]  # tried again later
-    assert len(social.pins) == 1
-    with session_scope() as db:
-        db.get(Job, job.id).run_after = utcnow()
-    Worker(["default"], worker_id="pin-retry").run(max_jobs=1)
-    with session_scope() as db:
-        job = db.get(Job, job.id)
-        assert job.status == "completed", job.error
-    assert len(social.pins) == 1  # found, not pinned again
-    assert _publication().external_id == social.pins[0]["id"]
-
-
-def test_pinterest_needs_a_board(social, tmp_path):
+# ------------------------------------------------------------------ Pinterest (removed in 0.7.72)
+def test_pinterest_is_gone_and_what_was_left_of_it_is_harmless(owner_client, social, tmp_path):
+    """No Pinterest sign-in any more. An account connected before isn't listed, and a post made for
+    Pinterest before the update fails with a plain reason instead of going anywhere else."""
+    assert owner_client.put("/api/connections/apps/pinterest", json={"client_id": "1234567",
+                                                                      "client_secret": "pin-secret-value-1"}).status_code == 422
+    assert owner_client.post("/api/connections/pinterest/start", json={"origin": "https://clips.example.com"}).status_code in (404, 422)
+    assert "pinterest" not in owner_client.get("/api/connections").json()["apps"]
     _account("pinterest", "moeyclips", {"access_token": "pin-access", "refresh_token": "pin-refresh", "expires_at": _later()})
+    assert all(a["platform"] != "pinterest" for a in owner_client.get("/api/connections").json()["accounts"])
     job = _publish(_make_package(tmp_path, "pinterest"))
-    assert job.status == "failed" and "Pinterest board" in job.error["message"]
+    assert job.status == "failed" and "no longer publishes to Pinterest" in job.error["message"]
+    # Saved settings that still name Pinterest keep everything else.
+    with session_scope() as db:
+        from clipforge.db.models import AppSetting
+        from clipforge.services import app_settings
+
+        row = db.get(AppSetting, "publishing")
+        stored = dict(row.value) if row is not None else {}
+        db.merge(AppSetting(key="publishing", value={**stored, "platforms": ["youtube", "pinterest"],
+                                                      "timezone": "Asia/Karachi", "max_per_day_pinterest": 4}))
+        db.flush()
+        loaded = app_settings.get_section(db, "publishing")
+        assert loaded.platforms == ["youtube"] and loaded.timezone == "Asia/Karachi"
+        db.merge(AppSetting(key="publishing", value=stored))
 
 
 # ------------------------------------------------------------------ copy per platform
@@ -314,8 +303,6 @@ def test_copy_for_every_platform():
                                "Clients pay for outcomes.", "The biggest pricing mistake is charging by the hour.")
     tik = copy.for_platform("tiktok")
     assert tik["caption"].startswith("The biggest pricing mistake") and len(tik["hashtags"]) <= 4
-    pin = copy.for_platform("pinterest")
-    assert "#shorts" not in pin["title"] and len(pin["title"]) <= 100 and pin["description"]
     fb = copy.for_platform("facebook")
     assert "#reels" not in fb["caption"] and fb["title"]
     assert copy.for_platform("youtube")["title"].endswith("#shorts")
@@ -459,7 +446,6 @@ REAL_REFUSALS = {
                                  "type": "OAuthException", "code": 190, "fbtrace_id": "AakFvoj3zPfy0V1ihc_B_9-"}}),
     "instagram": (400, {"error": {"message": "Invalid OAuth access token - Cannot parse access token",
                                   "type": "OAuthException", "code": 190, "fbtrace_id": "Aln7s5i45kGM3m70XSakoNU"}}),
-    "pinterest": (401, {"code": 2, "message": "Authentication failed.", "status": "failure"}),
 }
 
 
@@ -470,15 +456,14 @@ def _answer(status: int, body: dict):
 
 
 def test_statistics_say_when_the_platform_refuses_the_sign_in(monkeypatch):
-    """Statistics used to turn a refused sign-in into "not returned by Facebook/Pinterest" for every number,
+    """Statistics used to turn a refused sign-in into "not returned by Facebook" for every number,
     hiding that the account must be reconnected. Other errors (no numbers yet) still mean "nothing yet"."""
-    from clipforge.platforms import facebook, instagram, pinterest
+    from clipforge.platforms import facebook, instagram
     from clipforge.platforms.http import PlatformError, sign_in_refused
 
     calls = {"facebook": lambda: facebook.reel_insights("t", "1"),
-             "instagram": lambda: instagram.reel_insights("t", "1"),
-             "pinterest": lambda: pinterest.pin_metrics("t", "1", "2026-01-01", "2026-01-31")}
-    modules = {"facebook": facebook, "instagram": instagram, "pinterest": pinterest}
+             "instagram": lambda: instagram.reel_insights("t", "1")}
+    modules = {"facebook": facebook, "instagram": instagram}
     for platform, call in calls.items():
         monkeypatch.setattr(modules[platform], "request", _answer(*REAL_REFUSALS[platform]))
         with pytest.raises(PlatformError) as refused:
@@ -487,13 +472,10 @@ def test_statistics_say_when_the_platform_refuses_the_sign_in(monkeypatch):
     not_yet = {"error": {"message": "(#100) The metric is not available yet", "type": "OAuthException", "code": 100}}
     monkeypatch.setattr(facebook, "request", _answer(400, not_yet))
     assert facebook.reel_insights("t", "1") == {}
-    monkeypatch.setattr(pinterest, "request", _answer(404, {"code": 50, "message": "Pin not found."}))
-    assert pinterest.pin_metrics("t", "1", "2026-01-01", "2026-01-31") == {}
 
 
 def test_statistics_with_a_refused_sign_in_mark_the_account(social, tmp_path):
     from clipforge.jobs import queue
-    from clipforge.jobs.worker import Worker
     from clipforge.security.crypto import update_secret
 
     account_id = _account("tiktok", "tt-open-1", {"access_token": "tt-access", "refresh_token": "tt-refresh",

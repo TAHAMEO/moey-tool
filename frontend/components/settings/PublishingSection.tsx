@@ -21,7 +21,7 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
         <Field label="Platforms" group>
           <Chips value={p.platforms} disabled={!editable} onChange={(platforms) => set({ platforms })}
             options={[{ value: "youtube", label: "YouTube Shorts" }, { value: "instagram", label: "Instagram Reels" },
-              { value: "tiktok", label: "TikTok" }, { value: "facebook", label: "Facebook Reels" }, { value: "pinterest", label: "Pinterest" }]} />
+              { value: "tiktok", label: "TikTok" }, { value: "facebook", label: "Facebook Reels" }]} />
         </Field>
         <p className="text-[12px] text-muted">Twitch has no way for apps to upload videos, so it can't be a publishing target — paste Twitch broadcast or clip links as sources instead.</p>
       </Row>
@@ -56,7 +56,6 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
         <NumberField label="Instagram posts per day" value={p.max_per_day_instagram} min={0} max={25} disabled={!editable} onCommit={(v) => set({ max_per_day_instagram: v })} />
         <NumberField label="TikTok posts per day" value={p.max_per_day_tiktok ?? 3} min={0} max={15} disabled={!editable} onCommit={(v) => set({ max_per_day_tiktok: v })} />
         <NumberField label="Facebook Reels per day" value={p.max_per_day_facebook ?? 3} min={0} max={25} disabled={!editable} onCommit={(v) => set({ max_per_day_facebook: v })} />
-        <NumberField label="Pinterest Pins per day" value={p.max_per_day_pinterest ?? 5} min={0} max={50} disabled={!editable} onCommit={(v) => set({ max_per_day_pinterest: v })} />
         <NumberField label="YouTube API quota per day (units)" value={p.youtube_daily_quota ?? 10000} min={1000} max={10000000} disabled={!editable}
           onCommit={(v) => set({ youtube_daily_quota: v })} />
       </Row>
@@ -81,8 +80,6 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
             </div>
           )}
         </Field>
-        <Toggle checked={p.pinterest_link_source ?? true} disabled={!editable} onChange={(v) => set({ pinterest_link_source: v })}
-          label="Link Pinterest Pins to the full video" description="Each Pin links to the original video (for example your YouTube video) when there is one." />
       </Row>
       <Row className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
