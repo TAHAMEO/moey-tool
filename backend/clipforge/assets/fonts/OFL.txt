@@ -17,6 +17,19 @@ are unmodified. Kanit, Barlow Condensed and Courier Prime carry a changed intern
 height changed; the others are single weights made from the variable originals:
 
 TikTokSans-Black.ttf — Copyright 2024 TikTok Inc. (https://github.com/tiktok/TikTokSans)
+Sora-ExtraBold.ttf — Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)
+Figtree-Black.ttf — Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+Syne-ExtraBold.ttf — Copyright 2019 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface)
+Lexend-ExtraBold.ttf — Copyright 2019 The Lexend Project Authors (https://github.com/googlefonts/lexend)
+PassionOne-Bold.ttf — Copyright (c) 2011 Fontstage (info@fontstage.com), with Reserved Font Name "Passion"
+PressStart2P-Regular.ttf — Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name "Press Start 2P"
+ComicNeue-Bold.ttf — Copyright 2014 The Comic Neue Project Authors (https://github.com/crozynski/comicneue)
+BlackOpsOne-Regular.ttf — Copyright 2022 The PinyonScript Project Authors (https://github.com/SorkinType/Black-Ops)
+Shrikhand-Regular.ttf — Copyright (c) 2015 Jonny Pinhorn (jonpinhorn.typedesign@gmail.com)
+RammettoOne-Regular.ttf — Copyright 2011 The Rammetto Project Authors (https://github.com/googlefonts/RammettoFont), with Reserved Font Name "Rammetto"
+RubikMonoOne-Regular.ttf — Copyright 2015 The Rubik Project Authors (mail@hubertfischer.com)
+Chango-Regular.ttf — Copyright (c) 2011 Fontstage (info@fontstage.com), with Reserved Font Name "Chango"
+VT323-Regular.ttf — Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)
 Gabarito-Black.ttf — Copyright 2023 The Gabarito Project Authors (https://github.com/naipefoundry/gabarito)
 InstrumentSerif-Regular.ttf — Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
 Rubik-Black.ttf — Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)

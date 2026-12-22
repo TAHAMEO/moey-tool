@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -56,6 +56,23 @@ class ClipAdjust(BaseModel):
     bottom_fade: Literal["auto", "on", "off"] | None = None
     focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] | None = None
     color_look: Literal["auto", "none", "cinematic", "warm", "cool", "moody", "vivid", "film", "bw", "vintage"] | None = None
+    # 0.8.2
+    eye_focus: Literal["auto", "on", "off"] | None = None
+    word_zoom: Literal["auto", "on", "off"] | None = None
+    reactions: Literal["auto", "on", "off"] | None = None
+    reaction_look: Literal["auto", "shock", "dramatic", "manga", "glitch", "blackout", "alarm"] | None = None
+    memes: Literal["auto", "on", "more", "off"] | None = None
+    animated_scenes: Literal["auto", "mix", "full", "off"] | None = None
+    decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] | None = None
+    frame: Literal["auto", "off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] | None = None
+    background_swap: str | None = Field(None, max_length=80)
+
+    @field_validator("background_swap")
+    @classmethod
+    def _background(cls, value: str | None) -> str | None:
+        from ...services.app_settings import check_background
+
+        return value if value is None else check_background(value)
 
 
 class ClipEdit(BaseModel):

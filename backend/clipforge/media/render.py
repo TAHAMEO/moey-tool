@@ -191,6 +191,31 @@ class EditPlan:
     #: "background": "blur" or #RRGGBB, "title", "title_style", "title_color", "title_box", "second": the
     #: path of a looping second video under the panel}); see panel_for and apply_panel.
     panel: dict | None = None
+    #: 0.8.2 moments (media/moments.py): the frame moves to the eyes, zooms on strong words, and gives a
+    #: shocked moment a look ("auto" or one of moments.LOOKS).
+    reactions: bool = False
+    reaction_look: str = "auto"
+    eye_focus: bool = False
+    word_zoom: bool = False
+    moments_used: list = field(default_factory=list)
+    #: 0.8.2 memes (media/memes.py): "off", "on" or "more"; own_memes: {path, title, tags} from the library.
+    memes: str = "off"
+    meme_kinds: list = field(default_factory=list)
+    meme_language: str = "en"
+    meme_sounds: bool = True
+    own_memes: list = field(default_factory=list)
+    memes_used: list = field(default_factory=list)
+    #: 0.8.2 animated scenes (media/scenes.py): "off", "mix" (between the speaker) or "full" (all animation).
+    scenes: str = "off"
+    scene_palette: str = "auto"
+    scenes_used: list = field(default_factory=list)
+    #: 0.8.2 decoration (media/decoration.py) and a new background (media/background.py; "custom:<id>"
+    #: uses background_path).
+    decoration: str = "off"
+    frame: str = "off"
+    background_swap: str = "off"
+    background_path: str | None = None
+    background_used: dict = field(default_factory=dict)
     removed_silence_s: float = 0.0
     notes: list[str] = field(default_factory=list)
 
@@ -1157,7 +1182,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       still_at: float | None = None, broll_indices: list[int] | None = None,
                       source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None,
                       sfx_inputs: dict[str, int] | None = None, icons: list | None = None,
-                      cards: list | None = None) -> tuple[str, str]:
+                      cards: list | None = None, extras=None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it).
@@ -1302,13 +1327,18 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         k, step = max(0, math.ceil(t0 * plan.fps - 1e-6)), max(1, round(plan.fps / 2))
         parts.append(f"[vstill]trim=end_frame={k + 1},select='not(mod(n\\,{step}))+eq(n\\,{k})'[still]")
         current = "[vmain]"
-    if has_video and broll_indices:
+    from . import extras as extras_mod
+
+    extras = extras or extras_mod.Extras()
+    if has_video and extras.reactions:
+        current = extras_mod.look_chain(parts, current, extras.reactions, fps=plan.fps)
+    if broll_indices:
         current = broll_chain(parts, current, plan.broll, broll_indices, out_w, out_h, fps=fps)
     fade_out_at = max(0.0, total - plan.fade_s)
     fades = ([f"fade=t=in:st=0:d={plan.fade_s}"] if plan.fade_in else []) + \
         ([f"fade=t=out:st={fade_out_at:.3f}:d={plan.fade_s}"] if plan.fade_out else [])
     parts.append(f"{current}{','.join(fades) or 'null'}[vfade]")
-    current = "[vfade]"
+    current = extras_mod.air_chain(parts, "[vfade]", extras.air_index, out_w, out_h, fps)
     if has_video and plan.bottom_blur:
         current = bottom_blur_chain(parts, current, out_w, out_h, total, fps=fps)
     if has_video and plan.bottom_fade:
@@ -1327,6 +1357,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         icon_parts, current = icon_mod.overlay_parts([i for i, _, _ in icons], [x for _, x, _ in icons], current,
                                                      out_w=out_w_, out_h=out_h_, tops=[t for _, _, t in icons])
         parts += icon_parts
+    current = extras_mod.overlay_chain(parts, current, extras)
     if watermark_index is not None:
         margin = 40
         x = {"top_left": f"{margin}", "bottom_left": f"{margin}"}.get(plan.watermark_position, f"W-w-{margin}")
@@ -1362,7 +1393,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             rehooks=[float(o.get("start", 0.0)) for o in plan.overlays],
             emphasis=[float(m.get("start", 0.0)) for m in (plan.motion or []) if m.get("kind") == "punch_in"],
             library=plan.sfx_library, numbers=plan.sfx_moments.get("numbers"), answers=plan.sfx_moments.get("answers"),
-            transition_kind=plan.transition) if has_video else []
+            transition_kind=plan.transition, extra=extras.sounds) if has_video else []
         if effects:
             # 0.7.20: the effects are mixed after the voice clean-up (which would take them out as
             # noise) and before loudnorm, well under the voice.
@@ -1640,11 +1671,23 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         has_video = False  # the picture is not used: waveform and captions (0.7.60)
     if has_video:
         snap_to_frames(plan, ffmpeg_tools.probe(mezzanine))
+    from . import extras as extras_mod
+
+    source, shift = mezzanine, 0.0  # the picture that is edited: with a new background it is a copy of the stretch
+    prepared = PROGRESS_PREPARED
+    if has_video and plan.background_swap not in ("", "off"):
+        prepared = 0.4
+        source, shift = extras_mod.swap_background(plan, mezzanine, workspace, cancelled=cancelled,
+                                                   on_progress=lambda f: report(PROGRESS_PREPARED + f * (0.4 - PROGRESS_PREPARED)))
     out_words = remap_words(words, plan.keep)
     if plan.sfx_level in ("soft", "full"):
         plan.sfx_moments = sound_moments(out_words, plan.caption_power)
     cap_words = ([w for w in out_words if _norm_word(w.text) not in HESITATIONS]
                  if plan.caption_hide_hesitations else out_words)
+    simple = split_layout(plan) is None and not plan.panel and not plan.source_shows_words
+    extras = extras_mod.before_captions(plan, path, mezzanine, cap_words, workspace, has_video=has_video, simple=simple,
+                                        total=output_length(plan, path), width=out_w, height=out_h, cancelled=cancelled)
+    all_scenes = plan.scenes == "full" and bool(plan.scenes_used)
     subtitle_name = None
     cwd = None
     ass_path = None
@@ -1657,7 +1700,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         elif plan.panel:
             # a template's panel: on the seam above the second video, or in the band under the picture
             style = dataclasses.replace(style, margin_v_ratio=0.47 if plan.panel.get("second") else CAPTION_SAFE_BOTTOM)
-        elif not has_video:
+        elif not has_video and not all_scenes:
             # 0.7.60: an audiogram: the words are the picture, a little below the middle and larger
             style = dataclasses.replace(style, margin_v_ratio=0.36, size_ratio=style.size_ratio * 1.25)
         emphasis = None
@@ -1674,7 +1717,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                                max_chars=vcaptions.line_chars(style, width=out_w, height=out_h)):
                 power_words += [group.words[i].text.strip(".,!?;:\"'") for i in emphasis([w.text for w in group.words])]
         placement = None
-        if has_video and split_layout(plan) is None and not plan.panel and plan.caption_face_aware:
+        if has_video and split_layout(plan) is None and not plan.panel and plan.caption_face_aware and not all_scenes:
             from . import source_subtitles
 
             try:  # 0.7.20: on-screen text that stays put, and the source's own subtitles, are kept clear too
@@ -1692,7 +1735,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             plan.notes.append(f"{placement.moved} caption line(s) moved off a face or on-screen text")
         if style.font in ("Noto Naskh Arabic",):
             set_rtl(ass_path)
-    faces = obstacle_spans(plan, path) if has_video and (plan.hook_text or plan.overlays) else []
+    faces = obstacle_spans(plan, path) if has_video and not all_scenes and (plan.hook_text or plan.overlays or extras.memes) else []
 
     def faces_during(a: float, b: float) -> list[tuple[float, float]]:
         return [(t, bt) for s0, s1, t, bt in faces if s0 < b and s1 > a]
@@ -1711,12 +1754,28 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if plan.panel and plan.panel.get("title"):
         ass_path = add_headline(ass_path or workspace / "captions.ass", plan.panel, output_length(plan, path) + 1.0,
                                 width=out_w, height=out_h, font=str(plan.caption_look.get("font") or ""))
+    if any(r.look == "blackout" for r in extras.reactions):
+        ass_path = extras_mod.blackout_words(ass_path or workspace / "captions.ass", extras.reactions, width=out_w, height=out_h,
+                                             font=vcaptions.FONTS.get(str(plan.caption_look.get("font") or ""), ("Anton",))[0])
+    meme_subs = None
+    if extras.memes and ass_path is not None and ass_path.exists():
+        import pysubs2
+
+        meme_subs = pysubs2.load(str(ass_path), encoding="utf-8")
+
+    def meme_floor(m) -> float:
+        top = caption_top_during(meme_subs, m.at, m.at + m.seconds, out_h) if meme_subs is not None else None
+        return (top if top is not None else out_h * 0.72) / out_h
+
+    extras_mod.after_captions(plan, extras, mezzanine, workspace, work_dir / "decoration", caption_top=meme_floor, faces=faces,
+                              simple=simple, has_video=has_video, width=out_w, height=out_h)
     card_plan: list = []
     if has_video and plan.explainer_cards and out_words and not plan.source_shows_words and split_layout(plan) is None:
         from . import explainer
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        busy += extras.busy
         card_plan = explainer.plan_cards(cap_words if plan.burn_captions else out_words, output_length(plan, path), busy=busy)
         if card_plan:
             ass_path = explainer.add_labels(ass_path or workspace / "captions.ass", card_plan, width=out_w, height=out_h,
@@ -1731,6 +1790,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        busy += extras.busy
         busy += [(c.at - 0.5, c.at + 2.5) for c in card_plan]
         chosen = icon_mod.plan_icons(cap_words if plan.burn_captions else out_words, output_length(plan, path), busy=busy)
         chosen = [i for i in chosen if i.concept not in {c.concept for c in card_plan}]  # a card already showed it
@@ -1747,6 +1807,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        busy += extras.busy
         busy += [(i.at, i.at + 1.4) for i, _ in icon_plan] + [(c.at - 0.3, c.at + 2.3) for c in card_plan]
         chosen_anims = anim_mod.plan(cap_words if plan.burn_captions else out_words, output_length(plan, path),
                                      level=plan.animations, kinds=plan.animation_kinds or None, busy=busy,
@@ -1774,18 +1835,19 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     from . import machine
 
     piece_inputs = (0 < len(pieces) <= min(MAX_PIECE_INPUTS, machine.profile().piece_input_limit)
-                    and len(pieces) * (len(str(mezzanine)) + 60) <= PIECE_INPUT_CHARS)
+                    and len(pieces) * (len(str(source)) + 60) <= PIECE_INPUT_CHARS)
     if piece_inputs:
         inputs = []
         for pa, pb, _seg in pieces:
             # Two decoding threads per piece: only one piece decodes at a time, and each extra
             # thread holds frames of its own (40 cuts: 2.9 GB -> 1.9 GB, same speed).
-            inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pa:.4f}", "-t", f"{pb - pa + 0.25:.4f}",
-                       "-i", str(mezzanine)]
+            inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pa - shift:.4f}", "-t", f"{pb - pa + 0.25:.4f}",
+                       "-i", str(source)]
         next_index = len(pieces)
     else:
-        inputs = ["-ss", f"{plan.clip_start:.4f}", "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}",
-                  "-i", str(mezzanine)]
+        # (the copy with a new background starts at the first kept picture: its clock is moved there)
+        at = ["-itsoffset", f"{max(0.0, shift - plan.clip_start):.4f}"] if shift else ["-ss", f"{plan.clip_start:.4f}"]
+        inputs = [*at, "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}", "-i", str(source)]
         next_index = 1
     second_index = None
     if plan.panel and plan.panel.get("second") and has_video:
@@ -1815,13 +1877,13 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if has_audio and (plan.sfx_level != "none" or plan.transition_sound):
         from . import sfx as sfx_mod
 
-        for sound in sorted(set(plan.sfx_library.values()) | set(sfx_mod.bundled_paths())):
+        for sound in sorted(set(plan.sfx_library.values()) | set(sfx_mod.bundled_paths(extras.sounds))):
             if Path(sound).exists():
                 inputs += ["-i", sound]
                 sfx_inputs[sound] = next_index
                 next_index += 1
     broll_indices: list[int] = []
-    if has_video:
+    if has_video or all_scenes:
         usable = [b for b in plan.broll if b.get("path") and Path(b["path"]).exists()]
         if len(usable) != len(plan.broll):
             plan.notes.append(f"{len(plan.broll) - len(usable)} B-roll file(s) missing; skipped")
@@ -1831,6 +1893,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                        "-t", f"{float(b['end']) - float(b['start']) + 0.1:.3f}", "-i", b["path"]]
             broll_indices.append(next_index)
             next_index += 1
+    next_index = extras_mod.add_inputs(extras, inputs, next_index, total=output_length(plan, path), fps=_rate(plan.fps))
     source_fps = ffmpeg_tools.probe(mezzanine).fps if has_video and plan.interpolate else None
     graph, audio_label = build_filtergraph(plan, path, has_video=has_video, has_audio=has_audio,
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
@@ -1838,7 +1901,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            broll_indices=broll_indices, source_fps=source_fps,
                                            piece_inputs=piece_inputs, second_index=second_index, sfx_inputs=sfx_inputs,
                                            icons=[(i, idx, top) for (i, top), idx in zip(icon_plan, icon_indices, strict=True)],
-                                           cards=list(zip(card_plan, card_indices, strict=True)))
+                                           cards=list(zip(card_plan, card_indices, strict=True)), extras=extras)
     length = output_length(plan, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
@@ -1860,20 +1923,23 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     behind_pass = bool(has_video and (plan.text_behind or plan.focus_blur) and not plan.source_shows_words
                        and split_layout(plan) is None)
     encode_end = PROGRESS_ENCODED if behind_pass else 0.99
-    report(PROGRESS_PREPARED + 0.02)
+    report(prepared + 0.02)
     # On the graphics card when it works (redone on the processor if it fails there).
     encoder = hardware.run_encode(lambda video: [*head, *video, *tail], run=ffmpeg_tools.run,
                                   kind="short_best" if plan.render_quality == "best" else "short",
                                   duration_s=length, cancelled=cancelled, cwd=encode_cwd,
-                                  on_progress=lambda f: report(PROGRESS_PREPARED + 0.02 + f * (encode_end - PROGRESS_PREPARED - 0.02)))
+                                  on_progress=lambda f: report(prepared + 0.02 + f * (encode_end - prepared - 0.02)))
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
+    if source != mezzanine:
+        source.unlink(missing_ok=True)  # a large copy, only needed for this encode
     if (has_video and (plan.text_behind or plan.focus_blur) and not plan.source_shows_words
             and split_layout(plan) is None):
         from . import behind_text
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
+        busy += extras.busy
         # never on an explainer card (the person is cut out and put back sharp: it would show through)
         busy += [(c["at"] - 0.3, c["at"] + 2.3) for c in plan.cards_used]
         power = plan.caption_power or _power_of(cap_words or out_words)
@@ -1942,6 +2008,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "animations": plan.animations_used,
         "explainer_cards": plan.cards_used,
         "color": plan.grade_reasons,
+        **extras_mod.report(plan),
         "text_behind": plan.behind_used,
         "focus_blur": (plan.behind_used or {}).get("focus") if isinstance(plan.behind_used, dict) else None,
         "transition": plan.transition,

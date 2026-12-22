@@ -76,6 +76,16 @@ class StyleSpec(BaseModel):
     #: 0.7.50: the colour look (media/grading.py LOOKS key) and its strength.
     look: str | None = None
     focus_blur: bool | None = None
+    #: 0.8.2 (with "auto"): the camera moves to the eyes, zooms on strong words, looks for shocked moments,
+    #: memes, animated scenes, something in the air, a frame around the picture.
+    eye_focus: bool | None = None
+    word_zoom: bool | None = None
+    reactions: bool | None = None
+    reaction_look: Literal["auto", "shock", "dramatic", "manga", "glitch", "blackout", "alarm"] | None = None
+    memes: Literal["off", "on", "more"] | None = None
+    scenes: Literal["off", "mix", "full"] | None = None
+    decoration: Literal["off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] | None = None
+    frame: Literal["off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] | None = None
     #: 0.7.20: the colour of the box behind the words ("boxed" captions; e.g. white for black text).
     box_color: str | None = None
 
@@ -119,13 +129,13 @@ PRESETS: dict[str, StyleSpec] = {
         description="Heavy rounded capitals, yellow spoken word, green key words, a punch-in every few seconds. "
                     "Business, money and education creators.",
         caption_style="signature", font="poppins_black", highlight_color="#FFE500", keyword_color="#22C55E",
-        effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True, sfx="soft", transition="dip", icons=True, cards=True, look="vivid"),
+        effect="shadow", size="medium", case="upper", punch_in=True, motion="normal", pacing=True, progress_bar=True, sfx="soft", transition="dip", icons=True, cards=True, look="vivid", word_zoom=True),
     "high_energy": StyleSpec(
         id="high_energy", name="High Energy",
         description="Playful cartoon font, words pop in one by one, strong zooms and fast pacing. "
                     "Gaming, challenges and reactions.",
         caption_style="word_pop", font="luckiest", highlight_color="#FFE500", keyword_color="#FF3B30",
-        effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True, sfx="full", transition="flash", icons=True, look="vivid"),
+        effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True, sfx="full", transition="flash", icons=True, look="vivid", word_zoom=True, reactions=True, memes="on"),
     "clean_podcast": StyleSpec(
         id="clean_podcast", name="Clean Podcast",
         description="Calm sentence-case captions with a soft shadow; the spoken word in warm yellow; subtle zooms only. "
@@ -182,7 +192,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "Memes, reactions and funny moments.",
         caption_style="kinetic", font="bangers", text_color="#FFE500", highlight_color="#FF3B30", keyword_color="#FFFFFF",
         effect="shadow", size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True,
-        transition="flash", transition_sound=True, sfx="full", icons=True),
+        transition="flash", transition_sound=True, sfx="full", icons=True, reactions=True, reaction_look="manga", memes="on"),
     "karaoke_sweep": StyleSpec(
         id="karaoke_sweep", name="Karaoke Sweep",
         description="Each word fills with green exactly as it is spoken, in heavy Montserrat. Music, quotes and "
@@ -225,14 +235,14 @@ PRESETS: dict[str, StyleSpec] = {
                     "hot takes, hype clips.",
         caption_style="one_word", font="anton", highlight_color="#FFE500", keyword_color="#FF3B30", effect="shadow",
         size="large", case="upper", punch_in=True, motion="strong", pacing=True, progress_bar=True,
-        transition="flash", sfx="full", icons=False),
+        transition="flash", sfx="full", icons=False, word_zoom=True, reactions=True),
     "typewriter_story": StyleSpec(
         id="typewriter_story", name="Typewriter Story",
         description="Clean words that type themselves out, a calm dark fade at the bottom, soft sounds. Stories, "
                     "confessions, documentary moments.",
         caption_style="typewriter", font="inter", highlight_color="#FFFFFF", keyword_color="#FFD166", effect="shadow",
         size="medium", case="sentence", punch_in=False, motion="subtle", pacing=False, progress_bar=True,
-        transition="dip", sfx="soft", bottom_fade=True, camera="drift", focus_blur=True, cards=True, look="warm"),
+        transition="dip", sfx="soft", bottom_fade=True, camera="drift", focus_blur=True, cards=True, look="warm", reactions=True, reaction_look="dramatic"),
     "hollow_pop": StyleSpec(
         id="hollow_pop", name="Hollow Pop",
         description="Outlined capitals that fill with colour word by word, bouncy zooms and icons. Lifestyle, "
@@ -246,7 +256,7 @@ PRESETS: dict[str, StyleSpec] = {
                     "blurs on the big lines, clean words fade in. Podcasts, interviews, conversations.",
         caption_style="smooth", font="inter", highlight_color="#FFFFFF", keyword_color="#FFD166", effect="shadow",
         size="medium", case="sentence", punch_in=True, motion="subtle", pacing=False, progress_bar=True,
-        transition="none", sfx="soft", camera="drift", focus_blur=True, bottom_fade=True, cards=True, look="cinematic"),
+        transition="none", sfx="soft", camera="drift", focus_blur=True, bottom_fade=True, cards=True, look="cinematic", eye_focus=True),
 }
 
 #: Words that mark a money / how-to / education clip (the Bold Creator look).

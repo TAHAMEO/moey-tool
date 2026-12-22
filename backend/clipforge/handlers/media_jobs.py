@@ -615,6 +615,12 @@ def _render_job(ctx: JobContext) -> dict:
                      for i in db.execute(select(LibraryItem).where(LibraryItem.kind == "sfx",
                                                                    LibraryItem.rights_confirmed.is_(True))
                                          .order_by(LibraryItem.created_at.desc())).scalars() if i.asset_id]
+        # 0.8.2: the owner's own memes, and the background chosen from the library
+        own_memes = [{"path": str(_local(a.storage_key)), "title": i.title or "", "tags": list(i.tags or [])}
+                     for i in db.execute(select(LibraryItem).where(LibraryItem.kind == "meme", LibraryItem.rights_confirmed.is_(True))
+                                         .order_by(LibraryItem.created_at.desc()).limit(200)).scalars()
+                     if i.asset_id and asset_present(a := db.get(MediaAsset, i.asset_id))]
+        background_path = _own_background(db, clips_cfg.background_swap)
         options = {**library, **options}
     paths = _source_paths(source_id)
     words = load_words(source_id)
@@ -741,6 +747,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.caption_look, plan.edit_style = caption_look, style.key
         plan.transition = (spec.transition or "none") if clips_cfg.transitions == "auto" else (
             "none" if clips_cfg.transitions == "off" else clips_cfg.transitions)
+        from ..media import moments as moments_mod
         from ..media import sfx as sfx_mod
 
         plan.sfx_level = {"off": "none", "transitions": "transitions", "soft": "soft", "full": "full"}.get(
@@ -760,6 +767,22 @@ def _render_job(ctx: JobContext) -> dict:
         plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))
         plan.behind_color = clips_cfg.behind_text_color
         plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
+        # 0.8.2: moments, memes, animated scenes, decoration, a new background
+        serious = len(moments_mod._SERIOUS.findall(clip_text or "")) >= 2  # no jokes by themselves on a sad story
+        plan.eye_focus = clips_cfg.eye_focus == "on" or (clips_cfg.eye_focus == "auto" and bool(spec.eye_focus))
+        plan.word_zoom = clips_cfg.word_zoom == "on" or (clips_cfg.word_zoom == "auto" and bool(spec.word_zoom))
+        plan.reactions = clips_cfg.reactions == "on" or (clips_cfg.reactions == "auto" and bool(spec.reactions))
+        plan.reaction_look = clips_cfg.reaction_look if clips_cfg.reaction_look != "auto" else (spec.reaction_look or "auto")
+        plan.memes = clips_cfg.memes if clips_cfg.memes != "auto" else ("off" if serious else spec.memes or "off")
+        plan.meme_kinds, plan.meme_sounds = list(clips_cfg.meme_kinds), clips_cfg.meme_sounds
+        if not plan.meme_kinds:
+            plan.memes = "off"
+        plan.meme_language, plan.own_memes = clips_cfg.meme_language, own_memes
+        plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or "off")
+        plan.scene_palette = clips_cfg.scene_palette
+        plan.decoration = clips_cfg.decoration if clips_cfg.decoration != "auto" else (spec.decoration or "off")
+        plan.frame = clips_cfg.frame if clips_cfg.frame != "auto" else (spec.frame or "off")
+        plan.background_swap, plan.background_path = clips_cfg.background_swap, background_path
         plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
         plan.grade_chain, plan.grade_reasons, plan.grade_lut = _grade(clips_cfg, spec, paths, start, end)
@@ -875,6 +898,18 @@ def _render_job(ctx: JobContext) -> dict:
                 clip.transcript_text = spoken or clip.transcript_text
     shutil.rmtree(work, ignore_errors=True)
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
+
+
+def _own_background(db, choice: str) -> str | None:
+    """The file of a "custom:<library item id>" background, when it is there and its rights are confirmed."""
+    if not choice.startswith("custom:"):
+        return None
+    try:
+        item = db.get(LibraryItem, uuid.UUID(choice.removeprefix("custom:")))
+    except ValueError:
+        return None
+    asset = db.get(MediaAsset, item.asset_id) if item is not None and item.kind == "background" and item.rights_confirmed and item.asset_id else None
+    return str(_local(asset.storage_key)) if asset is not None and asset_present(asset) else None
 
 
 def _broll_library(db) -> list:

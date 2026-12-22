@@ -416,6 +416,14 @@ export type ClipSettings = {
   color_temperature?: number; color_tint?: number; auto_sharpen?: boolean; focus_blur?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off";
   animation_kinds?: ("counter" | "check" | "cross" | "arrow_up" | "arrow_down" | "step" | "burst")[]; text_behind?: "auto" | "on" | "off"; bottom_blur?: "auto" | "on" | "off";
   bottom_fade?: "auto" | "on" | "off"; behind_text_color?: string;
+  /** 0.8.2 */
+  eye_focus?: "auto" | "on" | "off"; word_zoom?: "auto" | "on" | "off"; reactions?: "auto" | "on" | "off";
+  reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
+  animated_scenes?: "auto" | "mix" | "full" | "off";
+  decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
+  frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
+  meme_kinds?: ("sticker" | "alert" | "shades" | "confused" | "confetti" | "own")[]; meme_sounds?: boolean; meme_language?: "en" | "roman";
+  scene_palette?: "auto" | "midnight" | "candy" | "ocean" | "paper" | "forest" | "grape";
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
@@ -687,4 +695,10 @@ export type ClipAdjust = {
   transitions?: "auto" | "off" | "flash" | "dip" | "blur"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";
   focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool";
   color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
+  /** 0.8.2 */
+  eye_focus?: "auto" | "on" | "off"; word_zoom?: "auto" | "on" | "off"; reactions?: "auto" | "on" | "off";
+  reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
+  animated_scenes?: "auto" | "mix" | "full" | "off";
+  decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
+  frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
 };

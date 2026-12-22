@@ -14,13 +14,16 @@ from pydantic import BaseModel, Field, field_validator
 from .styles import StyleSpec, slug
 
 Layout = Literal["auto", "fill", "fit", "split", "headline", "stack"]
-Category = Literal["podcast", "education", "business", "story", "motivation", "entertainment", "news", "minimal", "mine"]
+Category = Literal["podcast", "education", "business", "story", "motivation", "entertainment", "news", "minimal", "meme", "animated", "mine"]
 
 #: ClipSettings a template may set. Picture and sound quality are the owner's, never a template's.
 ALLOWED = frozenset({
     "remove_silences", "min_silence_to_cut_s", "remove_filler_words", "punch_in_zoom", "sound_effects", "transitions",
     "keyword_icons", "animations", "text_behind", "bottom_blur", "bottom_fade", "camera_moves", "color_look",
-    "color_look_strength", "explainer_cards", "focus_blur", "focus_look", "focus_span", "progress_bar", "burn_captions"})
+    "color_look_strength", "explainer_cards", "focus_blur", "focus_look", "focus_span", "progress_bar", "burn_captions",
+    # 0.8.2
+    "eye_focus", "word_zoom", "reactions", "reaction_look", "memes", "meme_kinds", "meme_sounds", "animated_scenes", "scene_palette",
+    "decoration", "frame", "background_swap"})
 #: The owner's own caption look; a chosen template replaces it (that is what choosing one means).
 LOOK_FIELDS = {"caption_animation": "style", "caption_font": "", "caption_text_color": "", "caption_highlight_color": "",
                "caption_keyword_color": "", "caption_effect": "style", "caption_size": "style", "caption_case": "style"}
@@ -157,6 +160,54 @@ BUILTIN: tuple[Template, ...] = (
        "Music, poetry and singing", {"caption_style": "lyrics", "font": "outfit", "case": "sentence", "highlight_color": _WHITE,
        "keyword_color": "#F9A8D4", "effect": "shadow", "look": "film", "motion": "off", "sfx": "none"},
        settings={"remove_silences": False, "remove_filler_words": False}, length="30"),
+    # ---------------------------------------------------------------- 0.8.2: memes
+    _t("meme_reaction", "Meme reaction", "meme", "Snap zooms on the eyes, funny stickers and alerts, a sound for every joke.",
+       "Funny talk, reactions, storytime", {"caption_style": "bounce", "font": "luckiest", "size": "large", "highlight_color": _YELLOW,
+       "keyword_color": _RED, "effect": "shadow", "motion": "normal", "pacing": True, "sfx": "full", "transition": "flash", "look": "vivid"},
+       settings={"memes": "more", "reactions": "on", "word_zoom": "on", "explainer_cards": "off"}, length="30"),
+    _t("meme_classic", "Classic meme", "meme", "Heavy white capitals on a black page, a headline on top, stickers on the punchline.",
+       "Jokes and relatable moments", {"caption_style": "bold_pop", "font": "passion", "highlight_color": _WHITE, "keyword_color": _YELLOW,
+       "motion": "off", "sfx": "full"}, layout="headline", background="#000000", title="plain", title_color=_WHITE,
+       settings={"memes": "on", "meme_kinds": ["sticker", "confetti", "own"], "explainer_cards": "off"}, length="20"),
+    _t("alert_overload", "Alert overload", "meme", "Phone notifications, error boxes and breaking news about what is said.",
+       "Commentary, rants, money stories", {"caption_style": "word_pop", "font": "tiktok_sans", "highlight_color": _YELLOW,
+       "keyword_color": _RED, "motion": "normal", "sfx": "full"},
+       settings={"memes": "more", "meme_kinds": ["alert", "own"], "reactions": "on", "reaction_look": "alarm", "explainer_cards": "off"}, length="30"),
+    _t("boss_moment", "Boss moment", "meme", "Pixel sunglasses land on the speaker, slow zooms, deep sound.",
+       "Clever answers and wins", {"caption_style": "one_word", "font": "rubik_mono", "highlight_color": _WHITE, "keyword_color": _YELLOW,
+       "effect": "shadow", "motion": "subtle", "sfx": "full", "transition": "dip"},
+       settings={"memes": "on", "meme_kinds": ["shades", "confetti", "sticker"], "eye_focus": "on"}, length="20"),
+    _t("manga_shock", "Manga shock", "meme", "Comic speed lines and a snap zoom when something unbelievable is said.",
+       "Plot twists, anime and gaming talk", {"caption_style": "bounce", "font": "bangers", "highlight_color": _YELLOW, "keyword_color": _RED,
+       "motion": "strong", "pacing": True, "sfx": "full", "look": "vivid"},
+       settings={"reactions": "on", "reaction_look": "manga", "word_zoom": "on"}, length="30"),
+    # ---------------------------------------------------------------- 0.8.2: animated
+    _t("animated_story", "Fully animated", "animated", "The whole Short is animation: numbers, charts, icons and moving type follow the voice.",
+       "Facts, lessons, faceless channels, audio only", {"caption_style": "clean_lower", "font": "poppins", "motion": "off", "sfx": "soft"},
+       settings={"animated_scenes": "full", "animations": "off", "keyword_icons": "off", "text_behind": "off", "focus_blur": "off"}, length="45"),
+    _t("animated_explainer", "Animated explainer", "animated", "The speaker, with full-screen animated scenes where something needs explaining.",
+       "Teaching, money, science", {"caption_style": "bold_pop", "font": "figtree", "highlight_color": _YELLOW, "keyword_color": _GREEN,
+       "motion": "subtle", "icons": True, "sfx": "soft"}, settings={"animated_scenes": "mix", "word_zoom": "on"}, length="45"),
+    # ---------------------------------------------------------------- 0.8.2: camera, background, decoration
+    _t("eye_lock", "Eye lock", "motivation", "The camera moves to the eyes and follows them; strong words get a zoom.",
+       "One person talking straight to you", {"caption_style": "smooth", "font": "sora", "case": "sentence", "effect": "shadow",
+       "highlight_color": _WHITE, "keyword_color": "#FFD166", "look": "cinematic", "motion": "off", "camera": "drift", "sfx": "soft"},
+       settings={"eye_focus": "on", "word_zoom": "on"}, length="30"),
+    _t("plot_twist", "Plot twist", "story", "Black and white, cinema bars and a black screen on the twist.",
+       "Mystery and true stories", {"caption_style": "typewriter", "font": "courier", "case": "sentence", "effect": "shadow",
+       "highlight_color": _WHITE, "keyword_color": _RED, "look": "moody", "bottom_fade": True, "motion": "off", "sfx": "full"},
+       settings={"reactions": "on", "reaction_look": "dramatic", "eye_focus": "on", "decoration": "dust"}, length="60"),
+    _t("studio_swap", "New studio", "business", "Your room disappears: you sit in a podcast studio.",
+       "Talking heads filmed at home", {"caption_style": "word_box", "font": "sora", "case": "sentence", "highlight_color": "#2563EB",
+       "keyword_color": _WHITE, "motion": "subtle", "sfx": "none"}, settings={"background_swap": "studio", "eye_focus": "on"}, length="45"),
+    _t("dusty_film", "Dusty film", "story", "Grain, scratches and film holes along the edge.",
+       "Memories, history, old stories", {"caption_style": "editorial", "font": "dm_serif", "case": "sentence", "effect": "shadow",
+       "highlight_color": _WHITE, "keyword_color": "#F5C451", "look": "vintage", "motion": "off", "camera": "drift", "sfx": "none"},
+       settings={"decoration": "film", "frame": "film_strip"}, length="45"),
+    _t("retro_vhs", "Retro VHS", "entertainment", "A camcorder display, tape lines and colour glitches.",
+       "Nostalgia, music, gaming", {"caption_style": "typewriter", "font": "vt323", "size": "large", "highlight_color": _GREEN,
+       "keyword_color": "#F472B6", "effect": "shadow", "look": "vintage", "motion": "subtle", "sfx": "full"},
+       settings={"decoration": "vhs", "frame": "camcorder", "reactions": "on", "reaction_look": "glitch"}, length="30"),
     # ---------------------------------------------------------------- news / minimal
     _t("breaking_news", "News headline", "news", "A red headline bar, the picture on black, clean captions.",
        "News, sport and commentary", {"caption_style": "clean_lower", "font": "barlow", "motion": "off", "sfx": "none"}, layout="headline",

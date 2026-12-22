@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { HardwareNote, HooksSection } from "@/components/settings/ClipsSection";
+import { DecorationSection, MemesSection, MomentsSection, ScenesSection, SwapSection } from "@/components/settings/EffectsSections";
 import { EditorialSection } from "@/components/settings/EditorialSection";
 import { SectionTabs, useSectionTab, type SettingsTab } from "@/components/settings/SectionTabs";
 import { useSettingsSaver } from "@/components/settings/shared";
@@ -12,11 +13,12 @@ import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AllSettings } from "@/lib/types";
 
-/** Video editing: how every Short is cut, captioned and styled. 0.8.0: five tabs instead of twelve sections in one page. */
+/** Video editing: how every Short is cut, captioned and styled. 0.8.0: six tabs instead of twelve sections in one page. */
 const TABS: SettingsTab[] = [
   { value: "look", label: "Style and captions", sections: ["style", "captions", "motion"] },
-  { value: "scene", label: "Picture", sections: ["background", "color", "visual"] },
-  { value: "effects", label: "Animations and sound", sections: ["animations", "sound", "picture"] },
+  { value: "scene", label: "Picture", sections: ["background", "swap", "decoration", "color", "visual"] },
+  { value: "effects", label: "Animations and sound", sections: ["animations", "scenes", "sound", "picture"] },
+  { value: "memes", label: "Memes", sections: ["memes", "moments"] },
   { value: "cuts", label: "Clips and cuts", sections: ["clips", "editorial"] },
   { value: "growth", label: "Hooks and growth", sections: ["hooks"] },
 ];
@@ -53,10 +55,11 @@ export default function EditingPage() {
       <SectionTabs tabs={TABS} value={tab} onChange={setTab} />
       <div className="space-y-10">
         {tab === "look" && <><StyleSection {...props} /><CaptionsSection {...props} /><FontMotionSection {...props} /></>}
-        {tab === "scene" && <><BackgroundSection {...props} /><ColorSection {...props} /><VisualSection {...props} /></>}
+        {tab === "scene" && <><BackgroundSection {...props} /><SwapSection {...props} /><DecorationSection {...props} /><ColorSection {...props} /><VisualSection {...props} /></>}
         {tab === "effects" && (
-          <><AnimationsSection {...props} /><SoundSection {...props} /><PictureSoundSection {...props} hardwareNote={<HardwareNote on={settings.clips.use_gpu ?? true} />} /></>
+          <><AnimationsSection {...props} /><ScenesSection {...props} /><SoundSection {...props} /><PictureSoundSection {...props} hardwareNote={<HardwareNote on={settings.clips.use_gpu ?? true} />} /></>
         )}
+        {tab === "memes" && <><MemesSection {...props} /><MomentsSection {...props} /></>}
         {tab === "cuts" && <><CutsSection {...props} /><EditorialSection {...props} /></>}
         {tab === "growth" && <HooksSection {...props} />}
       </div>

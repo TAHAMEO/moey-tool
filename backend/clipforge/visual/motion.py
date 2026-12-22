@@ -46,6 +46,8 @@ INTENSITY = {  # (push-in scale, punch-in scale, pacing punch scale)
     "normal": (1.06, 1.12, 1.10),
     "strong": (1.08, 1.16, 1.13),
 }
+#: These rise slowly (ease in and out); the others land fast and settle.
+SLOW_KINDS = ("push_in", "eye_push")
 MAX_SHARE = 0.5
 MIN_GAP_S = 0.5
 MAX_EFFECTS = 10
@@ -269,7 +271,7 @@ def zoom_value(e: MotionEffect, t: str = "t") -> str:
     a, b = e.start, e.end
     if e.attack_s > 0:
         p_in = f"clip(({t}-{a:.3f})/{e.attack_s:.3f},0,1)"
-        rise = _ease(p_in) if e.kind == "push_in" else f"(1-(1-{p_in})*(1-{p_in}))"
+        rise = _ease(p_in) if e.kind in SLOW_KINDS else f"(1-(1-{p_in})*(1-{p_in}))"
     else:
         rise = "1"
     if e.release_s > 0:
@@ -304,7 +306,7 @@ def combined_perspective(effects: list[MotionEffect], *, fps: float, interpolati
     on = "+".join(f"between({t},{e.start:.3f},{e.end:.3f})" for e in effects)
 
     def focus(attr: str) -> str:
-        return "(" + "+".join(f"{getattr(e, attr):.3f}*between({t},{e.start:.3f},{e.end:.3f})" for e in effects) + \
+        return "(" + "+".join(f"{_focus_at(e, attr, t)}*between({t},{e.start:.3f},{e.end:.3f})" for e in effects) + \
             f"+0.5*(1-min(1,{on})))"
 
     left, top = f"(W-W/{z})*{focus('focus_x')}", f"(H-H/{z})*{focus('focus_y')}"
@@ -315,11 +317,38 @@ def combined_perspective(effects: list[MotionEffect], *, fps: float, interpolati
             + f":interpolation={interpolation}:eval=frame:enable='{enable}'")
 
 
+def _focus_at(e: MotionEffect, attr: str, t: str) -> str:
+    """The focus point of one effect on one axis: a constant, or (0.8.2) an expression that keeps the
+    tracked eyes where they were when the zoom began, plus the shake as it lands."""
+    axis = 1 if attr == "focus_x" else 2
+    base = f"{getattr(e, attr):.3f}"
+    if len(e.track) >= 2:
+        eye = _along([(p[0], p[axis]) for p in e.track], t)
+        first = e.track[0][axis]
+        z = f"(1+{e.scale - 1:.4f}*{_rise_fall(e, t)})"
+        # window left edge = eye - first / zoom, as a share of the room (1 - 1 / zoom) it can move in
+        base = f"clip(({eye}-{first:.4f}/{z})/max(0.02,1-1/{z}),0,1)"
+    if e.shake > 0:
+        speed = 71 if axis == 1 else 97
+        base = (f"clip({base}+{e.shake:.4f}*sin({speed}*({t}-{e.start:.3f}))*exp(-7*max(0,{t}-{e.start:.3f}))"
+                f"*{e.scale:.3f}/{max(0.05, e.scale - 1):.3f},0,1)")
+    return base
+
+
+def _along(points: list[tuple[float, float]], t: str) -> str:
+    """Straight lines through (time, value) points as one FFmpeg expression (held at both ends)."""
+    out = f"{points[0][1]:.4f}"
+    for (t0, v0), (t1, v1) in itertools.pairwise(points):
+        if t1 - t0 > 1e-3 and abs(v1 - v0) >= 0.0005:
+            out += f"{v1 - v0:+.4f}*clip(({t}-{t0:.3f})/{t1 - t0:.3f},0,1)"
+    return f"({out})"
+
+
 def _rise_fall(e: MotionEffect, t: str) -> str:
     a, b = e.start, e.end
     if e.attack_s > 0:
         p_in = f"clip(({t}-{a:.3f})/{e.attack_s:.3f},0,1)"
-        rise = _ease(p_in) if e.kind == "push_in" else f"(1-(1-{p_in})*(1-{p_in}))"
+        rise = _ease(p_in) if e.kind in SLOW_KINDS else f"(1-(1-{p_in})*(1-{p_in}))"
     else:
         rise = "1"
     fall = _ease(f"clip(({b:.3f}-{t})/{e.release_s:.3f},0,1)") if e.release_s > 0 else "1"
@@ -332,7 +361,7 @@ def sample_zoom(e: MotionEffect, t: float) -> float:
         return p * p * (3 - 2 * p)
     if e.attack_s > 0:
         p = min(1.0, max(0.0, (t - e.start) / e.attack_s))
-        rise = ease(p) if e.kind == "push_in" else 1 - (1 - p) ** 2
+        rise = ease(p) if e.kind in SLOW_KINDS else 1 - (1 - p) ** 2
     else:
         rise = 1.0
     fall = ease(min(1.0, max(0.0, (e.end - t) / e.release_s))) if e.release_s > 0 else 1.0

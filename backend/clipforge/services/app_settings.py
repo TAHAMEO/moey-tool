@@ -129,6 +129,15 @@ class ControlSettings(_Section):
     disabled_integrations: list[str] = Field(default_factory=list)
 
 
+def check_background(value: str) -> str:
+    """A background's key, checked (Settings, a template, one clip)."""
+    from ..media import background
+
+    if not background.valid(value):
+        raise ValueError(f"background_swap is \"off\", one of {', '.join([*background.OWN_PICTURE, *background.BUILTIN])}, or custom:<library item>")
+    return value or "off"
+
+
 class ClipSettings(_Section):
     default_count: int = Field(5, ge=1, le=30)
     min_seconds: float = Field(15, ge=3, le=180)
@@ -200,6 +209,28 @@ class ClipSettings(_Section):
     # story) and when (the strongest moments, or the whole clip)
     focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] = "auto"
     focus_span: Literal["moments", "whole"] = "moments"
+    # 0.8.2: the camera on moments: a slow move to the eyes that follows them, a zoom on a strong word, and
+    # a look for a shocked moment (media/moments.py). "auto": the editing style decides.
+    eye_focus: Literal["auto", "on", "off"] = "auto"
+    word_zoom: Literal["auto", "on", "off"] = "auto"
+    reactions: Literal["auto", "on", "off"] = "auto"
+    reaction_look: Literal["auto", "shock", "dramatic", "manga", "glitch", "blackout", "alarm"] = "auto"
+    # 0.8.2: memes on what is said (media/memes.py): which kinds, their sounds, the language of the jokes
+    memes: Literal["auto", "on", "more", "off"] = "auto"
+    meme_kinds: list[Literal["sticker", "alert", "shades", "confused", "confetti", "own"]] = Field(
+        default_factory=lambda: ["sticker", "alert", "shades", "confused", "confetti", "own"])
+    meme_sounds: bool = True
+    meme_language: Literal["en", "roman"] = "en"
+    # 0.8.2: animated scenes (media/scenes.py): "mix" between the pictures of the speaker, "full" the whole
+    # Short; and their colours
+    animated_scenes: Literal["auto", "mix", "full", "off"] = "auto"
+    scene_palette: Literal["auto", "midnight", "candy", "ocean", "paper", "forest", "grape"] = "auto"
+    # 0.8.2: something in the air and a frame around the picture (media/decoration.py)
+    decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] = "auto"
+    frame: Literal["auto", "off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] = "auto"
+    #: 0.8.2: another background behind the speaker (media/background.py): "off", a built-in one, or
+    #: "custom:<library item id>" (kind "background")
+    background_swap: str = Field("off", max_length=80)
     #: 0.8.0: the ready-made template new clips use (clipforge/templates.py): "" none, "auto", a key or
     #: "custom:<id>"; and the owner's own templates.
     template: str = Field("", max_length=80)
@@ -231,6 +262,11 @@ class ClipSettings(_Section):
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
             raise ValueError("the colour is \"auto\" or written like #FFFFFF")
         return value.upper()
+
+    @field_validator("background_swap")
+    @classmethod
+    def _background(cls, value: str) -> str:
+        return check_background(value)
 
     @field_validator("custom_templates")
     @classmethod

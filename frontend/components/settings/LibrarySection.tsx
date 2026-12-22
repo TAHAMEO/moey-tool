@@ -16,19 +16,24 @@ const KINDS = [
   { value: "sfx", label: "Sound effect", accept: ".mp3,.m4a,.wav,.ogg" },
   { value: "lut", label: "Colour LUT (.cube)", accept: ".cube" },
   { value: "broll", label: "B-roll video", accept: ".mp4,.mov,.webm,.mkv" },
+  { value: "meme", label: "Meme (picture, GIF, short video)", accept: ".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm" },
+  { value: "background", label: "Background (picture or video)", accept: ".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm" },
   { value: "logo", label: "Logo / watermark (PNG)", accept: ".png" },
   { value: "master", label: "Original master of one of my videos", accept: ".mp4,.mov,.mkv,.webm,.m4v" },
 ];
 
-export function LibrarySection() {
+const KIND_NOTES: Record<string, string> = {
+  master: "Name the file after the video's YouTube title. CLIPFORGE matches it by name, checks the length matches, then cuts clips from this full-quality original.",
+  meme: "It pops in when one of its tags is said. Write the words in Tags, for example: money, paisa, no way.",
+  background: "A picture or a video that loops. Wide ones (16:9, 1920 × 1080 or larger) look best.",
+};
+
+/** The upload dialog, also opened from the Memes and Background settings with the type already chosen. */
+export function AddToLibrary({ open, onClose, onAdded, only }: { open: boolean; onClose: () => void; onAdded: () => void; only?: string }) {
   const toast = useToast();
-  const { can } = useAuth();
-  const { data, error, reload } = useResource<LibraryItem[]>("/library");
-  const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const [form, setForm] = useState({ kind: "music", title: "", license_note: "", tags: "", rights: false });
+  const [form, setForm] = useState({ kind: only ?? "music", title: "", license_note: "", tags: "", rights: false });
   const [progress, setProgress] = useState<number | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
   const kind = KINDS.find((k) => k.value === form.kind)!;
 
   async function upload() {
@@ -42,16 +47,50 @@ export function LibrarySection() {
                 rights_confirmed: form.rights },
       });
       toast("success", "Added to your library.");
-      setOpen(false);
       setFile(null);
-      setForm({ kind: "music", title: "", license_note: "", tags: "", rights: false });
-      reload();
+      setForm({ kind: only ?? "music", title: "", license_note: "", tags: "", rights: false });
+      onClose();
+      onAdded();
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Upload failed");
     } finally {
       setProgress(null);
     }
   }
+
+  return (
+    <Modal open={open} onClose={onClose} title={only ? `Add a ${only}` : "Add to media library"}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!file || !form.rights} loading={progress !== null} onClick={upload}>Upload</Button></>}>
+      <div className="space-y-4">
+        {!only && <Field label="Type"><Select value={form.kind} onChange={(v) => { setForm({ ...form, kind: v }); setFile(null); }} options={KINDS} /></Field>}
+        <Field label="File">
+          {(id) => (
+            <>
+              <input id={id} type="file" accept={kind.accept} onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                className="block w-full text-[13px] file:mr-3 file:rounded-lg file:border-0 file:bg-surface-2 file:px-3 file:py-2 file:text-[13px] file:font-medium" />
+              {KIND_NOTES[form.kind] && <p className="mt-1 text-[12px] text-muted">{KIND_NOTES[form.kind]}</p>}
+            </>
+          )}
+        </Field>
+        <Field label="Title" hint="optional"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
+        <Field label="Licence note" hint="where it's from / licence"><Input value={form.license_note} placeholder="e.g. Purchased from … licence #…" onChange={(e) => setForm({ ...form, license_note: e.target.value })} /></Field>
+        <Field label="Tags" hint="comma separated"><Input value={form.tags} placeholder={form.kind === "meme" ? "money, paisa, no way" : "calm, upbeat"} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
+        <label className="flex items-start gap-2.5 text-[13px]">
+          <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={form.rights} onChange={(e) => setForm({ ...form, rights: e.target.checked })} />
+          <span>I own this file or hold a licence that allows using it in videos I publish.</span>
+        </label>
+        {progress !== null && <ProgressBar value={progress} />}
+      </div>
+    </Modal>
+  );
+}
+
+export function LibrarySection() {
+  const toast = useToast();
+  const { can } = useAuth();
+  const { data, error, reload } = useResource<LibraryItem[]>("/library");
+  const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
 
   async function remove(item: LibraryItem) {
     setRemoving(item.id);
@@ -68,7 +107,7 @@ export function LibrarySection() {
 
   return (
     <SettingsSection id="library" title="Media library"
-      description="Music, sound effects, B-roll and logos you own or licensed. CLIPFORGE never adds stock or third-party media on its own.">
+      description="Music, sound effects, B-roll, memes, backgrounds and logos you own or licensed. CLIPFORGE never adds stock or third-party media on its own.">
       <Row className="flex justify-end">
         {can("editor") && <Button size="sm" variant="secondary" icon={<Upload className="size-3.5" />} onClick={() => setOpen(true)}>Add file</Button>}
       </Row>
@@ -89,29 +128,7 @@ export function LibrarySection() {
         </Row>
       ))}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Add to media library"
-        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!file || !form.rights} loading={progress !== null} onClick={upload}>Upload</Button></>}>
-        <div className="space-y-4">
-          <Field label="Type"><Select value={form.kind} onChange={(v) => { setForm({ ...form, kind: v }); setFile(null); }} options={KINDS} /></Field>
-          <Field label="File">
-            {(id) => (
-              <>
-                <input id={id} type="file" accept={kind.accept} onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                  className="block w-full text-[13px] file:mr-3 file:rounded-lg file:border-0 file:bg-surface-2 file:px-3 file:py-2 file:text-[13px] file:font-medium" />
-                {form.kind === "master" && <p className="mt-1 text-[12px] text-muted">Name the file after the video's YouTube title. CLIPFORGE matches it by name, checks the length matches, then cuts clips from this full-quality original.</p>}
-              </>
-            )}
-          </Field>
-          <Field label="Title" hint="optional"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
-          <Field label="Licence note" hint="where it's from / licence"><Input value={form.license_note} placeholder="e.g. Purchased from … licence #…" onChange={(e) => setForm({ ...form, license_note: e.target.value })} /></Field>
-          <Field label="Tags" hint="comma separated"><Input value={form.tags} placeholder="calm, upbeat" onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
-          <label className="flex items-start gap-2.5 text-[13px]">
-            <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={form.rights} onChange={(e) => setForm({ ...form, rights: e.target.checked })} />
-            <span>I own this file or hold a licence that allows using it in videos I publish.</span>
-          </label>
-          {progress !== null && <ProgressBar value={progress} />}
-        </div>
-      </Modal>
+      <AddToLibrary open={open} onClose={() => setOpen(false)} onAdded={reload} />
     </SettingsSection>
   );
 }

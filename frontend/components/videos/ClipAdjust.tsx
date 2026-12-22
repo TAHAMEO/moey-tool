@@ -3,10 +3,11 @@
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
+import { AIR, BACKGROUNDS, FRAMES, REACTION_LOOKS } from "@/components/settings/EffectsSections";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
-import type { Clip, ClipAdjust, StyleCatalog, TemplateCatalog } from "@/lib/types";
+import type { Clip, ClipAdjust, LibraryItem, StyleCatalog, TemplateCatalog } from "@/lib/types";
 
 const ONOFF = [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" }, { value: "on", label: "On" }, { value: "off", label: "Off" }];
 
@@ -15,6 +16,7 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
   const toast = useToast();
   const { data: catalog } = useResource<StyleCatalog>("/settings/styles");
   const { data: templates } = useResource<TemplateCatalog>("/settings/templates");
+  const { data: library } = useResource<LibraryItem[]>("/library");
   const [start, setStart] = useState(clip.start_s.toFixed(1));
   const [end, setEnd] = useState(clip.end_s.toFixed(1));
   const [adj, setAdj] = useState<ClipAdjust>(clip.adjust ?? {});
@@ -32,7 +34,8 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
       const adjust = Object.fromEntries(Object.entries({
         edit_style: null, template: null, camera_moves: null, focus_blur: null, text_behind: null, animations: null, keyword_icons: null,
         explainer_cards: null, sound_effects: null, transitions: null, bottom_blur: null, bottom_fade: null, focus_look: null,
-        color_look: null, ...adj,
+        color_look: null, eye_focus: null, word_zoom: null, reactions: null, reaction_look: null, memes: null, animated_scenes: null,
+        decoration: null, frame: null, background_swap: null, ...adj,
       }).map(([k, v]) => [k, v ?? null]));
       // the bounds only when they were changed: sending them turns a clip cut by its words back into a plain one
       const moved = start !== clip.start_s.toFixed(1) || end !== clip.end_s.toFixed(1);
@@ -76,6 +79,18 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
           { value: "none", label: "None (corrected only)" }, { value: "cinematic", label: "Cinematic" }, { value: "warm", label: "Warm" },
           { value: "cool", label: "Cool" }, { value: "moody", label: "Moody" }, { value: "vivid", label: "Vivid" }, { value: "film", label: "Film" },
           { value: "bw", label: "Black & white" }, { value: "vintage", label: "Vintage" }])}
+        {pick("memes", "Memes", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" }, { value: "on", label: "On (up to 3)" },
+          { value: "more", label: "More (up to 6)" }, { value: "off", label: "Off" }])}
+        {pick("reactions", "Shocked moments", ONOFF)}
+        {pick("reaction_look", "Their look", [{ value: "", label: "As the project" }, { value: "auto", label: "Auto — by what is said" }, ...REACTION_LOOKS])}
+        {pick("eye_focus", "Move to the eyes", ONOFF)}
+        {pick("word_zoom", "Zoom on strong words", ONOFF)}
+        {pick("animated_scenes", "Animated scenes", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
+          { value: "mix", label: "Between the speaker" }, { value: "full", label: "The whole Short" }, { value: "off", label: "Off" }])}
+        {pick("background_swap", "New background", [{ value: "", label: "As the project" }, { value: "off", label: "Own background" }, ...BACKGROUNDS,
+          ...(library ?? []).filter((i) => i.kind === "background").map((i) => ({ value: `custom:${i.id}`, label: i.title }))])}
+        {pick("decoration", "In the air", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" }, ...AIR, { value: "off", label: "Nothing" }])}
+        {pick("frame", "Frame", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" }, ...FRAMES, { value: "off", label: "None" }])}
         {pick("text_behind", "Words behind the speaker", ONOFF)}
         {pick("animations", "Animations", [{ value: "", label: "As the project" }, { value: "auto", label: "Auto (up to 3)" },
           { value: "more", label: "More (up to 6)" }, { value: "off", label: "Off" }])}

@@ -26,7 +26,11 @@ router = APIRouter(prefix="/library", tags=["library"])
 KINDS = {"music": {".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg"}, "sfx": {".mp3", ".m4a", ".wav", ".ogg"},
          "broll": {".mp4", ".mov", ".webm", ".mkv"}, "logo": {".png"}, "master": {".mp4", ".mov", ".mkv", ".webm", ".m4v"},
          # 0.7.50: colour-grading LUTs (Adobe/Resolve .cube text files)
-         "lut": {".cube"}}
+         "lut": {".cube"},
+         # 0.8.2: your own memes (pictures, GIFs, short videos) and backgrounds to put behind the speaker
+         "meme": {".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm"},
+         "background": {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"}}
+PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 
 @router.get("")
@@ -92,13 +96,27 @@ def add_item_from_upload(body: FromUpload, request: Request, db: Session = Depen
 
 def _check(kind: str, name: str, rights_confirmed: bool) -> str:
     if kind not in KINDS:
-        raise HTTPException(400, {"code": "kind", "message": "Kind must be music, sfx, broll, logo or master."})
+        raise HTTPException(400, {"code": "kind", "message": f"Kind must be one of: {', '.join(KINDS)}."})
     if not rights_confirmed:
         raise HTTPException(400, {"code": "rights", "message": "Confirm you hold the rights/licence to use this file."})
     ext = Path(name).suffix.lower()
     if ext not in KINDS[kind]:
         raise HTTPException(400, {"code": "type", "message": f"Accepted types for {kind}: {', '.join(sorted(KINDS[kind]))}"})
     return ext
+
+
+def _readable_picture(path: Path) -> bool:
+    """A picture Pillow can open, of a size that fits in memory (at most 50 megapixels)."""
+    from PIL import Image
+
+    try:
+        with Image.open(path) as im:
+            if im.format not in ("PNG", "JPEG", "WEBP", "GIF", "MPO") or im.width * im.height > 50_000_000:
+                return False
+            im.load()
+            return True
+    except Exception:  # noqa: BLE001 - whatever is wrong with it, it is not a usable picture
+        return False
 
 
 def _store_item(db: Session, request: Request, principal: Principal, tmp: Path, *, name: str, kind: str, title: str,
@@ -113,6 +131,9 @@ def _store_item(db: Session, request: Request, principal: Principal, tmp: Path, 
 
         if not grading.valid_cube(tmp):
             raise HTTPException(400, {"code": "type", "message": "That isn't a .cube LUT (it needs LUT_3D_SIZE and its table)."})
+    elif ext in PICTURES:
+        if not _readable_picture(tmp):
+            raise HTTPException(400, {"code": "type", "message": "That picture can't be read. Save it as PNG or JPG and add it again."})
     elif not looks_like_media(tmp):
         raise HTTPException(400, {"code": "type", "message": "That file doesn't look like audio or video."})
     size, sha = tmp.stat().st_size, sha256_file(tmp)

@@ -15,7 +15,7 @@ import type { AllSettings, Template, TemplateCatalog } from "@/lib/types";
 const CATEGORIES: { key: string; label: string }[] = [
   { key: "", label: "All" }, { key: "podcast", label: "Podcast" }, { key: "education", label: "Teaching" }, { key: "business", label: "Business" },
   { key: "story", label: "Stories" }, { key: "motivation", label: "Motivation" }, { key: "entertainment", label: "Fun and gaming" },
-  { key: "news", label: "News" }, { key: "minimal", label: "Clean" }, { key: "mine", label: "Mine" },
+  { key: "meme", label: "Memes" }, { key: "animated", label: "Animated" }, { key: "news", label: "News" }, { key: "minimal", label: "Clean" }, { key: "mine", label: "Mine" },
 ];
 
 /** 0.8.0: ready-made templates. One click decides the layout, captions, colours, pacing and sound of new Shorts. */

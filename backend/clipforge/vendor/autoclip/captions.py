@@ -153,6 +153,20 @@ FONTS: dict[str, tuple[str, str, str]] = {
     "bungee": ("Bungee", "Bungee-Regular.ttf", "Street-sign capitals: food, travel, events"),
     "nunito": ("Nunito Black", "Nunito-Black.ttf", "Soft and warm: wellness and parenting"),
     "courier": ("Courier Prime Bold", "CourierPrime-Bold.ttf", "Typewriter: confessions, true crime, scripts"),
+    # 0.8.2, fourth set: memes, animation, retro and the newer creator look
+    "sora": ("Sora ExtraBold", "Sora-ExtraBold.ttf", "Wide and modern: tech, AI, finance"),
+    "figtree": ("Figtree Black", "Figtree-Black.ttf", "Clean and friendly: today's app and start-up look"),
+    "syne": ("Syne ExtraBold", "Syne-ExtraBold.ttf", "Very wide art-gallery letters: fashion, music, design"),
+    "lexend": ("Lexend ExtraBold", "Lexend-ExtraBold.ttf", "Made to be read fast: lessons and long captions"),
+    "passion": ("Passion One", "PassionOne-Bold.ttf", "Heavy meme capitals: the free answer to Impact"),
+    "pixel": ("Press Start 2P", "PressStart2P-Regular.ttf", "8-bit pixels: gaming and retro jokes"),
+    "comic": ("Comic Neue Bold", "ComicNeue-Bold.ttf", "Comic hand-writing: memes and silly stories"),
+    "black_ops": ("Black Ops One", "BlackOpsOne-Regular.ttf", "Stencil: army, action games, challenges"),
+    "shrikhand": ("Shrikhand", "Shrikhand-Regular.ttf", "Fat retro italics: food, travel, 70s mood"),
+    "rammetto": ("Rammetto One", "RammettoOne-Regular.ttf", "Thick cartoon letters: comedy and animation"),
+    "rubik_mono": ("Rubik Mono One", "RubikMonoOne-Regular.ttf", "Huge square capitals: one-word punches"),
+    "chango": ("Chango", "Chango-Regular.ttf", "Very fat and bubbly: kids, candy, jokes"),
+    "vt323": ("VT323", "VT323-Regular.ttf", "Old computer screen: hacking, tech stories, VHS"),
 }
 #: Fonts drawn with bold on (the others are already as heavy as they should be: faux-bold would smear them).
 BOLD_FONTS = {"anton", "poppins_black", "poppins", "inter"}
