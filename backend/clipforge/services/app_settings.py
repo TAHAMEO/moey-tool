@@ -88,8 +88,14 @@ class PublishingSettings(_Section):
     #: A held post whose time passed while CLIPFORGE was not running is still
     #: published if it is at most this late; otherwise it waits for the owner.
     late_grace_minutes: int = Field(180, ge=5, le=10080)
-    #: Your Google project's daily YouTube API quota (10,000 unless Google granted you more).
+    #: Your Google project's daily YouTube API quota (10,000 unless Google granted you more). Uploads are not
+    #: part of it any more: since June 2026 they have a daily limit of their own.
     youtube_daily_quota: int = Field(10_000, ge=1_000, le=10_000_000)
+    #: Uploads a day your Google project may make (100 unless Google granted you more).
+    youtube_daily_uploads: int = Field(100, ge=1, le=100_000)
+    #: 0.8.1: offer "Connect all accounts" (one sign-in through Zernio, no keys). Off hides it; accounts that
+    #: are connected keep working either way.
+    connect_all: bool = True
     #: Force publish: lets you pick videos that go out right away, ahead of everything else, ignoring
     #: CLIPFORGE's daily limits and schedules. Platform limits (YouTube quota, upload limits) can't be
     #: skipped: a forced video waits for the reset and then goes out by itself.

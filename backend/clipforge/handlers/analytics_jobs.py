@@ -70,6 +70,9 @@ def collect_due(ctx: JobContext) -> dict:
         for publication in db.execute(select(Publication).where(Publication.status == "published",
                                                                 Publication.platform != "pinterest",  # removed in 0.7.72
                                                                 Publication.published_at >= utcnow() - timedelta(days=30))).scalars():
+            checked = publication.verification or {}
+            if checked.get("by_hand") or checked.get("via"):
+                continue  # posted by hand or through Zernio: there is no connection to read numbers with
             latest = db.execute(select(MetricSnapshot.collected_at).where(MetricSnapshot.publication_id == publication.id)
                                 .order_by(MetricSnapshot.collected_at.desc())).scalars().first()
             if latest is None or latest < utcnow() - timedelta(hours=24):

@@ -112,7 +112,7 @@ def test_youtube_publish_captions_thumbnail_and_analytics_schedule(platforms, tm
         offsets = {j.payload["offset_hours"] for j in db.execute(select(Job).where(Job.type == "analytics.collect")).scalars()}
         assert offsets == {1, 24, 72, 168, 672}
         quota = db.execute(select(PlatformQuotaUsage)).scalar_one()
-        assert quota.units >= 1600 + 400 + 50
+        assert 400 + 50 <= quota.units < 1600 and quota.operations["calls:videos.insert"] == 1
     upload_meta = next(iter(platforms.uploads.values()))["meta"]
     assert upload_meta["snippet"]["title"] == "Never compete on price #shorts"
     assert upload_meta["status"]["privacyStatus"] == "private"

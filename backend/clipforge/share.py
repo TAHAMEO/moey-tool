@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import html
 import ipaddress
 import json
 import logging
@@ -22,6 +23,7 @@ import secrets
 import socket
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 log = logging.getLogger("clipforge.share")
 
@@ -113,6 +115,59 @@ def old_browser(agent: str) -> bool:
     return False
 
 
+# ------------------------------------------------------------------ one video for a phone (0.8.1)
+PHONE_MINUTES = 30
+TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{32,64}")
+
+
+def _phone_dir(data_dir: Path) -> Path:
+    return data_dir / "phone"
+
+
+def add_phone_link(data_dir: Path, *, video: Path, filename: str, title: str, text: str, platform: str, page: str | None) -> dict:
+    """A page with one finished Short and its text, for whoever has the link (it is unguessable), for half an
+    hour. It opens nothing else of CLIPFORGE, whether or not the PC is shared."""
+    token = secrets.token_urlsafe(24)
+    expires = time.time() + PHONE_MINUTES * 60
+    folder = _phone_dir(data_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{token}.json"
+    fd = os.open(path.with_suffix(".tmp"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump({"video": str(video), "filename": filename, "title": title, "text": text, "platform": platform,
+                   "page": page, "expires": expires}, handle)
+    path.with_suffix(".tmp").replace(path)
+    return {"urls": [f"http://{a}:{PORT}/p/{token}" for a in addresses()], "minutes": PHONE_MINUTES}
+
+
+def phone_link(data_dir: Path, token: str) -> dict | None:
+    if not TOKEN_RE.fullmatch(token):
+        return None
+    try:
+        value = json.loads((_phone_dir(data_dir) / f"{token}.json").read_text(encoding="utf-8"))
+        return value if float(value["expires"]) > time.time() else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def phone_links_open(data_dir: Path) -> bool:
+    """Is a link still valid? (Old ones are deleted.)"""
+    valid = False
+    try:
+        files = list(_phone_dir(data_dir).glob("*.json"))
+    except OSError:
+        return False
+    for path in files:
+        if phone_link(data_dir, path.stem) is not None:
+            valid = True
+        else:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return valid
+
+
 # ------------------------------------------------------------------ the door
 def make_app(data_dir: Path, web_port: int):
     import aiohttp
@@ -138,9 +193,33 @@ def make_app(data_dir: Path, web_port: int):
         host = request.host.rsplit(":", 1)[0].strip("[]").lower()
         return private(host) or host in ("localhost", socket.gethostname().lower(), socket.gethostname().lower() + ".local")
 
+    def phone(request: web.Request) -> web.StreamResponse:
+        parts = request.path.split("/")
+        link = phone_link(data_dir, parts[2]) if len(parts) in (3, 4) else None
+        if link is None or request.method not in ("GET", "HEAD") or (len(parts) == 4 and parts[3] != "video"):
+            return web.Response(status=404, text="This link has expired. Make a new code on the computer.")
+        if len(parts) == 4:
+            if not Path(link["video"]).is_file():
+                return web.Response(status=404, text="The video is no longer there.")
+            how = "attachment" if request.query.get("save") else "inline"
+            return web.FileResponse(link["video"], chunk_size=256 * 1024, headers={
+                "Content-Type": "video/mp4", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": f"{how}; filename=\"short.mp4\"; filename*=UTF-8''{quote(link['filename'])}"})
+        text = (PAGES / "phone.html").read_text(encoding="utf-8")
+        name = {"youtube": "YouTube", "tiktok": "TikTok"}.get(link["platform"], str(link["platform"]).title())
+        words = "\n\n".join(t for t in (link.get("title"), link.get("text")) if t)
+        fields = {"platform": name, "video": f"/p/{parts[2]}/video", "filename": link["filename"], "text": words,
+                  "page": link.get("page") or "#"}
+        text = re.sub(r"\{\{(\w+)\}\}", lambda m: html.escape(str(fields.get(m.group(1), "")), quote=True), text)
+        return web.Response(text=text, content_type="text/html", headers={
+            "Cache-Control": "no-store", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer"})
+
     async def handle(request: web.Request) -> web.StreamResponse:
         state = load(data_dir)
         peer = request.remote or ""
+        if request.path.startswith("/p/") and private(peer) and address_host(request):
+            return phone(request)
         if not state.get("enabled") or not private(peer) or not address_host(request):
             return web.Response(status=403, text="CLIPFORGE is not shared on this network.")
         if request.method not in ("GET", "HEAD", "OPTIONS") and not same_site(request):

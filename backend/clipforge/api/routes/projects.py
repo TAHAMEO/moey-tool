@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ...config import get_settings
 from ...db.base import get_db, utcnow
 from ...db.models import (
     Clip,
@@ -26,7 +27,7 @@ from ...db.models import (
 )
 from ...jobs import queue
 from ...media.caption_styles import CaptionStyleName
-from ...publishing import schedule
+from ...publishing import by_hand, schedule
 from ...security.audit import audit
 from ...services import app_settings, auth
 from ...storage import get_storage
@@ -200,6 +201,7 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                                     .order_by(MetricSnapshot.collected_at.desc())).scalars().first()
                 pubs.append({"id": str(pub.id), "status": pub.status, "url": pub.external_url, "external_id": pub.external_id,
                              "published_at": pub.published_at, "scheduled_at": pub.scheduled_at, "last_error": pub.last_error,
+                             "by_hand": bool((pub.verification or {}).get("by_hand")),
                              "metrics": latest.metrics if latest else None,
                              "unavailable_metrics": latest.unavailable if latest else None})
             packages.append({"id": str(pkg.id), "platform": pkg.platform, "status": pkg.status, "title": pkg.title,
@@ -443,6 +445,57 @@ def publish_package(package_id: uuid.UUID, request: Request, body: PublishReques
     audit(db, "publish.request", user_id=principal.id, target_type="package", target_id=package_id,
           details={"platform": package.platform}, ip=client_ip(request))
     return {"job_id": str(job.id) if job else None, "scheduled_at": None, "mode": "now"}
+
+
+class PostedRequest(BaseModel):
+    #: The post's address, if the owner has it at hand.
+    url: str | None = Field(None, max_length=1000)
+    undo: bool = False
+
+
+def _hand_error(exc: by_hand.HandError) -> HTTPException:
+    return HTTPException(409 if exc.code in ("published", "busy", "no_video") else 422, {"code": exc.code, "message": str(exc)})
+
+
+@router.get("/packages/{package_id}/by-hand")
+def by_hand_details(package_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """Everything to post this one yourself: the text, the video and the platform's upload page."""
+    try:
+        return {**by_hand.details(db, _package(db, package_id)), "phone": get_settings().local_mode}
+    except by_hand.HandError as exc:
+        raise _hand_error(exc) from exc
+
+
+@router.post("/packages/{package_id}/by-hand/phone")
+def by_hand_phone(package_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
+    """A link for a phone on the same network (shown as a QR code): this video and its text, for half an hour."""
+    if not get_settings().local_mode:
+        raise HTTPException(400, {"code": "server", "message": "Open CLIPFORGE's own address on the phone instead."})
+    try:
+        link = by_hand.phone_link(db, _package(db, package_id), get_settings().data_dir)
+    except by_hand.HandError as exc:
+        raise _hand_error(exc) from exc
+    if not link["urls"]:
+        raise HTTPException(409, {"code": "no_network", "message": "This computer isn't on a home network. Connect it to the "
+                                                                   "same Wi-Fi as the phone."})
+    return link
+
+
+@router.post("/packages/{package_id}/by-hand/posted")
+def by_hand_posted(package_id: uuid.UUID, body: PostedRequest, request: Request, db: Session = Depends(get_db, scope="function"),
+                   principal: Principal = Depends(editor)) -> dict:
+    """The owner posted it themselves (or takes that back)."""
+    package = _package(db, package_id)
+    try:
+        if body.undo:
+            by_hand.undo(db, package)
+        else:
+            by_hand.mark_posted(db, package, url=body.url)
+    except by_hand.HandError as exc:
+        raise _hand_error(exc) from exc
+    audit(db, "publish.by_hand", user_id=principal.id, target_type="package", target_id=package_id,
+          details={"platform": package.platform, "undo": body.undo}, ip=client_ip(request))
+    return {"ok": True, "status": package.status}
 
 
 @router.post("/packages/force-publish")

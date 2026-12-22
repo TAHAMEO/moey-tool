@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from ..db.base import utcnow
 from ..db.models import AutomationPick, Project, SocialAccount, Source, Transcript
-from ..platforms import google, youtube
+from ..platforms import google, youtube, zernio
 from ..platforms.http import PlatformError
 from ..storage import get_storage
 from . import trends
@@ -104,7 +104,7 @@ def own_sources(db: Session, topics: list[Topic], *, limit: int = 100) -> list[C
 def channel_uploads(db: Session, auth: youtube.Auth, topics: list[Topic], *, max_items: int = 50) -> list[Candidate]:
     """The newest videos on the owner's connected YouTube channel that are about a topic."""
     account = db.execute(select(SocialAccount).where(SocialAccount.platform == "youtube",
-                                                     SocialAccount.status == "connected")).scalars().first()
+                                                     SocialAccount.status == "connected", zernio.direct())).scalars().first()
     if account is None or not auth.access_token:
         return []
     channel = youtube.my_channel(auth)

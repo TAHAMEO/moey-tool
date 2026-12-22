@@ -45,13 +45,13 @@ def app_or_fail(db: Session, provider: str) -> apps.OAuthApp:
 
 
 def start(db: Session, provider: str, user_id: uuid.UUID, authorize_url: str, params: dict[str, str], *,
-          origin: str | None = None) -> str:
+          origin: str | None = None, verifier: str | None = None) -> str:
     app = app_or_fail(db, provider)
     redirect, target, problem = apps.oauth_redirect(app, origin)
     if problem:
         raise PlatformError(provider, problem, reason="redirect")
     state = f"{provider}.{secrets.token_urlsafe(24)}" + (f".{relay_target_code(target)}" if target else "")
-    db.add(OAuthState(state=state, provider=provider, user_id=user_id, redirect_uri=redirect))
+    db.add(OAuthState(state=state, provider=provider, user_id=user_id, redirect_uri=redirect, code_verifier=verifier))
     return f"{authorize_url}?{urlencode({**params, 'redirect_uri': redirect, 'state': state})}"
 
 

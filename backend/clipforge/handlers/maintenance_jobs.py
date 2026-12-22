@@ -25,7 +25,7 @@ from ..db.models import (
     UserSession,
 )
 from ..jobs.registry import JobContext, handler
-from ..platforms import google, instagram
+from ..platforms import facebook, google, instagram, tiktok, zernio
 from ..platforms.http import PlatformError
 from ..services import app_settings
 from ..storage import get_storage
@@ -101,16 +101,35 @@ def cleanup(ctx: JobContext) -> dict:
 def refresh_tokens(ctx: JobContext) -> dict:
     refreshed, failed = 0, 0
     with session_scope() as db:
-        for account in db.execute(select(SocialAccount).where(SocialAccount.status == "connected")).scalars():
+        accounts = [(a.id, a.platform) for a in db.execute(select(SocialAccount).where(
+            SocialAccount.status == "connected", SocialAccount.platform != zernio.PLATFORM, zernio.direct())).scalars()]
+        signed_in = zernio.account(db) is not None
+    clients = {"youtube": google, "google_drive": google, "instagram": instagram, "tiktok": tiktok, "facebook": facebook}
+    for account_id, platform in accounts:
+        if platform not in clients:
+            continue
+        # One transaction each: a problem with one account never loses another's new token.
+        with session_scope() as db:
+            account = db.get(SocialAccount, account_id)
+            if account is None:
+                continue
             try:
-                if account.platform in ("youtube", "google_drive"):
-                    google.access_token(db, account)
-                elif account.platform == "instagram":
-                    instagram.access_token(db, account)
+                clients[platform].access_token(db, account)
                 refreshed += 1
             except PlatformError as exc:
                 failed += 1
-                log.warning("Token refresh failed for %s: %s", account.platform, exc)
+                log.warning("Token refresh failed for %s: %s", platform, exc)
+            except Exception:  # e.g. stored tokens that can't be read
+                failed += 1
+                log.exception("Token refresh failed for %s", platform)
+    if signed_in:
+        try:
+            zernio.keep_alive()
+            zernio.sync_accounts()  # an account the platform signed out shows "reconnect" before a post fails
+            refreshed += 1
+        except PlatformError as exc:
+            failed += 1
+            log.warning("Zernio could not be checked: %s", exc)
     return {"checked": refreshed, "failed": failed}
 
 

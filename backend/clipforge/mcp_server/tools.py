@@ -261,7 +261,7 @@ def accounts(arguments: dict, user_id) -> dict:
 
     with session_scope() as db:
         _user(db, user_id)
-        rows = db.execute(select(SocialAccount).order_by(SocialAccount.connected_at)).scalars().all()
+        rows = db.execute(select(SocialAccount).where(SocialAccount.platform != "zernio").order_by(SocialAccount.connected_at)).scalars().all()
         status = apps.status(db)
         connected = [{"account_id": str(a.id), "platform": a.platform, "name": a.display_name, "status": a.status,
                       "default": bool((a.meta or {}).get("default"))} for a in rows]

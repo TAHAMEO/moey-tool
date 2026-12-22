@@ -26,12 +26,25 @@ from ...config import get_settings
 from ...db.base import get_db
 from ...db.models import OAuthState, SocialAccount
 from ...jobs import queue
-from ...platforms import apps, drive, facebook, google, instagram, social, tiktok, youtube
+from ...platforms import (
+    apps,
+    drive,
+    facebook,
+    google,
+    google_file,
+    health,
+    instagram,
+    social,
+    tiktok,
+    youtube,
+    zernio,
+)
 from ...platforms.http import PlatformError
 from ...publishing import account_test, schedule
 from ...security.audit import audit
 from ...security.crypto import delete_secret, store_secret
 from ..deps import Principal, admin, client_ip, current_principal, viewer
+from . import connect_all
 
 router = APIRouter(prefix="/connections", tags=["connections"])
 log = logging.getLogger(__name__)
@@ -60,12 +73,15 @@ class MetaAppIn(BaseModel):
 
 
 def _account(a: SocialAccount) -> dict:
+    via = zernio.is_via(a)
     return {"id": str(a.id), "platform": a.platform, "display_name": a.display_name, "external_id": a.external_account_id,
             "status": a.status, "scopes": a.scopes, "connected_at": a.connected_at, "token_expires_at": a.token_expires_at,
-            "test_upload": account_test.UPLOAD_EXPLAINED.get(a.platform),
+            "test_upload": account_test.ZERNIO_EXPLAINED if via else account_test.UPLOAD_EXPLAINED.get(a.platform),
+            "via": zernio.PLATFORM if via else None, "sign_in_ends": health.sign_in_ends(a),
+            "ends_soon": health.ends_soon(a) is not None,
             "meta": {k: v for k, v in (a.meta or {}).items()
                      if k in ("username", "account_type", "channel_title", "email", "page_name",
-                              "default", "label", "avatar_url", "last_test")}}
+                              "default", "label", "avatar_url", "last_test", "note", "profile_url")}}
 
 
 @router.get("/relay-page")
@@ -87,11 +103,12 @@ def relay_page(_: Principal = Depends(viewer)):
 def list_connections(origin: str | None = None, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     settings = get_settings()
     # Pinterest was removed (0.7.72): an account connected before isn't shown or used.
-    accounts = db.execute(select(SocialAccount).where(SocialAccount.platform != "pinterest")
+    accounts = db.execute(select(SocialAccount).where(SocialAccount.platform.not_in(("pinterest", zernio.PLATFORM)))
                           .order_by(SocialAccount.connected_at)).scalars()
     return {
         "accounts": [_account(a) for a in accounts],
         "apps": {**apps.status(db, origin), "youtube_api_key": settings.youtube_api_key is not None},
+        "zernio": connect_all.summary(db),
         "youtube_quota_remaining": google.quota_remaining(db),
         "youtube_quota": google.quota_status(db, waiting_uploads=schedule.youtube_uploads_waiting(db)),
     }
@@ -102,6 +119,8 @@ def list_connections(origin: str | None = None, db: Session = Depends(get_db, sc
 def save_google_app(body: GoogleAppIn, request: Request, db: Session = Depends(get_db, scope="function"),
                     principal: Principal = Depends(admin)) -> dict:
     """Save the Google OAuth client in CLIPFORGE (encrypted); used right away, no restart."""
+    current = apps.google_app(db)
+    before = current.client_id if current else None
     try:
         app = apps.save_google(db, client_id=body.client_id, client_secret=body.client_secret, kind=body.kind)
     except ValueError as exc:
@@ -112,7 +131,47 @@ def save_google_app(body: GoogleAppIn, request: Request, db: Session = Depends(g
         raise HTTPException(422, {"code": "rejected", "message": detail})
     audit(db, "connection.app_saved", user_id=principal.id, target_type="oauth_app", target_id=None,
           details={"provider": "google", "kind": body.kind, "verified": verdict}, ip=client_ip(request))
+    _new_google_client(db, before, body.client_id.strip())
     return {"ok": True, "verified": verdict, "detail": detail}
+
+
+def _new_google_client(db: Session, before: str | None, client_id: str) -> None:
+    """Google renews a sign-in only for the client that made it: with another one, say "reconnect" now
+    instead of when the next post fails."""
+    if before and before != client_id:
+        for account in db.execute(select(SocialAccount).where(SocialAccount.platform.in_(("youtube", "google_drive")),
+                                                              SocialAccount.status == "connected", zernio.direct())).scalars():
+            account.status = "reauth_required"
+
+
+class GoogleFile(BaseModel):
+    #: What is in the file Google Cloud downloaded (chosen or dropped by the owner) …
+    text: str | None = Field(None, max_length=20_000)
+    #: … or the name of one CLIPFORGE found in Downloads, after the owner said yes.
+    found: str | None = Field(None, max_length=200)
+
+
+@router.get("/apps/google/found")
+def find_google_file(since: float = 0, _: Principal = Depends(admin)) -> dict:
+    """While the set-up window is open: did Google's file land in Downloads? Only its name is told; nothing
+    is used until the owner says so."""
+    return {"found": google_file.look(since) if get_settings().local_mode else None}
+
+
+@router.post("/apps/google/file")
+def save_google_file(body: GoogleFile, request: Request, db: Session = Depends(get_db, scope="function"),
+                     principal: Principal = Depends(admin)) -> dict:
+    """Google sign-in from the downloaded file: nothing to copy or paste."""
+    try:
+        text = body.text
+        if text is None:
+            if not get_settings().local_mode or not body.found:
+                raise ValueError("Choose the file Google downloaded.")
+            text = google_file.read(body.found)
+        client = apps.read_google_file(text)
+    except ValueError as exc:
+        raise HTTPException(422, {"code": "invalid", "message": str(exc)}) from exc
+    return save_google_app(GoogleAppIn(**client), request, db, principal)
 
 
 @router.put("/apps/instagram")
@@ -133,6 +192,8 @@ class SocialAppIn(BaseModel):
     relay_url: str | None = Field(None, max_length=500)
     #: Facebook Login for Business only: the configuration's ID (it replaces the list of permissions).
     config_id: str | None = Field(None, max_length=40)
+    #: TikTok only: the app has Login Kit for Desktop (it returns straight to this computer, no relay page).
+    desktop: bool = False
 
 
 Social = Literal["tiktok", "facebook"]
@@ -145,7 +206,7 @@ def save_social_app(provider: Social, body: SocialAppIn, request: Request, db: S
     """Save the TikTok or Facebook app once (encrypted); used right away."""
     try:
         app = apps.save_oauth_app(db, provider, client_id=body.client_id, client_secret=body.client_secret,
-                                  relay_url=body.relay_url, config_id=body.config_id)
+                                  relay_url=body.relay_url, config_id=body.config_id, desktop=body.desktop)
     except ValueError as exc:
         raise HTTPException(422, {"code": "invalid", "message": str(exc)}) from exc
     verdict, detail = None, f"Saved. {apps.SOCIAL_APPS[provider]['label']} checks it when you connect."
@@ -236,7 +297,12 @@ def google_callback(request: Request, state: str = "", code: str = "", error: st
                                           display_name=user.get("displayName", "Google Drive"), tokens=tokens,
                                           meta={"email": user.get("emailAddress")})
     except PlatformError as exc:
+        if exc.reason in ("accessNotConfigured", "SERVICE_DISABLED"):
+            return _done(base, error=API_OFF)
         return _done(base, error=str(exc))
+    except Exception as exc:  # noqa: BLE001 - the pop-up must say what went wrong
+        db.rollback()
+        return _done(base, error=_unexpected("Google", exc))
     audit(db, "connection.add", user_id=principal.id, target_type="social_account", target_id=account.id,
           details={"platform": account.platform}, ip=client_ip(request))
     return _done(base, connected=account.platform)
@@ -279,7 +345,9 @@ def instagram_callback(request: Request, state: str = "", code: str = "", error:
         account.display_name = profile.get("username", "")
         account.scopes = tokens.get("permissions") or instagram.SCOPES
         account.status = "connected"
-        account.meta = {"username": profile.get("username"), "account_type": str(profile.get("account_type")).upper()}
+        kept = {k: v for k, v in (account.meta or {}).items() if k in ("default", "label")}  # the owner's choices stay
+        account.meta = {**kept, "username": profile.get("username"),
+                        "account_type": str(profile.get("account_type")).upper()}
     except PlatformError as exc:
         return _done(base, error=str(exc))
     except Exception as exc:  # noqa: BLE001 - the pop-up must say what went wrong
@@ -288,6 +356,10 @@ def instagram_callback(request: Request, state: str = "", code: str = "", error:
     audit(db, "connection.add", user_id=principal.id, target_type="social_account", target_id=account.id,
           details={"platform": "instagram"}, ip=client_ip(request))
     return _done(base, connected="instagram")
+
+
+#: Shown with a button to Google's page that switches them on (``enable_url``).
+API_OFF = "The YouTube API is still switched off in your Google project. Switch it on, wait a minute, then connect again."
 
 
 class SocialStart(BaseModel):
@@ -398,7 +470,18 @@ def disconnect(account_id: uuid.UUID, request: Request, db: Session = Depends(ge
     account = db.get(SocialAccount, account_id)
     if account is None:
         raise HTTPException(404, {"code": "not_found", "message": "Connection not found."})
-    if account.platform in ("youtube", "google_drive") and account.secret_id:
+    warning = None
+    if account.platform == zernio.PLATFORM:
+        through = db.execute(select(SocialAccount).where(~zernio.direct())).scalars().all()
+        problems = [w for w in [zernio.disconnect(db, a) for a in through] if w]
+        warning = problems[0] if problems else None
+        for a in through:
+            db.delete(a)
+        zernio.revoke(db, account)
+    elif zernio.is_via(account):
+        warning = zernio.disconnect(db, account)
+        zernio.remember_leaving(db, zernio.remote_id(account))
+    elif account.platform in ("youtube", "google_drive") and account.secret_id:
         google.revoke(db, account)
     elif account.platform == "tiktok" and account.secret_id:
         tiktok.revoke(db, account)
@@ -408,4 +491,4 @@ def disconnect(account_id: uuid.UUID, request: Request, db: Session = Depends(ge
     delete_secret(db, secret_id)
     audit(db, "connection.remove", user_id=principal.id, target_type="social_account", target_id=account_id,
           details={"platform": account.platform}, ip=client_ip(request))
-    return {"ok": True}
+    return {"ok": True, "warning": warning}

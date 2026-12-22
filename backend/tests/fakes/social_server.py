@@ -8,6 +8,7 @@ documented response shapes. It is never reported as real platform integration.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -20,6 +21,7 @@ class FakeSocial:
     def __init__(self) -> None:
         self.requests: list[dict] = []
         self.tiktok_code = "tt-good-code"
+        self.tiktok_challenge = ""
         self.tiktok_privacy_options = ["SELF_ONLY", "FOLLOWER_OF_CREATOR", "PUBLIC_TO_EVERYONE"]
         self.tiktok_max_duration = 180
         self.tiktok_uploads: dict[str, dict] = {}
@@ -73,7 +75,7 @@ class FakeSocial:
                                              "error_description": "Client key or secret is incorrect."})
                         return True
                     if form.get("grant_type") == "authorization_code" and good and form.get("code") == server.tiktok_code \
-                            and form.get("redirect_uri", "").startswith("https://"):
+                            and server.tiktok_redirect_ok(form):
                         self._send(200, {"access_token": "tt-access", "refresh_token": "tt-refresh", "open_id": "tt-open-1",
                                          "expires_in": 86400, "refresh_expires_in": 31536000,
                                          "scope": "user.info.basic,video.publish,video.upload,video.list"})
@@ -278,6 +280,14 @@ class FakeSocial:
     @property
     def base(self) -> str:
         return f"http://127.0.0.1:{self.port}"
+
+    def tiktok_redirect_ok(self, form: dict) -> bool:
+        """Web apps: https:// only. Login Kit for Desktop: this computer, with the PKCE proof (hex SHA-256)."""
+        redirect = form.get("redirect_uri", "")
+        if redirect.startswith("https://"):
+            return True
+        proof = hashlib.sha256(form.get("code_verifier", "").encode()).hexdigest()
+        return redirect.startswith(("http://localhost:", "http://127.0.0.1:")) and proof == self.tiktok_challenge
 
     def __enter__(self) -> Self:
         self.thread.start()

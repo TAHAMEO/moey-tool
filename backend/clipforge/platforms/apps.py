@@ -195,6 +195,31 @@ def save_google(db: Session, *, client_id: str, client_secret: str, kind: str) -
     return GoogleApp(client_id, client_secret, kind, "saved")
 
 
+def read_google_file(text: str) -> dict:
+    """The client in the file Google Cloud downloads ("client_secret_….json"): ``installed`` is a Desktop app
+    (what Personal mode makes), ``web`` a Web application."""
+    try:
+        body = json.loads(text)
+    except ValueError as exc:
+        raise ValueError("That isn't the file from Google (it isn't JSON). Press “Download JSON” there again.") from exc
+    for name, kind in (("installed", "desktop"), ("web", "web")):
+        client = body.get(name) if isinstance(body, dict) else None
+        if isinstance(client, dict) and client.get("client_id") and client.get("client_secret"):
+            if not GOOGLE_ID_RE.match(str(client["client_id"])):
+                break
+            return {"client_id": str(client["client_id"]), "client_secret": str(client["client_secret"]), "kind": kind}
+    raise ValueError("That file has no Google sign-in client in it. It is named client_secret_….json.")
+
+
+def google_enable_url(client_id: str | None) -> str | None:
+    """Google's page that switches on the APIs CLIPFORGE uses, in the client's own project."""
+    number = (client_id or "").split("-")[0]
+    if not number.isdigit():
+        return None
+    return ("https://console.cloud.google.com/flows/enableapi?apiid=youtube.googleapis.com,youtubeanalytics.googleapis.com"
+            f"&project={number}")
+
+
 def save_meta(db: Session, *, app_id: str, app_secret: str, relay_url: str | None) -> MetaApp:
     app_id, app_secret = app_id.strip(), app_secret.strip()
     if not META_ID_RE.match(app_id):
@@ -271,6 +296,7 @@ def status(db: Session, origin: str | None = None) -> dict:
         "google": {"configured": google is not None, "source": google.source if google else None,
                    "kind": google.kind if google else None, "client_id": google.client_id if google else None,
                    "redirect_uri": g_redirect, "problem": g_problem if google else None,
+                   "enable_url": google_enable_url(google.client_id) if google else None,
                    # what to register when setting up a Web client for this address
                    "web_redirect_uri": public_origin() + GOOGLE_CALLBACK},
         "instagram": {"configured": meta is not None, "source": meta.source if meta else None,
@@ -298,6 +324,9 @@ class OAuthApp:
     source: str  # saved | built_in | env
     #: Facebook Login for Business: the configuration that names the permissions (sent instead of scope).
     config_id: str | None = None
+    #: TikTok only (0.8.1): the app has Login Kit for Desktop, so TikTok returns straight to this computer
+    #: (``http://localhost:*/…``) and no relay page is needed. Apps saved before keep the relay.
+    desktop: bool = False
 
 
 CONFIG_ID_RE = re.compile(r"^[0-9]{6,25}$")
@@ -322,11 +351,12 @@ def oauth_app(db: Session | None, provider: str) -> OAuthApp | None:
     purpose = f"oauth-app:{provider}"
     if db is not None and (saved := _saved(db, purpose)):
         return OAuthApp(provider, saved["client_id"], saved["client_secret"], saved.get("relay_url") or shared_relay(), "saved",
-                        saved.get("config_id"))
+                        saved.get("config_id"), provider == "tiktok" and bool(saved.get("desktop")))
     built = _built_in().get(provider) or {}
     if built.get("client_id") and built.get("client_secret"):
         return OAuthApp(provider, str(built["client_id"]), built["client_secret"],
-                        built.get("relay_url") or shared_relay(), "built_in", built.get("config_id"))
+                        built.get("relay_url") or shared_relay(), "built_in", built.get("config_id"),
+                        provider == "tiktok" and bool(built.get("desktop")))
     settings = get_settings()
     id_name, secret_name = SOCIAL_APPS[provider]["env"]
     client_id, secret = getattr(settings, id_name), getattr(settings, secret_name)
@@ -336,7 +366,7 @@ def oauth_app(db: Session | None, provider: str) -> OAuthApp | None:
 
 
 def save_oauth_app(db: Session, provider: str, *, client_id: str, client_secret: str,
-                   relay_url: str | None, config_id: str | None = None) -> OAuthApp:
+                   relay_url: str | None, config_id: str | None = None, desktop: bool = False) -> OAuthApp:
     spec = SOCIAL_APPS[provider]
     client_id, client_secret = client_id.strip(), client_secret.strip()
     config_id = (config_id or "").strip() or None
@@ -349,8 +379,9 @@ def save_oauth_app(db: Session, provider: str, *, client_id: str, client_secret:
     relay = validate_relay_url(relay_url)
     forget_oauth_app(db, provider)
     store_secret(db, f"oauth-app:{provider}", {"client_id": client_id, "client_secret": client_secret,
-                                               "relay_url": relay, "config_id": config_id}, hint=client_id[:12])
-    return OAuthApp(provider, client_id, client_secret, relay, "saved", config_id)
+                                               "relay_url": relay, "config_id": config_id,
+                                               "desktop": desktop and provider == "tiktok"}, hint=client_id[:12])
+    return OAuthApp(provider, client_id, client_secret, relay, "saved", config_id, desktop and provider == "tiktok")
 
 
 def forget_oauth_app(db: Session, provider: str) -> None:
@@ -364,6 +395,8 @@ def oauth_redirect(app: OAuthApp | None, origin: str | None) -> tuple[str | None
     forwards to CLIPFORGE on this computer."""
     if app is None:
         return None, None, None
+    if app.desktop and (local := loopback_origin(origin)):
+        return local + callback_path(app.provider), None, None
     if app.relay_url:
         local = loopback_origin(origin)
         if local is None:
@@ -389,5 +422,8 @@ def social_status(db: Session, origin: str | None = None) -> dict:
                          "direct_redirect_uri": public_origin() + callback_path(provider),
                          "https": public_origin().startswith("https://"), "shared_relay_url": shared_relay(),
                          "console": spec["console"], "config_id": app.config_id if app else None,
+                         "desktop": bool(app and app.desktop),
+                         # what to register for Login Kit for Desktop (any port of this computer)
+                         "desktop_redirect_uri": f"http://localhost:*{callback_path(provider)}" if provider == "tiktok" else None,
                          "label": spec["label"], "id_name": spec["id_name"]}
     return out

@@ -38,6 +38,7 @@ from ..db.models import (
 )
 from ..ingestion.urls import display_name
 from ..jobs import queue
+from ..platforms import health, zernio
 
 ACCOUNTS = "/settings#connections"
 #: Render states that mean a Short was made (it may have been re-made or cleaned up since).
@@ -349,11 +350,26 @@ def _needs_you(db: Session, now: datetime) -> list[dict[str, Any]]:
         items.append({"kind": "worker", "title": "CLIPFORGE's worker is not running", "detail": detail, "action": None})
     for account in db.execute(select(SocialAccount).where(SocialAccount.status == "reauth_required")
                               .order_by(SocialAccount.connected_at)).scalars():
+        if account.platform == zernio.PLATFORM:
+            items.append({"kind": "reconnect", "title": "Sign in to Zernio again",
+                          "detail": "Its sign-in ran out, so nothing is posted to the accounts connected through it until "
+                                    "you sign in again (one click).", "action": {"label": "Sign in", "href": ACCOUNTS}})
+            continue
         name = f" ({account.display_name})" if account.display_name and account.display_name != account.platform else ""
         items.append({"kind": "reconnect", "title": f"Reconnect {display_name(account.platform)}{name}",
                       "detail": "The platform stopped accepting CLIPFORGE's sign-in, so nothing is posted to this "
                                 "account until you reconnect it.",
                       "action": {"label": "Reconnect", "href": ACCOUNTS}})
+    for account in db.execute(select(SocialAccount).where(SocialAccount.status == "connected",
+                                                          SocialAccount.platform != "pinterest")
+                              .order_by(SocialAccount.connected_at)).scalars():
+        ends = health.ends_soon(account, now)
+        if ends is not None:
+            days = max(0, (ends - now).days)
+            when = "in less than a day" if days == 0 else f"in {_plural(days, 'day')}"
+            items.append({"kind": "reconnect_soon", "title": f"{display_name(account.platform)} signs out {when}",
+                          "detail": f"Reconnect {account.display_name or 'the account'} now (one click) and no post is missed.",
+                          "action": {"label": "Reconnect", "href": ACCOUNTS}})
     missed = db.execute(select(func.count()).select_from(OutputPackage).where(OutputPackage.status == "missed")).scalar_one()
     if missed:
         items.append({"kind": "missed", "title": f"{_plural(missed, 'post')} missed {'its' if missed == 1 else 'their'} time",

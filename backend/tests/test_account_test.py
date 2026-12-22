@@ -64,12 +64,8 @@ def test_youtube_quick_check_uploads_nothing(platforms):
 def test_youtube_test_upload_is_refused_when_the_quota_is_low(platforms):
     account_id = connect("youtube", "UC_OWNER")
     with session_scope() as db:
-        for _ in range(5):
-            google.record_quota(db, "videos.insert")  # 8,000 of 10,000 used
-        google.record_quota(db, "captions.download")
-        google.record_quota(db, "search.list")
-        for _ in range(4):
-            google.record_quota(db, "captions.update")  # 9,800 + 1,800 > 10,000 - test cost
+        for _ in range(100):
+            google.record_quota(db, "videos.insert")  # today's 100 uploads
     result = account_test.run(account_id, "upload")
     assert not result["ok"] and result["steps"][-1]["label"] == "YouTube quota"
     assert "Quick check" in result["summary"]

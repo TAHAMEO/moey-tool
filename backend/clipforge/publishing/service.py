@@ -42,7 +42,7 @@ from ..db.models import (
     SocialAccount,
 )
 from ..ingestion.urls import display_name
-from ..platforms import google, instagram, youtube
+from ..platforms import google, instagram, youtube, zernio
 from ..platforms.http import PlatformError, sign_in_refused
 from ..services import app_settings, control
 from ..storage import get_storage, sha256_file
@@ -172,8 +172,8 @@ def prepare(package_id: uuid.UUID) -> Prepared:
                                    code="daily_limit", reschedule_at=schedule.next_local_midnight(db))
         # A forced post tries as long as the upload itself fits; the other steps resume after the reset.
         margin = 0 if package.force else 500
-        if package.platform == "youtube" and not uploaded \
-                and google.quota_remaining(db) < google.QUOTA_COST["videos.insert"] + margin:
+        if package.platform == "youtube" and not uploaded and not zernio.is_via(account) \
+                and not google.can_upload(db, margin=margin):
             raise PublishError("YouTube API quota for today is nearly used up; it uploads after the quota resets.",
                                code="quota", reschedule_at=google.next_quota_reset())
         if publication is None:
@@ -187,7 +187,8 @@ def prepare(package_id: uuid.UUID) -> Prepared:
         if publication.status in ("failed", "cancelled") and publication.external_id:
             publication.status = "processing"  # the video exists already: carry on from there
         return Prepared(package.id, package.platform, account.id, path, asset.sha256, publication.id, duplicate=False,
-                        publish_at=when, youtube_scheduler=schedule.uses_youtube_scheduler(package, when, now))
+                        publish_at=when, youtube_scheduler=not zernio.is_via(account)
+                        and schedule.uses_youtube_scheduler(package, when, now))
 
 
 def _package_language(db, package, configured: str) -> str:
@@ -625,9 +626,13 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
             return {"platform": prep.platform, "duplicate": True, "status": publication.status,
                     "url": publication.external_url, "external_id": publication.external_id}
     prep.video_path = platform_video(prep.video_path, prep.package_id)
-    from . import social_publish
+    from . import social_publish, zernio_publish
 
+    with session_scope() as db:
+        through_zernio = zernio.is_via(db.get(SocialAccount, prep.account_id))
     try:
+        if through_zernio:
+            return zernio_publish.publish(prep, cancelled=cancelled)
         if prep.platform == "youtube":
             return publish_youtube(prep, on_progress=on_progress, cancelled=cancelled)
         if prep.platform in social_publish.PUBLISHERS:
@@ -637,6 +642,11 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
         return publish_instagram(prep, cancelled=cancelled)
     except PlatformError as exc:
         _update(prep.publication_id, last_error=str(exc)[:1000])
+        if exc.reason == "zernio_reauth":
+            raise PublishError(str(exc), code="reauth") from exc
+        if through_zernio and exc.reason == "quota":
+            raise PublishError(f"{prep.platform.title()} is limiting posts right now; it goes out later.", code="quota",
+                               reschedule_at=utcnow() + timedelta(hours=1)) from exc
         if exc.reason in ("quotaExceeded", "dailyLimitExceeded"):
             with session_scope() as db:
                 google.mark_quota_exhausted(db)  # YouTube's count wins: nothing more is tried today

@@ -542,13 +542,15 @@ def cmd_run(layout: Layout, *, idle_exit: float | None = None) -> int:
 
 
 def _keep_share(layout: Layout, share: Part) -> None:
-    """The door for other PCs at home (clipforge/share.py) runs only while the owner has it switched on."""
+    """The door for other PCs at home (clipforge/share.py) runs only while the owner has it switched on, or
+    a QR code for posting from a phone is still valid (the door then opens that one page and nothing else)."""
     from . import share as sharing
 
-    wanted = bool(sharing.load(layout.data).get("enabled"))
+    shared = bool(sharing.load(layout.data).get("enabled"))
+    wanted = sharing.phone_links_open(layout.data) or shared
     if wanted and not share.running() and share.may_restart():
         share.start()
-        _log(layout, "other PCs on this network may connect (with the code)")
+        _log(layout, "other PCs on this network may connect (with the code)" if shared else "a phone may open one video")
     elif not wanted and share.running():
         share.stop()
         _log(layout, "other PCs may no longer connect")

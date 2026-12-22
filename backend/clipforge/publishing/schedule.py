@@ -31,7 +31,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from ..db.base import session_scope, utcnow
 from ..db.models import Clip, Job, OutputPackage, Project, Publication, SocialAccount
@@ -81,7 +81,19 @@ def normalise(when: datetime, *, now: datetime | None = None) -> datetime:
 def uses_youtube_scheduler(package: OutputPackage, when: datetime | None, now: datetime | None = None) -> bool:
     now = now or utcnow()
     return (package.platform == "youtube" and (package.privacy or "private") == "public" and when is not None
-            and when - now >= NATIVE_MIN_LEAD)
+            and when - now >= NATIVE_MIN_LEAD and not posts_through_zernio(package))
+
+
+def posts_through_zernio(package: OutputPackage) -> bool:
+    """Its account is connected through Zernio: CLIPFORGE sends it at its minute (YouTube's own scheduler
+    needs a direct connection). A video that already waits on YouTube stays with YouTube."""
+    from ..platforms import zernio
+    from .service import account_for
+
+    db = object_session(package)
+    if db is None or not zernio.is_via(account_for(db, package)):
+        return False
+    return remote_publication(db, package.id) is None
 
 
 def start_at(package: OutputPackage, now: datetime | None = None) -> datetime:

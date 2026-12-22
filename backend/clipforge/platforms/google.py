@@ -146,7 +146,14 @@ def save_account(db: Session, *, platform: str, external_id: str, display_name: 
     account.display_name = display_name
     account.scopes = scopes
     account.status = "connected"
-    account.meta = meta
+    # The owner's own choices (default account, label) stay when an account is connected again. An app in
+    # Google's "testing" state gets a sign-in that ends after 7 days: Google says so, and CLIPFORGE warns.
+    ends = tokens.get("refresh_token_expires_in")
+    merged = {**(account.meta or {}), **meta,
+              "sign_in_ends": (utcnow() + timedelta(seconds=int(ends))).isoformat() if ends else None}
+    if isinstance(merged.get("last_test"), dict) and not merged["last_test"].get("ok"):
+        merged.pop("last_test")  # a failed test from before is out of date
+    account.meta = merged
     account.token_expires_at = utcnow() + timedelta(seconds=int(tokens.get("expires_in", 3600)))
     db.flush()
     return account
@@ -196,15 +203,19 @@ def revoke(db: Session, account: SocialAccount) -> None:
         log.warning("Token revocation at Google failed (tokens are deleted locally anyway): %s", exc)
 
 
-# YouTube quota resets at midnight Pacific Time.
-QUOTA_COST = {"videos.list": 1, "channels.list": 1, "videos.insert": 1600, "videos.update": 50, "videos.delete": 50,
+# YouTube quota resets at midnight Pacific Time. Since June 1, 2026 uploads and searches are counted on their own
+# (https://developers.google.com/youtube/v3/determine_quota_cost): 100 calls a day each, nothing from the 10,000
+# units everything else shares.
+OWN_LIMITS = {"videos.insert": 100, "search.list": 100}
+QUOTA_COST = {"videos.list": 1, "channels.list": 1, "videos.update": 50, "videos.delete": 50,
               "captions.insert": 400,
               "captions.list": 50,
               "captions.download": 200, "captions.update": 450, "thumbnails.set": 50, "playlistItems.insert": 50,
-              "search.list": 100, "playlistItems.list": 1}
+              "playlistItems.list": 1}
 DAILY_QUOTA = 10_000
-#: One Short on YouTube: the upload, its caption track, the thumbnail, a playlist entry and a few checks.
-UPLOAD_COST = (QUOTA_COST["videos.insert"] + QUOTA_COST["captions.insert"] + QUOTA_COST["thumbnails.set"]
+#: One Short on YouTube, besides the upload itself: its caption track, the thumbnail, a playlist entry and a few
+#: checks.
+UPLOAD_COST = (QUOTA_COST["captions.insert"] + QUOTA_COST["thumbnails.set"]
                + QUOTA_COST["playlistItems.insert"] + 4 * QUOTA_COST["videos.list"])
 
 
@@ -231,10 +242,12 @@ def daily_quota(db: Session) -> int:
 
 def record_quota(db: Session, operation: str) -> int:
     row = _quota_row(db, create=True)
-    cost = QUOTA_COST.get(operation, 1)
+    own = operation in OWN_LIMITS
+    cost = 0 if own else QUOTA_COST.get(operation, 1)
+    name = f"calls:{operation}" if own else operation  # a new name: older versions wrote units under the plain one
     row.units = (row.units or 0) + cost
     row.calls = (row.calls or 0) + 1
-    row.operations = {**(row.operations or {}), operation: int((row.operations or {}).get(operation, 0)) + cost}
+    row.operations = {**(row.operations or {}), name: int((row.operations or {}).get(name, 0)) + (1 if own else cost)}
     db.flush()
     return row.units
 
@@ -260,13 +273,38 @@ def quota_remaining(db: Session) -> int:
     return daily_quota(db) - (row.units if row else 0)
 
 
+def calls_limit(db: Session, operation: str) -> int:
+    from ..services import app_settings
+
+    if operation == "videos.insert":
+        return int(app_settings.get_section(db, "publishing").youtube_daily_uploads)
+    return OWN_LIMITS[operation]
+
+
+def calls_left(db: Session, operation: str) -> int:
+    """How many uploads (``videos.insert``) or searches (``search.list``) are left today."""
+    row = _quota_row(db)
+    if row is not None and row.exhausted:
+        return 0
+    used = int(((row.operations or {}) if row else {}).get(f"calls:{operation}", 0))
+    return max(0, calls_limit(db, operation) - used)
+
+
+def can_upload(db: Session, *, margin: int = 0) -> bool:
+    """An upload is left today, and ``margin`` units for the steps after it."""
+    row = _quota_row(db)
+    return not (row is not None and row.exhausted) and calls_left(db, "videos.insert") >= 1 and quota_remaining(db) >= margin
+
+
 def quota_status(db: Session, *, waiting_uploads: int = 0) -> dict:
     """Today's YouTube quota for the dashboard: used, left, what used it, Shorts that still fit, and a
     warning when the Shorts waiting to go out today don't fit."""
     row = _quota_row(db)
     limit = daily_quota(db)
     remaining = quota_remaining(db)
-    uploads_left = max(0, remaining // UPLOAD_COST)
+    bucket = calls_left(db, "videos.insert")
+    uploads_left = max(0, min(bucket, remaining // UPLOAD_COST))
+    operations = (row.operations or {}) if row else {}
     if row is not None and row.exhausted:
         warning = "YouTube says today's quota is used up. Uploads wait for the reset and then go out by themselves."
     elif uploads_left == 0:
@@ -282,5 +320,8 @@ def quota_status(db: Session, *, waiting_uploads: int = 0) -> dict:
             "remaining": remaining, "upload_cost": UPLOAD_COST, "uploads_left": uploads_left,
             "waiting_uploads": waiting_uploads, "exhausted": bool(row is not None and row.exhausted),
             "resets_at": next_quota_reset().isoformat(),
-            "by_operation": dict(sorted(((row.operations or {}) if row else {}).items(), key=lambda kv: -kv[1])),
+            "uploads": {"used": int(operations.get("calls:videos.insert", 0)), "limit": calls_limit(db, "videos.insert")},
+            "searches": {"used": int(operations.get("calls:search.list", 0)), "limit": OWN_LIMITS["search.list"]},
+            "by_operation": dict(sorted(((k, v) for k, v in operations.items() if not k.startswith("calls:")),
+                                        key=lambda kv: -kv[1])),
             "warning": warning}
