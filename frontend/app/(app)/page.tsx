@@ -1,7 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowUp, Film, Link2, MessageSquarePlus, Paperclip, PlayCircle, Radio, Scissors, Sparkles, Wand2, X } from "lucide-react";
+import { ArrowUp, Film, LayoutTemplate, Link2, MessageSquarePlus, Paperclip, PlayCircle, Radio, Scissors, Sparkles, Wand2, X } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark } from "@/components/brand";
 import { GuideCard, useGuide } from "@/components/GettingStarted";
@@ -10,7 +11,8 @@ import { browserZone } from "@/components/schedule";
 import { useToast } from "@/components/toast";
 import { Button, ErrorState, ProgressBar, Spinner } from "@/components/ui";
 import { api, formatBytes, platformName, timeAgo, uploadMedia } from "@/lib/api";
-import type { Conversation, Guide, Message } from "@/lib/types";
+import { useResource } from "@/lib/hooks";
+import type { Conversation, Guide, Message, TemplateCatalog } from "@/lib/types";
 
 // Extensions too: Windows doesn't map every video type (.mkv, for one) to video/*, so the picker would hide them.
 const MEDIA_ACCEPT = "video/*,audio/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.mp3,.m4a,.wav,.aac,.flac,.ogg";
@@ -47,6 +49,8 @@ export default function BrainChatPage() {
   const [sending, setSending] = useState(false);
   const [upload, setUpload] = useState<{ name: string; size: number; progress: number; assetId?: string } | null>(null);
   const uploadAbort = useRef<AbortController | null>(null);
+  const { data: templates } = useResource<TemplateCatalog>("/settings/templates");
+  const [template, setTemplate] = useState(""); // for the next message; "" = as in Settings
   const [showList, setShowList] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -103,6 +107,21 @@ export default function BrainChatPage() {
     else bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, sending]);
 
+  // A card that grows (the time bar appears once the plan is known) stays in view, unless the owner scrolled up.
+  useEffect(() => {
+    const box = scrollRef.current, content = box?.firstElementChild;
+    if (!box || !content || !messages.length) return;
+    let last = content.scrollHeight;
+    const observer = new ResizeObserver(() => {
+      const grown = content.scrollHeight - last;
+      last = content.scrollHeight;
+      const below = box.scrollHeight - box.scrollTop - box.clientHeight;
+      if (grown > 0 && below - grown < 120) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [messages.length]);
+
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
@@ -134,7 +153,7 @@ export default function BrainChatPage() {
     try {
       const conversationId = await ensureConversation();
       const reply = await api<Message>(`/chat/conversations/${conversationId}/messages`,
-        { body: { text: content, attachments, timezone: browserZone() } });
+        { body: { text: content, attachments, timezone: browserZone(), template: template || null } });
       setMessages((m) => [...m, reply]);
       loadConversations().catch(() => undefined);
     } catch (err) {
@@ -309,6 +328,19 @@ export default function BrainChatPage() {
                 disabled={(!text.trim() && !upload?.assetId) || sending || Boolean(upload && !upload.assetId)}>
                 <ArrowUp className="size-4" />
               </Button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
+              <label className="flex items-center gap-1.5 text-[12px] text-muted">
+                <LayoutTemplate className="size-3.5" aria-hidden /> Template
+                <select value={template} onChange={(e) => setTemplate(e.target.value)}
+                  className="max-w-52 cursor-pointer rounded-md bg-transparent py-0.5 pr-1 font-medium text-text focus:outline-2 focus:outline-primary">
+                  <option value="">{templates?.current ? "As chosen in Templates" : "None"}</option>
+                  <option value="auto">Auto</option>
+                  {(templates?.templates ?? []).map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+                  {templates?.current && <option value="none">No template</option>}
+                </select>
+              </label>
+              <Link href="/templates" className="text-[12px] text-primary hover:underline">See them all</Link>
             </div>
             <p className="mt-2 text-center text-[11px] text-faint">Links are processed only through access you're authorized to use. Uploads are optional.</p>
           </div>

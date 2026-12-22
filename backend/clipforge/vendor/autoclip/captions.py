@@ -799,7 +799,9 @@ def _per_word_events(
     the emphasised word changes between them.
     """
     accent_tag = f"\\c{ass_colour_override(style.accent or style.primary)}"
-    scale = style.scale_percent
+    # 0.8.0: on a solid block only the colour changes: a bigger word also made its part of the block
+    # taller, so the block had a bump that travelled along with the voice.
+    scale = 100 if style.boxed else style.scale_percent
     events: list[pysubs2.SSAEvent] = []
 
     for active, word in enumerate(group.words):

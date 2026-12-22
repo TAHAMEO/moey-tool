@@ -8,6 +8,7 @@ import { Button, Card } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import type { Clip } from "@/lib/types";
+import { FindMoment } from "./FindMoment";
 
 const COLOURS = ["#7C5CFF", "#22C55E", "#F59E0B", "#EF4444", "#06B6D4", "#EC4899", "#84CC16", "#F97316"];
 type Word = [number, number, string];
@@ -246,6 +247,7 @@ export function Timeline({ projectId, video, duration, clips, onChanged, editabl
             {mark && <Button size="sm" variant="ghost" icon={<Play className="size-3.5" />} onClick={() => playStretch(mark[0], mark[1])}>Play the mark</Button>}
           </div>
         )}
+        {editable && words.length > 0 && <div className="border-t border-border pt-4"><FindMoment projectId={projectId} onPlay={playStretch} onChanged={onChanged} /></div>}
       </div>
     </Card>
   );

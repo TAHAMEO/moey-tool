@@ -148,7 +148,7 @@ BUILTIN: tuple[Template, ...] = (
        "Stories, opinions, Reddit-style clips", {"caption_style": "word_pop", "font": "luckiest", "highlight_color": _YELLOW,
        "keyword_color": _RED, "motion": "off", "sfx": "soft"}, layout="stack", length="45"),
     _t("comic_react", "Comic reaction", "entertainment", "Comic lettering, bounces and full sound effects.",
-       "Funny moments and reactions", {"caption_style": "bounce", "font": "bangers", "highlight_color": _YELLOW, "keyword_color": _RED,
+       "Funny moments and reactions", {"caption_style": "bounce", "font": "bangers", "size": "large", "highlight_color": _YELLOW, "keyword_color": _RED,
        "motion": "strong", "pacing": True, "sfx": "full", "transition": "flash", "look": "vivid"}, length="20"),
     _t("neon_gamer", "Neon gamer", "entertainment", "Glowing words on deep colours.",
        "Gaming, tech and music", {"caption_style": "glow_word", "font": "russo", "highlight_color": "#22D3EE", "keyword_color": "#F472B6",

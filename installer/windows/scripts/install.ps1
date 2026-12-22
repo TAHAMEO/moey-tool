@@ -237,8 +237,8 @@ function Step-Check {
 function Step-Preflight {
   Say "Checking this PC"
   $os = [Environment]::OSVersion.Version
-  if ($os.Major -lt 10 -or $os.Build -lt 17763) {
-    Stop-Install "CLIPFORGE needs Windows 10 (version 1809 or later) or Windows 11. This PC has build $($os.Build). Install the Windows updates, then run setup again."
+  if ($os.Major -lt 10 -or $os.Build -lt 14393) {
+    Stop-Install "CLIPFORGE needs Windows 10 (version 1607 or later) or Windows 11. This PC has build $($os.Build). Install the Windows updates, then run setup again."
   }
   if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64" -and $env:PROCESSOR_ARCHITEW6432 -ne "AMD64") {
     Stop-Install "CLIPFORGE needs a 64-bit Intel or AMD processor (ARM-based PCs are not supported)."

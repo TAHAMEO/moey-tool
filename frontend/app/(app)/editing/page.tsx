@@ -1,9 +1,9 @@
 "use client";
 
-import clsx from "clsx";
-import { useEffect, useState } from "react";
+import Link from "next/link";
 import { HardwareNote, HooksSection } from "@/components/settings/ClipsSection";
 import { EditorialSection } from "@/components/settings/EditorialSection";
+import { SectionTabs, useSectionTab, type SettingsTab } from "@/components/settings/SectionTabs";
 import { useSettingsSaver } from "@/components/settings/shared";
 import { AnimationsSection, BackgroundSection, ColorSection, SoundSection, CaptionsSection, CutsSection, FontMotionSection, PictureSoundSection, StyleSection } from "@/components/settings/VideoEditing";
 import { VisualSection } from "@/components/settings/VisualSection";
@@ -12,31 +12,21 @@ import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AllSettings } from "@/lib/types";
 
-/** 0.7.20: Video editing, its own page (above Schedule): how every Short is cut, captioned and styled. */
-const SECTIONS = [
-  { id: "style", label: "Editing style" }, { id: "captions", label: "Font style" }, { id: "motion", label: "Font motion" },
-  { id: "background", label: "Camera and background" }, { id: "color", label: "Colour" }, { id: "animations", label: "Animations" }, { id: "sound", label: "Sound" }, { id: "picture", label: "Icons, transitions" },
-  { id: "clips", label: "Clips and cuts" }, { id: "hooks", label: "Hooks and growth" },
-  { id: "editorial", label: "What to clip" }, { id: "visual", label: "Split-screen and B-roll" },
+/** Video editing: how every Short is cut, captioned and styled. 0.8.0: five tabs instead of twelve sections in one page. */
+const TABS: SettingsTab[] = [
+  { value: "look", label: "Style and captions", sections: ["style", "captions", "motion"] },
+  { value: "scene", label: "Picture", sections: ["background", "color", "visual"] },
+  { value: "effects", label: "Animations and sound", sections: ["animations", "sound", "picture"] },
+  { value: "cuts", label: "Clips and cuts", sections: ["clips", "editorial"] },
+  { value: "growth", label: "Hooks and growth", sections: ["hooks"] },
 ];
 
 export default function EditingPage() {
   const { can } = useAuth();
   const { data: settings, error, reload } = useResource<AllSettings>("/settings");
   const save = useSettingsSaver(reload);
-  const [active, setActive] = useState("style");
+  const [tab, setTab] = useSectionTab(TABS, Boolean(settings));
   const editable = can("admin");
-
-  useEffect(() => {
-    if (!settings) return;
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-      if (visible[0]) setActive(visible[0].target.id);
-    }, { rootMargin: "-20% 0px -70% 0px" });
-    SECTIONS.forEach((s) => { const el = document.getElementById(s.id); if (el) observer.observe(el); });
-    if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
-    return () => observer.disconnect();
-  }, [settings]);
 
   if (!settings && error) {
     return (
@@ -54,30 +44,21 @@ export default function EditingPage() {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <PageHeader title="Video editing"
         description={editable ? "How every Short is cut, captioned, styled and moved. Changes save automatically." : "You can view these; an admin can change them."} />
-      <div className="lg:grid lg:grid-cols-[190px_1fr] lg:gap-10">
-        <nav aria-label="Video editing sections" className="sticky top-14 z-10 -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-border bg-bg/85 px-4 py-2 backdrop-blur-lg sm:-mx-6 sm:px-6 lg:top-8 lg:mx-0 lg:mb-0 lg:block lg:self-start lg:space-y-0.5 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
-          {SECTIONS.map((s) => (
-            <a key={s.id} href={`#${s.id}`} onClick={() => setActive(s.id)}
-              className={clsx("block whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
-                active === s.id ? "bg-primary-soft text-primary" : "text-muted hover:bg-surface-2 hover:text-text")}>
-              {s.label}
-            </a>
-          ))}
-        </nav>
-        <div className="min-w-0 space-y-10">
-          <StyleSection {...props} />
-          <CaptionsSection {...props} />
-          <FontMotionSection {...props} />
-          <BackgroundSection {...props} />
-          <ColorSection {...props} />
-          <AnimationsSection {...props} />
-          <SoundSection {...props} />
-          <PictureSoundSection {...props} hardwareNote={<HardwareNote on={settings.clips.use_gpu ?? true} />} />
-          <CutsSection {...props} />
-          <HooksSection {...props} />
-          <EditorialSection {...props} />
-          <VisualSection {...props} />
-        </div>
+      <Link href="/templates" className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-[13px] transition-colors hover:border-primary/40">
+        <span className="text-muted">{settings.clips.template
+          ? <>A <span className="font-medium text-text">template</span> is on: it decides the look; these settings fill in the rest.</>
+          : <>In a hurry? A <span className="font-medium text-text">template</span> sets all of this in one click.</>}</span>
+        <span className="shrink-0 font-medium text-primary">Open Templates</span>
+      </Link>
+      <SectionTabs tabs={TABS} value={tab} onChange={setTab} />
+      <div className="space-y-10">
+        {tab === "look" && <><StyleSection {...props} /><CaptionsSection {...props} /><FontMotionSection {...props} /></>}
+        {tab === "scene" && <><BackgroundSection {...props} /><ColorSection {...props} /><VisualSection {...props} /></>}
+        {tab === "effects" && (
+          <><AnimationsSection {...props} /><SoundSection {...props} /><PictureSoundSection {...props} hardwareNote={<HardwareNote on={settings.clips.use_gpu ?? true} />} /></>
+        )}
+        {tab === "cuts" && <><CutsSection {...props} /><EditorialSection {...props} /></>}
+        {tab === "growth" && <HooksSection {...props} />}
       </div>
     </div>
   );

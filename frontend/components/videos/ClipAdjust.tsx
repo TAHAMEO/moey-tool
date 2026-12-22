@@ -6,7 +6,7 @@ import { useToast } from "@/components/toast";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
-import type { Clip, ClipAdjust, StyleCatalog } from "@/lib/types";
+import type { Clip, ClipAdjust, StyleCatalog, TemplateCatalog } from "@/lib/types";
 
 const ONOFF = [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" }, { value: "on", label: "On" }, { value: "off", label: "Off" }];
 
@@ -14,6 +14,7 @@ const ONOFF = [{ value: "", label: "As the project" }, { value: "auto", label: "
 export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => void }) {
   const toast = useToast();
   const { data: catalog } = useResource<StyleCatalog>("/settings/styles");
+  const { data: templates } = useResource<TemplateCatalog>("/settings/templates");
   const [start, setStart] = useState(clip.start_s.toFixed(1));
   const [end, setEnd] = useState(clip.end_s.toFixed(1));
   const [adj, setAdj] = useState<ClipAdjust>(clip.adjust ?? {});
@@ -29,11 +30,13 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
     setBusy(true);
     try {
       const adjust = Object.fromEntries(Object.entries({
-        edit_style: null, camera_moves: null, focus_blur: null, text_behind: null, animations: null, keyword_icons: null,
+        edit_style: null, template: null, camera_moves: null, focus_blur: null, text_behind: null, animations: null, keyword_icons: null,
         explainer_cards: null, sound_effects: null, transitions: null, bottom_blur: null, bottom_fade: null, focus_look: null,
         color_look: null, ...adj,
       }).map(([k, v]) => [k, v ?? null]));
-      await api(`/clips/${clip.id}`, { method: "PATCH", body: { start_s: Number(start), end_s: Number(end), adjust } });
+      // the bounds only when they were changed: sending them turns a clip cut by its words back into a plain one
+      const moved = start !== clip.start_s.toFixed(1) || end !== clip.end_s.toFixed(1);
+      await api(`/clips/${clip.id}`, { method: "PATCH", body: { ...(moved ? { start_s: Number(start), end_s: Number(end) } : {}), adjust } });
       toast("success", "Making this clip again with your changes.");
       onDone();
     } catch (err) {
@@ -49,11 +52,20 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Start (s)"><Input inputMode="decimal" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         <Field label="End (s)"><Input inputMode="decimal" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
+        <Field label="Template">
+          <Select value={adj.template ?? ""} onChange={(v) => set({ template: v || undefined })} options={[
+            { value: "", label: "As the project" }, { value: "none", label: "No template" }, { value: "auto", label: "Auto — the best for this clip" },
+            ...(templates?.templates ?? []).map((t) => ({ value: t.key!, label: t.name }))]} />
+        </Field>
         <Field label="Editing style">
           <Select value={adj.edit_style ?? ""} onChange={(v) => set({ edit_style: v || undefined })} options={[
             { value: "", label: "As the project" }, { value: "auto", label: "Auto — picked for this clip" },
             ...(catalog?.styles ?? []).map((s) => ({ value: s.key ?? s.id ?? s.name, label: s.name }))]} />
         </Field>
+      </div>
+      <details className="group">
+        <summary className="cursor-pointer text-[13px] font-medium text-muted hover:text-text">More choices for this clip</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {pick("camera_moves", "Camera", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
           { value: "podcast", label: "Podcast drift" }, { value: "still", label: "Still" }])}
         {pick("focus_blur", "Focus moments", ONOFF)}
@@ -74,7 +86,8 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
         {pick("transitions", "Transitions", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
           { value: "flash", label: "White flash" }, { value: "dip", label: "Dip to black" }, { value: "blur", label: "Soft blur" }, { value: "off", label: "Off" }])}
         {pick("bottom_fade", "Dark fade at the bottom", ONOFF)}
-      </div>
+        </div>
+      </details>
       <Button icon={<RefreshCw className="size-4" />} loading={busy} onClick={save}>Make this clip again</Button>
     </div>
   );

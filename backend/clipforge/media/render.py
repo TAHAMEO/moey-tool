@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import math
 import re
 import shutil
 from dataclasses import asdict, dataclass, field
@@ -1295,7 +1296,11 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     if still_at is not None:
         t0 = max(0.0, min(still_at, total - 0.25))
         parts.append(f"{current}split=2[vmain][vstill]")
-        parts.append(f"[vstill]trim=start={t0:.3f}:duration=0.2,setpts=PTS-STARTPTS[still]")
+        # 0.8.0: a frame twice a second up to the wanted one, each over the last (-update 1). With only the
+        # wanted frame, this output has nothing until then, so FFmpeg ran ahead to it and kept every finished
+        # frame of the Short in memory: 2.7 GB for 32 seconds, now about 1.5 GB.
+        k, step = max(0, math.ceil(t0 * plan.fps - 1e-6)), max(1, round(plan.fps / 2))
+        parts.append(f"[vstill]trim=end_frame={k + 1},select='not(mod(n\\,{step}))+eq(n\\,{k})'[still]")
         current = "[vmain]"
     if has_video and broll_indices:
         current = broll_chain(parts, current, plan.broll, broll_indices, out_w, out_h, fps=fps)
@@ -1847,7 +1852,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             "-t", f"{length:.4f}", str(out_path)]
     if want_still:
         still_path.parent.mkdir(parents=True, exist_ok=True)
-        tail += ["-map", "[still]", "-frames:v", "1", "-q:v", "2", "-update", "1", str(still_path)]
+        tail += ["-map", "[still]", "-fps_mode:v", "vfr", "-q:v", "2", "-update", "1", str(still_path)]
     encode_cwd = cwd
     if plan.grade_lut and Path(plan.grade_lut).exists():
         encode_cwd = cwd or workspace

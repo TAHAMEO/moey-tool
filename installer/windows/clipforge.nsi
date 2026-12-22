@@ -1,4 +1,11 @@
-; CLIPFORGE for Windows 10 and 11 — setup.exe
+; CLIPFORGE for Windows — setup.exe
+;
+; Setup looks at the PC first and installs what suits it:
+;   Windows 10 (1607 or later) and 11, 64-bit Intel/AMD: the whole app.
+;   Windows 7, 8, 8.1, 32-bit or ARM PCs, older Windows 10: the video engine (Python 3.12, PostgreSQL, FFmpeg, the AI
+;   models) can't start there, so setup adds a "CLIPFORGE" shortcut that opens the CLIPFORGE of another PC in the same
+;   home network (Settings > Other PCs and apps on that PC; clipforge/share.py). Nothing else is installed.
+;   setup.exe /connect=192.168.1.20 (the address without "http://": NSIS ends an option at a slash) does the same on any PC, without questions with /S.
 ;
 ; Build (on Linux or Windows, NSIS 3):   installer/windows/build.sh
 ; CLIPFORGE runs as an ordinary Windows app: no Docker, no Linux, no WSL, and setup needs no
@@ -11,7 +18,7 @@ SetCompressor /SOLID lzma
 ManifestDPIAware true
 
 !ifndef VERSION
-  !define VERSION "0.7.72"
+  !define VERSION "0.8.0"
 !endif
 !ifndef PAYLOAD
   !define PAYLOAD "build\payload"
@@ -48,6 +55,9 @@ VIAddVersionKey "LegalCopyright" "CLIPFORGE"
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
 !include "x64.nsh"
+!include "WinVer.nsh"
+!include "WordFunc.nsh"
+!insertmacro WordReplace
 
 !define MUI_ICON "clipforge.ico"
 !define MUI_UNICON "clipforge.ico"
@@ -58,14 +68,22 @@ VIAddVersionKey "LegalCopyright" "CLIPFORGE"
 !define MUI_FINISHPAGE_RUN_TEXT "Open ${APP} now"
 !define MUI_FINISHPAGE_RUN_FUNCTION OpenClipForge
 
+Var Companion          ; 1: this PC opens another PC's CLIPFORGE
+Var CompanionWhy
+Var CompanionAddress
+Var AddressBox
+Var WindowsName
 Var WantDesktop
 Var WantAutostart
 Var DesktopBox
 Var AutostartBox
 Var Failed
 
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenCompanion
 !insertmacro MUI_PAGE_WELCOME
+Page custom CompanionPage CompanionLeave
 Page custom OptionsPage OptionsLeave
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenCompanion
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipFinishOnFailure
@@ -75,12 +93,25 @@ Page custom OptionsPage OptionsLeave
 !insertmacro MUI_LANGUAGE "English"
 
 Function .onInit
-  ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "${APP} needs 64-bit Windows 10 or 11."
-    Abort
+  StrCpy $Companion "0"
+  StrCpy $CompanionAddress ""
+  Call DetectWindows
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/connect=" $1
+  ${IfNot} ${Errors}
+    StrCpy $CompanionAddress $1
+    ${If} $Companion == "0"
+      StrCpy $Companion "1"
+      StrCpy $CompanionWhy "This PC will use the ${APP} of another PC."
+    ${EndIf}
   ${EndIf}
-  ${If} ${IsNativeARM64}
-    MessageBox MB_ICONSTOP "${APP} needs a PC with an Intel or AMD processor; ARM-based PCs are not supported."
+  ${If} $Companion == "1"
+    ${IfNot} ${FileExists} "$INSTDIR\app\*.*"
+      Return
+    ${EndIf}
+    ; the whole app is already here: never put the small version over it
+    MessageBox MB_ICONSTOP "${APP} is already installed in $INSTDIR on this PC. Uninstall it first if you want this PC to use another PC's ${APP}." /SD IDOK
     Abort
   ${EndIf}
   ; Older versions continued after a restart with "setup.exe /resume". Nothing needs a restart any
@@ -102,6 +133,106 @@ Function .onInit
   StrCpy $Failed "0"
 FunctionEnd
 
+; Which Windows is this, and can the video engine run on it? Sets $Companion to 1 with the reason when it can't.
+Function DetectWindows
+  ReadRegStr $1 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
+  ${If} ${IsWin7}
+    StrCpy $WindowsName "Windows 7"
+  ${ElseIf} ${IsWin8}
+    StrCpy $WindowsName "Windows 8"
+  ${ElseIf} ${IsWin8.1}
+    StrCpy $WindowsName "Windows 8.1"
+  ${ElseIf} ${AtLeastBuild} 22000
+    StrCpy $WindowsName "Windows 11"
+  ${ElseIf} ${AtLeastWin10}
+    StrCpy $WindowsName "Windows 10"
+  ${Else}
+    StrCpy $WindowsName "an older Windows"
+  ${EndIf}
+  ${IfNot} ${AtLeastWin10}
+    StrCpy $CompanionWhy "This PC has $WindowsName. The video and AI programs ${APP} is made of no longer start on it (they need Windows 10 or 11)."
+    StrCpy $Companion "1"
+  ${ElseIfNot} ${AtLeastBuild} 14393
+    StrCpy $CompanionWhy "This PC has an early Windows 10 (build $1). Install the Windows updates to run ${APP} here (version 1607 or later)."
+    StrCpy $Companion "1"
+  ${ElseIfNot} ${RunningX64}
+    StrCpy $CompanionWhy "This PC has a 32-bit Windows. ${APP}'s video engine needs a 64-bit Windows 10 or 11."
+    StrCpy $Companion "1"
+  ${ElseIf} ${IsNativeARM64}
+    StrCpy $CompanionWhy "This PC has an ARM processor. ${APP}'s video engine needs an Intel or AMD processor."
+    StrCpy $Companion "1"
+  ${EndIf}
+FunctionEnd
+
+Function SkipWhenCompanion
+  ${If} $Companion == "1"
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function CompanionPage
+  ${If} $Companion != "1"
+    Abort
+  ${EndIf}
+  !insertmacro MUI_HEADER_TEXT "Use ${APP} from this PC" "${APP} runs on another PC at home; this PC opens it."
+  nsDialogs::Create 1018
+  Pop $0
+  ${NSD_CreateLabel} 0 0 100% 28u "$CompanionWhy"
+  Pop $0
+  ${NSD_CreateLabel} 0 30u 100% 44u "You can still use all of it from here: install ${APP} on a PC with Windows 10 or 11 in the same home network. There, open Settings, Other PCs and apps, and turn on $\"Let other devices on this network connect$\". Type the address it shows below:"
+  Pop $0
+  ${NSD_CreateText} 0 78u 70% 13u "$CompanionAddress"
+  Pop $AddressBox
+  ${NSD_SetFocus} $AddressBox
+  GetDlgItem $0 $HWNDPARENT 3  ; "Back" has nothing to go back to: this is the first page here
+  EnableWindow $0 0
+  ${NSD_CreateLabel} 0 95u 100% 10u "For example  192.168.1.20:38110"
+  Pop $0
+  ${NSD_CreateLabel} 0 112u 100% 20u "Setup only adds a ${APP} shortcut. The first time it opens, it asks for the code shown in the same place."
+  Pop $0
+  nsDialogs::Show
+FunctionEnd
+
+; "http://192.168.1.20:38110/", "192.168.1.20" and "my-pc" all become "192.168.1.20:38110". "" when it can't be an address.
+Function CleanAddress
+  ${WordReplace} "$CompanionAddress" " " "" "+" $CompanionAddress
+  ${WordReplace} "$CompanionAddress" "http://" "" "+" $CompanionAddress
+  ${WordReplace} "$CompanionAddress" "/" "" "+" $CompanionAddress
+  StrLen $0 $CompanionAddress
+  StrCpy $1 0
+  StrCpy $3 "0"
+  ${DoWhile} $1 < $0
+    StrCpy $2 $CompanionAddress 1 $1
+    ${If} $2 == ":"
+      StrCpy $3 "1"
+    ${EndIf}
+    ; letters, digits, dots, dashes and one port: nothing else belongs in the address of a PC at home
+    ${WordFind} "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:_" "$2" "E+1{" $4
+    ${If} ${Errors}
+      StrCpy $CompanionAddress ""
+      Return
+    ${EndIf}
+    IntOp $1 $1 + 1
+  ${Loop}
+  StrCpy $2 $CompanionAddress 1 -1
+  ${If} $2 == ":"  ; a port without a number, or only "http:"
+    StrCpy $CompanionAddress ""
+  ${EndIf}
+  ${If} $CompanionAddress != ""
+  ${AndIf} $3 == "0"
+    StrCpy $CompanionAddress "$CompanionAddress:38110"
+  ${EndIf}
+FunctionEnd
+
+Function CompanionLeave
+  ${NSD_GetText} $AddressBox $CompanionAddress
+  Call CleanAddress
+  ${If} $CompanionAddress == ""
+    MessageBox MB_ICONEXCLAMATION "Type the address shown on the PC that runs ${APP}, for example 192.168.1.20:38110."
+    Abort
+  ${EndIf}
+FunctionEnd
+
 Function SkipFinishOnFailure
   ${If} $Failed == "1"
     Abort
@@ -109,6 +240,9 @@ Function SkipFinishOnFailure
 FunctionEnd
 
 Function OptionsPage
+  ${If} $Companion == "1"
+    Abort
+  ${EndIf}
   !insertmacro MUI_HEADER_TEXT "Options" "Choose how you want to start ${APP}."
   nsDialogs::Create 1018
   Pop $0
@@ -143,6 +277,42 @@ FunctionEnd
 
 Section "CLIPFORGE" SecMain
   CreateDirectory "$INSTDIR"
+  ${If} $Companion == "1"
+    Call CleanAddress
+    ${If} $CompanionAddress == ""
+      StrCpy $Failed "1"
+      SetErrorLevel 2
+      DetailPrint "No usable address of the PC that runs ${APP} was given."
+      Abort
+    ${EndIf}
+    DetailPrint "$CompanionWhy"
+    DetailPrint "Adding a shortcut to ${APP} at http://$CompanionAddress"
+    SetOutPath "$INSTDIR"
+    File "clipforge.ico"
+    WriteUninstaller "$INSTDIR\Uninstall.exe"
+    CreateDirectory "$SMPROGRAMS\${APP}"
+    StrCpy $0 "$SMPROGRAMS\${APP}\${APP}.url"
+    Call WriteAddressShortcut
+    StrCpy $0 "$DESKTOP\${APP}.url"
+    Call WriteAddressShortcut
+    CreateShortCut "$SMPROGRAMS\${APP}\Uninstall ${APP}.lnk" "$INSTDIR\Uninstall.exe"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP} (opens another PC's ${APP})"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${APP}"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\clipforge.ico"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "Companion" "$CompanionAddress"
+    WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
+    WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+    DetailPrint "Done. Open ${APP} from the desktop."
+    Return
+  ${EndIf}
+  ; This PC used another PC's CLIPFORGE before (its Windows was updated since): that shortcut goes.
+  Delete "$DESKTOP\${APP}.url"
+  Delete "$SMPROGRAMS\${APP}\${APP}.url"
+  DeleteRegValue HKCU "${UNINSTALL_KEY}" "Companion"
+  DetailPrint "$WindowsName, 64-bit: installing the whole ${APP}"
   ClearErrors
   FileOpen $0 "$INSTDIR\write-test.tmp" w
   ${If} ${Errors}
@@ -226,13 +396,38 @@ Section "CLIPFORGE" SecMain
   DetailPrint "Done. ${APP} is running at http://localhost:3000"
 SectionEnd
 
+; $0: the shortcut's file. An internet shortcut opens in the PC's own browser on every Windows.
+Function WriteAddressShortcut
+  WriteINIStr "$0" "InternetShortcut" "URL" "http://$CompanionAddress/"
+  WriteINIStr "$0" "InternetShortcut" "IconFile" "$INSTDIR\clipforge.ico"
+  WriteINIStr "$0" "InternetShortcut" "IconIndex" "0"
+  FlushINI "$0"
+FunctionEnd
+
 Function OpenClipForge
+  ${If} $Companion == "1"
+    ExecShell "open" "http://$CompanionAddress/"
+    Return
+  ${EndIf}
   ; CLIPFORGE is already running (setup's last step waited for it). Explorer opens the address in
   ; the default browser.
   Exec '"$WINDIR\explorer.exe" "http://localhost:3000"'
 FunctionEnd
 
 Section "Uninstall"
+  ReadRegStr $1 HKCU "${UNINSTALL_KEY}" "Companion"
+  ${If} $1 != ""
+    ; only a shortcut to another PC was installed here
+    Delete "$SMPROGRAMS\${APP}\*.url"
+    Delete "$SMPROGRAMS\${APP}\*.lnk"
+    RMDir "$SMPROGRAMS\${APP}"
+    Delete "$DESKTOP\${APP}.url"
+    Delete "$INSTDIR\clipforge.ico"
+    Delete "$INSTDIR\Uninstall.exe"
+    DeleteRegKey HKCU "${UNINSTALL_KEY}"
+    RMDir "$INSTDIR"
+    Return
+  ${EndIf}
   DetailPrint "Stopping ${APP}…"
   nsExec::ExecToLog '${PS} ${LAUNCHER} stop -NoWindow'
   Pop $0

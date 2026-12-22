@@ -154,6 +154,23 @@ Every source you've sent, newest first, filterable by *In progress*, *Ready*, *P
   Advanced → Show technical details* is on. Errors and the *Retry* button (which resumes from the
   last completed step) are always shown.
 
+### Edit by words, undo, find a moment (0.8.0)
+
+- **Edit by words** (on a clip): drag over words and press *Cut* to take them out, or select crossed-out words around
+  the clip and press *Keep* to add them. *Play the cut* shows the result at once; *Make the clip with this cut* makes it.
+- **Undo / Redo** bring earlier versions of a clip back, up to twenty steps. A version whose file still exists is
+  there immediately.
+- **Find a moment** (under the timeline): write what the part is about; the closest passages are listed to play or
+  turn into a clip.
+
+## Templates
+
+*Templates* has 24 ready-made looks. A template sets the layout, captions, font, colours, pacing and sound together.
+Click one and every new Short uses it; *Auto* chooses the best one for each clip. For one video, choose it under the
+message box in Brain Chat; for one clip, under *Adjust*. The copy button makes your own version, the download button
+saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
+"Gameplay stack" needs a second video: add one to the media library with the tag `gameplay`.
+
 ### Scheduling posts
 
 Open **Schedule** in the menu. It has everything in one place:

@@ -191,6 +191,7 @@ export type Clip = {
   rating?: number | null;
   rating_reason?: string | null;
   adjust?: ClipAdjust;
+  can_undo?: number; can_redo?: number;
 };
 
 export type EditorialSegment = {
@@ -372,6 +373,14 @@ export type EditStyle = {
   transition?: "none" | "flash" | "dip" | "blur"; transition_sound?: boolean; box_color?: string;
   sfx?: "none" | "soft" | "full"; icons?: boolean; text_behind?: boolean; bottom_blur?: boolean; bottom_fade?: boolean;
 };
+/** 0.8.0: a ready-made template: layout, captions, colours, pacing and sound in one choice (backend/clipforge/templates.py). */
+export type Template = {
+  key?: string; builtin?: boolean; id?: string; name: string; description?: string; category: string; best_for?: string;
+  layout: "auto" | "fill" | "fit" | "split" | "headline" | "stack"; background?: string; title?: "box" | "plain"; title_color?: string;
+  title_box?: string; length?: string; style: EditStyle; settings?: Record<string, unknown>;
+};
+export type TemplateCatalog = { current: string; templates: Template[] };
+
 export type StyleCatalog = {
   styles: EditStyle[]; fonts: { key: string; family: string; file: string; description: string }[];
   effects: { key: string; label: string }[]; animations: { key: string; label: string }[]; template: EditStyle;
@@ -379,7 +388,7 @@ export type StyleCatalog = {
 
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; adapt_to_habits?: boolean; use_gpu: boolean;
@@ -390,6 +399,8 @@ export type ClipSettings = {
   caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass";
   caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
   custom_styles?: EditStyle[]; color_boost?: boolean;
+  /** 0.8.0: the ready-made template new clips use: "" none, "auto", a key or "custom:<id>". */
+  template?: string; custom_templates?: Template[];
   sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
   keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool"; focus_span?: "moments" | "whole"; explainer_cards?: "auto" | "on" | "off";
   color_correct?: boolean; color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
@@ -650,7 +661,7 @@ export type DayReport = {
 
 /** 0.7.40: one clip's own editing over the project's ("Adjust" on the clip). */
 export type ClipAdjust = {
-  edit_style?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
+  edit_style?: string; template?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
   text_behind?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off"; keyword_icons?: "auto" | "on" | "off";
   explainer_cards?: "auto" | "on" | "off"; sound_effects?: "auto" | "full" | "soft" | "transitions" | "off";
   transitions?: "auto" | "off" | "flash" | "dip" | "blur"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";

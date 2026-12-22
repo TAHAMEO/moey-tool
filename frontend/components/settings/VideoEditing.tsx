@@ -402,6 +402,12 @@ const MOTIONS: { value: NonNullable<ClipSettings["caption_animation"]>; label: s
   { value: "typewriter", label: "Typewriter", description: "Each word types itself out, letter by letter." },
   { value: "one_word", label: "One word", description: "One huge word at a time, punched in as it is said." },
   { value: "hollow", label: "Hollow fill", description: "Outlined words fill with colour as they are spoken." },
+  { value: "word_box", label: "Word box", description: "A rounded colour box jumps from word to word with the voice." },
+  { value: "lyrics", label: "Lyrics", description: "The whole line waits dimmed; words light up as they are said." },
+  { value: "glow_word", label: "Glow", description: "The spoken word glows in your colour." },
+  { value: "flip", label: "Flip", description: "Each word turns into place like a card." },
+  { value: "zoom_line", label: "Zoom in", description: "Short lines rush in and settle." },
+  { value: "editorial", label: "Editorial", description: "Quiet lines like a magazine; the key word is set in colour." },
 ];
 
 export function FontMotionSection({ settings, save, editable }: SectionProps) {

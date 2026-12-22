@@ -229,7 +229,7 @@ export default function ProjectPage() {
 
       <div className="space-y-5">
         {project.clips.map((clip) => (
-          <ClipCard key={clip.id} clip={clip} onChanged={reload} technical={technical} forceEnabled={forceOn}
+          <ClipCard key={clip.id} clip={clip} projectId={project.id} sourceVideo={project.source_video?.url} onChanged={reload} technical={technical} forceEnabled={forceOn}
             selected={picked.has(clip.id)}
             onSelect={canForce && clip.packages.some((p) => !wentOut(p.status)) ? (v) => pick(clip.id, v) : undefined} />
         ))}
