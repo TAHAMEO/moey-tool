@@ -695,7 +695,7 @@ export function AccountsSection() {
                 ))}
               </div>
               {can("admin") && (
-                <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 sm:flex-col sm:items-end">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:shrink-0 sm:flex-col sm:items-end">
                   <Button size="sm" variant={accounts.length || easy || data?.zernio.enabled ? "secondary" : "primary"} loading={busy === platform.key} disabled={!data}
                     onClick={() => (easy ? connectAll([platform.key as PublishPlatform]) : connect(platform))}>
                     {accounts.length ? (easy || data?.zernio.enabled ? "Add another" : "Reconnect") : "Connect"}
