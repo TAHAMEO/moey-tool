@@ -41,6 +41,13 @@ export function WordEditor({ clip, projectId, video, onDone }: { clip: Clip; pro
   const [now, setNow] = useState(-1);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setKept(initial); setHistory([]); }, [initial]);
+  // Open at the clip's first word, not at what was said before it.
+  const box = useRef<HTMLDivElement>(null);
+  const first = initial.size ? Math.min(...initial) : 0;
+  useEffect(() => {
+    const word = box.current?.children[first] as HTMLElement | undefined;
+    if (box.current && word) box.current.scrollTop = word.offsetTop - box.current.offsetTop - 40;
+  }, [first, words]);
 
   // Neighbouring kept words become one piece; the pause between two kept words stays (cleaned up when the clip is made).
   const pieces = useMemo(() => {
@@ -141,7 +148,7 @@ export function WordEditor({ clip, projectId, video, onDone }: { clip: Clip; pro
         <span className={clsx("ml-auto text-[13px] tabular-nums", seconds < 2 || seconds > 180 ? "text-danger" : "text-muted")}>{Math.round(seconds)} s</span>
       </div>
       <div className="mt-3 grid gap-4 sm:grid-cols-[1fr_200px]">
-        <div tabIndex={0} role="group" aria-label="Words of the clip. Select words, then Delete cuts them and Enter keeps them."
+        <div ref={box} tabIndex={0} role="group" aria-label="Words of the clip. Select words, then Delete cuts them and Enter keeps them."
           className="max-h-72 touch-pan-y select-none overflow-y-auto rounded-lg bg-surface-2 p-3 text-[15px] leading-loose">
           {words.map(([s, , text], i) => {
             const on = kept.has(i);

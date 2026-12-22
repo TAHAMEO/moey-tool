@@ -210,7 +210,7 @@ export default function ProjectPage() {
 
       {/* The switch's state comes from the settings: without them it would show "Off" even when it's on. */}
       {canForce && settings && publishable.length > 0 && (
-        <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[13px]">
+        <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[13px]" style={{ background: "var(--surface)" }}>
           <Zap className="size-4 shrink-0 text-warning" />
           <span className="font-medium">Force publish</span>
           <Toggle checked={forceSwitch} disabled={switching || !can("admin")} onChange={setForceSwitch}

@@ -79,6 +79,15 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.8.0
+
+- **Templates**: 24 ready-made looks (podcast, teaching, business, stories, motivation, fun and gaming, news, clean).
+  A template sets the captions, headline, layout, colour and motion together. Pick one for every Short, one message or
+  one clip; copy one to make your own; save and load them as files.
+- **Six caption animations**: Word box, Lyrics, Glow word, Flip, Zoom line, Editorial.
+- **19 more caption fonts** (39 in all), every one under the SIL Open Font License.
+- **Panel layouts**: a headline above the picture, the speaker above gameplay, a framed card.
+
 ## What's new in 0.7.50
 
 - Plan, review, then edit: before a clip is edited CLIPFORGE writes its plan (what kind of clip, its

@@ -163,14 +163,6 @@ Every source you've sent, newest first, filterable by *In progress*, *Ready*, *P
 - **Find a moment** (under the timeline): write what the part is about; the closest passages are listed to play or
   turn into a clip.
 
-## Templates
-
-*Templates* has 24 ready-made looks. A template sets the layout, captions, font, colours, pacing and sound together.
-Click one and every new Short uses it; *Auto* chooses the best one for each clip. For one video, choose it under the
-message box in Brain Chat; for one clip, under *Adjust*. The copy button makes your own version, the download button
-saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
-"Gameplay stack" needs a second video: add one to the media library with the tag `gameplay`.
-
 ### Scheduling posts
 
 Open **Schedule** in the menu. It has everything in one place:
@@ -276,6 +268,14 @@ members-only, age-restricted, paid and DRM-protected videos are reported, not wo
 Instagram posts that need a sign-in say so. **Only use videos you own or have permission to
 reuse.** Clips from another creator's video are never published automatically — you confirm
 them, with a reminder about rights.
+
+## Templates
+
+*Templates* has 24 ready-made looks. A template sets the layout, captions, font, colours, pacing and sound together.
+Click one and every new Short uses it; *Auto* chooses the best one for each clip. For one video, choose it under the
+message box in Brain Chat; for one clip, under *Adjust*. The copy button makes your own version, the download button
+saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
+"Gameplay stack" needs a second video: add one to the media library with the tag `gameplay`.
 
 ## AI Connections
 
