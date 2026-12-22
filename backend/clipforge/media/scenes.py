@@ -1,0 +1,553 @@
+"""Animated scenes (0.8.2): what is said, drawn as an animated explainer.
+
+``mix``   a few full-screen animated scenes (B-roll made here) where they explain something, between
+          the pictures of the speaker;
+``full``  the whole Short is animation: scene after scene under the voice (works for audio too).
+
+Each scene is chosen from the words themselves: a number counts up; growth and loss draw a chart;
+"A or B" puts two cards against each other; "first … second" writes a checklist; a question gets its
+question mark; a thing that is named (money, time, brain, phone …) gets its big icon; everything else
+becomes moving type. Nothing is invented: only words that are said appear, and the voice runs on.
+
+Drawn here frame by frame (Pillow and OpenCV) with open-licence icons and fonts, so it needs no
+stock footage, no account and no internet.
+"""
+
+from __future__ import annotations
+
+import itertools
+import logging
+import math
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw
+
+from . import icons, sprites
+from .moments import _clear, _core
+from .sprites import in_cubic, out_cubic, premultiplied, spring, stamp
+
+log = logging.getLogger(__name__)
+
+KINDS = ("number", "chart", "versus", "list", "question", "icon", "quote")
+MIX_MOST, MIX_SPACING, MIX_S = 4, 7.0, (1.8, 3.4)
+FULL_S = (1.6, 3.8)
+#: background, second colour, accent, ink
+PALETTES = {
+    "midnight": ("#0B1026", "#27348B", "#FFD60A", "#FFFFFF"),
+    "candy": ("#FF4D8D", "#FF9A5A", "#FFF275", "#FFFFFF"),
+    "ocean": ("#04405C", "#0FA3B1", "#F9F871", "#FFFFFF"),
+    "paper": ("#F6F1E4", "#E6DCC3", "#E5383B", "#1B1B1B"),
+    "forest": ("#0C2E22", "#2C7A50", "#C8F560", "#FFFFFF"),
+    "grape": ("#2B0F54", "#7B2FBE", "#5CF2C6", "#FFFFFF"),
+}
+_UP = re.compile(r"\b(grow(?:th|ing|s)?|grew|increas\w+|doubled?|tripled?|more and more|gain\w*|rose|rising|went up|higher|improv\w+|barh\w*|zyada)\b|(?<![\w\u0900-\u097F])बढ़", re.IGNORECASE)
+_DOWN = re.compile(r"\b(decreas\w+|dropp?\w*|declin\w+|crash\w*|lost|losing|fell|went down|lower|less and less|kam ho\w*)\b|(?<![\w\u0900-\u097F])(?:घट|कम(?![\w\u0900-\u097F]))", re.IGNORECASE)
+_VS = re.compile(r"^(or|vs|versus|ya|या|یا)$", re.IGNORECASE)
+_STEP = re.compile(r"^(first|second|third|fourth|firstly|secondly|next|finally|pehl\w*|doosr\w*|teesr\w*|पहल\w*|दूसर\w*|तीसर\w*)$", re.IGNORECASE)
+_SMALL = {"a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them", "my", "your", "his", "its", "our", "their", "this", "that", "these", "those", "to", "of", "in", "on", "at", "for", "from", "with", "by", "as", "and", "but", "or", "so", "if", "then", "than", "there", "here", "have", "has", "had", "do", "does", "did", "not", "no", "yes", "just", "really", "very", "also", "um", "uh", "like", "what", "when", "where", "who", "how", "which", "because", "about", "into", "out", "up", "down", "over", "can", "could", "will", "would", "should", "may", "might", "must", "get", "got", "go", "going", "know", "think", "said", "say", "hai", "hain", "tha", "thi", "ho", "ka", "ki", "ke", "ko", "se", "mein", "par", "aur", "bhi", "toh", "yeh", "ye", "woh", "wo", "main", "hum", "aap", "kya", "jo"}
+_NUMBER = re.compile(r"^[$€£₹]?\d[\d,.]*(?:%|k|m|x|\+|th|st|nd|rd|s)?$", re.IGNORECASE)
+_UNIT = re.compile(r"^(percent|thousand|million|billion|hundred|lakh|crore|years?|days?|hours?|minutes?|seconds?|dollars?|rupees?|people|times|months?|weeks?|miles?|kilometers?|feet|pounds?|kg|times)$", re.IGNORECASE)
+
+
+@dataclass
+class Scene:
+    start: float
+    end: float
+    kind: str
+    text: str                                    # the words on it
+    icon: str = ""                               # a PNG
+    data: dict = field(default_factory=dict)     # number / up / items / a, b
+    palette: str = "midnight"
+
+
+# ------------------------------------------------------------------ choosing
+def _phrases(words: list, shortest: float, longest: float) -> list[tuple[int, int]]:
+    """Word ranges of one thought each: they end at punctuation or a breath, between the two lengths."""
+    out, a = [], 0
+    for i, w in enumerate(words):
+        long = float(w.end) - float(words[a].start)
+        last = i == len(words) - 1
+        gap = 0 if last else float(words[i + 1].start) - float(w.end)
+        stop = w.text.strip().endswith((".", "!", "?", "।", "؟", "۔"))
+        soft = w.text.strip().endswith((",", ";", ":", "،")) or gap > 0.25
+        nxt = longest + 1 if last else float(words[i + 1].end) - float(words[a].start)
+        if last or (long >= shortest and (stop or (soft and long >= shortest * 1.2))) or nxt > longest:
+            out.append((a, i))
+            a = i + 1
+    if len(out) > 1 and float(words[out[-1][1]].end) - float(words[out[-1][0]].start) < shortest * 0.6:
+        last = out.pop()
+        out[-1] = (out[-1][0], last[1])
+    return out
+
+
+def _key_words(words: list, most: int = 4, power: dict | None = None) -> str:
+    """The words worth writing big, in the order they are said."""
+    scored = []
+    for i, w in enumerate(words):
+        c = _core(w.text)
+        if not c or c in _SMALL:
+            continue
+        scored.append(((power or {}).get(c, 0.0) + min(len(c), 9) / 18 + (0.5 if any(ch.isdigit() for ch in c) else 0), i))
+    best = sorted(i for _, i in sorted(scored, reverse=True)[:most])
+    if not best:
+        return " ".join(w.text.strip(" ,.;:!?\"") for w in words[:most])
+    # words that stood side by side bring the small word between them along ("state of the art")
+    keep = list(best)
+    for a, b in itertools.pairwise(best):
+        if 1 < b - a <= 2 and len(keep) < most + 1:
+            keep += range(a + 1, b)
+    return " ".join(words[i].text.strip(" ,.;:!?\"'") for i in sorted(keep))
+
+
+def _icon_for(text: str) -> str:
+    for _concept, code, rx in icons._PATTERNS:
+        if rx.search(text) and icons.path_for(code).exists():
+            return str(icons.path_for(code))
+    from .memes import _TOPIC, MEME_DIR, TOPICS
+
+    for word in text.split():
+        for topic, rx in _TOPIC:
+            if topic != "gross" and rx.match(_core(word)):
+                return str(MEME_DIR / f"emoji_u{TOPICS[topic]['stickers'][0]}.png")
+    return ""
+
+
+def _number_label(words: list, i: int, unit: str, power: dict | None) -> str:
+    """What the number counts: words of its own sentence, without other numbers ("the 146th celebration" -> "celebration")."""
+    def ends(w) -> bool:
+        return w.text.strip().endswith((".", "!", "?", "।", "؟", "۔"))
+
+    a = next((k + 1 for k in range(i - 1, -1, -1) if ends(words[k])), 0)
+    b = next((k + 1 for k in range(i, len(words)) if ends(words[k])), len(words))
+
+    def named(part: list) -> list:
+        return [x for x in part if not any(ch.isdigit() for ch in x.text) and _core(x.text) != unit and _core(x.text) not in _SMALL]
+
+    after, before = named(words[i + 1:b]), named(words[a:i])
+    if words[i].text.strip().endswith((",", ".", "!", "?", ";")):
+        after, before = [], before or after  # "when I turned 15, it was ...": the number closes its own thought
+    return _key_words(after[:3] or before[-3:] or named(words), 3, power) if (after or before or named(words)) else ""
+
+
+def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
+    """The scene that suits one thought, and how much it explains (0-1)."""
+    text = " ".join(w.text.strip() for w in words)
+    a, b = float(words[0].start), float(words[-1].end)
+    key = _key_words(words, power=power)
+    for i, w in enumerate(words):
+        bare = w.text.strip().strip(".,!?;:\"'")
+        value = re.sub(r"[^\d.]", "", bare).strip(".")
+        if _NUMBER.match(bare) and value and value.count(".") <= 1:
+            n = float(value)
+            unit = next((_core(x.text) for x in words[i + 1:i + 3] if _UNIT.match(_core(x.text))), "")
+            data = {"value": n, "before": "$" if bare[0] == "$" else bare[0] if bare[0] in "€£₹" else "", "after": "%" if "%" in bare or unit == "percent" else "",
+                    "unit": "" if unit == "percent" else unit, "at": float(w.start) - a, "whole": "." not in value, "year": 1500 <= n <= 2100 and len(value) == 4 and not unit}
+            if (_UP.search(text) or _DOWN.search(text)) and not data["year"]:
+                return Scene(a, b, "chart", key, data={**data, "up": bool(_UP.search(text))}), 1.0
+            rest = _number_label(words, i, unit, power)
+            return Scene(a, b, "number", rest, _icon_for(text), data), 0.95
+    for i, w in enumerate(words):
+        if _VS.match(_core(w.text)) and 0 < i < len(words) - 1:
+            left = [x for x in words[max(0, i - 3):i] if _core(x.text) not in _SMALL]
+            right = [x for x in words[i + 1:i + 4] if _core(x.text) not in _SMALL]
+            if left and right:
+                return Scene(a, b, "versus", key, data={"a": left[-1].text.strip(" ,.?!"), "b": right[0].text.strip(" ,.?!"),
+                                                        "at_b": float(right[0].start) - a}), 0.85
+    parts = [p.strip() for p in re.split(r"[,،]| and | aur | और ", text) if p.strip()]
+    if len(parts) >= 3 and all(len(p.split()) <= 4 for p in parts[:4]):
+        items, clock = [], 0
+        for p in parts[:4]:
+            named = p.split()
+            while len(named) > 1 and _core(named[0]) in _SMALL | {"need", "want", "like"}:
+                named = named[1:]  # "you need patience" is the item "patience"
+            item = " ".join(named).strip(" .!?")
+            if _core(item) not in _SMALL and item.lower() not in [x.lower() for x, _ in items]:  # "the, the breads": no empty line
+                items.append((item, float(words[min(clock, len(words) - 1)].start) - a))
+            clock += len(p.split()) + (1 if text.find(p + " and ") >= 0 else 0)
+        if len(items) >= 2:
+            return Scene(a, b, "list", key, data={"items": items}), 0.9
+    if any(_STEP.match(_core(w.text)) for w in words[:2]) and len(words) > 3:
+        return Scene(a, b, "icon", key, _icon_for(text)), 0.7
+    if text.rstrip().endswith(("?", "؟")):
+        return Scene(a, b, "question", key), 0.75
+    if _UP.search(text) or _DOWN.search(text):
+        return Scene(a, b, "chart", key, data={"up": bool(_UP.search(text))}), 0.7
+    icon = _icon_for(text)
+    if icon:
+        return Scene(a, b, "icon", key, icon), 0.8
+    return Scene(a, b, "quote", key), 0.3
+
+
+def plan(words: list, total_s: float, *, mode: str = "mix", busy: list[tuple[float, float]] | None = None,
+         power: dict | None = None, palette: str = "auto", salt: int = 0) -> list[Scene]:
+    """``mix``: the clearest thoughts, apart from each other, never first or last. ``full``: every thought,
+    the scenes joined without a gap from the first to the last frame."""
+    if not words or mode not in ("mix", "full"):
+        return []
+    low, high = FULL_S if mode == "full" else MIX_S
+    options = []
+    for a, b in _phrases(words, low, high):
+        scene, worth = scene_for(words[a:b + 1], power=power)
+        options.append((scene, worth))
+    names = list(PALETTES)
+    colour = palette if palette in PALETTES else names[salt % len(names)]
+    if mode == "full":
+        scenes = [s for s, _ in options]
+        for i, s in enumerate(scenes):
+            s.start = 0.0 if i == 0 else round(scenes[i - 1].end, 3)
+            s.end = round(total_s if i == len(scenes) - 1 else max(s.start + 0.5, scenes[i + 1].start - 0.05), 3)
+            s.palette = colour
+        return [s for s in scenes if s.end - s.start > 0.2]
+    chosen: list[Scene] = []
+    for s, worth in sorted(options, key=lambda o: (-o[1], o[0].start)):
+        s.end = round(min(max(s.end + 0.15, s.start + 1.4), s.start + high), 3)
+        s.start = round(s.start, 3)
+        if len(chosen) >= MIX_MOST or worth < 0.65:
+            break
+        if s.start < 2.5 or s.end > total_s - 1.0 or not _clear(s.start, s.end, busy or []):
+            continue
+        if any(abs(s.start - c.start) < MIX_SPACING for c in chosen):
+            continue
+        s.palette = colour
+        chosen.append(s)
+    return sorted(chosen, key=lambda s: s.start)
+
+
+# ------------------------------------------------------------------ drawing
+def text_picture(text: str, size: int, colour: str, width: int, *, file: str = "Poppins-Black.ttf", lines: int = 2,
+                 outline: str | None = None) -> np.ndarray:
+    """Text as a premultiplied picture, wrapped and shrunk to fit. Hindi, Urdu and other scripts whose
+    letters join are drawn by libass (it shapes them on every PC); Latin text by Pillow."""
+    if any(ord(c) > 0x24F and c.isalpha() for c in text):
+        return _shaped(text, size, colour, width)
+    probe = ImageDraw.Draw(Image.new("L", (4, 4)))
+    while True:
+        f = sprites.font(file, size)
+        rows: list[str] = []
+        for w in text.split():
+            if rows and probe.textlength(f"{rows[-1]} {w}", font=f) <= width:
+                rows[-1] += f" {w}"
+            else:
+                rows.append(w)
+        if (len(rows) <= lines and all(probe.textlength(r, font=f) <= width for r in rows)) or size < 24:
+            break
+        size = round(size * 0.92)
+    lh, pad = round(size * 1.14), round(size * 0.25)
+    im = Image.new("RGBA", (width + 2 * pad, lh * max(1, len(rows)) + 2 * pad), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i, r in enumerate(rows):
+        d.text((im.width / 2, pad + lh * (i + 0.5)), r, font=f, fill=colour, anchor="mm",
+               **({"stroke_width": max(2, size // 14), "stroke_fill": outline} if outline else {}))
+    return premultiplied(im)
+
+
+def _shaped(text: str, size: int, colour: str, width: int) -> np.ndarray:
+    import tempfile
+
+    import pysubs2
+
+    from ..vendor.autoclip import captions as vcaptions
+
+    arabic = any(0x600 <= ord(c) <= 0x6FF or 0x750 <= ord(c) <= 0x77F for c in text)
+    size = min(size, round(width * 1.9 / max(4, len(text)) / 0.5))
+    w, h = round((width + size) / 2) * 2, round(size * 3.6 / 2) * 2
+    subs = pysubs2.SSAFile()
+    subs.info["PlayResX"], subs.info["PlayResY"] = str(w), str(h)
+    style = pysubs2.SSAStyle()
+    style.fontname, style.fontsize = ("Noto Naskh Arabic" if arabic else "Noto Sans Devanagari"), size
+    style.bold, style.outline, style.shadow = True, 0, 0
+    style.primarycolor, style.alignment = vcaptions.hex_to_ass("#FFFFFF"), pysubs2.Alignment.MIDDLE_CENTER
+    style.marginl = style.marginr = size // 2
+    subs.styles["T"] = style
+    subs.events.append(pysubs2.SSAEvent(start=0, end=2000, style="T", text=text.replace("{", "(").replace("}", ")")))
+    from ..vendor.autoclip import ffmpeg as vff
+
+    with tempfile.TemporaryDirectory() as tmp:
+        file = Path(tmp) / "t.ass"
+        subs.save(str(file), encoding="utf-8")
+        cwd, name, _fonts = vff.relative_filter_workspace(file, vcaptions.FONT_DIR)
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=black:s={w}x{h}:r=5:d=0.2", "-vf",
+                              f"ass=filename={name}:fontsdir=fonts,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"],
+                             capture_output=True, check=True, timeout=60, cwd=cwd).stdout
+        import shutil
+
+        shutil.rmtree(cwd, ignore_errors=True)
+    a = np.frombuffer(raw, np.uint8).reshape(h, w).astype(np.float32)
+    rows = np.nonzero(a.max(1) > 8)[0]
+    if len(rows):
+        a = a[max(0, rows[0] - 8):rows[-1] + 9]
+    return np.dstack([a * (c / 255) for c in sprites._rgb(colour)] + [a])
+
+
+def _backdrop(w: int, h: int, palette: str):
+    """A gradient with two slow lights and rising dots: a function of time."""
+    bg, second, accent, _ink = (np.array(sprites._rgb(c), np.float32) for c in PALETTES[palette])
+    sw, sh = w // 20, h // 20
+    yy, xx = np.mgrid[0:sh, 0:sw].astype(np.float32)
+    yy, xx = yy / sh, xx / sw
+    rng = np.random.default_rng(4)
+    dots = [(rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform(0.002, 0.007), rng.uniform(0.02, 0.06)) for _ in range(26)]
+    dot = tuple(float(v) for v in accent)
+
+    def at(t: float) -> np.ndarray:
+        g = np.exp(-(((xx - 0.5 - 0.35 * math.sin(t * 0.5)) / 0.55) ** 2 + ((yy - 0.32 - 0.1 * math.cos(t * 0.4)) / 0.34) ** 2))
+        g2 = np.exp(-(((xx - 0.5 + 0.4 * math.sin(t * 0.37)) / 0.5) ** 2 + ((yy - 0.95) / 0.3) ** 2)) * 0.7
+        m = np.clip(g + g2, 0, 1)[..., None]
+        frame = cv2.resize(np.clip(bg + (second - bg) * m, 0, 255).astype(np.uint8), (w, h), interpolation=cv2.INTER_CUBIC)
+        for x, y, r, v in dots:
+            yy_ = (y - v * t) % 1.0
+            cv2.circle(frame, (round((x + 0.01 * math.sin(t + 9 * y)) * w * 16), round(yy_ * h * 16)), round(r * w * 16), dot, -1, cv2.LINE_AA, 4)
+        return frame
+    return at
+
+
+def _picture(path: str, size: int) -> np.ndarray:
+    return premultiplied(Image.open(path).convert("RGBA").resize((size, size), Image.LANCZOS))
+
+
+def _card(w: int, h: int, colour: str, radius: int) -> np.ndarray:
+    im = Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
+    ImageDraw.Draw(im).rounded_rectangle((0, 0, 2 * w - 1, 2 * h - 1), radius * 2, fill=colour)
+    return premultiplied(im.resize((w, h), Image.LANCZOS))
+
+
+def _format(v: float, data: dict) -> str:
+    n = f"{v:,.0f}" if data["whole"] else f"{v:,.1f}"
+    if data["year"]:
+        n = n.replace(",", "")
+    return f"{data['before']}{n}{data['after']}"
+
+
+def _painter(s: Scene, w: int, h: int, *, first: bool, last: bool):
+    """``paint(frame, t)`` for one scene. The content stays between 12 % and 62 % of the height (in a
+    vertical video): the captions are under it."""
+    _bg, _second, accent, ink = PALETTES[s.palette]
+    u = min(w, h)
+    tall = h > w
+    cx, top, low = w / 2, h * (0.13 if tall else 0.08), h * (0.61 if tall else 0.70)
+    mid = (top + low) / 2
+    span = s.end - s.start
+    wide = round(min(w * 0.84, h * 1.1))
+    display = "LuckiestGuy-Regular.ttf" if s.palette == "candy" else "Poppins-Black.ttf"
+    leave = 0.0 if last else 0.16
+    text = s.text if any(ord(c) > 0x24F for c in s.text) else s.text.upper()
+    draw = []  # (what, ...) closures
+
+    if s.kind in ("number", "chart") and "value" in s.data:
+        data, size = s.data, round(u * 0.27)
+        cache: dict[str, np.ndarray] = {}
+        fit = text_picture(_format(data["value"], data), size, ink, wide, file=display, lines=1)
+        size = min(size, round(size * wide / max(1, fit.shape[1] - 2)) if fit.shape[1] > wide * 1.3 else size)
+        y = (top + u * 0.14) if s.kind == "chart" else (mid - u * 0.02)
+        begin = max(0.0, min(data["at"] - 0.25, span * 0.5))
+        run = 0.0 if data["year"] else min(0.8, span * 0.4)
+
+        def number(f, t):
+            if t < begin:
+                return
+            p = out_cubic(t - begin, run) if run else 1.0
+            label = _format(data["value"] * p if p < 1 else data["value"], data)
+            if label not in cache:
+                cache[label] = text_picture(label, size, accent, wide, file=display, lines=1)
+            hit = t - begin - run
+            stamp(f, cache[label], cx, y, spring(t - begin, 0.35) * (1 + 0.12 * math.exp(-9 * hit) * math.sin(22 * hit) if hit > 0 else 1))
+        draw.append(number)
+        if data["unit"]:
+            unit = text_picture(data["unit"].upper(), round(u * 0.085), ink, wide, file=display, lines=1)
+            draw.append(lambda f, t: stamp(f, unit, cx, y + u * 0.185, out_cubic(t - begin - 0.2, 0.3), 0, out_cubic(t - begin - 0.2, 0.3)))
+
+    if s.kind == "chart":
+        up = s.data.get("up", True)
+        base, bars = low - u * 0.13, 5
+        bw, gap = u * 0.105, u * 0.045
+        x0 = cx - (bars * bw + (bars - 1) * gap) / 2
+        tallest = min(u * 0.52, base - top - (u * 0.42 if "value" in s.data else u * 0.12))
+        heights = [0.22, 0.34, 0.5, 0.72, 1.0]
+        heights = heights if up else heights[::-1]
+        good, soft = sprites._rgb(accent), sprites._rgb(ink)
+
+        def chart(f, t):
+            pts = []
+            for i, v in enumerate(heights):
+                p = min(1.08, spring(t - 0.12 - 0.1 * i, 0.45, 0.2))
+                bh = max(0.0, tallest * v * p)
+                x = x0 + i * (bw + gap)
+                hot = i == bars - 1
+                if bh > 2:
+                    c = good if hot else tuple(int(a * 0.55 + b * 0.45) for a, b in zip(soft, f[int(base) - 2, int(x) + 2].tolist(), strict=True))
+                    cv2.rectangle(f, (round(x), round(base - bh)), (round(x + bw), round(base)), c, -1, cv2.LINE_AA)
+                pts.append((x + bw / 2, base - tallest * v - u * 0.05))
+            p = out_cubic(t - 0.55, 0.6)
+            if p > 0:
+                k = p * (bars - 1)
+                line = [pts[i] for i in range(int(k) + 1)]
+                if int(k) < bars - 1:
+                    a, b = pts[int(k)], pts[int(k) + 1]
+                    line.append((a[0] + (b[0] - a[0]) * (k % 1), a[1] + (b[1] - a[1]) * (k % 1)))
+                if len(line) > 1:
+                    cv2.polylines(f, [np.round(np.array(line) * 16).astype(np.int32)], False, soft, max(4, round(u * 0.013)), cv2.LINE_AA, 4)
+                    (ax, ay), (bx, by) = line[-2:]
+                    a, r = math.atan2(by - ay, bx - ax), u * 0.05
+                    tri = [(bx + r * math.cos(a), by + r * math.sin(a))] + [(bx + r * 0.8 * math.cos(a + q), by + r * 0.8 * math.sin(a + q)) for q in (2.3, -2.3)]
+                    cv2.fillConvexPoly(f, np.round(np.array(tri) * 16).astype(np.int32), soft, cv2.LINE_AA, 4)
+        draw.append(chart)
+        if "value" not in s.data and text:
+            head = text_picture(text, round(u * 0.09), ink, wide, file=display)
+            draw.append(lambda f, t: stamp(f, head, cx, top + u * 0.06, spring(t, 0.4)))
+    elif s.kind == "number":
+        if text:
+            under = text_picture(text, round(u * 0.085), ink, wide, file=display)
+            y2 = mid + u * (0.33 if s.data["unit"] else 0.24)
+            draw.append(lambda f, t: stamp(f, under, cx, y2 + u * 0.05 * (1 - out_cubic(t - 0.35, 0.35)), 1, 0, out_cubic(t - 0.35, 0.35)))
+        if s.icon:
+            pic = _picture(s.icon, round(u * 0.24))
+            draw.append(lambda f, t: stamp(f, pic, cx, mid - u * 0.32, spring(t - 0.1, 0.45), 6 * math.sin(3 * t)))
+    elif s.kind == "versus":
+        cw, ch = (round(w * 0.76), round(u * 0.30)) if tall else (round(w * 0.34), round(h * 0.34))
+        off = (0, u * 0.235) if tall else (w * 0.2, 0)
+        ca, cb = _card(cw, ch, accent, round(u * 0.05)), _card(cw, ch, ink, round(u * 0.05))
+        dark = "#111111" if ink == "#FFFFFF" else "#FFFFFF"
+        ta = text_picture(str(s.data["a"]).upper(), round(u * 0.105), "#111111", round(cw * 0.8), file=display, lines=1)
+        tb = text_picture(str(s.data["b"]).upper(), round(u * 0.105), dark, round(cw * 0.8), file=display, lines=1)
+        vs = premultiplied(_badge("VS", round(u * 0.17), display))
+        tb_at = min(max(0.25, s.data.get("at_b", 0.5) - 0.1), span * 0.5)
+
+        def versus(f, t):
+            xa, xb = w * 0.9 * (1 - spring(t, 0.5, 0.15)), w * 0.9 * (1 - spring(t - tb_at, 0.5, 0.15))
+            for p, x in ((ca, cx - off[0] - xa), (ta, cx - off[0] - xa)):
+                stamp(f, p, x, mid - off[1], 1, -2)
+            if t > tb_at:
+                for p, x in ((cb, cx + off[0] + xb), (tb, cx + off[0] + xb)):
+                    stamp(f, p, x, mid + off[1], 1, 2)
+            stamp(f, vs, cx, mid, spring(t - tb_at - 0.2, 0.4), 10 * math.sin(5 * t) * math.exp(-t))
+        draw.append(versus)
+    elif s.kind == "list":
+        items = s.data["items"]
+        row = min((low - top) / len(items), u * 0.2)
+        y0 = mid - row * (len(items) - 1) / 2
+        tick = premultiplied(_badge("check", round(u * 0.11), display, accent))
+        pics = [text_picture(str(x), round(u * 0.078), ink, round(wide * 0.78), file=display, lines=1) for x, _ in items]
+        inks = [np.nonzero(p[..., 3].max(0) > 20)[0] for p in pics]
+
+        def checklist(f, t):
+            for i, ((_x, at), p) in enumerate(zip(items, pics, strict=True)):
+                k = t - min(max(0.0, at - 0.1), span - 0.5)
+                if k <= 0:
+                    continue
+                y = y0 + i * row
+                stamp(f, tick, cx - wide / 2 + u * 0.05, y, spring(k, 0.4))
+                left = cx - wide / 2 + u * 0.14 - (inks[i][0] if len(inks[i]) else 0)
+                stamp(f, p, left + p.shape[1] / 2 + u * 0.12 * (1 - out_cubic(k, 0.35)), y, 1, 0, out_cubic(k, 0.3))
+        draw.append(checklist)
+    elif s.kind == "question":
+        mark = text_picture("?", round(u * 0.62), accent, wide, file=display, lines=1)
+        words = text_picture(text, round(u * 0.095), ink, wide, file=display)
+        draw.append(lambda f, t: stamp(f, mark, cx, mid - u * 0.12, spring(t, 0.5), 12 * math.sin(3.2 * t) * math.exp(-0.5 * t) + 2 * math.sin(2 * t)))
+        draw.append(lambda f, t: stamp(f, words, cx, mid + u * 0.30, spring(t - 0.25, 0.4)))
+    elif s.kind == "icon" and s.icon:
+        pic = _picture(s.icon, round(u * 0.50))
+        words = text_picture(text, round(u * 0.105), ink, wide, file=display)
+        ring = sprites._rgb(accent)
+
+        def icon(f, t):
+            for k in (0.12, 0.3):
+                p = out_cubic(t - k, 0.7)
+                if 0 < p < 1:
+                    cv2.circle(f, (round(cx), round(mid - u * 0.14)), round(u * (0.18 + 0.3 * p)), ring, max(1, round(u * 0.03 * (1 - p))), cv2.LINE_AA)
+            stamp(f, pic, cx, mid - u * 0.14 + u * 0.012 * math.sin(3 * t), spring(t, 0.5), 5 * math.sin(2.4 * t))
+            stamp(f, words, cx, mid + u * 0.26, spring(t - 0.18, 0.4))
+        draw.append(icon)
+    if s.kind == "quote" or not draw:  # moving type: the key words land one after another
+        shown = text.split()[:5] or [""]
+        size = round(min(u * 0.19, (low - top) / len(shown) / 1.15))
+        row = size * 1.12
+        y0 = mid - row * (len(shown) - 1) / 2
+        big = max(range(len(shown)), key=lambda i: len(shown[i]))
+        pics = [text_picture(x, size, "#111111" if i == big else ink, wide, file=display, lines=1) for i, x in enumerate(shown)]
+        inks = [np.nonzero(p[..., 3].max(0) > 20)[0] for p in pics]
+        bar = _card(round((inks[big][-1] - inks[big][0] if len(inks[big]) else wide) + size * 0.5), round(size * 1.02), accent, round(size * 0.16))
+        pace = min(0.28, span * 0.55 / len(shown))
+
+        def quote(f, t):
+            for i, p in enumerate(pics):
+                k = t - i * pace
+                if k <= 0:
+                    continue
+                side = (-1) ** i * w * 0.35 * (1 - out_cubic(k, 0.32))
+                if i == big:
+                    stamp(f, bar, cx + side, y0 + i * row, 1, -2)
+                stamp(f, p, cx + side, y0 + i * row, 1, -2 if i == big else 0, min(1.0, k / 0.12))
+        draw.append(quote)
+
+    def paint(f, t):
+        for d in draw:
+            d(f, t)
+        # scenes push each other out: the last frames slide up fast, the next one starts on its own
+        gone = in_cubic(t - (span - leave), leave) if leave else 0.0
+        if gone > 0:
+            shift = round(h * 0.12 * gone)
+            if shift:
+                f[:-shift] = f[shift:].copy()
+    return paint
+
+
+def _badge(what: str, size: int, file: str, colour: str = "#E5383B") -> Image.Image:
+    s = size * 3
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((s * 0.04, s * 0.04, s * 0.96, s * 0.96), fill=colour, outline="#FFFFFF" if what == "VS" else None, width=round(s * 0.05))
+    if what == "check":
+        d.line([(s * 0.28, s * 0.52), (s * 0.44, s * 0.68), (s * 0.73, s * 0.35)], fill="#111111", width=round(s * 0.1), joint="curve")
+    else:
+        d.text((s / 2, s / 2), what, font=sprites.font(file, round(s * 0.4)), fill="#FFFFFF", anchor="mm")
+    return im.resize((size, size), Image.LANCZOS)
+
+
+def draw(scenes: list[Scene], work: Path, *, width: int, height: int, fps: float, cancelled=None) -> list[dict]:
+    """The scenes as B-roll items ({start, end, path, source_offset_s, kind: "scene"}). One that cannot be
+    drawn is left out (the speaker stays on screen there)."""
+    if not scenes:
+        return []
+    work.mkdir(parents=True, exist_ok=True)
+    backdrop = _backdrop(width, height, scenes[0].palette)
+
+    def one(n: int) -> dict | None:
+        s, path = scenes[n], work / f"scene{n}.mkv"
+        try:
+            joined = n + 1 < len(scenes) and abs(scenes[n + 1].start - s.end) < 0.05
+            paint = _painter(s, width, height, first=n == 0, last=not joined)
+            proc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-r", f"{fps:g}",
+                                     "-i", "-", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-threads", "2", "-pix_fmt", "yuv420p", str(path)],
+                                    stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+            try:
+                for k in range(math.ceil((s.end - s.start) * fps) + 3):  # a little longer than its place
+                    if cancelled is not None and k % 10 == 0 and cancelled():
+                        raise RuntimeError("cancelled")
+                    t = k / fps
+                    frame = backdrop(s.start + t)
+                    paint(frame, min(t, s.end - s.start - 1e-3))
+                    proc.stdin.write(frame.tobytes())
+                proc.stdin.close()
+                err = proc.stderr.read()
+                if proc.wait(timeout=120):
+                    raise RuntimeError(err.decode("utf-8", "replace")[-300:])
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                proc.stderr.close()
+            return {"start": s.start, "end": s.end, "path": str(path), "source_offset_s": 0.0, "kind": "scene", "scene": s.kind, "query": s.text}
+        except Exception as exc:  # noqa: BLE001 - the Short goes on without this scene
+            log.warning("The animated scene %d (%s) could not be drawn: %s", n, s.kind, exc)
+            return None
+    from . import machine
+
+    workers = max(1, min(4, machine.profile().cores // 2))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return [r for r in pool.map(one, range(len(scenes))) if r]

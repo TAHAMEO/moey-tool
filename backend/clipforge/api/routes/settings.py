@@ -51,6 +51,17 @@ def editing_styles(db: Session = Depends(get_db, scope="function"), _: Principal
     }
 
 
+@router.get("/settings/templates")
+def ready_templates(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """0.8.0: the ready-made templates (built-in and the owner's) and which one new clips use."""
+    from ... import templates
+
+    clips = app_settings.get_section(db, "clips")
+    return {"current": clips.template,
+            "templates": [{"key": key, "builtin": not key.startswith("custom:"), **t.model_dump(exclude_none=True)}
+                          for key, t in templates.all_templates(clips.custom_templates).items()]}
+
+
 @router.get("/settings/styles/fonts/{file}")
 def style_font(file: str, _: Principal = Depends(viewer)):
     """A bundled caption font (for the style previews in Settings)."""

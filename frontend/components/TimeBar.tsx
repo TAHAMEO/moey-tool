@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Check, Clock } from "lucide-react";
+import { AudioLines, Check, Download, Film, Scissors, Sparkles, Type, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { JobEta } from "@/lib/types";
 
@@ -50,6 +50,22 @@ function useCountdown(eta: JobEta): number {
   return Math.max(0, base.current.value - (now - base.current.at) / 1000);
 }
 
+/** What is happening right now, in plain words; they take turns while a step runs. */
+const STORY: Record<string, { icon: LucideIcon; lines: string[] }> = {
+  download: { icon: Download, lines: ["Fetching your video in its best quality", "Bringing every pixel home"] },
+  prepare: { icon: Film, lines: ["Getting the video ready to edit", "Making the picture and sound easy to cut"] },
+  understand: { icon: AudioLines, lines: ["Listening to every word", "Finding faces, laughs and strong moments", "Reading the mood of the talk"] },
+  select: { icon: Sparkles, lines: ["Picking the moments people will stop for", "Comparing the best openings"] },
+  render: { icon: Scissors, lines: ["Cutting, framing and captioning your Shorts", "Keeping the speaker in the picture", "Polishing colour and sound"] },
+  package: { icon: Type, lines: ["Writing titles and hashtags", "Wrapping everything up"] },
+};
+
+/**
+ * 0.8.0: the time bar. One line that fills smoothly for the whole video (it never steps back), with light
+ * running along it, a glowing head that carries the percentage, and a stop for every step that lights up as it is
+ * reached. Only transforms and opacity move, so it costs the PC next to nothing while a render needs it; with
+ * "reduce motion" on it is a calm bar.
+ */
 export function TimeBar({ eta, className }: { eta: JobEta; className?: string }) {
   const left = useCountdown(eta);
   // The clock time depends on this computer's time zone: shown after the page is on screen, not in the server HTML.
@@ -57,62 +73,74 @@ export function TimeBar({ eta, className }: { eta: JobEta; className?: string })
   useEffect(() => setMounted(true), []);
   const spread = eta.remaining_s > 0 ? (eta.high_s - eta.low_s) / 2 / eta.remaining_s : 0;
   const total = eta.elapsed_s + eta.remaining_s;
-  const done = total > 0 ? Math.min(1, (total - left) / total) : 0;
+  const furthest = useRef(0);
+  furthest.current = Math.max(furthest.current, total > 0 ? Math.min(0.995, (total - left) / total) : 0);
+  const done = furthest.current;
   const readyAt = Date.now() / 1000 + left;
   const almost = left < 30;
 
-  // Width of each step on the bar: its time (spent or planned), with a floor so short steps stay visible.
-  const weights = eta.steps.map((s) => Math.max((s.spent ?? 0) + (s.state === "done" ? 0 : s.seconds), 1));
+  const running = eta.steps.find((s) => s.state === "running") ?? eta.steps.find((s) => s.state === "todo");
+  const story = STORY[running?.key ?? "render"] ?? STORY.render;
+  const Icon = story.icon;
+  const line = story.lines[Math.floor(eta.elapsed_s / 9) % story.lines.length];
+
+  // Where each step ends on the line, by its share of the whole time: the line, its stops and the percentage agree.
+  const weights = eta.steps.map((s) => Math.max((s.spent ?? 0) + (s.state === "done" ? 0 : s.seconds), 0.5));
   const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  const ends = weights.map((_, i) => weights.slice(0, i + 1).reduce((a, b) => a + b, 0) / sum);
+  const head = Math.max(done, 0.03); // the head stays whole at the very start
 
   return (
-    <div className={clsx("rounded-xl border border-border bg-surface-2 p-3", className)} aria-live="polite">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="flex items-center gap-1.5 text-[15px] font-semibold text-text">
-          <Clock className="size-4 text-primary" aria-hidden />
-          {almost ? "Almost ready" : <>About {formatDuration(left)} left</>}
-        </p>
-        {!almost && mounted && (
-          <p className="text-[12px] text-muted">
-            Ready around <span className="font-medium text-text">{clockTime(readyAt)}</span>
-            {spread > 0 && <> · {formatRange(left * (1 - spread), left * (1 + spread))}</>}
+    <div className={clsx("cf-bar relative overflow-hidden rounded-2xl border border-border bg-surface-2 p-4", className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-[17px] font-semibold leading-tight text-text" aria-live="polite">
+            {almost ? "Almost ready" : <>About {formatDuration(left)} left</>}
           </p>
-        )}
+          {!almost && mounted && (
+            <p className="mt-0.5 text-[12px] text-muted">
+              Ready around <span className="font-medium text-text">{clockTime(readyAt)}</span>
+              {spread > 0 && <> · {formatRange(left * (1 - spread), left * (1 + spread))}</>}
+            </p>
+          )}
+        </div>
+        <p className="shrink-0 text-[26px] font-semibold leading-none tabular-nums tracking-tight text-text">
+          {Math.floor(done * 100)}<span className="text-[15px] text-muted">%</span>
+        </p>
       </div>
 
-      <div className="mt-2.5 flex h-2 w-full gap-0.5 overflow-hidden rounded-full" role="progressbar" aria-valuenow={Math.round(done * 100)} aria-valuemin={0} aria-valuemax={100}>
-        {eta.steps.map((step, i) => {
-          const fill = step.state === "done" ? 1
-            : step.state === "running" ? Math.min(0.97, Math.max(0.04, (step.spent ?? 0) / Math.max(1, (step.spent ?? 0) + step.seconds)))
-            : 0;
-          return (
-            <div key={step.key} className="relative h-full bg-faint/20" style={{ width: `${(weights[i] / sum) * 100}%` }}>
-              <div
-                className={clsx("absolute inset-y-0 left-0 transition-[width] duration-700", step.state === "done" ? "bg-success" : "bg-brand", step.state === "running" && "animate-pulse")}
-                style={{ width: `${fill * 100}%` }}
-              />
-            </div>
-          );
-        })}
+      <div className="relative mt-5 h-3" role="progressbar" aria-label="Making your Shorts" aria-valuenow={Math.round(done * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="absolute inset-0 overflow-hidden rounded-full bg-faint/20">
+          <div className="cf-bar-fill absolute inset-0 origin-left rounded-full bg-brand" style={{ transform: `translateX(${(head - 1) * 100}%)` }}>
+            <span className="cf-bar-light absolute inset-y-0 left-0 w-1/3" aria-hidden />
+          </div>
+        </div>
+        {ends.slice(0, -1).map((end, i) => (
+          <span key={eta.steps[i].key} aria-hidden style={{ left: `${end * 100}%` }}
+            className={clsx("absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-colors duration-700", eta.steps[i].state === "done" && end <= head ? "bg-white/90" : "bg-faint/50")} />
+        ))}
+        <div className="cf-bar-head pointer-events-none absolute inset-0" style={{ transform: `translateX(${head * 100}%)` }} aria-hidden>
+          <span className="cf-bar-pulse absolute left-0 top-1/2 size-7 rounded-full bg-primary/35" />
+          <span className="absolute left-0 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-surface bg-brand text-white shadow-md">
+            <Icon className="size-3.5" />
+          </span>
+        </div>
       </div>
 
-      <ol className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 sm:grid-cols-6">
+      <p key={line} className="animate-fade-up mt-4 text-[13px] font-medium text-text">{line}…</p>
+
+      <ol className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
         {eta.steps.map((step) => (
-          <li key={step.key} className={clsx("flex min-w-0 flex-col text-[11px] leading-tight", step.state === "done" ? "text-success" : step.state === "running" ? "font-medium text-primary" : "text-faint")}>
-            <span className="flex items-start gap-1">
-              {step.state === "done" ? <Check className="mt-px size-3 shrink-0" /> : <span className={clsx("mt-1 size-1.5 shrink-0 rounded-full", step.state === "running" ? "bg-primary" : "bg-faint/50")} />}
-              {step.label}
-            </span>
-            <span className="pl-4 text-[10.5px] font-normal text-faint">
-              {step.state === "done" ? (step.spent != null ? `took ${formatDuration(step.spent)}` : "done") : `~${formatDuration(step.seconds)}`}
+          <li key={step.key} className={clsx("flex items-center gap-1.5 text-[12px]", step.state === "done" ? "text-success" : step.state === "running" ? "font-medium text-primary" : "text-faint")}>
+            {step.state === "done" ? <Check className="size-3.5 shrink-0" /> : <span className={clsx("size-1.5 shrink-0 rounded-full", step.state === "running" ? "bg-primary" : "bg-faint/50")} />}
+            {step.label}
+            <span className="font-normal tabular-nums text-faint">
+              {step.state === "done" ? (step.spent != null ? formatDuration(step.spent) : "") : `~${formatDuration(step.seconds)}`}
             </span>
           </li>
         ))}
       </ol>
-
-      <p className="mt-2 text-[11px] text-faint">
-        {eta.learned ? "Estimated from how fast this computer finished earlier videos." : "First estimate: it gets more exact after each video you make."}
-      </p>
+      {!eta.learned && <p className="mt-2 text-[12px] text-faint">First estimate: it gets more exact after each video you make.</p>}
     </div>
   );
 }

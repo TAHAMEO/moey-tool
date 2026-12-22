@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..db.base import utcnow
 from ..db.models import Clip, MetricSnapshot, OutputPackage, Publication, Render, SocialAccount
-from ..platforms import google, instagram, youtube
+from ..platforms import google, instagram, youtube, zernio
 from ..platforms.http import PlatformError
 
 log = logging.getLogger(__name__)
@@ -35,6 +35,9 @@ def collect(db: Session, publication: Publication) -> MetricSnapshot:
     account = db.get(SocialAccount, publication.account_id) if publication.account_id else None
     if account is None or account.status != "connected":
         raise PlatformError(publication.platform, "The publishing account is no longer connected.", reason="reauth")
+    if zernio.is_via(account):
+        raise PlatformError(publication.platform, "Numbers are read only for accounts connected directly, not through Zernio.",
+                            reason="unsupported")
     age_hours = round((utcnow() - publication.published_at).total_seconds() / 3600, 2)
     collectors = {"youtube": _youtube, "instagram": _instagram, "tiktok": _tiktok, "facebook": _facebook}
     if publication.platform not in collectors:  # e.g. Pinterest, removed in 0.7.72

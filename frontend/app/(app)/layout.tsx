@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { BarChart3, Bot, Brain, Film, CalendarClock, Clapperboard, Flag, GraduationCap, Info, ListChecks, LogOut, Menu, Moon, OctagonPause, Palette, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
+import { BarChart3, Bot, Brain, ChevronDown, Film, CalendarClock, Clapperboard, Flag, GraduationCap, Info, LayoutTemplate, ListChecks, LogOut, Menu, Moon, OctagonPause, Palette, Rocket, Settings, Sun, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -15,25 +15,24 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 
+// 0.8.0: the pages people open every day; everything else is one click away under "More".
 const NAV = [
   { href: "/", label: "Brain Chat", icon: Brain },
-  { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
-  { href: "/today", label: "What happened today", icon: ListChecks },
   { href: "/videos", label: "My Videos", icon: Clapperboard },
+  { href: "/templates", label: "Templates", icon: LayoutTemplate },
   { href: "/editing", label: "Video editing", icon: Film },
   { href: "/schedule", label: "Schedule", icon: CalendarClock },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+const MORE = [
+  { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
+  { href: "/today", label: "What happened today", icon: ListChecks },
   { href: "/autopilot", label: "Full automation", icon: Rocket },
   { href: "/connections", label: "AI Connections", icon: Bot },
   { href: "/skills", label: "Skills", icon: Wand2 },
   { href: "/learning", label: "Learning Center", icon: GraduationCap },
   { href: "/appearance", label: "Customize theme", icon: Palette },
-  { href: "/settings", label: "Settings", icon: Settings },
   { href: "/about", label: "About", icon: Info },
-];
-// The sidebar shows the same pages in the same order, in two groups.
-const NAV_GROUPS = [
-  { title: "Studio", items: NAV.slice(0, 7) },
-  { title: "AI & setup", items: NAV.slice(7) },
 ];
 
 function ThemeToggle() {
@@ -70,6 +69,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => setOpen(false), [pathname]);
 
+  // "More" stays as you left it, and is open while you are on one of its pages.
+  const inMore = MORE.some((item) => pathname.startsWith(item.href));
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    try {
+      setMore(localStorage.getItem("cf-more") === "1");
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, []);
+  const showMore = more || inMore;
+  function toggleMore() {
+    setMore(!showMore);
+    try {
+      localStorage.setItem("cf-more", showMore ? "0" : "1");
+    } catch {
+      /* storage may be unavailable */
+    }
+  }
+
   // Schedules default to UTC; adopt the owner's own time zone once (it can be changed in Settings → Publishing).
   const zone = settings?.publishing?.timezone;
   useEffect(() => {
@@ -99,6 +118,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const control = settings?.control;
+  const link = ({ href, label, icon: Icon }: (typeof NAV)[number]) => {
+    const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+    return (
+      <Link key={href} href={href} title={label} aria-current={active ? "page" : undefined}
+        className={clsx("cf-link group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+          active ? "bg-white/[0.08] text-text" : "text-muted hover:bg-white/[0.05] hover:text-text")}>
+        {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
+        <NavIcon href={href} icon={Icon} />
+        <span className="cf-label">{label}</span>
+      </Link>
+    );
+  };
   const nav = (
     <nav className="cf-nav-list flex flex-col">
       {guide && !guide.hidden && (
@@ -112,32 +143,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <span className="mt-2 block"><ProgressBar value={guide.total ? guide.done / guide.total : 0} tone={guide.finished ? "success" : "primary"} /></span>
         </Link>
       )}
-      {NAV_GROUPS.map((group) => (
-        <div key={group.title} className="cf-group mb-3">
-          <p className="cf-group-title px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{group.title}</p>
-          <div className="cf-group-items flex flex-col gap-0.5">
-            {group.items.map(({ href, label, icon: Icon }) => {
-              const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  title={label}
-                  aria-current={active ? "page" : undefined}
-                  className={clsx(
-                    "cf-link group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
-                    active ? "bg-white/[0.08] text-text" : "text-muted hover:bg-white/[0.05] hover:text-text",
-                  )}
-                >
-                  {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
-                  <NavIcon href={href} icon={Icon} />
-                  <span className="cf-label">{label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+      <div className="cf-group cf-group-items mb-2 flex flex-col gap-0.5">{NAV.map(link)}</div>
+      <div className="cf-group mb-3">
+        <button type="button" onClick={toggleMore} aria-expanded={showMore} aria-controls="cf-more" disabled={inMore} title="More"
+          className="cf-link cf-more flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted transition-colors enabled:hover:bg-white/[0.05] enabled:hover:text-text">
+          <ChevronDown className={clsx("size-[18px] transition-transform", !showMore && "-rotate-90")} aria-hidden />
+          <span className="cf-label">More</span>
+        </button>
+        {showMore && <div id="cf-more" className="cf-group-items flex flex-col gap-0.5">{MORE.map(link)}</div>}
+      </div>
     </nav>
   );
   const account = (

@@ -1,15 +1,16 @@
 "use client";
 
 import clsx from "clsx";
-import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, PlayCircle, Tv, Users, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, PlayCircle, Smartphone, Tv, Upload, Users, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
-import { Button, ErrorState, Field, Input, Modal, Select } from "@/components/ui";
+import { Button, ErrorState, Field, Input, LinkButton, Modal, Select, Toggle } from "@/components/ui";
 import { api, formatDate, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
-import type { AccountTestResult, ConnectionsResponse, JobSummary, SocialAccount, SocialAppStatus } from "@/lib/types";
+import type { AccountTestResult, ConnectionsResponse, JobSummary, PublishPlatform, SocialAccount, SocialAppStatus } from "@/lib/types";
+import { ALL, ConnectAll, PhoneConnect } from "./ConnectAll";
 import { Row, SettingsSection } from "./shared";
 
 const PLATFORMS = [
@@ -108,6 +109,63 @@ const ext = (href: string, label: string) => (
   </a>
 );
 
+const PERSONAL_MODE = "https://console.cloud.google.com/auth/overview/personal";
+
+/** Google's free "Personal mode" makes the sign-in client in a minute; its file is all CLIPFORGE needs (0.8.1). */
+function GoogleQuickSetup({ local, busy, onUse }: { local: boolean; busy: boolean; onUse: (body: { text?: string; found?: string }) => void }) {
+  const [since] = useState(() => Date.now() / 1000);
+  const [found, setFound] = useState<{ name: string; project: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!local) return;
+    let alive = true;
+    const look = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await api<{ found: { name: string; project: string } | null }>(`/connections/apps/google/found?since=${since}`);
+        if (alive && res.found) setFound(res.found);
+      } catch { /* asked again in a moment */ }
+    };
+    const timer = window.setInterval(() => void look(), 2500);
+    document.addEventListener("visibilitychange", look);
+    return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", look); };
+  }, [local, since]);
+
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 20_000) return setProblem("That isn't Google's file. It is small and named client_secret_….json.");
+    setProblem(null);
+    onUse({ text: await file.text() });
+  }
+
+  return (
+    <div className="space-y-3" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void choose(e.dataTransfer.files[0]); }}>
+      <ol className="space-y-3">
+        <Step n={1}><p>{ext(PERSONAL_MODE, "Open Google's Personal mode page")} and sign in with <b>the Google account of your YouTube channel</b>. Only that account can connect this way.</p></Step>
+        <Step n={2}><p>Choose <b>Desktop app</b>, accept the terms, press <b>Continue</b>, then <b>Download JSON</b>.</p></Step>
+        <Step n={3}>
+          {found ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-success/30 bg-success-soft/40 p-3" data-found={found.name}>
+              <CheckCircle2 className="size-4 shrink-0 text-success" />
+              <p className="min-w-0 flex-1 break-words text-text">Found <b>{found.name}</b> in Downloads. Use it?</p>
+              <Button size="sm" loading={busy} onClick={() => onUse({ found: found.name })}>Use it and connect</Button>
+            </div>
+          ) : (
+            <p role="status">{local ? "Come back here: CLIPFORGE notices the file in Downloads and asks before using it." : "Choose the downloaded file here, or drop it on this window."}</p>
+          )}
+          <input ref={input} type="file" accept=".json,application/json" className="hidden" aria-label="Google's file"
+            onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
+          {!found && <Button size="sm" variant="secondary" loading={busy} icon={<Upload className="size-3.5" />} onClick={() => input.current?.click()}>Choose the file</Button>}
+          {problem && <p className="text-danger">{problem}</p>}
+        </Step>
+      </ol>
+      <p className="text-[12px]">Free, no review and no warning screen. The file holds a key: you can delete it from Downloads afterwards.</p>
+    </div>
+  );
+}
+
 /** One-time setup of the Google or Instagram app, saved encrypted in CLIPFORGE (no files, no restart). */
 function AppSetup({ provider, data, onClose, onSaved }: {
   provider: "google" | "instagram"; data: ConnectionsResponse; onClose: () => void; onSaved: (popup: Window | null) => void;
@@ -121,6 +179,24 @@ function AppSetup({ provider, data, onClose, onSaved }: {
   const [relay, setRelay] = useState(igApp.relay_url && igApp.relay_url !== igApp.shared_relay_url ? igApp.relay_url : "");
   const [saving, setSaving] = useState(false);
   const ig = data.apps.instagram;
+  const [byHand, setByHand] = useState(!local && provider === "google");  // on a server a Web application is needed
+  const manual = provider === "instagram" || byHand;
+  const { me } = useAuth();
+
+  async function useFile(body: { text?: string; found?: string }) {
+    setSaving(true);
+    const popup = window.open("about:blank", "clipforge-signin", "popup,width=520,height=720");
+    try {
+      const result = await api<{ detail: string }>("/connections/apps/google/file", { body });
+      toast("success", result.detail);
+      onSaved(popup);
+    } catch (err) {
+      popup?.close();
+      toast("error", err instanceof Error ? err.message : "Could not use that file");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -143,10 +219,16 @@ function AppSetup({ provider, data, onClose, onSaved }: {
   return (
     <Modal open onClose={onClose} wide title={provider === "google" ? "Set up Google sign-in (once)" : "Set up Instagram sign-in (once)"}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button loading={saving} disabled={!id.trim() || !secret.trim() || (provider === "instagram" && !ig.https && !ig.shared_relay_url && !relay.trim())}
-          onClick={save}>Save and connect</Button></>}>
+        {manual && <Button loading={saving} disabled={!id.trim() || !secret.trim() || (provider === "instagram" && !ig.https && !ig.shared_relay_url && !relay.trim())}
+          onClick={save}>Save and connect</Button>}</>}>
       <div className="space-y-4 text-muted">
-        <p className="text-[13px]">
+        {provider === "google" && <GoogleQuickSetup local={Boolean(me?.local)} busy={saving} onUse={(body) => void useFile(body)} />}
+        {provider === "google" && (
+          <button type="button" aria-expanded={byHand} onClick={() => setByHand(!byHand)} className="text-[13px] font-medium text-primary hover:underline">
+            {byHand ? "Hide the longer way" : "Set up a Google project myself instead (several accounts, Google Drive, a server)"}
+          </button>
+        )}
+        {manual && <><p className="text-[13px]">
           Google and Instagram only let apps sign in that are registered with them. You register CLIPFORGE once (about 5 minutes);
           after that, connecting is one click. {data.apps[provider].source === null && "Whoever gives you CLIPFORGE can also build this in — then nobody has to do this step."}
         </p>
@@ -154,7 +236,7 @@ function AppSetup({ provider, data, onClose, onSaved }: {
           <ol className="space-y-3">
             <Step n={1}><p>{ext("https://console.cloud.google.com/projectcreate", "Create a Google Cloud project")} (any name).</p></Step>
             <Step n={2}><p>Enable {ext("https://console.cloud.google.com/apis/library/youtube.googleapis.com", "YouTube Data API v3")}, {ext("https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", "YouTube Analytics API")} and, if you want Drive, {ext("https://console.cloud.google.com/apis/library/drive.googleapis.com", "Google Drive API")}.</p></Step>
-            <Step n={3}><p>{ext("https://console.cloud.google.com/auth/branding", "Configure the consent screen")}: External, your email as support contact. Under <em>Audience</em>, add your own Google account as a test user.</p></Step>
+            <Step n={3}><p>{ext("https://console.cloud.google.com/auth/branding", "Configure the consent screen")}: External, your email as support contact. Under <em>Audience</em>, add your own Google account as a test user. While the app is in <em>Testing</em>, Google ends each sign-in after 7 days (CLIPFORGE warns you before).</p></Step>
             <Step n={4}>
               <p>{ext("https://console.cloud.google.com/auth/clients/create", "Create an OAuth client")} of type:</p>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -214,6 +296,7 @@ function AppSetup({ provider, data, onClose, onSaved }: {
             <Input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="off" />
           </Field>
         </div>
+        </>}
         <p className="flex items-center gap-1.5 text-[12px]"><KeyRound className="size-3.5" /> Stored encrypted with your master key. Only admins can change it.</p>
       </div>
     </Modal>
@@ -245,7 +328,7 @@ function Troubleshoot({ items }: { items: [string, string][] }) {
   );
 }
 
-type Guide = { before: React.ReactNode[]; steps: (redirect: React.ReactNode) => React.ReactNode[]; problems: [string, string][] };
+type Guide = { before: React.ReactNode[]; steps: (redirect: React.ReactNode, desktop?: boolean) => React.ReactNode[]; problems: [string, string][] };
 
 const SOCIAL_GUIDES: Record<SocialProvider, Guide> = {
   tiktok: {
@@ -254,7 +337,7 @@ const SOCIAL_GUIDES: Record<SocialProvider, Guide> = {
       <>You <b>don't</b> need a website or TikTok's review: a <b>Sandbox</b> works straight away for up to 10 TikTok accounts you add yourself.
         Videos sent before TikTok reviews the app go to your TikTok inbox (or post as private) — that's TikTok's rule for every unreviewed app.</>,
     ],
-    steps: (redirect) => [
+    steps: (redirect, desktop) => [
       <p key="1">{ext("https://developers.tiktok.com/apps", "Manage apps")} → <em>Connect an app</em> → pick <em>Individual</em> → give it a name
         (e.g. “CLIPFORGE”), any square icon, category <em>Video tools</em>, and a one-line description.</p>,
       <div key="2" className="space-y-1.5"><p>If the form asks for a <em>Terms of Service URL</em> and <em>Privacy Policy URL</em>, use these
@@ -263,7 +346,7 @@ const SOCIAL_GUIDES: Record<SocialProvider, Guide> = {
         inside the sandbox.</p>,
       <p key="4"><em>Add products</em>: <b>Login Kit</b> and <b>Content Posting API</b> (in Content Posting API also turn on <em>Direct Post</em>).
         Under <em>Scopes</em> make sure <em>user.info.basic, video.upload, video.publish, video.list</em> are ticked.</p>,
-      <div key="5" className="space-y-1.5"><p>In <em>Login Kit → Web → Redirect URI</em> paste this and save:</p>{redirect}</div>,
+      <div key="5" className="space-y-1.5"><p>In <em>Login Kit → {desktop ? "Desktop" : "Web"} → Redirect URI</em> paste this and save:</p>{redirect}</div>,
       <p key="6"><em>Sandbox settings → Target users → Add account</em> and sign in with each TikTok account you want to connect.</p>,
       <p key="7">Copy the sandbox's <b>Client key</b> and <b>Client secret</b> (top of the app page). <span className="text-warning">The sandbox has its
         own key — the Production key won't sign in until TikTok approves the app.</span> CLIPFORGE checks the key with TikTok when you save.</p>,
@@ -316,6 +399,9 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
   const [configId, setConfigId] = useState(app.config_id ?? "");
   const [saving, setSaving] = useState(false);
   const guide = SOCIAL_GUIDES[provider];
+  const here = typeof window !== "undefined" && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+  // New TikTok apps on this computer: Login Kit for Desktop, which needs no page in between.
+  const [desktop, setDesktop] = useState(provider === "tiktok" && here && (app.desktop || !app.configured));
 
   async function save() {
     setSaving(true);
@@ -323,7 +409,7 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
     try {
       const result = await api<{ detail: string; verified: boolean | null }>(`/connections/apps/${provider}`, { method: "PUT",
         body: { client_id: id.trim(), client_secret: secret.trim(), relay_url: relay || null,
-          ...(provider === "facebook" ? { config_id: configId.trim() || null } : {}) } });
+          ...(provider === "facebook" ? { config_id: configId.trim() || null } : { desktop }) } });
       toast("success", result.verified ? `${result.detail} Now sign in on the window that opened.` : result.detail);
       onSaved(popup);
     } catch (err) {
@@ -334,20 +420,29 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
     }
   }
 
-  const redirect = <RedirectAddress label={app.label} https={app.https} direct={app.direct_redirect_uri} shared={app.shared_relay_url}
+  const redirect = desktop && app.desktop_redirect_uri ? (
+    <div className="space-y-1.5">
+      <CopyLine value={app.desktop_redirect_uri} />
+      <p className="text-[12px]">TikTok then returns straight to CLIPFORGE on this computer. Type the <b>*</b> exactly as shown.</p>
+    </div>
+  ) : <RedirectAddress label={app.label} https={app.https} direct={app.direct_redirect_uri} shared={app.shared_relay_url}
     relay={relay} setRelay={setRelay} />;
   return (
     <Modal open onClose={onClose} wide title={`Set up ${app.label} sign-in (once)`}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button loading={saving} disabled={!id.trim() || !secret.trim() || (!app.https && !app.shared_relay_url && !relay.trim())} onClick={save}>Save and connect</Button></>}>
+        <Button loading={saving} disabled={!id.trim() || !secret.trim() || (!desktop && !app.https && !app.shared_relay_url && !relay.trim())} onClick={save}>Save and connect</Button></>}>
       <div className="space-y-4 text-muted">
         <p className="text-[13px]">
           {app.label} only lets registered apps post for you. You register CLIPFORGE once (about 5 minutes); after that, connecting is one click.
           {app.source === null && " Whoever gives you CLIPFORGE can also build this in — then nobody has to do this step."}
         </p>
         <BeforeYouStart items={guide.before} />
+        {provider === "tiktok" && here && (
+          <Toggle checked={desktop} onChange={setDesktop} label="Return straight to this computer"
+            description="Uses TikTok's Login Kit for Desktop. Switch it off for an app that has the Web address saved." />
+        )}
         <ol className="space-y-3">
-          {guide.steps(redirect).map((step, i) => <Step key={i} n={i + 1}>{step}</Step>)}
+          {guide.steps(redirect, desktop).map((step, i) => <Step key={i} n={i + 1}>{step}</Step>)}
         </ol>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={app.id_name[0].toUpperCase() + app.id_name.slice(1)}>
@@ -371,8 +466,8 @@ function SocialAppSetup({ provider, app, onClose, onSaved }: {
 }
 
 const QUOTA_NAMES: Record<string, string> = {
-  "videos.insert": "uploads", "captions.insert": "caption tracks", "thumbnails.set": "thumbnails", "playlistItems.insert": "playlists",
-  "search.list": "trend searches", "videos.list": "checks", "videos.update": "updates", "captions.list": "caption checks",
+  "captions.insert": "caption tracks", "thumbnails.set": "thumbnails", "playlistItems.insert": "playlists",
+  "videos.list": "checks", "videos.update": "updates", "captions.list": "caption checks",
   "channels.list": "channel checks", "playlistItems.list": "upload lists", "captions.download": "caption downloads",
   "videos.delete": "test-upload clean-up",
 };
@@ -389,16 +484,41 @@ export function AccountsSection() {
   const [removing, setRemoving] = useState<SocialAccount | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
   const [testing, setTesting] = useState<SocialAccount | null>(null);
+  const [phone, setPhone] = useState<{ platform: PublishPlatform; account?: SocialAccount } | null>(null);
+  const [enable, setEnable] = useState<string | null>(null);
+  const [card, setCard] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const pending = useRef<string | null>(null);
+  const enableUrl = data?.apps.google.enable_url;
+
+  /** What a finished sign-in means, said once: what is connected, and separately what is not. */
+  const say = useCallback((connected: string | null | undefined, failed: string | null | undefined) => {
+    if (connected) {
+      const names = connected.split(",").map((key) => key === "zernio" ? "Zernio" : PLATFORMS.find((p) => p.key === key)?.label ?? "Account");
+      toast("success", `${names.join(", ")} connected.`);
+    }
+    if (failed === "access_denied" || failed === "cancelled") toast("error", "Sign-in was cancelled.");
+    else if (failed && /YouTube API is still switched off/.test(failed)) setEnable(failed);
+    else if (failed) toast("error", failed.startsWith("Not connected") ? failed : `Not connected: ${failed}`);
+  }, [toast]);
+
+  // Signed in in this tab (pop-ups blocked): the result is in the address.
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (!query.has("connected") && !query.has("connection_error")) return;
+    say(query.get("connected"), query.get("connection_error"));
+    query.delete("connected");
+    query.delete("connection_error");
+    window.history.replaceState(null, "", `${window.location.pathname}${query.size ? `?${query}` : ""}${window.location.hash}`);
+  }, [say]);
 
   const finished = useCallback((message: { type?: string; connected?: string | null; error?: string | null }) => {
     if (message?.type !== "clipforge-oauth" || !pending.current) return;
     pending.current = null;
     setBusy(null);
-    if (message.connected) toast("success", `${PLATFORMS.find((p) => p.key === message.connected)?.label ?? "Account"} connected.`);
-    else toast("error", message.error === "access_denied" || message.error === "cancelled" ? "Sign-in was cancelled." : `Not connected: ${message.error}`);
+    say(message.connected, message.error);
     reload();
-  }, [reload, toast]);
+  }, [reload, say]);
 
   useEffect(() => {
     let channel: BroadcastChannel | null = null;
@@ -439,12 +559,62 @@ export function AccountsSection() {
     }
   }
 
+  /** Zernio's one sign-in: several platforms in turn, or one account again. */
+  async function connectAll(platforms: PublishPlatform[], account?: SocialAccount) {
+    const key = account ? account.platform : platforms.length === 1 ? platforms[0] : "all";
+    setBusy(key);
+    const popup = window.open("about:blank", "clipforge-signin", "popup,width=560,height=760");
+    try {
+      const res = await api<{ auth_url: string }>("/connections/zernio/start", { body: { platforms, account_id: account?.id ?? null, origin } });
+      pending.current = key;
+      if (popup && !popup.closed) popup.location.href = res.auth_url;
+      else window.location.href = res.auth_url;
+      // The owner may simply close the window. Some sign-in pages cut the link to it, which looks the same
+      // from here, so the result is still listened for: only the button is given back.
+      const watch = window.setInterval(() => {
+        if (pending.current === key && !popup?.closed) return;
+        window.clearInterval(watch);
+        if (pending.current === key) { setBusy(null); reload(); }
+      }, 1000);
+    } catch (err) {
+      popup?.close();
+      setBusy(null);
+      const message = err instanceof Error ? err.message : "Could not start the sign-in";
+      if (/payment card/.test(message)) setCard(message);
+      else toast("error", message);
+      reload();
+    }
+  }
+
+  async function signOut() {
+    if (!data?.zernio.account_id) return;
+    setDisconnecting(true);
+    try {
+      const res = await api<{ warning: string | null }>(`/connections/${data.zernio.account_id}`, { method: "DELETE" });
+      if (res.warning) toast("error", res.warning);
+      else toast("success", "Signed out of Zernio and disconnected its accounts.");
+      setSigningOut(false);
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not sign out");
+    } finally {
+      setDisconnecting(false);
+    }
+  }
+
+  function reconnect(account: SocialAccount) {
+    const platform = PLATFORMS.find((p) => p.key === account.platform);
+    if (account.via === "zernio") void connectAll([], account);
+    else if (platform) void connect(platform);
+  }
+
   async function disconnect() {
     if (!removing) return;
     setDisconnecting(true);
     try {
-      await api(`/connections/${removing.id}`, { method: "DELETE" });
-      toast("success", `${removing.display_name} disconnected and its tokens deleted.`);
+      const res = await api<{ warning?: string | null }>(`/connections/${removing.id}`, { method: "DELETE" });
+      if (res.warning) toast("error", res.warning);
+      else toast("success", removing.via ? `${removing.display_name} disconnected.` : `${removing.display_name} disconnected and its tokens deleted.`);
       setRemoving(null);
       reload();
     } catch (err) {
@@ -479,21 +649,36 @@ export function AccountsSection() {
       {/* Without the list every platform would look unconnected: say it didn't load instead. */}
       {!data && error ? (
         <Row><ErrorState compact title="Couldn't load your connected accounts" message={error} onRetry={reload} /></Row>
-      ) : PLATFORMS.map((platform) => {
+      ) : <>{data && can("admin") && data.zernio.enabled && (
+        <ConnectAll data={data} busy={busy === "all"} onConnect={(platforms) => void connectAll(platforms)}
+          onPhone={(platform) => setPhone({ platform })} onSignOut={() => setSigningOut(true)} />
+      )}{PLATFORMS.map((platform) => {
         const accounts = (data?.accounts ?? []).filter((a) => a.platform === platform.key);
         const Icon = platform.icon;
+        // The owner's own app first, when there is one; otherwise the sign-in that needs nothing set up.
+        const easy = Boolean(data?.zernio.enabled) && (ALL as string[]).includes(platform.key) && !data?.apps[platform.app].configured;
         return (
           <Row key={platform.key}>
             <div className="flex flex-wrap items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-2"><Icon className="size-5" /></div>
-              <div className="min-w-0 flex-1">
+              <div className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 sm:flex"><Icon className="size-5" /></div>
+              <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <p className="text-sm font-semibold">{platform.label}</p>
                 <p className="mt-0.5 text-[12px] text-muted">{platform.blurb}</p>
                 {accounts.map((a) => (
                   <div key={a.id} className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
-                    <CheckCircle2 className="size-4 text-success" />
+                    {a.status === "connected" && !(a.via && data?.zernio.status !== "connected") ? <CheckCircle2 className="size-4 text-success" /> : <XCircle className="size-4 text-warning" />}
                     <span className="font-medium">{a.display_name}</span>
-                    {a.status !== "connected" && <Badge tone="warning">{a.status.replace(/_/g, " ")}</Badge>}
+                    {a.via === "zernio" && <span className="text-[12px] text-faint">through Zernio</span>}
+                    {a.status !== "connected" && <Badge tone="warning">{a.meta?.note === "removed" ? "removed at Zernio" : a.meta?.note === "parked" ? "paused at Zernio" : a.status.replace(/_/g, " ")}</Badge>}
+                    {a.status === "connected" && a.via && data?.zernio.status !== "connected" && <Badge tone="warning">waiting for the Zernio sign-in</Badge>}
+                    {a.ends_soon && a.sign_in_ends && <Badge tone="warning">{`signs out ${formatDate(a.sign_in_ends)}`}</Badge>}
+                    {can("admin") && (a.status !== "connected" || a.ends_soon) && (
+                      <Button size="sm" loading={busy === a.platform} onClick={() => reconnect(a)}>Reconnect</Button>
+                    )}
+                    {can("admin") && a.via === "zernio" && a.status !== "connected" && (
+                      <button className="inline-flex items-center gap-1 text-[12px] text-primary underline-offset-2 hover:underline"
+                        onClick={() => setPhone({ platform: a.platform as PublishPlatform, account: a })}><Smartphone className="size-3.5" /> with my phone</button>
+                    )}
                     {accounts.length > 1 && (a.meta?.default ? <Badge tone="primary">Default</Badge>
                       : can("admin") && <button className="text-[12px] text-primary underline-offset-2 hover:underline" onClick={() => updateAccount(a, { default: true })}>Make default</button>)}
                     <span className="text-[12px] text-faint">since {formatDate(a.connected_at)}</span>
@@ -510,14 +695,23 @@ export function AccountsSection() {
                 ))}
               </div>
               {can("admin") && (
-                <Button size="sm" variant={accounts.length ? "ghost" : "primary"} loading={busy === platform.key} disabled={!data} onClick={() => connect(platform)}>
-                  {accounts.length ? "Reconnect" : "Connect"}
-                </Button>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:shrink-0 sm:flex-col sm:items-end">
+                  <Button size="sm" variant={accounts.length || easy || data?.zernio.enabled ? "secondary" : "primary"} loading={busy === platform.key} disabled={!data}
+                    onClick={() => (easy ? connectAll([platform.key as PublishPlatform]) : connect(platform))}>
+                    {accounts.length ? (easy || data?.zernio.enabled ? "Add another" : "Reconnect") : "Connect"}
+                  </Button>
+                  {easy && data && data.zernio.accounts >= data.zernio.free_accounts && <span className="text-[12px] text-muted">${data.zernio.price} a month at Zernio</span>}
+                  {easy && (
+                    <button type="button" className="text-[12px] text-muted underline-offset-2 hover:text-primary hover:underline" onClick={() => connect(platform)}>
+                      {platform.key === "youtube" ? "use my own Google sign-in (free)" : "use my own app"}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </Row>
         );
-      })}
+      })}</>}
       {data && can("admin") && (
         <Row className="space-y-1.5 text-[12px] text-muted">
           {(["google", "instagram", "tiktok", "facebook"] as const).map((provider) => {
@@ -540,10 +734,11 @@ export function AccountsSection() {
       {data && (
         <Row className="space-y-2 text-[12px] text-muted">
           <p>
-            YouTube API quota left today: <span className="font-medium tabular-nums text-text">{data.youtube_quota_remaining.toLocaleString()}</span>
-            {data.youtube_quota && <> of {data.youtube_quota.limit.toLocaleString()} units — about <span className="font-medium text-text">{data.youtube_quota.uploads_left}</span> more Short{data.youtube_quota.uploads_left === 1 ? "" : "s"}</>}
-            {" "}(one Short with captions and a thumbnail uses about {(data.youtube_quota?.upload_cost ?? 2100).toLocaleString()}). Uploads that would exceed it wait for the reset and then go out by themselves;
-            trend searches stop early to keep room for the Shorts waiting today.
+            With your own Google sign-in, YouTube has room for about <span className="font-medium tabular-nums text-text">{data.youtube_quota?.uploads_left ?? 0}</span> more
+            Short{data.youtube_quota?.uploads_left === 1 ? "" : "s"} today: {data.youtube_quota && <>{data.youtube_quota.uploads.used} of {data.youtube_quota.uploads.limit} uploads
+            and {data.youtube_quota.searches.used} of {data.youtube_quota.searches.limit} searches used, and </>}
+            {data.youtube_quota_remaining.toLocaleString()} units left for captions, thumbnails and checks (about {(data.youtube_quota?.upload_cost ?? 504).toLocaleString()} per Short).
+            Uploads that would exceed it wait for the reset and then go out by themselves.
           </p>
           {data.youtube_quota?.warning && <p className="font-medium text-warning">{data.youtube_quota.warning}</p>}
           {data.youtube_quota && Object.keys(data.youtube_quota.by_operation).length > 0 && (
@@ -571,11 +766,34 @@ export function AccountsSection() {
       <Modal open={problem !== null} onClose={() => setProblem(null)} title="Can't connect from here" footer={<Button onClick={() => setProblem(null)}>OK</Button>}>
         <p className="text-sm text-muted">{problem}</p>
       </Modal>
+      <Modal open={enable !== null} onClose={() => setEnable(null)} title="One switch is missing at Google"
+        footer={<><Button variant="ghost" onClick={() => setEnable(null)}>Close</Button>
+          <Button onClick={() => { setEnable(null); const p = PLATFORMS.find((x) => x.key === "youtube"); if (p) void connect(p); }}>Connect again</Button></>}>
+        <div className="space-y-3 text-sm text-muted">
+          <p>{enable}</p>
+          {enableUrl && <p>{ext(enableUrl, "Open Google's page and press Enable")}</p>}
+        </div>
+      </Modal>
+      <Modal open={card !== null} onClose={() => setCard(null)} title="Zernio asks for a card"
+        footer={<><Button variant="ghost" onClick={() => setCard(null)}>Not now</Button>
+          {data?.zernio.billing_url && <LinkButton external href={data.zernio.billing_url}>Open Zernio</LinkButton>}</>}>
+        <div className="space-y-3 text-sm text-muted">
+          <p>{card}</p>
+          <p>To stay free, connect this one with your own app instead, or post to it yourself: <b>Post it myself</b> on any finished clip.</p>
+        </div>
+      </Modal>
+      {phone && <PhoneConnect platform={phone.platform} account={phone.account} billingUrl={data?.zernio.billing_url} onClose={() => { setPhone(null); reload(); }}
+        onDone={() => { setPhone(null); reload(); }} />}
+      <Modal open={signingOut} onClose={() => setSigningOut(false)} title="Sign out of Zernio?"
+        footer={<><Button variant="ghost" onClick={() => setSigningOut(false)}>Cancel</Button><Button variant="danger" loading={disconnecting} onClick={() => void signOut()}>Sign out</Button></>}>
+        <p className="text-sm text-muted">Every account connected through it is disconnected at Zernio too, so nothing is billed for them. Posts scheduled to them won't go out.
+          Accounts you connected with your own keys stay. Videos already published stay online.</p>
+      </Modal>
       {testing && <AccountTest account={testing} onClose={() => { setTesting(null); reload(); }}
-        onReconnect={() => { const p = PLATFORMS.find((x) => x.key === testing.platform); setTesting(null); if (p) void connect(p); }} />}
+        onReconnect={() => { const account = testing; setTesting(null); reconnect(account); }} />}
       <Modal open={removing !== null} onClose={() => setRemoving(null)} title={`Disconnect ${removing?.display_name}?`}
         footer={<><Button variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button><Button variant="danger" loading={disconnecting} onClick={disconnect}>Disconnect</Button></>}>
-        <p className="text-sm text-muted">Access is revoked and the stored tokens are deleted. Scheduled uploads to this account will stop. Videos already published stay online.</p>
+        <p className="text-sm text-muted">{removing?.via ? "It is disconnected at Zernio too, so it isn't billed there any more." : "Access is revoked and the stored tokens are deleted."} Scheduled uploads to this account will stop. Videos already published stay online.</p>
       </Modal>
     </SettingsSection>
   );

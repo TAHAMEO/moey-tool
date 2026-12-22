@@ -154,6 +154,15 @@ Every source you've sent, newest first, filterable by *In progress*, *Ready*, *P
   Advanced → Show technical details* is on. Errors and the *Retry* button (which resumes from the
   last completed step) are always shown.
 
+### Edit by words, undo, find a moment (0.8.0)
+
+- **Edit by words** (on a clip): drag over words and press *Cut* to take them out, or select crossed-out words around
+  the clip and press *Keep* to add them. *Play the cut* shows the result at once; *Make the clip with this cut* makes it.
+- **Undo / Redo** bring earlier versions of a clip back, up to twenty steps. A version whose file still exists is
+  there immediately.
+- **Find a moment** (under the timeline): write what the part is about; the closest passages are listed to play or
+  turn into a clip.
+
 ### Scheduling posts
 
 Open **Schedule** in the menu. It has everything in one place:
@@ -216,13 +225,20 @@ that; the switch is also on the **Dashboard**, on every video page and in Settin
 Posting many videos a day can get a channel reviewed for spam by the platform — force publish is for
 when you've decided that a video must go out now.
 
+### Post it yourself (no connection needed)
+
+Every finished clip's package has **Post it myself**: copy the title and text, save the video, and open the
+platform's upload page. **Send to my phone** shows a QR code: scan it and the phone gets this one video and
+its text, ready to post in the app (same Wi-Fi, 30 minutes). Press **I posted it** afterwards, with the link
+if you like, so CLIPFORGE doesn't post it a second time. **Not posted after all** takes that back.
+
 ### YouTube quota
 
-Every YouTube upload uses about **2,100 units** of your Google project's daily API quota (10,000 unless
-Google granted you more — set yours in Settings → Publishing). The Dashboard and Settings → Accounts
-show the units left, **about how many more Shorts fit today**, what used the quota (uploads, caption
-tracks, trend searches…), and a warning when the Shorts waiting to go out today don't fit. Uploads
-that don't fit wait for the reset and then go out by themselves. Full automation's trend searches
+This applies to your own Google sign-in, not to accounts connected through Zernio. Google allows **100 uploads**
+and 100 searches a day; captions, thumbnails and checks share **10,000 units** (about 504 per Short). If Google
+granted you more, set it in Settings → Publishing. The Dashboard and Settings → Accounts show what is left,
+**about how many more Shorts fit today**, and a warning when the Shorts waiting to go out today don't fit.
+Uploads that don't fit wait for the reset and then go out by themselves. Full automation's trend searches
 stop early to keep room for the Shorts waiting today. When YouTube itself says the quota is used up,
 CLIPFORGE believes it (its own count can differ, e.g. when another app uses the same Google project)
 and tries nothing more until the reset.
@@ -259,6 +275,28 @@ members-only, age-restricted, paid and DRM-protected videos are reported, not wo
 Instagram posts that need a sign-in say so. **Only use videos you own or have permission to
 reuse.** Clips from another creator's video are never published automatically — you confirm
 them, with a reminder about rights.
+
+## Templates
+
+*Templates* has 36 ready-made looks. A template sets the layout, captions, font, colours, pacing and sound together.
+Click one and every new Short uses it; *Auto* chooses the best one for each clip. For one video, choose it under the
+message box in Brain Chat; for one clip, under *Adjust*. The copy button makes your own version, the download button
+saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
+"Gameplay stack" needs a second video: add one to the media library with the tag `gameplay`.
+
+## Memes, reactions, animation, backgrounds (0.8.2)
+
+All in *Video editing*; for one clip, under *Adjust → More choices for this clip*. On **Auto** the editing style decides;
+funny styles use memes, calm ones don't, and a sad story never gets a joke by itself.
+
+- **Memes** tab — how many, which kinds, English or Roman Urdu/Hindi jokes, sounds on or off. *Add a meme* takes your
+  own picture, GIF or short video; it pops in when a word from its tags is said. Below it: moves to the eyes, zooms on
+  strong words, and how a shocked moment looks.
+- **Animations and sound** tab → *Animated scenes* — between the speaker, or the whole Short.
+- **Picture** tab → *New background* and *Decoration*. A new background works best with one person and good light, and
+  takes noticeably longer to render: every frame is cut out.
+
+Use only memes and backgrounds you may use: famous meme pictures and film clips can get a Short muted or removed.
 
 ## AI Connections
 
@@ -398,6 +436,21 @@ and this PC's details.
 | Your data | Export everything, export memory, back up now, **download error report**, delete all content (owner) |
 | Advanced | Technical details, system diagnostics and the error report |
 
+### Connecting your accounts (0.8.1)
+
+- **Connect all accounts**: tick the platforms and press Connect. One window: sign in to Zernio once, then
+  press Allow on each platform. No keys. Two accounts are free, each further one is $6 a month at Zernio; the
+  price is shown before you press.
+- **Use my phone** (after that first sign-in): scan the QR code and press Allow in the app, where you are
+  already signed in.
+- **YouTube, free**: *use my own Google sign-in*. Google's Personal mode page makes a small file; CLIPFORGE
+  notices it in Downloads and asks before using it.
+- **Your own Meta or TikTok app** still works: *use my own app*.
+- When a sign-in is about to end, the account shows the date and a **Reconnect** button.
+
+Turn *Offer "Connect all accounts"* off in Settings → Publishing to hide the Zernio way. More in
+[ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md).
+
 ### Testing an account
 
 *Settings → Accounts → Test* next to a YouTube, Instagram, TikTok or Facebook account:
@@ -406,8 +459,8 @@ and this PC's details.
   CLIPFORGE post (it reads the channel, Page, Instagram account type and 24-hour limit, or
   TikTok's privacy options). Nothing is uploaded; it costs 1 YouTube quota unit.
 - **Test upload** — sends one 6-second test video the same way a Short is sent, but nobody else
-  ever sees it: YouTube uploads it as *private*, checks it, then deletes it again (about 1,650 of the
-  day's quota units; refused when fewer are left, and if YouTube won't delete it you get the link to
+  ever sees it: YouTube uploads it as *private*, checks it, then deletes it again (one of the day's
+  100 uploads; refused when none is left, and if YouTube won't delete it you get the link to
   delete it in YouTube Studio); Instagram processes it but it is never published; the Facebook Reel
   is never finished (so never posted) and is then deleted;
   TikTok puts it in your TikTok inbox as a draft that only you see (delete it there — TikTok has no
@@ -550,9 +603,9 @@ Instagram account; otherwise upload the file.
 publishes them. For Instagram (and unlisted/private YouTube), yes — CLIPFORGE publishes those at
 the time. On Windows, choose *Start CLIPFORGE when I sign in* in setup.
 
-**Why are my uploads private on YouTube?** CLIPFORGE uploads as private by default, and Google keeps
-uploads from unverified API projects private until the project passes YouTube's API audit
-([API_SETUP.md](API_SETUP.md#limits-you-should-know)).
+**Why are my uploads private on YouTube?** CLIPFORGE uploads as private until you choose *Public* in
+Settings → Publishing. (Google's own rule that kept uploads of unverified projects private ended on
+2 November 2026.)
 
 **Can I undo a strategy change?** Yes: Learning Center → Strategy & tests → *Make active* on any
 earlier version.

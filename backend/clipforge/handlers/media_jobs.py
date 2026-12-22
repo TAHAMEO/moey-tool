@@ -527,6 +527,10 @@ def render_job(ctx: JobContext) -> dict:
         raise
 
 
+def speakers_in(words: list[dict], start: float, end: float) -> int:
+    return len({w.get("speaker") for w in words if w.get("speaker") is not None and start <= w["start"] < end}) or 1
+
+
 def _render_job(ctx: JobContext) -> dict:
     clip_id = uuid.UUID(ctx.payload["clip_id"])
     options = ctx.payload.get("options", {})
@@ -547,7 +551,15 @@ def _render_job(ctx: JobContext) -> dict:
         # 0.7.40: this clip's own adjustments (Adjust on the clip) over the project's settings
         adjust = dict((clip.features or {}).get("adjust") or {})
         adjust.update(options.get("adjust") or {})
-        overrides = {k: v for k, v in adjust.items() if k != "edit_style" and k in type(clips_cfg).model_fields}
+        # 0.8.0: a ready-made template: the clip's, the project's, or the one in Settings
+        from .. import templates
+
+        template = templates.resolve(
+            adjust.get("template") or project.request.get("template") or clips_cfg.template, clips_cfg.custom_templates,
+            text=clip_text, speakers=speakers_in(load_words(source_id), start, end))
+        if template:
+            clips_cfg = clips_cfg.model_copy(update=templates.settings_over(template[1]))
+        overrides = {k: v for k, v in adjust.items() if k not in ("edit_style", "template") and k in type(clips_cfg).model_fields}
         if overrides:
             clips_cfg = clips_cfg.model_copy(update=overrides)
         shorts_cfg = app_settings.get_section(db, "shorts")
@@ -583,7 +595,10 @@ def _render_job(ctx: JobContext) -> dict:
                 library["watermark_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
         visual_cfg = app_settings.get_section(db, "visual")
         visual_request = dict(project.request.get("visual") or {})
+        if template and template[1].layout in ("split", "headline", "stack", "fill", "fit"):
+            visual_request["split"] = template[1].layout == "split"
         broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
+        stack_library = _broll_library(db) if template and template[1].layout == "stack" else []
         stock_key = None
         if visual_cfg.broll_stock:
             from ..api.routes.settings import stock_key as _stock_key
@@ -600,6 +615,12 @@ def _render_job(ctx: JobContext) -> dict:
                      for i in db.execute(select(LibraryItem).where(LibraryItem.kind == "sfx",
                                                                    LibraryItem.rights_confirmed.is_(True))
                                          .order_by(LibraryItem.created_at.desc())).scalars() if i.asset_id]
+        # 0.8.2: the owner's own memes, and the background chosen from the library
+        own_memes = [{"path": str(_local(a.storage_key)), "title": i.title or "", "tags": list(i.tags or [])}
+                     for i in db.execute(select(LibraryItem).where(LibraryItem.kind == "meme", LibraryItem.rights_confirmed.is_(True))
+                                         .order_by(LibraryItem.created_at.desc()).limit(200)).scalars()
+                     if i.asset_id and asset_present(a := db.get(MediaAsset, i.asset_id))]
+        background_path = _own_background(db, clips_cfg.background_swap)
         options = {**library, **options}
     paths = _source_paths(source_id)
     words = load_words(source_id)
@@ -642,6 +663,10 @@ def _render_job(ctx: JobContext) -> dict:
                                 video=edit_styles.video_pick(
                                     " ".join(w["text"] for w in words), duration_s=(words[-1]["end"] if words else 60.0),
                                     speakers=len({w.get("speaker") for w in words if w.get("speaker") is not None}) or 1))
+    if template and not (options.get("edit_style") or adjust.get("edit_style")):
+        style = edit_styles.StyleChoice(key=f"template:{template[0]}", spec=template[1].style,
+                                        reason=f"{template[1].name} template ({template[2]})",
+                                        look=edit_styles.look_of(template[1].style))
     owner_look = {"font": clips_cfg.caption_font, "text_color": clips_cfg.caption_text_color,
                   "highlight_color": clips_cfg.caption_highlight_color, "keyword_color": clips_cfg.caption_keyword_color,
                   "effect": clips_cfg.caption_effect, "size": clips_cfg.caption_size, "case": clips_cfg.caption_case}
@@ -679,6 +704,7 @@ def _render_job(ctx: JobContext) -> dict:
         if text_hook:
             shorts_plan["plan_options"].update(hook_text=text_hook, hook_text_s=shorts_cfg.text_hook_seconds, fade_in=False)
     visual_cfg = visual_cfg.model_copy(update={"camera_drift": drift})
+    panel = render.panel_for(template[1], hook, broll_library or stack_library) if template else None
     style_caption = (clips_cfg.caption_animation if clips_cfg.caption_animation != "style" else spec.caption_style)
     results = []
     for n, aspect in enumerate(aspects):
@@ -707,6 +733,8 @@ def _render_job(ctx: JobContext) -> dict:
             plan = render.plan_timeline(timeline, silences, words, **plan_options)
         else:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
+        if panel and aspect == "9:16" and paths["has_video"]:
+            render.set_panel(plan, dict(panel))
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         plan.caption_face_aware = clips_cfg.caption_face_aware
         plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
@@ -738,6 +766,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))
         plan.behind_color = clips_cfg.behind_text_color
         plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
+        _extras_onto(plan, clips_cfg, spec, text=clip_text or "", decided=decided, own_memes=own_memes, background_path=background_path)
         plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
         plan.grade_chain, plan.grade_reasons, plan.grade_lut = _grade(clips_cfg, spec, paths, start, end)
@@ -773,7 +802,7 @@ def _render_job(ctx: JobContext) -> dict:
             finish_loop(out_path, plan.output_duration, shorts_plan, has_audio=True)
         qc = render.quality_check(out_path, expected_duration=plan.output_duration, aspect=aspect,
                                   loudness_target=plan.loudness_lufs, expected_fps=plan.fps if paths["has_video"] else None,
-                                  dark_by_design=plan.source_shows_words or plan.audiogram)
+                                  dark_by_design=plan.source_shows_words or plan.audiogram, expect_audio=True)
         if visual_plan is not None:
             decisions["visual"] = {"pacing": visual_plan.pacing, "notes": visual_plan.notes,
                                    "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}
@@ -853,6 +882,40 @@ def _render_job(ctx: JobContext) -> dict:
                 clip.transcript_text = spoken or clip.transcript_text
     shutil.rmtree(work, ignore_errors=True)
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
+
+
+def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = None, own_memes: list[dict] | None = None, background_path: str | None = None) -> None:
+    """0.8.2: moments, memes, animated scenes, decoration and a new background, from the settings ("auto": the editing style)."""
+    from ..media import moments
+
+    serious = len(moments._SERIOUS.findall(text or "")) >= 2  # no jokes by themselves on a sad story
+    plan.eye_focus = clips_cfg.eye_focus == "on" or (
+        clips_cfg.eye_focus == "auto" and bool(spec.eye_focus or (decided or {}).get("eye_focus")))
+    plan.word_zoom = clips_cfg.word_zoom == "on" or (clips_cfg.word_zoom == "auto" and bool(spec.word_zoom))
+    plan.reactions = clips_cfg.reactions == "on" or (clips_cfg.reactions == "auto" and bool(spec.reactions))
+    plan.reaction_look = clips_cfg.reaction_look if clips_cfg.reaction_look != "auto" else (spec.reaction_look or "auto")
+    plan.memes = clips_cfg.memes if clips_cfg.memes != "auto" else ("off" if serious else spec.memes or "off")
+    plan.meme_kinds, plan.meme_sounds = list(clips_cfg.meme_kinds), clips_cfg.meme_sounds
+    if not plan.meme_kinds:
+        plan.memes = "off"
+    plan.meme_language, plan.own_memes = clips_cfg.meme_language, own_memes or []
+    plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or "off")
+    plan.scene_palette = clips_cfg.scene_palette
+    plan.decoration = clips_cfg.decoration if clips_cfg.decoration != "auto" else (spec.decoration or "off")
+    plan.frame = clips_cfg.frame if clips_cfg.frame != "auto" else (spec.frame or "off")
+    plan.background_swap, plan.background_path = clips_cfg.background_swap, background_path
+
+
+def _own_background(db, choice: str) -> str | None:
+    """The file of a "custom:<library item id>" background, when it is there and its rights are confirmed."""
+    if not choice.startswith("custom:"):
+        return None
+    try:
+        item = db.get(LibraryItem, uuid.UUID(choice.removeprefix("custom:")))
+    except ValueError:
+        return None
+    asset = db.get(MediaAsset, item.asset_id) if item is not None and item.kind == "background" and item.rights_confirmed and item.asset_id else None
+    return str(_local(asset.storage_key)) if asset is not None and asset_present(asset) else None
 
 
 def _broll_library(db) -> list:

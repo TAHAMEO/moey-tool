@@ -214,8 +214,9 @@ async function check(name, fn) {
   });
 
   await check("Settings: the graphics-card switch says what makes the Shorts", async () => {
-    // 0.7.20 moved it to Video Editing → "Icons, transitions and picture" → Advanced settings
-    await page.goto(base + "/editing", { waitUntil: "networkidle" });
+    // 0.7.20 moved it to Video Editing → "Icons, transitions and picture" → Advanced settings; since 0.8.0 the page
+    // shows one tab at a time and the address opens the right one ("Animations and sound")
+    await page.goto(base + "/editing#picture", { waitUntil: "networkidle" });
     await page.locator("#picture summary").first().click();
     await page.getByText("Use the graphics card").first().waitFor();
     const note = page.getByText(/^Now used — making Shorts:/).first();
@@ -273,9 +274,10 @@ async function check(name, fn) {
       await snap(route.slice(1));
     });
   }
-  await check("Settings: the Instagram, Facebook, TikTok and Pinterest connect buttons are there", async () => {
-    const text = await page.locator("body").innerText();
-    const missing = ["Instagram", "Facebook", "TikTok", "Pinterest"].filter((p) => !text.includes(p));
+  await check("Settings: YouTube, Instagram, Facebook and TikTok can be connected", async () => {
+    // (Pinterest was removed in 0.7.72; only the connections themselves are read, not the rest of the page)
+    const text = await page.locator("#connections").innerText();
+    const missing = ["YouTube", "Instagram", "Facebook", "TikTok"].filter((p) => !text.includes(p));
     if (missing.length) throw new Error(`not shown: ${missing.join(", ")}`);
   });
 

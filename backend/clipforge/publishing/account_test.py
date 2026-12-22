@@ -7,8 +7,8 @@ Two kinds of test, both in plain words, step by step:
 * **Test upload** — sends one short test video (6 seconds of a test picture) the same way a Short is
   sent, but it is never posted where anyone else can see it:
 
-  - YouTube: uploaded as **private**, checked, then deleted again (about 1,650 of the day's YouTube
-    quota units — refused when fewer are left).
+  - YouTube: uploaded as **private**, checked, then deleted again (one of the day's 100 uploads and
+    about 50 quota units — refused when none are left).
   - Instagram: uploaded and processed in a Reel container that is never published (Instagram
     discards it after 24 hours).
   - Facebook: uploaded to a Reel that is never finished, so it is never posted; then deleted.
@@ -29,7 +29,7 @@ from pathlib import Path
 
 from ..db.base import session_scope
 from ..db.models import SocialAccount
-from ..platforms import facebook, google, instagram, tiktok, youtube
+from ..platforms import facebook, google, instagram, tiktok, youtube, zernio
 from ..platforms.http import PlatformError, sign_in_refused
 
 log = logging.getLogger(__name__)
@@ -37,15 +37,14 @@ log = logging.getLogger(__name__)
 PLATFORMS = ("youtube", "instagram", "facebook", "tiktok")
 TEST_SECONDS = 6
 CAPTION = "CLIPFORGE test upload: checking the connection. It is not posted."
-#: YouTube quota a test upload spends: the upload, one status check and the delete.
-YOUTUBE_TEST_COST = (google.QUOTA_COST["videos.insert"] + google.QUOTA_COST["videos.list"]
-                     + google.QUOTA_COST["videos.delete"])
+#: YouTube quota a test upload spends besides the upload itself: one status check and the delete.
+YOUTUBE_TEST_COST = google.QUOTA_COST["videos.list"] + google.QUOTA_COST["videos.delete"]
 POLL_S = 5.0  # how often processing is checked (tests make it shorter)
 
 #: What "Test upload" does on each platform (shown before the owner starts it).
 UPLOAD_EXPLAINED = {
     "youtube": (f"Uploads a {TEST_SECONDS}-second test video as private, checks it arrived, then deletes it. Uses "
-                f"about {YOUTUBE_TEST_COST:,} of the day's YouTube quota units (one Short uses about 2,100)."),
+                f"one of the day's 100 YouTube uploads and about {YOUTUBE_TEST_COST:,} of its 10,000 quota units."),
     "instagram": f"Uploads a {TEST_SECONDS}-second test video to Instagram and lets it process, but never publishes it.",
     "facebook": f"Uploads a {TEST_SECONDS}-second test video to your Page as a Reel that is never finished, so it is "
                 "never posted, then deletes it.",
@@ -148,12 +147,13 @@ def _check(platform: str, token: str, external_id: str, meta: dict, steps: _Step
     if platform == "youtube":
         with session_scope() as db:
             google.record_quota(db, "channels.list")
-            left = google.quota_remaining(db)
+            left, uploads = google.quota_remaining(db), google.calls_left(db, "videos.insert")
         channel = youtube.my_channel(youtube.Auth(access_token=token))
         if not channel:
             raise _Stop("Read the channel", "This Google account has no YouTube channel. Create one on YouTube first.")
         steps.ok("Read the channel", (channel.get("snippet") or {}).get("title") or channel.get("id", ""))
-        steps.ok("YouTube quota left today", f"{max(0, left):,} units (one Short uses about {google.UPLOAD_COST:,})")
+        steps.ok("YouTube quota left today", f"{uploads:,} uploads and {max(0, left):,} units (one Short uses one upload and about "
+                 f"{google.UPLOAD_COST:,} units)")
     elif platform == "instagram":
         info = instagram.me(token)
         kind = info.get("account_type") or meta.get("account_type")
@@ -216,10 +216,10 @@ def _upload(account_id: uuid.UUID, platform: str, token: str, external_id: str, 
 
 def _upload_youtube(token: str, path: Path, steps: _Steps, cancelled) -> dict:
     with session_scope() as db:
-        left = google.quota_remaining(db)
-    if left < YOUTUBE_TEST_COST:
-        raise _Stop("YouTube quota", f"Only {max(0, left):,} YouTube quota units are left today and a test upload needs "
-                    f"about {YOUTUBE_TEST_COST:,}. Try again after the daily reset (midnight Pacific time), or use "
+        left, uploads = google.quota_remaining(db), google.calls_left(db, "videos.insert")
+    if left < YOUTUBE_TEST_COST or uploads < 1:
+        raise _Stop("YouTube quota", f"Only {uploads:,} uploads and {max(0, left):,} YouTube quota units are left today; a "
+                    f"test upload needs one and about {YOUTUBE_TEST_COST:,}. Try again after the daily reset (midnight Pacific time), or use "
                     "Quick check, which needs 1.")
     auth = youtube.Auth(access_token=token)
     session = youtube.start_upload(auth, path.stat().st_size,
@@ -278,6 +278,48 @@ def remember(account_id: uuid.UUID, result: dict) -> None:
         log.warning("Could not save the account test result", exc_info=True)
 
 
+ZERNIO_EXPLAINED = ("sends a few seconds of test video to Zernio and asks whether it fits the platform's rules. No post is "
+                    "made.")
+
+
+def _zernio(remote: str, platform: str, account_id: uuid.UUID, mode: str, steps: _Steps, cancelled) -> dict:
+    """An account connected through Zernio: the sign-in, the account's state there and (for a test upload) the
+    video's way to Zernio and the platform's rules for it. No post is made."""
+    step = "Sign in"
+    folder: Path | None = None
+    try:
+        found = next((a for a in zernio.sync_accounts() if a["id"] == str(account_id)), None)
+        steps.ok("Sign in", "the Zernio sign-in works")
+        step = "Read the account"
+        if found is None or found["status"] != "connected":
+            raise _Stop(step, f"{platform.title()} signed this account out. Connect it again.", reconnect=True)
+        steps.ok(step, found["display_name"])
+        if mode == "upload":
+            step = "Upload the test video"
+            folder = Path(tempfile.mkdtemp(prefix="cf-account-test-"))
+            path = make_test_video(folder)
+            url = zernio.upload(path, "video/mp4", cancelled=cancelled)
+            steps.ok(step, f"{path.stat().st_size / 1e6:.1f} MB to Zernio; no post was made")
+            step = "Rules of the platform"
+            issues = zernio.validate({"content": CAPTION, "mediaItems": [{"type": "video", "url": url}],
+                                      "platforms": [{"platform": platform, "accountId": remote}]})
+            if issues:
+                raise _Stop(step, issues[0])
+            steps.ok(step, "a video like this can be posted")
+    except PlatformError as exc:
+        if exc.reason == "zernio_reauth":
+            raise _Stop(step, str(exc), reconnect=True) from exc
+        message, reconnect = explain(exc)
+        raise _Stop(step, message, reconnect=reconnect) from exc
+    finally:
+        if folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)
+    summary = ("Working: CLIPFORGE can post to this account." if mode == "check" else
+               "Working: the test video reached Zernio and fits the platform's rules. Nothing was posted.")
+    return {"ok": True, "platform": platform, "mode": mode, "steps": steps.items, "reconnect": False, "summary": summary,
+            "left_behind": None}
+
+
 def _run(account_id: uuid.UUID, mode: str, *, on_step: Callable[[str], None] | None,
          cancelled: Callable[[], bool] | None) -> dict:
     steps = _Steps(on_step)
@@ -288,6 +330,8 @@ def _run(account_id: uuid.UUID, mode: str, *, on_step: Callable[[str], None] | N
         platform, external_id, meta, _name = _account(account_id)
         if platform not in PLATFORMS:
             raise _Stop("Test", "Only accounts CLIPFORGE posts to can be tested.")
+        if external_id.startswith(zernio.PREFIX):
+            return _zernio(external_id.removeprefix(zernio.PREFIX), platform, account_id, mode, steps, cancelled)
         token = _token(account_id, platform)
         steps.ok("Sign in", "the saved sign-in works")
         current = {"youtube": "Read the channel", "facebook": "Read the Page"}.get(platform, "Read the account")

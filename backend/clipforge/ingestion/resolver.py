@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db.models import LiveSession, SocialAccount, Source
-from ..platforms import drive, google, instagram, youtube
+from ..platforms import drive, google, instagram, youtube, zernio
 from ..platforms.http import PlatformError
 from ..security import ssrf
 
@@ -140,7 +140,7 @@ ALT = {
 
 def _account(db: Session, platform: str) -> SocialAccount | None:
     return db.execute(select(SocialAccount).where(SocialAccount.platform == platform,
-                                                  SocialAccount.status == "connected")).scalars().first()
+                                                  SocialAccount.status == "connected", zernio.direct())).scalars().first()
 
 
 # ------------------------------------------------------------------- YouTube

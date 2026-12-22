@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, Scissors, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, Redo2, Scissors, SlidersHorizontal, Undo2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { ClipAdjustPanel } from "./ClipAdjust";
 import { Badge } from "@/components/status";
@@ -14,6 +14,7 @@ import { EditorialPanel, VisualPanel } from "./EditorialPanel";
 import { PackageEditor } from "./PackageEditor";
 import { RateClip } from "./RateClip";
 import { ScoreBars } from "./ScoreBars";
+import { WordEditor } from "./WordEditor";
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -23,8 +24,10 @@ function clipSeconds(clip: Clip): number {
   return t?.segments?.length ? t.segments.reduce((sum, s) => sum + (s.end_s - s.start_s), 0) : clip.end_s - clip.start_s;
 }
 
-export function ClipCard({ clip, onChanged, technical = false, selected, onSelect, forceEnabled = false }: {
+export function ClipCard({ clip, onChanged, technical = false, selected, onSelect, forceEnabled = false, projectId, sourceVideo }: {
   clip: Clip; onChanged: () => void; technical?: boolean;
+  /** For editing by words: the project and its whole video. */
+  projectId?: string; sourceVideo?: string;
   /** Force publish: the clip can be ticked to go out with the others chosen. */
   selected?: boolean; onSelect?: (value: boolean) => void; forceEnabled?: boolean;
 }) {
@@ -35,18 +38,32 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
   const [aspect, setAspect] = useState(renders[0]?.aspect);
   const [details, setDetails] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [edit, setEdit] = useState({ start: clip.start_s.toFixed(1), end: clip.end_s.toFixed(1), style: "" });
+  const [words, setWords] = useState(false);
+  const [stepping, setStepping] = useState(false);
   const render = renders.find((r) => r.aspect === aspect) ?? renders[0];
   const reviewWords = render?.subtitles.review_words ?? [];
 
+  /** Its file was removed by storage clean-up: make the clip again as it is. */
   async function rerender() {
     try {
-      await api(`/clips/${clip.id}`, { method: "PATCH", body: { start_s: Number(edit.start), end_s: Number(edit.end), caption_style: edit.style || undefined } });
-      toast("success", "Re-rendering with your changes.");
-      setEditing(false);
+      await api(`/clips/${clip.id}`, { method: "PATCH", body: { adjust: {} } });
+      toast("success", "Making this clip again.");
       onChanged();
     } catch (err) {
-      toast("error", err instanceof Error ? err.message : "Could not update clip");
+      toast("error", err instanceof Error ? err.message : "Could not make the clip again");
+    }
+  }
+
+  async function step(action: "undo" | "redo") {
+    setStepping(true);
+    try {
+      const r = await api<{ render_job_id: string | null }>(`/clips/${clip.id}/${action}`, { method: "POST" });
+      toast("success", r.render_job_id ? "Making that version again." : action === "undo" ? "Back to the version before." : "Your change is back.");
+      onChanged();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "That didn't work");
+    } finally {
+      setStepping(false);
     }
   }
 
@@ -60,7 +77,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
         </label>
       )}
       <div className="grid gap-0 md:grid-cols-[minmax(0,280px)_1fr]">
-        <div className="border-b border-border bg-black/90 md:border-b-0 md:border-r">
+        <div className="border-b border-border bg-surface-2 md:border-b-0 md:border-r">
           {render?.video_url ? (
             <video key={render.video_url} src={render.video_url} controls preload="metadata" playsInline poster={render.thumbnail_url ?? undefined}
               className={clsx("mx-auto max-h-[520px] w-full", render.aspect === "16:9" ? "aspect-video" : render.aspect === "1:1" ? "aspect-square" : "aspect-[9/16]")}>
@@ -68,7 +85,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
               {render.vtt_url && !render.captions_burned && <track kind="captions" src={render.vtt_url} srcLang="en" label="Captions" />}
             </video>
           ) : (
-            <div className="flex aspect-[9/16] items-center justify-center p-6 text-center text-[13px] text-white/60">
+            <div className="flex aspect-[9/16] items-center justify-center bg-black/90 p-6 text-center text-[13px] text-white/60">
               {clip.status === "candidate" ? "Moment identified from the transcript — no media was available to render it."
                 : clip.status === "failed" ? (
                   <span className="space-y-3">
@@ -79,7 +96,12 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
                     )}
                   </span>
                 )
-                : expired ? "The files of this clip were removed by storage clean-up. Use Adjust → Re-render to recreate them (possible while its source video is still kept, see Settings → Data)."
+                : expired ? (
+                  <span className="space-y-3">
+                    <span className="block">The files of this clip were removed by storage clean-up. It can be made again while its source video is still kept.</span>
+                    {can("editor") && <Button size="sm" variant="secondary" onClick={() => void rerender()}>Make it again</Button>}
+                  </span>
+                )
                 : "Rendering…"}
             </div>
           )}
@@ -114,12 +136,6 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
 
           {can("editor") && clip.status !== "candidate" && <RateClip clip={clip} />}
 
-          <EditorialPanel clip={clip} />
-          {render && <VisualPanel render={render} />}
-          <ShortsStatus clip={clip} />
-          <EditPlan clip={clip} />
-          <Variants clip={clip} onChanged={onChanged} />
-
           {render && (
             <div className="mt-4 flex flex-wrap gap-2 text-[12px]">
               <Badge tone={render.quality.passed ? "success" : "danger"}>
@@ -143,21 +159,39 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
 
           <div className="mt-4 flex flex-wrap gap-2">
             {render?.video_url && <a href={`${render.video_url}?download=true`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-surface-2"><Download className="size-3.5" /> MP4</a>}
-            {render?.srt_url && <a href={`${render.srt_url}?download=true`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-surface-2"><Download className="size-3.5" /> SRT</a>}
-            {render?.vtt_url && <a href={`${render.vtt_url}?download=true`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-surface-2"><Download className="size-3.5" /> VTT</a>}
-            {clip.transcript_url && <a href={`${clip.transcript_url}?download=true`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-surface-2"><Download className="size-3.5" /> Transcript</a>}
+            {(render?.srt_url || render?.vtt_url || clip.transcript_url) && (
+              <details className="relative">
+                <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-surface-2 [&::-webkit-details-marker]:hidden">Other files <ChevronDown className="size-3.5" /></summary>
+                <div className="absolute left-0 top-full z-20 mt-1 w-44 rounded-xl border border-border bg-surface p-1 text-[13px] shadow-pop">
+                  {render?.srt_url && <a className="block rounded-lg px-3 py-1.5 hover:bg-surface-2" href={`${render.srt_url}?download=true`}>Captions (SRT)</a>}
+                  {render?.vtt_url && <a className="block rounded-lg px-3 py-1.5 hover:bg-surface-2" href={`${render.vtt_url}?download=true`}>Captions (VTT)</a>}
+                  {clip.transcript_url && <a className="block rounded-lg px-3 py-1.5 hover:bg-surface-2" href={`${clip.transcript_url}?download=true`}>Transcript</a>}
+                </div>
+              </details>
+            )}
             {can("editor") && clip.status !== "candidate" && (
-              <Button size="sm" variant="ghost" icon={<Scissors className="size-3.5" />} onClick={() => setEditing(!editing)}>Adjust</Button>
+              <>
+                <Button size="sm" variant="secondary" icon={<Scissors className="size-3.5" />} aria-expanded={words} onClick={() => { setWords(!words); setEditing(false); }}>Edit by words</Button>
+                <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-3.5" />} aria-expanded={editing} onClick={() => { setEditing(!editing); setWords(false); }}>Adjust</Button>
+                {!!clip.can_undo && <Button size="sm" variant="ghost" loading={stepping} icon={<Undo2 className="size-3.5" />} onClick={() => step("undo")}>Undo</Button>}
+                {!!clip.can_redo && <Button size="sm" variant="ghost" loading={stepping} icon={<Redo2 className="size-3.5" />} onClick={() => step("redo")}>Redo</Button>}
+              </>
             )}
           </div>
 
+          {words && projectId && <WordEditor clip={clip} projectId={projectId} video={sourceVideo} onDone={() => { setWords(false); onChanged(); }} />}
           {editing && <ClipAdjustPanel clip={clip} onDone={() => { setEditing(false); onChanged(); }} />}
 
           <button onClick={() => setDetails(!details)} className="mt-4 flex items-center gap-1 text-[12px] font-medium text-muted hover:text-text">
-            Score breakdown & transcript <ChevronDown className={clsx("size-3.5 transition-transform", details && "rotate-180")} />
+            How it was made, scores and transcript <ChevronDown className={clsx("size-3.5 transition-transform", details && "rotate-180")} />
           </button>
           {details && (
             <div className="mt-3 space-y-4">
+              <EditorialPanel clip={clip} />
+              {render && <VisualPanel render={render} />}
+              <ShortsStatus clip={clip} />
+              <EditPlan clip={clip} />
+              <Variants clip={clip} onChanged={onChanged} />
               <ScoreBars scores={clip.scores} />
               <p className="rounded-xl bg-surface-2 p-3 text-[13px] leading-relaxed text-muted">{clip.transcript}</p>
               {render && (

@@ -122,6 +122,14 @@ export type Publication = {
   last_error: string | null;
   metrics: Record<string, number> | null;
   unavailable_metrics: Record<string, string> | null;
+  /** The owner posted it themselves (components/videos/PostByHand.tsx). */
+  by_hand?: boolean;
+};
+
+export type ByHand = {
+  platform: string; title: string; text: string; upload_page: string | null; video_url: string; filename: string;
+  /** A phone in the same home network can open it (the Windows app). */
+  phone: boolean;
 };
 
 export type Package = {
@@ -191,6 +199,7 @@ export type Clip = {
   rating?: number | null;
   rating_reason?: string | null;
   adjust?: ClipAdjust;
+  can_undo?: number; can_redo?: number;
 };
 
 export type EditorialSegment = {
@@ -360,7 +369,7 @@ export type PublishingSettings = {
   max_per_day_tiktok: number; max_per_day_facebook: number;
   tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
   tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean;
-  youtube_daily_quota: number; force_publish: boolean;
+  youtube_daily_quota: number; youtube_daily_uploads?: number; connect_all?: boolean; force_publish: boolean;
 };
 export type SourceSettings = { public_downloads: boolean };
 /** 0.7.20: an editing style (built-in or uploaded); see backend/clipforge/styles.py. */
@@ -372,6 +381,14 @@ export type EditStyle = {
   transition?: "none" | "flash" | "dip" | "blur"; transition_sound?: boolean; box_color?: string;
   sfx?: "none" | "soft" | "full"; icons?: boolean; text_behind?: boolean; bottom_blur?: boolean; bottom_fade?: boolean;
 };
+/** 0.8.0: a ready-made template: layout, captions, colours, pacing and sound in one choice (backend/clipforge/templates.py). */
+export type Template = {
+  key?: string; builtin?: boolean; id?: string; name: string; description?: string; category: string; best_for?: string;
+  layout: "auto" | "fill" | "fit" | "split" | "headline" | "stack"; background?: string; title?: "box" | "plain"; title_color?: string;
+  title_box?: string; length?: string; style: EditStyle; settings?: Record<string, unknown>;
+};
+export type TemplateCatalog = { current: string; templates: Template[] };
+
 export type StyleCatalog = {
   styles: EditStyle[]; fonts: { key: string; family: string; file: string; description: string }[];
   effects: { key: string; label: string }[]; animations: { key: string; label: string }[]; template: EditStyle;
@@ -379,7 +396,7 @@ export type StyleCatalog = {
 
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; adapt_to_habits?: boolean; use_gpu: boolean;
@@ -390,6 +407,8 @@ export type ClipSettings = {
   caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass";
   caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
   custom_styles?: EditStyle[]; color_boost?: boolean;
+  /** 0.8.0: the ready-made template new clips use: "" none, "auto", a key or "custom:<id>". */
+  template?: string; custom_templates?: Template[];
   sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
   keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool"; focus_span?: "moments" | "whole"; explainer_cards?: "auto" | "on" | "off";
   color_correct?: boolean; color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
@@ -397,6 +416,14 @@ export type ClipSettings = {
   color_temperature?: number; color_tint?: number; auto_sharpen?: boolean; focus_blur?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off";
   animation_kinds?: ("counter" | "check" | "cross" | "arrow_up" | "arrow_down" | "step" | "burst")[]; text_behind?: "auto" | "on" | "off"; bottom_blur?: "auto" | "on" | "off";
   bottom_fade?: "auto" | "on" | "off"; behind_text_color?: string;
+  /** 0.8.2 */
+  eye_focus?: "auto" | "on" | "off"; word_zoom?: "auto" | "on" | "off"; reactions?: "auto" | "on" | "off";
+  reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
+  animated_scenes?: "auto" | "mix" | "full" | "off";
+  decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
+  frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
+  meme_kinds?: ("sticker" | "alert" | "shades" | "confused" | "confetti" | "own")[]; meme_sounds?: boolean; meme_language?: "en" | "roman";
+  scene_palette?: "auto" | "midnight" | "candy" | "ocean" | "paper" | "forest" | "grape";
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
@@ -424,9 +451,16 @@ export type SocialAccount = {
   external_id: string; status: string; scopes: string[]; connected_at: string; token_expires_at: string | null;
   /** What "Test upload" does on this platform (null: it can't be tested, e.g. Google Drive). */
   test_upload?: string | null;
+  /** "zernio": connected with "Connect all"; null: with the platform directly. */
+  via?: "zernio" | null;
+  sign_in_ends?: string | null;
+  /** The sign-in runs out within days: reconnect before a post fails. */
+  ends_soon?: boolean;
   meta: { username?: string | null; account_type?: string | null; channel_title?: string | null; email?: string | null;
     page_name?: string | null; default?: boolean;
     label?: string | null; avatar_url?: string | null;
+    /** Through Zernio: why it needs reconnecting. */
+    note?: "signed_out" | "removed" | "parked" | null;
     /** The last Settings → Accounts → Test (cleared when a failed one is followed by a reconnect). */
     last_test?: { ok: boolean; mode: "check" | "upload"; at: string; summary: string } | null };
 };
@@ -434,11 +468,13 @@ export type SocialAppStatus = {
   configured: boolean; source: AppSource; client_id: string | null; relay_url: string | null; redirect_uri: string | null;
   relay_target: string | null; problem: string | null; direct_redirect_uri: string; https: boolean; console: string;
   label: string; id_name: string; shared_relay_url?: string | null; config_id?: string | null;
+  desktop?: boolean; desktop_redirect_uri?: string | null;
 };
 export type AppSource = "saved" | "built_in" | "env" | null;
 export type GoogleAppStatus = {
   configured: boolean; source: AppSource; kind: "web" | "desktop" | null; client_id: string | null;
   redirect_uri: string | null; problem: string | null; web_redirect_uri: string;
+  enable_url?: string | null;
 };
 export type InstagramAppStatus = {
   configured: boolean; source: AppSource; app_id: string | null; relay_url: string | null; redirect_uri: string | null;
@@ -449,6 +485,8 @@ export type InstagramAppStatus = {
 export type ConnectionsResponse = {
   accounts: SocialAccount[];
   apps: { google: GoogleAppStatus; instagram: InstagramAppStatus; tiktok: SocialAppStatus; facebook: SocialAppStatus; youtube_api_key: boolean };
+  zernio: { enabled: boolean; signed_in: boolean; account_id: string | null; status: string | null; accounts: number;
+    free_accounts: number; price: number; monthly_usd: number; billing_url: string };
   youtube_quota_remaining: number;
   youtube_quota?: YouTubeQuota;
 };
@@ -574,7 +612,8 @@ export type AutomationStatus = {
 /** Today's YouTube API quota: used, left, what used it and how many Shorts still fit. */
 export type YouTubeQuota = {
   limit: number; used: number; remaining: number; upload_cost: number; uploads_left: number; waiting_uploads: number;
-  exhausted: boolean; resets_at: string; by_operation: Record<string, number>; warning: string | null;
+  exhausted: boolean; resets_at: string; by_operation: Record<string, number>; uploads: { used: number; limit: number };
+  searches: { used: number; limit: number }; warning: string | null;
 };
 
 /** What CLIPFORGE learned from the owner's 👍 / 👎 on clips (GET /api/learning/taste). */
@@ -650,10 +689,16 @@ export type DayReport = {
 
 /** 0.7.40: one clip's own editing over the project's ("Adjust" on the clip). */
 export type ClipAdjust = {
-  edit_style?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
+  edit_style?: string; template?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
   text_behind?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off"; keyword_icons?: "auto" | "on" | "off";
   explainer_cards?: "auto" | "on" | "off"; sound_effects?: "auto" | "full" | "soft" | "transitions" | "off";
   transitions?: "auto" | "off" | "flash" | "dip" | "blur"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";
   focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool";
   color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
+  /** 0.8.2 */
+  eye_focus?: "auto" | "on" | "off"; word_zoom?: "auto" | "on" | "off"; reactions?: "auto" | "on" | "off";
+  reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
+  animated_scenes?: "auto" | "mix" | "full" | "off";
+  decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
+  frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
 };

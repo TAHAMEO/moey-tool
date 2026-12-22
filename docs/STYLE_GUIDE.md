@@ -79,6 +79,31 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.8.2
+
+- **Memes** (*Video editing → Memes*): stickers, funny alerts (phone message, error box, achievement, breaking news),
+  pixel sunglasses that stay on the eyes, question marks, confetti, and your own memes from the media library. One at a
+  time, never on the face or the captions, with their own quiet sound. Everything built in is free to use: Noto Emoji
+  (Apache 2.0) or made for CLIPFORGE. No film stills, famous meme pictures or ripped sounds.
+- **Shocked moments**: a snap zoom with a flash, black and white with cinema bars, comic speed lines, glitch, a black
+  screen with the word, or a red alarm; chosen by what is said, up to 3 a clip.
+- **Camera**: a slow move to the speaker's eyes that follows them, and zooms in and out on strong words.
+- **Animated scenes**: numbers, charts, this-or-that cards, checklists, questions, icons and moving type, as B-roll or as
+  the whole Short (also for audio only), in six colour sets.
+- **New background**: the speaker is cut out in front of one of 13 pictures, their own room blurred or in grey, or your
+  own picture or video. A clip with no clear person keeps its background.
+- **Decoration**: dust, light leaks, old film, bokeh, snow, sparks, VHS; six frames.
+- **12 more templates** (36 in all) and **13 more fonts** (52 in all, every added one under the SIL Open Font License).
+
+## What's new in 0.8.0
+
+- **Templates**: 24 ready-made looks (podcast, teaching, business, stories, motivation, fun and gaming, news, clean).
+  A template sets the captions, headline, layout, colour and motion together. Pick one for every Short, one message or
+  one clip; copy one to make your own; save and load them as files.
+- **Six caption animations**: Word box, Lyrics, Glow word, Flip, Zoom line, Editorial.
+- **19 more caption fonts** (39 in all), every one under the SIL Open Font License.
+- **Panel layouts**: a headline above the picture, the speaker above gameplay, a framed card.
+
 ## What's new in 0.7.50
 
 - Plan, review, then edit: before a clip is edited CLIPFORGE writes its plan (what kind of clip, its

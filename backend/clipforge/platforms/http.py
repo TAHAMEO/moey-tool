@@ -9,6 +9,8 @@ from typing import Any
 
 import httpx
 
+from ..ingestion.urls import display_name
+
 log = logging.getLogger(__name__)
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
@@ -63,14 +65,14 @@ def request(platform: str, method: str, url: str, *, max_attempts: int = 5, time
         except _NEVER_SENT as exc:
             last_exc = exc
             if attempt == max_attempts:
-                raise PlatformError(platform, f"Could not reach {platform}: {exc.__class__.__name__}", retryable=True) from exc
+                raise PlatformError(platform, f"Could not reach {display_name(platform)}. Check the internet connection and try again ({exc.__class__.__name__}).", retryable=True) from exc
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             last_exc = exc
             if not idempotent:
                 raise PlatformError(platform, f"{platform.title()} did not answer ({exc.__class__.__name__}), so it may "
                                     "have gone through", reason=UNKNOWN_OUTCOME, retryable=True) from exc
             if attempt == max_attempts:
-                raise PlatformError(platform, f"Could not reach {platform}: {exc.__class__.__name__}", retryable=True) from exc
+                raise PlatformError(platform, f"Could not reach {display_name(platform)}. Check the internet connection and try again ({exc.__class__.__name__}).", retryable=True) from exc
         else:
             if not idempotent and response.status_code >= 500:
                 raise PlatformError(platform, f"{platform.title()} answered with an error ({response.status_code}), so it "

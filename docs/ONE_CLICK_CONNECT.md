@@ -1,5 +1,16 @@
 # One-click connection: YouTube, Instagram, TikTok, Facebook
 
+## Connect all (0.8.1): no keys, no developer apps
+
+**Settings → Accounts → Connect all accounts** signs in once to [Zernio](https://zernio.com), a posting
+service with approved apps on these platforms, and then opens each platform's Allow page in turn in the same
+window. After the first sign-in the same can be done by scanning a QR code with a phone. CLIPFORGE keeps only
+Zernio's sign-in, encrypted. Zernio: two accounts free, $6 a month for each further one (a card is needed
+before the third). Finished Shorts pass through its servers. *Settings → Publishing → Offer "Connect all
+accounts"* turns it off; everything below works without it.
+
+## With your own apps
+
 In **Settings → Accounts** each platform has a **Connect** button. You sign in on Google's or
 Instagram's own page in a small pop-up; it closes by itself and the account shows as connected.
 CLIPFORGE never sees your password; it stores only encrypted access tokens.
@@ -20,6 +31,14 @@ CLIPFORGE → built in → environment.
 
 ## Google (YouTube and Google Drive)
 
+**Quickest, for your own channel:** open Google's
+[Personal mode](https://console.cloud.google.com/auth/overview/personal) with the channel's Google account →
+*Desktop app* → accept → *Continue* → *Download JSON*. CLIPFORGE notices the file in Downloads and asks before
+using it (or choose / drop it). No review, no warning screen, no 7-day limit; only that Google account can
+sign in. If Google says an API is off, CLIPFORGE shows the page with the *Enable* button.
+
+**For several accounts, or a server:**
+
 1. [Create a Google Cloud project](https://console.cloud.google.com/projectcreate).
 2. Enable **YouTube Data API v3**, **YouTube Analytics API** and (optional) **Google Drive API**.
 3. [Configure the consent screen](https://console.cloud.google.com/auth/branding): *External*; add
@@ -37,10 +56,9 @@ CLIPFORGE → built in → environment.
 
 **Going beyond 100 users.** Apps in *Testing* allow 100 test users, and their refresh tokens
 expire after 7 days (users then reconnect). For a public app, submit it for Google's
-[OAuth verification](https://support.google.com/cloud/answer/13463073); YouTube uploads from
-unaudited projects are also kept *private* until the project passes YouTube's
-[API compliance audit](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits).
-Only the app owner can do these.
+[OAuth verification](https://support.google.com/cloud/answer/13463073). Only the app owner can do this. For
+more than 100 uploads a day, ask for YouTube's
+[quota extension](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits).
 
 A Desktop-app client secret is not confidential by Google's design (it ships inside installed
 apps); security comes from the user's consent and PKCE, which CLIPFORGE always uses.
@@ -77,7 +95,10 @@ Instagram uses Meta's *Instagram API with Instagram login* (Business or Creator 
 
 ## TikTok and Facebook Pages
 
-Same pattern: an app registered once (about 5 minutes; Settings → Accounts walks through it with
+**TikTok on this computer (0.8.1):** choose *Return straight to this computer* and add
+`http://localhost:*/api/connections/tiktok/callback` under *Login Kit → Desktop*; no page in between is needed.
+
+Otherwise the same pattern: an app registered once (about 5 minutes; Settings → Accounts walks through it with
 the exact redirect address to copy), then one-click Connect. Both only return to `https://`
 addresses — on a PC every one of them uses the **same shared sign-in page**,
 `https://tahameo.github.io/moey-tool/connect.html` (the set-up shows it with a copy button), so there

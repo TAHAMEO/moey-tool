@@ -133,6 +133,40 @@ FONTS: dict[str, tuple[str, str, str]] = {
     "caveat_brush": ("Caveat Brush", "CaveatBrush-Regular.ttf", "Brush hand-writing: vlogs and storytime"),
     "bowlby": ("Bowlby One", "BowlbyOne-Regular.ttf", "Extra heavy: big statements and memes"),
     "titan": ("Titan One", "TitanOne-Regular.ttf", "Bubbly and round: kids, food and fun"),
+    # 0.8.0, third set: what Shorts, Reels and TikTok captions are set in now (docs/STYLE_GUIDE.md)
+    "tiktok_sans": ("TikTok Sans Black", "TikTokSans-Black.ttf", "TikTok's own typeface: looks native in the feed"),
+    "gabarito": ("Gabarito Black", "Gabarito-Black.ttf", "Rounded and punchy: today's creator captions"),
+    "rubik": ("Rubik Black", "Rubik-Black.ttf", "Soft corners, very heavy: business and hype clips"),
+    "kanit": ("Kanit Black", "Kanit-Black.ttf", "Loud and sporty: money, cars, motivation"),
+    "barlow": ("Barlow Condensed Black", "BarlowCondensed-Black.ttf", "Condensed and strong: long words stay big"),
+    "league_spartan": ("League Spartan Black", "LeagueSpartan-Black.ttf", "Geometric poster letters: statements"),
+    "unbounded": ("Unbounded ExtraBold", "Unbounded-ExtraBold.ttf", "Wide and futuristic: tech, AI, crypto"),
+    "bricolage": ("Bricolage Grotesque ExtraBold", "BricolageGrotesque-ExtraBold.ttf", "Editorial with character: design and culture"),
+    "jakarta": ("Plus Jakarta Sans ExtraBold", "PlusJakartaSans-ExtraBold.ttf", "Clean start-up look: SaaS and education"),
+    "instrument_serif": ("Instrument Serif", "InstrumentSerif-Regular.ttf", "Elegant thin serif: calm, luxury, aesthetic"),
+    "dm_serif": ("DM Serif Display", "DMSerifDisplay-Regular.ttf", "Magazine serif: quotes, stories, luxury"),
+    "fredoka": ("Fredoka Bold", "Fredoka-Bold.ttf", "Round and happy: family, food, pets"),
+    "baloo": ("Baloo 2 ExtraBold", "Baloo2-ExtraBold.ttf", "Friendly and heavy: vlogs and comedy"),
+    "alfa_slab": ("Alfa Slab One", "AlfaSlabOne-Regular.ttf", "Heavy slab: news, crime, history"),
+    "russo": ("Russo One", "RussoOne-Regular.ttf", "Square and technical: gaming and cars"),
+    "teko": ("Teko Bold", "Teko-Bold.ttf", "Very tall and narrow: sport and fight clips"),
+    "bungee": ("Bungee", "Bungee-Regular.ttf", "Street-sign capitals: food, travel, events"),
+    "nunito": ("Nunito Black", "Nunito-Black.ttf", "Soft and warm: wellness and parenting"),
+    "courier": ("Courier Prime Bold", "CourierPrime-Bold.ttf", "Typewriter: confessions, true crime, scripts"),
+    # 0.8.2, fourth set: memes, animation, retro and the newer creator look
+    "sora": ("Sora ExtraBold", "Sora-ExtraBold.ttf", "Wide and modern: tech, AI, finance"),
+    "figtree": ("Figtree Black", "Figtree-Black.ttf", "Clean and friendly: today's app and start-up look"),
+    "syne": ("Syne ExtraBold", "Syne-ExtraBold.ttf", "Very wide art-gallery letters: fashion, music, design"),
+    "lexend": ("Lexend ExtraBold", "Lexend-ExtraBold.ttf", "Made to be read fast: lessons and long captions"),
+    "passion": ("Passion One", "PassionOne-Bold.ttf", "Heavy meme capitals: the free answer to Impact"),
+    "pixel": ("Press Start 2P", "PressStart2P-Regular.ttf", "8-bit pixels: gaming and retro jokes"),
+    "comic": ("Comic Neue Bold", "ComicNeue-Bold.ttf", "Comic hand-writing: memes and silly stories"),
+    "black_ops": ("Black Ops One", "BlackOpsOne-Regular.ttf", "Stencil: army, action games, challenges"),
+    "shrikhand": ("Shrikhand", "Shrikhand-Regular.ttf", "Fat retro italics: food, travel, 70s mood"),
+    "rammetto": ("Rammetto One", "RammettoOne-Regular.ttf", "Thick cartoon letters: comedy and animation"),
+    "rubik_mono": ("Rubik Mono One", "RubikMonoOne-Regular.ttf", "Huge square capitals: one-word punches"),
+    "chango": ("Chango", "Chango-Regular.ttf", "Very fat and bubbly: kids, candy, jokes"),
+    "vt323": ("VT323", "VT323-Regular.ttf", "Old computer screen: hacking, tech stories, VHS"),
 }
 #: Fonts drawn with bold on (the others are already as heavy as they should be: faux-bold would smear them).
 BOLD_FONTS = {"anton", "poppins_black", "poppins", "inter"}
@@ -337,6 +371,43 @@ PRESETS: dict[str, CaptionStyle] = {
         font="Montserrat ExtraBold", font_file="Montserrat-ExtraBold.ttf", size_ratio=0.058, primary="#FFFFFF",
         accent="#FFFFFF", outline_width=3.5, shadow=0.0, bold=False, all_caps=True, margin_v_ratio=0.25,
         animation="hollow", scale_percent=100, max_words=4),
+    # CLIPFORGE 0.8.0: six more of the caption motions used most on Shorts, Reels and TikTok.
+    "word_box": CaptionStyle(
+        key="word_box", label="Word box",
+        description="A coloured rounded box jumps from word to word as they are spoken.",
+        font="Montserrat ExtraBold", font_file="Montserrat-ExtraBold.ttf", size_ratio=0.054, primary="#FFFFFF",
+        accent="#7C3AED", outline_width=5.0, shadow=2.0, bold=False, all_caps=True, margin_v_ratio=0.25,
+        animation="word_box", scale_percent=106, max_words=3),
+    "lyrics": CaptionStyle(
+        key="lyrics", label="Lyrics",
+        description="The whole line is there, dimmed; each word lights up as it is spoken and stays lit.",
+        font="Plus Jakarta Sans ExtraBold", font_file="PlusJakartaSans-ExtraBold.ttf", size_ratio=0.052,
+        primary="#FFFFFF", accent="#FFFFFF", outline_width=2.0, shadow=4.0, bold=False, all_caps=False,
+        margin_v_ratio=0.25, animation="lyrics", scale_percent=100, max_words=5),
+    "glow_word": CaptionStyle(
+        key="glow_word", label="Glow word",
+        description="The spoken word lights up with a soft glow in the accent colour.",
+        font="Gabarito Black", font_file="Gabarito-Black.ttf", size_ratio=0.062, primary="#FFFFFF",
+        accent="#FFE500", outline_width=4.0, shadow=2.0, bold=False, all_caps=True, margin_v_ratio=0.25,
+        animation="glow_word", scale_percent=108, max_words=4),
+    "flip": CaptionStyle(
+        key="flip", label="Flip",
+        description="Each word flips up into place as it is spoken.",
+        font="League Spartan Black", font_file="LeagueSpartan-Black.ttf", size_ratio=0.062, primary="#FFFFFF",
+        accent="#FFE500", outline_width=5.0, shadow=2.0, bold=False, all_caps=True, margin_v_ratio=0.25,
+        animation="flip", scale_percent=100, max_words=4),
+    "zoom_line": CaptionStyle(
+        key="zoom_line", label="Zoom line",
+        description="Each line lands from a big soft blur, then holds still. Hype and trailers.",
+        font="Anton", font_file="Anton-Regular.ttf", size_ratio=0.070, primary="#FFFFFF", accent="#FFE500",
+        outline_width=5.0, shadow=3.0, all_caps=True, margin_v_ratio=0.27, animation="zoom_line",
+        scale_percent=100, max_words=3),
+    "editorial": CaptionStyle(
+        key="editorial", label="Editorial",
+        description="Quiet serif lines that fade in and out, no word effects. Luxury, stories, aesthetic edits.",
+        font="Instrument Serif", font_file="InstrumentSerif-Regular.ttf", size_ratio=0.050, primary="#FFFFFF",
+        accent="#FFFFFF", outline_width=1.2, shadow=3.0, bold=False, all_caps=False, margin_v_ratio=0.24,
+        animation="editorial", scale_percent=100, max_words=6),
     "boxed": CaptionStyle(
         key="boxed",
         label="Boxed",
@@ -528,9 +599,9 @@ def build_ass(
         elif style.animation == "rise":
             power = emphasis([w.text for w in group.words]) if emphasis else []
             subs.events.extend(_rise_events(group, style, time_offset_s, set(power)))
-        elif style.animation in ("bounce", "typewriter", "hollow"):
+        elif style.animation in _WORD_MAKERS:
             power = emphasis([w.text for w in group.words]) if emphasis else []
-            maker = {"bounce": _bounce_events, "typewriter": _typewriter_events, "hollow": _hollow_events}[style.animation]
+            maker = _WORD_MAKERS[style.animation]
             subs.events.extend(maker(group, style, time_offset_s, set(power)))
         elif style.animation == "smooth":
             power = emphasis([w.text for w in group.words]) if emphasis else []
@@ -629,12 +700,40 @@ def cap_height(font_file: str) -> float | None:
         return None
 
 
+@functools.lru_cache(maxsize=64)
+def win_scale(font_file: str) -> float:
+    """CLIPFORGE 0.8.0: libass makes a font's Windows line height (usWinAscent + usWinDescent) equal to
+    the font size, so letters are drawn this many times smaller than a renderer that uses the em size."""
+    try:
+        from fontTools.ttLib import TTFont
+
+        with TTFont(str(FONT_DIR / font_file), lazy=True) as font:
+            return max(1.0, (font["OS/2"].usWinAscent + font["OS/2"].usWinDescent) / font["head"].unitsPerEm)
+    except Exception:
+        return 1.0
+
+
+#: Fonts added in 0.8.0: their line length is worked out from the size they are really drawn at. (The
+#: older fonts keep the wider estimate their looks were tuned with.)
+DRAWN_SIZE_FONTS = frozenset({
+    "tiktok_sans", "gabarito", "rubik", "kanit", "barlow", "league_spartan", "unbounded", "bricolage", "jakarta",
+    "instrument_serif", "dm_serif", "fredoka", "baloo", "alfa_slab", "russo", "teko", "bungee", "nunito", "courier"})
+
+
+def _drawn_width(font_file: str) -> float:
+    """How much narrower than ``char_width`` the letters are drawn (with 8 % kept in hand)."""
+    if font_file in {FONTS[k][1] for k in DRAWN_SIZE_FONTS}:
+        return max(1.0, win_scale(font_file) * 0.92)
+    return 1.0
+
+
 def line_chars(style: CaptionStyle, *, width: int, height: int) -> int:
     """CLIPFORGE 0.7.15: how many characters fit on one caption line, the spoken word's pop included."""
     fontsize = height * style.size_ratio
     usable = width - 2 * round(height * 0.03) - 2 * style.outline_width * height / REFERENCE_HEIGHT
     grow = max(100, style.scale_percent) / 100
     measured = char_width(style.font_file, style.all_caps) if style.font not in _CHAR_WIDTH else None
+    measured = measured / _drawn_width(style.font_file) if measured else None
     per_char = fontsize * (measured or _CHAR_WIDTH.get(style.font, 0.52)) * (
         1.0 if measured or style.all_caps or style.font in _CHAR_WIDTH else 0.95)
     return max(6, int(usable / (per_char * (1 + (grow - 1) / 2))))
@@ -714,7 +813,9 @@ def _per_word_events(
     the emphasised word changes between them.
     """
     accent_tag = f"\\c{ass_colour_override(style.accent or style.primary)}"
-    scale = style.scale_percent
+    # 0.8.0: on a solid block only the colour changes: a bigger word also made its part of the block
+    # taller, so the block had a bump that travelled along with the voice.
+    scale = 100 if style.boxed else style.scale_percent
     events: list[pysubs2.SSAEvent] = []
 
     for active, word in enumerate(group.words):
@@ -881,6 +982,108 @@ def _hollow_events(group: CaptionGroup, style: CaptionStyle, offset: float, powe
         return f"{{{fill}\\3c&H101010&}}{text}{{\\r}}"
 
     return _word_events(group, style, offset, render)
+
+
+def _word_box_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.0 ("word_box"): the spoken word sits on a rounded box in the accent colour (a thick
+    outline, drawn under every letter) that pops in; the letters turn dark on a light box."""
+    accent = style.accent or "#7C3AED"
+    r, g, b = _rgb(accent)
+    ink = "#101010" if 0.299 * r + 0.587 * g + 0.114 * b > 150 else "#FFFFFF"
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+    wide = round(max(9.0, style.outline_width * 2.6), 1)
+    box = (f"\\c{ass_colour_override(ink)}\\3c{ass_colour_override(accent)}\\shad0\\bord{round(wide * 0.5, 1)}"
+           f"\\t(0,80,\\bord{wide}\\fscx{style.scale_percent}\\fscy{style.scale_percent})")
+
+    def render(index: int, active: int, text: str) -> str:
+        if index == active:
+            return f"{{{box}}}{text}{{\\r}}"
+        return f"{{{emphasis}}}{text}{{\\r}}" if index in power and emphasis else text
+
+    return _word_events(group, style, offset, render)
+
+
+def _lyrics_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.0 ("lyrics"): the whole line shows dimmed from the start; each word lights up over
+    180 ms as it is spoken and stays lit."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else accent
+
+    def render(index: int, active: int, text: str) -> str:
+        if index > active:
+            return f"{{\\1a&H60&\\3a&H40&\\4a&H80&}}{text}{{\\r}}"
+        colour = emphasis if index in power else accent
+        if index == active:
+            return f"{{{colour}\\1a&H60&\\t(0,180,\\1a&H00&)}}{text}{{\\r}}"
+        return f"{{{colour}}}{text}{{\\r}}"
+
+    return _word_events(group, style, offset, render)
+
+
+def _glow_word_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.0 ("glow_word"): under the sharp line, a second layer draws only the spoken word as
+    a blurred outline in the accent colour, so it glows; the word itself takes the accent colour."""
+    accent = ass_colour_override(style.accent or style.primary)
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+    grow = f"\\t(0,90,\\fscx{style.scale_percent}\\fscy{style.scale_percent})"
+
+    def render(index: int, active: int, text: str) -> str:
+        if index == active:
+            return f"{{\\c{accent}{grow}}}{text}{{\\r}}"
+        return f"{{{emphasis}}}{text}{{\\r}}" if index in power and emphasis else text
+
+    def glow(index: int, active: int, text: str) -> str:
+        if index != active:
+            return f"{{\\alpha&HFF&}}{text}{{\\r}}"
+        return (f"{{\\1a&HFF&\\4a&HFF&\\3c{accent}\\3a&HFF&\\bord{round(style.outline_width * 3, 1)}\\blur9{grow}"
+                f"\\t(0,110,\\3a&H30&)}}{text}{{\\r}}")
+
+    under, over = _word_events(group, style, offset, glow), _word_events(group, style, offset, render)
+    for event in over:
+        event.layer = 1
+    return [event for pair in zip(under, over, strict=True) for event in pair]
+
+
+def _flip_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.0 ("flip"): words not yet spoken wait invisible; the spoken word turns up from flat
+    (90 -> -12 -> 0 degrees around the baseline) in the accent colour."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+
+    def render(index: int, active: int, text: str) -> str:
+        if index > active:
+            return f"{{\\alpha&HFF&}}{text}{{\\r}}"
+        if index == active:
+            return f"{{{accent}\\frx90\\t(0,130,\\frx-12)\\t(130,210,\\frx0)}}{text}{{\\r}}"
+        return f"{{{emphasis}}}{text}{{\\r}}" if index in power and emphasis else text
+
+    return _word_events(group, style, offset, render)
+
+
+def _line_text(group: CaptionGroup, style: CaptionStyle, power: set[int], colour: str) -> str:
+    return " ".join(f"{{\\c{colour}}}{_text_of(w, style)}{{\\c{ass_colour_override(style.primary)}}}"
+                    if i in power and colour else _text_of(w, style) for i, w in enumerate(group.words))
+
+
+def _zoom_line_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.0 ("zoom_line"): the line lands from 145 % and a soft blur in 160 ms, then creeps in
+    a little until it ends; key words in the emphasis (or accent) colour."""
+    colour = ass_colour_override(style.emphasis_colour or style.accent or style.primary)
+    ms = max(200, round((group.end - group.start) * 1000))
+    tags = f"\\fad(50,0)\\blur8\\fscx145\\fscy145\\t(0,160,\\blur0\\fscx100\\fscy100)\\t(160,{ms},\\fscx104\\fscy104)"
+    return [_event(group.start, group.end, f"{{{tags}}}" + _line_text(group, style, power, colour), offset)]
+
+
+def _editorial_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.0 ("editorial"): the line fades in (180 ms) and out (120 ms) and holds still."""
+    colour = ass_colour_override(style.emphasis_colour) if style.emphasis_colour else ""
+    return [_event(group.start, group.end, "{\\fad(180,120)}" + _line_text(group, style, power, colour), offset)]
+
+
+#: Animations that draw one group of words with ``maker(group, style, offset, power)``.
+_WORD_MAKERS = {"bounce": _bounce_events, "typewriter": _typewriter_events, "hollow": _hollow_events,
+                "word_box": _word_box_events, "lyrics": _lyrics_events, "glow_word": _glow_word_events,
+                "flip": _flip_events, "zoom_line": _zoom_line_events, "editorial": _editorial_events}
 
 
 def _smooth_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:

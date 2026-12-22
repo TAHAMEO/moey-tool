@@ -81,13 +81,12 @@ first (see [DEPLOYMENT.md](DEPLOYMENT.md)) if CLIPFORGE runs on a server.
 
 ### Limits you should know
 
-- **Public uploads need a YouTube API audit.** Google restricts videos uploaded through
-  *unverified* API projects (created after 28 July 2020) to **private** visibility until the
-  project passes YouTube's API compliance audit. CLIPFORGE uploads as *private* by default
-  (Settings → Publishing); request the audit through Google's YouTube API Services form before
-  switching to public uploads.
-- **Daily quota.** Projects start with 10,000 quota units per day. With Google's published costs
-  an upload with caption track and thumbnail uses about 2,100 units — roughly four Shorts a day.
+- **Public uploads no longer need an audit.** Until November 2026 Google kept videos uploaded through
+  *unverified* API projects private; since 2 November 2026 it doesn't. CLIPFORGE still uploads as
+  *private* by default: choose *Public* in Settings → Publishing.
+- **Daily quota.** Since June 2026 uploads and searches have limits of their own: **100 uploads** and
+  100 searches a day per project. Everything else shares 10,000 units; captions, thumbnail and checks
+  of one Short use about 504 of them, so roughly 19 Shorts a day fit.
   CLIPFORGE tracks usage (Pacific-time days, like Google) and reschedules uploads that would
   exceed the quota instead of failing. Request more via the quota extension form.
 

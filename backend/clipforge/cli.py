@@ -292,6 +292,13 @@ def cmd_mcp_token(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["share"]:  # the door for other PCs at home (see clipforge/share.py), started by desktop.py
+        from . import share
+        from .config import get_settings
+
+        share.serve(get_settings().data_dir, int(os.environ.get("CLIPFORGE_WEB_PORT", "3000")),
+                    int(os.environ.get("CLIPFORGE_SHARE_PORT", str(share.PORT))))
+        return 0
     if argv[:1] == ["desktop"]:  # the Windows app (see clipforge/desktop.py)
         from . import desktop
 

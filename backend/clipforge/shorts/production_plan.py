@@ -203,6 +203,8 @@ def review(plan: Plan) -> Plan:
         d["focus_look"] = "mono"
         d["focus_moments"] = True
         notes.append("feeling: an emotional story; on its big lines the world turns grey and the speaker stays in colour")
+        d["eye_focus"] = True
+        notes.append("camera: on the line said straight to the viewer it moves to the speaker's eyes")
     budget = max(1, int(plan.duration_s / MAX_EFFECT_RATE_S))
     added = sum(bool(d.get(k)) for k in ("focus_moments", "explainer_cards", "animations", "text_hook")) * 2
     if added > budget:

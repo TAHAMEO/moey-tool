@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, ExternalLink, Send, Zap } from "lucide-react";
+import { CalendarClock, ExternalLink, Hand, Send, Zap } from "lucide-react";
 import { useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
 import { Badge, StatusBadge } from "@/components/status";
@@ -9,6 +9,7 @@ import { Button, Field, Input, Modal, Select, Textarea } from "@/components/ui";
 import { api, formatDate, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { ForcePublishResult, Package } from "@/lib/types";
+import { PostByHand } from "./PostByHand";
 
 const PLATFORM_FORMAT: Record<string, string> = {
   youtube: "YouTube Shorts", instagram: "Instagram Reels", tiktok: "TikTok", facebook: "Facebook Reels",
@@ -25,6 +26,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
   const [confirm, setConfirm] = useState(false);
   const [when, setWhen] = useState<ScheduleChoice>(() => defaultChoice(pkg.scheduled_at));
   const [busy, setBusy] = useState(false);
+  const [byHand, setByHand] = useState(false);
   const youtube = pkg.platform === "youtube";
   const published = pkg.publications.find((p) => p.status === "published");
   const inInbox = pkg.status === "in_inbox"; // a TikTok draft: the creator posts it from the TikTok app
@@ -89,6 +91,25 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
       onChanged();
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Could not force publish");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Edits first: the text to copy is what is in the boxes. */
+  async function openByHand() {
+    const changed = draft.title !== pkg.title || draft.description !== pkg.description || draft.caption !== pkg.caption
+      || draft.hashtags !== pkg.hashtags.join(" ");
+    if (!changed || (await save())) setByHand(true);
+  }
+
+  async function notPosted() {
+    setBusy(true);
+    try {
+      await api(`/packages/${pkg.id}/by-hand/posted`, { body: { undo: true } });
+      onChanged();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not change that");
     } finally {
       setBusy(false);
     }
@@ -202,6 +223,12 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
         {!published && !inInbox && !forced && (can("admin") || (can("editor") && forceEnabled)) && (
           <Button size="sm" variant="secondary" icon={<Zap className="size-3.5" />} loading={busy} onClick={forcePublish} disabled={!can("editor")}>Force publish</Button>
         )}
+        {!published && !inInbox && can("editor") && (
+          <Button size="sm" variant="ghost" icon={<Hand className="size-3.5" />} onClick={() => void openByHand()}>Post it myself</Button>
+        )}
+        {published?.by_hand && can("editor") && (
+          <Button size="sm" variant="ghost" loading={busy} onClick={() => void notPosted()}>Not posted after all</Button>
+        )}
         {published?.url && (
           <a href={published.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[13px] font-medium text-primary hover:underline">
             View on {platformName(pkg.platform)} <ExternalLink className="size-3.5" />
@@ -211,7 +238,7 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
       {pkg.publications.map((pub) => (
         <div key={pub.id} className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-[12px]">
           <div className="flex items-center justify-between">
-            <StatusBadge label={pub.status === "held" ? "uploaded, private" : pub.status === "in_inbox" ? "in your TikTok inbox" : pub.status} />
+            <StatusBadge label={pub.status === "held" ? "uploaded, private" : pub.status === "in_inbox" ? "in your TikTok inbox" : pub.by_hand ? "posted by you" : pub.status} />
             <span className="text-faint">{pub.published_at ? formatDate(pub.published_at) : pub.scheduled_at ? `goes live ${formatWhen(pub.scheduled_at)}` : ""}</span>
           </div>
           {pub.last_error && <p className="mt-1 text-danger">{pub.last_error}</p>}
@@ -227,6 +254,8 @@ export function PackageEditor({ pkg, onChanged, forceEnabled = false }: { pkg: P
           )}
         </div>
       ))}
+      {byHand && <PostByHand packageId={pkg.id} platform={pkg.platform} onClose={() => setByHand(false)}
+        onPosted={() => { setByHand(false); onChanged(); }} />}
       <Modal open={confirm} onClose={() => setConfirm(false)} title={`Publish to ${platformName(pkg.platform)}`}
         footer={<><Button variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
           <Button loading={busy} disabled={Boolean(choiceProblem(when))} onClick={publish}>{when.mode === "later" ? "Schedule" : "Publish now"}</Button></>}>

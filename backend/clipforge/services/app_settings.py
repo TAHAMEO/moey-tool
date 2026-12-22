@@ -88,8 +88,14 @@ class PublishingSettings(_Section):
     #: A held post whose time passed while CLIPFORGE was not running is still
     #: published if it is at most this late; otherwise it waits for the owner.
     late_grace_minutes: int = Field(180, ge=5, le=10080)
-    #: Your Google project's daily YouTube API quota (10,000 unless Google granted you more).
+    #: Your Google project's daily YouTube API quota (10,000 unless Google granted you more). Uploads are not
+    #: part of it any more: since June 2026 they have a daily limit of their own.
     youtube_daily_quota: int = Field(10_000, ge=1_000, le=10_000_000)
+    #: Uploads a day your Google project may make (100 unless Google granted you more).
+    youtube_daily_uploads: int = Field(100, ge=1, le=100_000)
+    #: 0.8.1: offer "Connect all accounts" (one sign-in through Zernio, no keys). Off hides it; accounts that
+    #: are connected keep working either way.
+    connect_all: bool = True
     #: Force publish: lets you pick videos that go out right away, ahead of everything else, ignoring
     #: CLIPFORGE's daily limits and schedules. Platform limits (YouTube quota, upload limits) can't be
     #: skipped: a forced video waits for the reset and then goes out by itself.
@@ -123,6 +129,15 @@ class ControlSettings(_Section):
     disabled_integrations: list[str] = Field(default_factory=list)
 
 
+def check_background(value: str) -> str:
+    """A background's key, checked (Settings, a template, one clip)."""
+    from ..media import background
+
+    if not background.valid(value):
+        raise ValueError(f"background_swap is \"off\", one of {', '.join([*background.OWN_PICTURE, *background.BUILTIN])}, or custom:<library item>")
+    return value or "off"
+
+
 class ClipSettings(_Section):
     default_count: int = Field(5, ge=1, le=30)
     min_seconds: float = Field(15, ge=3, le=180)
@@ -140,7 +155,8 @@ class ClipSettings(_Section):
     #: 0.7.20: the owner's own caption look over the style ("style" / "" = the style decides).
     caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
                                "word_pop", "highlight", "smooth", "rise", "bounce", "typewriter", "one_word",
-                               "hollow"] = "style"
+                               "hollow", "word_box", "lyrics", "glow_word", "flip", "zoom_line",
+                               "editorial"] = "style"
     caption_font: str = Field("", max_length=40)
     caption_text_color: str = Field("", max_length=7)
     caption_highlight_color: str = Field("", max_length=7)
@@ -193,6 +209,32 @@ class ClipSettings(_Section):
     # story) and when (the strongest moments, or the whole clip)
     focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] = "auto"
     focus_span: Literal["moments", "whole"] = "moments"
+    # 0.8.2: the camera on moments: a slow move to the eyes that follows them, a zoom on a strong word, and
+    # a look for a shocked moment (media/moments.py). "auto": the editing style decides.
+    eye_focus: Literal["auto", "on", "off"] = "auto"
+    word_zoom: Literal["auto", "on", "off"] = "auto"
+    reactions: Literal["auto", "on", "off"] = "auto"
+    reaction_look: Literal["auto", "shock", "dramatic", "manga", "glitch", "blackout", "alarm"] = "auto"
+    # 0.8.2: memes on what is said (media/memes.py): which kinds, their sounds, the language of the jokes
+    memes: Literal["auto", "on", "more", "off"] = "auto"
+    meme_kinds: list[Literal["sticker", "alert", "shades", "confused", "confetti", "own"]] = Field(
+        default_factory=lambda: ["sticker", "alert", "shades", "confused", "confetti", "own"])
+    meme_sounds: bool = True
+    meme_language: Literal["en", "roman"] = "en"
+    # 0.8.2: animated scenes (media/scenes.py): "mix" between the pictures of the speaker, "full" the whole
+    # Short; and their colours
+    animated_scenes: Literal["auto", "mix", "full", "off"] = "auto"
+    scene_palette: Literal["auto", "midnight", "candy", "ocean", "paper", "forest", "grape"] = "auto"
+    # 0.8.2: something in the air and a frame around the picture (media/decoration.py)
+    decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] = "auto"
+    frame: Literal["auto", "off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] = "auto"
+    #: 0.8.2: another background behind the speaker (media/background.py): "off", a built-in one, or
+    #: "custom:<library item id>" (kind "background")
+    background_swap: str = Field("off", max_length=80)
+    #: 0.8.0: the ready-made template new clips use (clipforge/templates.py): "" none, "auto", a key or
+    #: "custom:<id>"; and the owner's own templates.
+    template: str = Field("", max_length=80)
+    custom_templates: list[dict] = Field(default_factory=list, max_length=50)
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
 
@@ -220,6 +262,18 @@ class ClipSettings(_Section):
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
             raise ValueError("the colour is \"auto\" or written like #FFFFFF")
         return value.upper()
+
+    @field_validator("background_swap")
+    @classmethod
+    def _background(cls, value: str) -> str:
+        return check_background(value)
+
+    @field_validator("custom_templates")
+    @classmethod
+    def _templates(cls, value: list[dict]) -> list[dict]:
+        from ..templates import clean_custom
+
+        return clean_custom(value) if value else []
 
     @field_validator("custom_styles")
     @classmethod
@@ -529,6 +583,14 @@ def update_section(db: Session, name: str, patch: dict[str, Any], *, user_id: uu
 
 #: The longest Short the platforms take as one (YouTube Shorts: up to 3 minutes; Instagram Reels: 90 s).
 SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok": 179.0}
+
+
+def caption_request(clips: ClipSettings) -> dict:
+    """0.8.0: the caption style a new project asks for: only one the owner chose. (The default was
+    written into every project before, so the editing style's own captions were never used.)"""
+    default = ClipSettings.model_fields["caption_style"].default
+    chosen = clips.caption_style != default and clips.caption_animation == "style" and not clips.template
+    return {"caption_style": clips.caption_style} if chosen else {}
 
 
 def length_request(clips: ClipSettings, platforms: list[str] | None = None, *, min_s: float | None = None,

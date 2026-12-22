@@ -18,6 +18,7 @@ Nothing here invents words: it only removes, re-times or annotates what the engi
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
 from typing import Any
@@ -100,9 +101,35 @@ SCRIPT_FONTS = {
 }
 
 
-def font_for(text: str) -> tuple[str, str] | None:
-    """(family, file) to draw ``text`` with when its script needs a non-Latin font, else None."""
-    return SCRIPT_FONTS.get(script_of(text))
+#: 0.8.0: a few letters each script's captions can't do without (Hindi; Urdu's own letters included).
+_SCRIPT_LETTERS = {"devanagari": "कखगचटतनपमरलसहािीुेैोौ्ं", "arabic": "ابپتٹجچدڈرڑزسشعغفقکگلمنںوہھےی"}
+
+
+@functools.lru_cache(maxsize=128)
+def font_covers(font_file: str, script: str) -> bool:
+    """Whether a bundled caption font has the letters of ``script`` (measured on the file)."""
+    letters = _SCRIPT_LETTERS.get(script)
+    if not letters:
+        return True
+    try:
+        from fontTools.ttLib import TTFont
+
+        from ..vendor.autoclip.captions import FONT_DIR
+
+        with TTFont(str(FONT_DIR / font_file), lazy=True) as font:
+            known = font.getBestCmap()
+        return all(ord(ch) in known for ch in letters)
+    except Exception:  # noqa: BLE001 - unknown: use the script's own font
+        return False
+
+
+def font_for(text: str, chosen_file: str | None = None) -> tuple[str, str] | None:
+    """(family, file) to draw ``text`` with when its script needs a non-Latin font, else None.
+    0.8.0: a chosen font that has the script's letters (Baloo 2, Teko for Hindi) is kept."""
+    script = script_of(text)
+    if chosen_file and script in SCRIPT_FONTS and font_covers(chosen_file, script):
+        return None
+    return SCRIPT_FONTS.get(script)
 
 
 def decoding_hints(language: str | None) -> str | None:

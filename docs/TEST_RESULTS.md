@@ -4,6 +4,54 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Memes, reactions, animated scenes, new backgrounds (2026-12-22, 0.8.2)
+
+Whole backend suite, slow media tests included: **780 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
+
+- **Fault found and fixed before release**: with a new background, a clip that did not start at the beginning of its
+  video took its picture from the wrong place and came out without sound. Now measured: 0 ms and 0 frames apart from the
+  same clip without the new background. The quality check also refuses any Short whose sound is missing.
+- **Real renders looked at**: all 6 reaction looks, 7 decorations, 6 frames, 6 kinds of memes, 15 backgrounds, the new
+  templates, a fully animated Short.
+- **Running copy in a browser**: every new setting changed and saved, an own meme and an own background added, phone width.
+- **Crash checks**: 195 broken values for the new settings (no server error); the worker killed in the middle of a Short
+  with every new effect on: picked up again by itself after 3 minutes and finished (54 s, sound and picture complete).
+
+Not tested: a real Windows PC, a graphics card, real accounts. A new background is the slowest effect: every frame is cut out.
+
+## Connect all, phone QR, posting by hand (2026-12-22, 0.8.1)
+
+Whole backend suite, slow media tests included: **762 passed, 0 failed, 6 skipped**. Frontend type check and
+production build pass.
+
+- **Running copy in a browser**, against a stand-in for Zernio: two accounts connected in one window, card needed
+  for the third, phone code shown, Google's file noticed in Downloads, posting by hand and taking it back.
+- **Crash checks**: 144 broken requests to the new addresses (no server error), Zernio unreachable, the API killed
+  and started again, the worker killed in the middle of a post (it went out, once).
+- **Fault found and fixed**: if Zernio dropped CLIPFORGE's registration, every new sign-in stopped at an error page.
+  CLIPFORGE now registers again by itself.
+- **Setup** under Wine: Windows 7, 8 and 8.1 install and uninstall the shortcut to another PC; Windows 10 opens the
+  full setup.
+
+Not tested: a real Zernio, Google, TikTok, Instagram or Facebook account, a real phone, a real Windows PC.
+
+## Templates, edit by words, simpler interface, older Windows (2026-12-22, 0.8.0)
+
+Whole backend suite on the final backend code, slow media tests included: **721 passed, 0 failed, 6 skipped**. Frontend
+type check and production build pass.
+
+- **Memory fault found and fixed**: with a progress bar or icons plus cuts, the thumbnail still made FFmpeg hold
+  every finished frame (up to 4.2 GB, then killed by the system). Peak now 934 MB on the same test
+  (`test_the_still_does_not_make_ffmpeg_hold_the_whole_short`: 1748 MB without the fix, 667 MB with it).
+- **Light PC** (`CLIPFORGE_MACHINE_TIER=light`): Words behind you, Gameplay below and Dark motivation all rendered
+  and passed the quality check. No feature is switched off by the size of the PC.
+- **Running copy**: upload → template → 2 Shorts (1080x1920, 29.97 fps) in 446 s on a busy 4-core machine; edit by
+  words, undo, redo and find a moment used on them.
+- **Setup** under Wine set to Windows 7 and 8.1: detected, the shortcut to another PC is made, uninstall removes it;
+  set to Windows 10: goes on to the full installation.
+
+Not tested: 0.8.0 on a real Windows PC, a graphics card, publishing to real accounts, very long videos.
+
 ## Pinterest removed (2026-12-19, 0.7.72)
 
 Pinterest is no longer a platform CLIPFORGE connects to or publishes to: its sign-in, publishing, account

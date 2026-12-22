@@ -14,8 +14,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
+import secrets
 import time
 import uuid
 from datetime import timedelta
@@ -25,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db.models import SocialAccount
-from . import social
+from . import apps, social
 from .http import PlatformError, request
 
 log = logging.getLogger(__name__)
@@ -62,18 +64,28 @@ def _ok(response) -> dict:
 # ------------------------------------------------------------------ sign-in
 def start(db: Session, user_id: uuid.UUID, *, origin: str | None = None) -> str:
     app = social.app_or_fail(db, "tiktok")
+    params = {"client_key": app.client_id, "scope": ",".join(SCOPES), "response_type": "code"}
+    verifier = None
+    if app.desktop and apps.loopback_origin(origin):
+        # Login Kit for Desktop: straight back to this computer, protected with PKCE. TikTok wants the
+        # challenge as hex, unlike everyone else (RFC 7636 says base64url).
+        verifier = secrets.token_urlsafe(48)
+        params.update(code_challenge=hashlib.sha256(verifier.encode()).hexdigest(), code_challenge_method="S256")
     return social.start(db, "tiktok", user_id, f"{get_settings().tiktok_auth_base.rstrip('/')}/v2/auth/authorize/",
-                        {"client_key": app.client_id, "scope": ",".join(SCOPES), "response_type": "code"},
-                        origin=origin)
+                        params, origin=origin, verifier=verifier)
 
 
 def _token(data: dict) -> dict:
     response = request("tiktok", "POST", _api("/v2/oauth/token/"), data=data,
                        headers={"Content-Type": "application/x-www-form-urlencoded"})
-    body = response.json() if response.content else {}
+    try:
+        body = response.json() if response.content else {}
+    except ValueError:  # an error page instead of an answer
+        body = {}
     if response.status_code != 200 or "access_token" not in body:
+        busy = response.status_code >= 500 or response.status_code == 429  # says nothing about the sign-in itself
         raise PlatformError("tiktok", f"TikTok sign-in failed: {body.get('error_description') or body.get('error') or response.text[:200]}",
-                            status=response.status_code, reason="token")
+                            status=response.status_code, reason="busy" if busy else "token", retryable=busy)
     return {"access_token": body["access_token"], "refresh_token": body.get("refresh_token"),
             "open_id": body.get("open_id"), "scope": body.get("scope", ""),
             "expires_at": social.expires(body.get("expires_in"), 86_400),
@@ -104,7 +116,8 @@ def finish(db: Session, state: str, code: str, user_id: uuid.UUID) -> dict:
     row = social.take_state(db, "tiktok", state, user_id)
     app = social.app_or_fail(db, "tiktok")
     return _token({"client_key": app.client_id, "client_secret": app.client_secret, "code": code,
-                   "grant_type": "authorization_code", "redirect_uri": row.redirect_uri})
+                   "grant_type": "authorization_code", "redirect_uri": row.redirect_uri,
+                   **({"code_verifier": row.code_verifier} if row.code_verifier else {})})
 
 
 def access_token(db: Session, account: SocialAccount) -> str:
@@ -115,10 +128,13 @@ def access_token(db: Session, account: SocialAccount) -> str:
             fresh = _token({"client_key": app.client_id, "client_secret": app.client_secret,
                             "grant_type": "refresh_token", "refresh_token": data.get("refresh_token") or ""})
         except PlatformError as exc:
+            if exc.retryable:  # no internet, or TikTok is down: the sign-in itself is fine
+                raise
             account.status = "reauth_required"
             raise PlatformError("tiktok", "TikTok access expired. Reconnect the account.", reason="token") from exc
         data.update({k: v for k, v in fresh.items() if v})
         social.update_tokens(db, account, data)
+        account.meta = {**(account.meta or {}), "sign_in_ends": data.get("refresh_expires_at")}
     return data["access_token"]
 
 

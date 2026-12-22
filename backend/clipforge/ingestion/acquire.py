@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db.base import utcnow
 from ..db.models import MediaAsset, SocialAccount, Source, Transcript
-from ..platforms import drive, google, instagram, youtube
+from ..platforms import drive, google, instagram, youtube, zernio
 from ..platforms.http import PlatformError
 from ..security import ssrf
 from ..storage import asset_present, get_storage, sha256_file
@@ -60,7 +60,7 @@ def _store_source_media(db: Session, source: Source, path: Path, *, sha: str, mi
 
 def _fresh_instagram_url(db: Session, media_id: str) -> str:
     account = db.execute(select(SocialAccount).where(SocialAccount.platform == "instagram",
-                                                     SocialAccount.status == "connected")).scalars().first()
+                                                     SocialAccount.status == "connected", zernio.direct())).scalars().first()
     if account is None:
         raise AcquisitionError("Instagram is no longer connected.", state=r.LOGIN_REQUIRED)
     try:
@@ -189,7 +189,7 @@ def acquire(db: Session, source: Source, access: dict, on_progress=None) -> dict
 
     if method == "youtube_owner_captions":
         account = db.execute(select(SocialAccount).where(SocialAccount.platform == "youtube",
-                                                         SocialAccount.status == "connected")).scalars().first()
+                                                         SocialAccount.status == "connected", zernio.direct())).scalars().first()
         if account is None:
             raise AcquisitionError("YouTube is no longer connected.", state=r.LOGIN_REQUIRED)
         try:

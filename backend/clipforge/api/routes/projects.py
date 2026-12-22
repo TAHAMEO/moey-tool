@@ -8,10 +8,11 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ...config import get_settings
 from ...db.base import get_db, utcnow
 from ...db.models import (
     Clip,
@@ -26,7 +27,7 @@ from ...db.models import (
 )
 from ...jobs import queue
 from ...media.caption_styles import CaptionStyleName
-from ...publishing import schedule
+from ...publishing import by_hand, schedule
 from ...security.audit import audit
 from ...services import app_settings, auth
 from ...storage import get_storage
@@ -41,6 +42,8 @@ class ClipAdjust(BaseModel):
     """0.7.40: one clip's own editing, over the project's (Adjust on the clip). None = as the project."""
     model_config = {"extra": "forbid"}
     edit_style: str | None = Field(None, max_length=80)
+    #: 0.8.0: a ready-made template for this clip ("none": without the project's template)
+    template: str | None = Field(None, max_length=80)
     camera_moves: Literal["auto", "podcast", "still"] | None = None
     focus_blur: Literal["auto", "on", "off"] | None = None
     text_behind: Literal["auto", "on", "off"] | None = None
@@ -53,6 +56,23 @@ class ClipAdjust(BaseModel):
     bottom_fade: Literal["auto", "on", "off"] | None = None
     focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] | None = None
     color_look: Literal["auto", "none", "cinematic", "warm", "cool", "moody", "vivid", "film", "bw", "vintage"] | None = None
+    # 0.8.2
+    eye_focus: Literal["auto", "on", "off"] | None = None
+    word_zoom: Literal["auto", "on", "off"] | None = None
+    reactions: Literal["auto", "on", "off"] | None = None
+    reaction_look: Literal["auto", "shock", "dramatic", "manga", "glitch", "blackout", "alarm"] | None = None
+    memes: Literal["auto", "on", "more", "off"] | None = None
+    animated_scenes: Literal["auto", "mix", "full", "off"] | None = None
+    decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] | None = None
+    frame: Literal["auto", "off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] | None = None
+    background_swap: str | None = Field(None, max_length=80)
+
+    @field_validator("background_swap")
+    @classmethod
+    def _background(cls, value: str | None) -> str | None:
+        from ...services.app_settings import check_background
+
+        return value if value is None else check_background(value)
 
 
 class ClipEdit(BaseModel):
@@ -62,6 +82,8 @@ class ClipEdit(BaseModel):
     caption_style: CaptionStyleName | None = None
     burn_captions: bool | None = None
     adjust: ClipAdjust | None = None
+    #: 0.8.0 (edit by the words): the stretches of the source to keep, in play order
+    pieces: list[tuple[float, float]] | None = Field(None, min_length=1, max_length=200)
     rerender: bool = True
 
 
@@ -196,6 +218,7 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                                     .order_by(MetricSnapshot.collected_at.desc())).scalars().first()
                 pubs.append({"id": str(pub.id), "status": pub.status, "url": pub.external_url, "external_id": pub.external_id,
                              "published_at": pub.published_at, "scheduled_at": pub.scheduled_at, "last_error": pub.last_error,
+                             "by_hand": bool((pub.verification or {}).get("by_hand")),
                              "metrics": latest.metrics if latest else None,
                              "unavailable_metrics": latest.unavailable if latest else None})
             packages.append({"id": str(pkg.id), "platform": pkg.platform, "status": pkg.status, "title": pkg.title,
@@ -213,7 +236,9 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "transcript_url": _asset_url(((clip.shorts or {}).get("seo") or {}).get("transcript_asset_id")),
                           "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial,
                           "rating": clip.rating, "rating_reason": clip.rating_reason,
-                          "adjust": (clip.features or {}).get("adjust") or {}})
+                          "adjust": (clip.features or {}).get("adjust") or {},
+                          "can_undo": len((clip.features or {}).get("versions") or []),
+                          "can_redo": len((clip.features or {}).get("undone") or [])})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
     return {**_project_summary(db, project), "instruction": project.instruction, "request": project.request,
             "limitations": project.limitations, "errors": project.errors,
@@ -234,13 +259,60 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     try:
         job = clip_edits.edit_clip(db, clip, start_s=body.start_s, end_s=body.end_s, title=body.title,
                                    caption_style=body.caption_style, burn_captions=body.burn_captions,
-                                   adjust=body.adjust.model_dump() if body.adjust else None,
+                                   adjust=body.adjust.model_dump() if body.adjust else None, pieces=body.pieces,
                                    rerender=body.rerender, user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
     audit(db, "clip.edit", user_id=principal.id, target_type="clip", target_id=clip_id,
           details=body.model_dump(exclude_none=True), ip=client_ip(request))
     return {"ok": True, "render_job_id": str(job.id) if job else None}
+
+
+def _step(clip_id: uuid.UUID, redo: bool, request: Request, db: Session, principal: Principal) -> dict:
+    from ...services import clip_edits
+
+    clip = db.get(Clip, clip_id)
+    if clip is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Clip not found."})
+    try:
+        job = clip_edits.step_version(db, clip, redo=redo, user_id=principal.id)
+    except clip_edits.EditError as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
+    audit(db, "clip.redo" if redo else "clip.undo", user_id=principal.id, target_type="clip", target_id=clip_id, ip=client_ip(request))
+    return {"ok": True, "render_job_id": str(job.id) if job else None}
+
+
+@router.post("/clips/{clip_id}/undo")
+def undo_clip(clip_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
+              principal: Principal = Depends(editor)) -> dict:
+    """0.8.0: the clip as it was before the last change."""
+    return _step(clip_id, False, request, db, principal)
+
+
+@router.post("/clips/{clip_id}/redo")
+def redo_clip(clip_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
+              principal: Principal = Depends(editor)) -> dict:
+    return _step(clip_id, True, request, db, principal)
+
+
+class MomentSearch(BaseModel):
+    query: str = Field(min_length=2, max_length=300)
+    count: int = Field(6, ge=1, le=20)
+
+
+@router.post("/projects/{project_id}/find")
+def find_moments(project_id: uuid.UUID, body: MomentSearch, db: Session = Depends(get_db, scope="function"),
+                 _: Principal = Depends(viewer)) -> dict:
+    """0.8.0: "find the part where …": the closest passages of this video; nothing is made."""
+    from ...services import clip_edits
+
+    project = db.get(Project, project_id)
+    if project is None or project.source_id is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    try:
+        return {"moments": clip_edits.find_moments(db, project, body.query, count=body.count)}
+    except clip_edits.EditError as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
 
 
 @router.get("/projects/{project_id}/transcript")
@@ -390,6 +462,57 @@ def publish_package(package_id: uuid.UUID, request: Request, body: PublishReques
     audit(db, "publish.request", user_id=principal.id, target_type="package", target_id=package_id,
           details={"platform": package.platform}, ip=client_ip(request))
     return {"job_id": str(job.id) if job else None, "scheduled_at": None, "mode": "now"}
+
+
+class PostedRequest(BaseModel):
+    #: The post's address, if the owner has it at hand.
+    url: str | None = Field(None, max_length=1000)
+    undo: bool = False
+
+
+def _hand_error(exc: by_hand.HandError) -> HTTPException:
+    return HTTPException(409 if exc.code in ("published", "busy", "no_video") else 422, {"code": exc.code, "message": str(exc)})
+
+
+@router.get("/packages/{package_id}/by-hand")
+def by_hand_details(package_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """Everything to post this one yourself: the text, the video and the platform's upload page."""
+    try:
+        return {**by_hand.details(db, _package(db, package_id)), "phone": get_settings().local_mode}
+    except by_hand.HandError as exc:
+        raise _hand_error(exc) from exc
+
+
+@router.post("/packages/{package_id}/by-hand/phone")
+def by_hand_phone(package_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
+    """A link for a phone on the same network (shown as a QR code): this video and its text, for half an hour."""
+    if not get_settings().local_mode:
+        raise HTTPException(400, {"code": "server", "message": "Open CLIPFORGE's own address on the phone instead."})
+    try:
+        link = by_hand.phone_link(db, _package(db, package_id), get_settings().data_dir)
+    except by_hand.HandError as exc:
+        raise _hand_error(exc) from exc
+    if not link["urls"]:
+        raise HTTPException(409, {"code": "no_network", "message": "This computer isn't on a home network. Connect it to the "
+                                                                   "same Wi-Fi as the phone."})
+    return link
+
+
+@router.post("/packages/{package_id}/by-hand/posted")
+def by_hand_posted(package_id: uuid.UUID, body: PostedRequest, request: Request, db: Session = Depends(get_db, scope="function"),
+                   principal: Principal = Depends(editor)) -> dict:
+    """The owner posted it themselves (or takes that back)."""
+    package = _package(db, package_id)
+    try:
+        if body.undo:
+            by_hand.undo(db, package)
+        else:
+            by_hand.mark_posted(db, package, url=body.url)
+    except by_hand.HandError as exc:
+        raise _hand_error(exc) from exc
+    audit(db, "publish.by_hand", user_id=principal.id, target_type="package", target_id=package_id,
+          details={"platform": package.platform, "undo": body.undo}, ip=client_ip(request))
+    return {"ok": True, "status": package.status}
 
 
 @router.post("/packages/force-publish")

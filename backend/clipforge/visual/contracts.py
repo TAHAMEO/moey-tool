@@ -6,7 +6,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-MotionKind = Literal["push_in", "punch_in", "pace_punch"]
+#: 0.8.2: "word_in"/"word_out" (a zoom on one strong word), "eye_push" (a slow move to the eyes) and
+#: "eye_snap" (a fast one, for a reaction). The eye moves follow the eyes (``track``).
+MotionKind = Literal["push_in", "punch_in", "pace_punch", "word_in", "word_out", "eye_push", "eye_snap"]
 
 
 class MotionEffect(BaseModel):
@@ -16,11 +18,16 @@ class MotionEffect(BaseModel):
     kind: MotionKind
     start: float = Field(ge=0)
     end: float = Field(ge=0)
-    scale: float = Field(ge=1.0, le=1.25)
+    scale: float = Field(ge=1.0, le=2.0)
     attack_s: float = Field(ge=0)
     release_s: float = Field(default=0.0, ge=0)
     focus_x: float = Field(default=0.5, ge=0, le=1)
     focus_y: float = Field(default=0.42, ge=0, le=1)
+    #: 0.8.2: where the eyes are, [(output second, x, y)] in shares of the frame: the zoom follows them,
+    #: so they hold their place on screen while the head moves.
+    track: list[tuple[float, float, float]] = Field(default_factory=list, max_length=60)
+    #: 0.8.2: a short camera shake as the zoom lands (share of the frame).
+    shake: float = Field(default=0.0, ge=0, le=0.05)
     reason: str = Field(min_length=3, max_length=200)
 
     @model_validator(mode="after")

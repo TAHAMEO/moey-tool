@@ -29,9 +29,10 @@ export default function ConnectedPage() {
     }
     const inPopup = window.name === "clipforge-signin";
     if (inPopup) window.close();
-    const target = payload.connected
-      ? `/settings?connected=${encodeURIComponent(payload.connected)}#connections`
-      : `/settings?connection_error=${encodeURIComponent(payload.error ?? "cancelled")}#connections`;
+    const back = new URLSearchParams();
+    if (payload.connected) back.set("connected", payload.connected);
+    if (payload.error || !payload.connected) back.set("connection_error", payload.error ?? "cancelled");
+    const target = `/settings?${back}#connections`;
     const timer = window.setTimeout(() => window.location.replace(target), inPopup ? 1500 : 200);
     return () => window.clearTimeout(timer);
   }, []);
@@ -43,7 +44,7 @@ export default function ConnectedPage() {
         {result && (ok
           ? <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-success-soft"><CheckCircle2 className="size-6 text-success" /></span>
           : <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-danger-soft"><XCircle className="size-6 text-danger" /></span>)}
-        <h1 className="text-lg font-semibold">{!result ? "Finishing sign-in…" : ok ? "Connected" : "Not connected"}</h1>
+        <h1 className="text-lg font-semibold">{!result ? "Finishing sign-in…" : ok && result.error ? "Partly connected" : ok ? "Connected" : "Not connected"}</h1>
         <p className="mt-1 text-sm text-muted">{result?.error ?? "You can close this window."}</p>
       </div>
     </main>

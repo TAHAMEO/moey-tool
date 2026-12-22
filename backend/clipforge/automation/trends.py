@@ -23,13 +23,14 @@ from ..config import get_settings
 from ..db.base import utcnow
 from ..db.models import AutomationRun, SocialAccount, TrendSignal
 from ..media import textutils as tu
-from ..platforms import google, youtube
+from ..platforms import google, youtube, zernio
 from ..platforms.http import PlatformError
 
 log = logging.getLogger(__name__)
 
-#: search.list costs 100 units; keep this much of the day's 10,000 for uploads (1,600 each).
-QUOTA_RESERVE = 3_500
+#: Kept of the day's shared 10,000 units for the steps after an upload (captions, thumbnail, checks). Searches
+#: and uploads have daily limits of their own (100 each) since June 2026.
+QUOTA_RESERVE = 1_000
 #: Hashtags that say nothing about what a video is about (they'd become fake "topics").
 GENERIC_TAGS = {"shorts", "short", "youtubeshorts", "ytshorts", "shortsvideo", "shortvideo", "shortsfeed", "viral",
                 "viralvideo", "viralshorts", "trending", "trend", "fyp", "foryou", "foryoupage", "explore", "explorepage",
@@ -61,7 +62,7 @@ class Signal:
 
 def youtube_auth(db: Session) -> youtube.Auth | None:
     account = db.execute(select(SocialAccount).where(SocialAccount.platform == "youtube",
-                                                     SocialAccount.status == "connected")).scalars().first()
+                                                     SocialAccount.status == "connected", zernio.direct())).scalars().first()
     if account is not None:
         try:
             return youtube.Auth(access_token=google.access_token(db, account))
@@ -123,7 +124,10 @@ def youtube_search(db: Session, auth: youtube.Auth, query: str, region: str, *, 
                    duration: str | None = None) -> list[Signal]:
     """Most viewed recent videos for a query (``search.list`` + one ``videos.list`` for their numbers,
     tags and category). ``duration``: YouTube's ``videoDuration`` filter (``short`` = under 4 minutes)."""
-    if google.quota_remaining(db) < upload_reserve(db) + google.QUOTA_COST["search.list"]:
+    if google.calls_left(db, "search.list") < 1:
+        raise PlatformError("youtube", "Today's 100 YouTube searches are used up; searches resume tomorrow.",
+                            reason="quota_reserve")
+    if google.quota_remaining(db) < upload_reserve(db) + google.QUOTA_COST["videos.list"]:
         raise PlatformError("youtube", "Saving today's YouTube quota for uploads; searches resume tomorrow.",
                             reason="quota_reserve")
     params = {"part": "snippet", "q": query, "type": "video", "order": "viewCount", "regionCode": region,

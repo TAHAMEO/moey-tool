@@ -29,11 +29,149 @@ def source_duration(db: Session, clip: Clip) -> float | None:
     return mez.duration_s if mez is not None else None
 
 
+#: How many earlier versions of a clip Undo can go back through.
+MAX_VERSIONS = 20
+#: The shortest piece a hand-made cut may keep.
+MIN_PIECE_S = 0.25
+
+
+def snapshot(db: Session, clip: Clip) -> dict:
+    """0.8.0: everything a person can change on a clip, with the finished videos it had."""
+    db.flush()
+    return {"start_s": clip.start_s, "end_s": clip.end_s, "title": clip.title, "editorial": clip.editorial,
+            "transcript_text": clip.transcript_text, "adjust": (clip.features or {}).get("adjust"),
+            "renders": [str(r) for r in db.execute(select(Render.id).where(Render.clip_id == clip.id, Render.status == "done")
+                                                   .order_by(Render.created_at)).scalars()]}
+
+
+def set_pieces(db: Session, clip: Clip, pieces: list[tuple[float, float]]) -> None:
+    """0.8.0 (edit by the words): the clip becomes exactly these stretches of the source, in this order."""
+    from ..handlers.media_jobs import load_words
+
+    limit = source_duration(db, clip) or float("inf")
+    kept: list[list[float]] = []
+    for a, b in pieces:
+        a, b = max(0.0, float(a)), min(float(b), limit)
+        if b - a < MIN_PIECE_S:
+            continue
+        if kept and 0 <= a - kept[-1][1] < 0.05:  # goes straight on: one piece
+            kept[-1][1] = b
+        else:
+            kept.append([a, b])
+    total = sum(b - a for a, b in kept)
+    if total < 2:
+        raise EditError("Keep at least 2 seconds.", code="range")
+    if total > 180:
+        raise EditError("A Short can be at most 3 minutes long.", code="range")
+    try:
+        words = load_words(clip.source_id)
+    except Exception:  # noqa: BLE001 - the transcript only fills in the text
+        words = []
+    segments = [{"role": "body", "first": 0, "last": 0, "start_s": round(a, 3), "end_s": round(b, 3),
+                 "text": " ".join(w["text"] for w in words if a <= (w["start"] + w["end"]) / 2 < b)} for a, b in kept]
+    clip.editorial = {"mode": "standard", "target_s": None, "segments": segments, "title": clip.title or "", "hook_text": None,
+                      "chapter": None, "scores": {}, "total": clip.total_score, "rationale": [], "warnings": [], "method": "hand"}
+    clip.start_s, clip.end_s = min(a for a, _ in kept), max(b for _, b in kept)
+    clip.transcript_text = " ".join(s["text"] for s in segments).strip() or clip.transcript_text
+
+
+def step_version(db: Session, clip: Clip, *, redo: bool = False, user_id: uuid.UUID | None = None) -> Job | None:
+    """0.8.0: Undo / Redo. The earlier video is shown again at once when its file is still stored;
+    otherwise it is made again (the returned job)."""
+    features = dict(clip.features or {})
+    source, target = ("undone", "versions") if redo else ("versions", "undone")
+    stack = list(features.get(source) or [])
+    if not stack:
+        raise EditError("There is nothing to redo." if redo else "There is nothing to undo.", code="no_version", status=409)
+    if any(j.status in ("queued", "running", "waiting") for j in db.execute(
+            select(Job).where(Job.type == "media.render", Job.project_id == clip.project_id)).scalars()
+           if (j.payload or {}).get("clip_id") == str(clip.id)):
+        raise EditError("This clip is being made right now. Try again when it is ready.", code="busy", status=409)
+    now, wanted = snapshot(db, clip), stack.pop()
+    features[source], features[target] = stack, [*(features.get(target) or []), now][-MAX_VERSIONS:]
+    features.pop("adjust", None)
+    if wanted.get("adjust"):
+        features["adjust"] = wanted["adjust"]
+    clip.features = features
+    for name in ("start_s", "end_s", "title", "editorial", "transcript_text"):
+        setattr(clip, name, wanted[name])
+    if {k: now[k] for k in now if k not in ("title", "renders")} == {k: wanted[k] for k in now if k not in ("title", "renders")} \
+            and now["renders"] == wanted["renders"]:
+        return None  # only the title changed
+    old = [r for r in (db.get(Render, uuid.UUID(i)) for i in wanted["renders"]) if r is not None]
+    stored = [r for r in old if r.video_asset_id and asset_present(db.get(MediaAsset, r.video_asset_id))]
+    if not stored or len(stored) < len(old):
+        return edit_clip_render(db, clip, {}, user_id)
+    for render in db.execute(select(Render).where(Render.clip_id == clip.id, Render.status == "done")).scalars():
+        render.status = "superseded"
+    for render in stored:
+        render.status = "done"
+    clip.status = "rendered"
+    db.flush()
+    from ..handlers.media_jobs import repoint_packages
+
+    repoint_packages(db, clip.id)
+    return None
+
+
+def edit_clip_render(db: Session, clip: Clip, options: dict, user_id: uuid.UUID | None) -> Job:
+    for render in db.execute(select(Render).where(Render.clip_id == clip.id, Render.status.in_(("done", "failed")))).scalars():
+        render.status = "superseded"
+    clip.status = "selected"
+    return queue.enqueue(db, "media.render", {"clip_id": str(clip.id), "options": options}, queue="media",
+                         project_id=clip.project_id, user_id=user_id, status_label="Rendering")
+
+
+def find_moments(db: Session, project, query: str, *, count: int = 6) -> list[dict]:
+    """0.8.0: "find the part where …": the passages of this video closest to what was asked, by meaning
+    and by words. Nothing is made: the owner picks one and clips it."""
+    import numpy as np
+
+    from ..handlers.media_jobs import load_words
+    from ..media import textutils as tu
+    from ..providers.embeddings import get_embedder
+
+    words = load_words(project.source_id)
+    if not words:
+        raise EditError("This video has no transcript yet.", code="no_transcript", status=409)
+    sents = tu.sentences(words)
+    embedder = get_embedder()
+    asked = np.asarray(embedder.embed_one(query), dtype=np.float32)
+    keys = set(tu.content_words(query)) or set(tu.tokens(query))
+    vecs = np.asarray(embedder.embed([s.text for s in sents]), dtype=np.float32)
+    # the asked-for words found in the sentence, rare ones counting more
+    idf = tu.idf_table([s.text for s in sents])
+    whole = sum(idf.get(k, 1.0) for k in keys) or 1.0
+    hits = np.asarray([sum(idf.get(k, 1.0) for k in keys & set(tu.tokens(s.text))) / whole for s in sents], dtype=np.float32)
+    score = 0.6 * (vecs @ asked) + 0.4 * hits
+    out: list[dict] = []
+    for i in np.argsort(-score):
+        i = int(i)
+        if score[i] < 0.12 or len(out) >= count:
+            break
+        first = last = i
+        # a whole passage around it: up to about 30 s, growing toward the better side
+        while sents[last].end - sents[first].start < 20 and (first > 0 or last + 1 < len(sents)):
+            left = score[first - 1] if first > 0 else -9.0
+            right = score[last + 1] + 0.05 if last + 1 < len(sents) else -9.0
+            a, b = (first - 1, last) if left > right else (first, last + 1)
+            if sents[b].end - sents[a].start > 40:
+                break
+            first, last = a, b
+        start, end = max(0.0, sents[first].start - 0.15), sents[last].end + 0.3
+        if any(min(end, m["end_s"]) - max(start, m["start_s"]) > 0.4 * (end - start) for m in out):
+            continue
+        out.append({"start_s": round(start, 2), "end_s": round(end, 2), "score": round(float(score[i]), 3), "match": sents[i].text,
+                    "text": " ".join(s.text for s in sents[first:last + 1])})
+    return out
+
+
 def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: float | None = None,
               title: str | None = None, caption_style: str | None = None, burn_captions: bool | None = None,
               rerender: bool = True, force_render: bool = False, user_id: uuid.UUID | None = None,
-              adjust: dict | None = None) -> Job | None:
+              adjust: dict | None = None, pieces: list[tuple[float, float]] | None = None) -> Job | None:
     """Apply the changes; returns the re-render job when the video has to be made again."""
+    before = snapshot(db, clip)
     if caption_style is not None and caption_style not in CAPTION_STYLES:
         raise EditError(f"Unknown caption style {caption_style!r}.", code="caption_style")
     length_before = clip.end_s - clip.start_s
@@ -42,6 +180,10 @@ def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: f
     if end_s is not None:
         limit = source_duration(db, clip)
         clip.end_s = min(float(end_s), limit) if limit else float(end_s)
+    if pieces is not None:
+        if start_s is not None or end_s is not None:
+            raise EditError("Send either pieces or a start and end, not both.", code="range")
+        set_pieces(db, clip, pieces)
     if clip.end_s - clip.start_s < 2:
         raise EditError("A clip must be at least 2 seconds long.", code="range")
     if (start_s is not None or end_s is not None) and (clip.editorial or {}).get("segments"):
@@ -59,6 +201,12 @@ def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: f
             known = edit_styles.all_styles(app_settings.get_section(db, "clips").custom_styles)
             if adjust["edit_style"] != "auto" and adjust["edit_style"] not in known:
                 raise EditError(f"Unknown editing style {adjust['edit_style']!r}.", code="edit_style")
+        if adjust.get("template") and adjust["template"] not in ("none", "auto"):
+            from .. import templates
+            from . import app_settings
+
+            if adjust["template"] not in templates.all_templates(app_settings.get_section(db, "clips").custom_templates):
+                raise EditError(f"Unknown template {adjust['template']!r}.", code="template")
         merged = {**(clip.features or {}).get("adjust", {}), **adjust}
         clip.features = {**(clip.features or {}), "adjust": {k: v for k, v in merged.items() if v is not None}}
     if user_id is not None:  # a person's own choice: learn from it (learning/habits.py)
@@ -68,7 +216,10 @@ def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: f
                            after_s=clip.end_s - clip.start_s, caption_style=caption_style,
                            edit_style=(adjust or {}).get("edit_style"))
     changed_video = (start_s is not None or end_s is not None or caption_style or burn_captions is not None
-                     or adjust is not None)
+                     or adjust is not None or pieces is not None)
+    if snapshot(db, clip) != before:
+        clip.features = {**(clip.features or {}), "versions": [*(clip.features or {}).get("versions", []), before][-MAX_VERSIONS:],
+                         "undone": []}
     if not (rerender and (changed_video or force_render)):
         return None
     prepared = db.execute(select(MediaAsset).where(MediaAsset.source_id == clip.source_id,
@@ -77,12 +228,8 @@ def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: f
         raise EditError("This clip's source video is no longer stored (storage clean-up removes source videos after "
                         "the number of days set in Settings → Data), so it can't be re-rendered. Process the video "
                         "again.", code="source_removed", status=409)
-    for render in db.execute(select(Render).where(Render.clip_id == clip.id)).scalars():
-        render.status = "superseded"
     options = {k: v for k, v in {"caption_style": caption_style, "burn_captions": burn_captions}.items() if v is not None}
-    clip.status = "selected"
-    return queue.enqueue(db, "media.render", {"clip_id": str(clip.id), "options": options}, queue="media",
-                         project_id=clip.project_id, user_id=user_id, status_label="Rendering")
+    return edit_clip_render(db, clip, options, user_id)
 
 
 def set_title(db: Session, clip: Clip, title: str, *, platform: str | None = None) -> list[str]:

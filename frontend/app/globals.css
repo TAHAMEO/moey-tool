@@ -305,3 +305,14 @@
     animation: none;
   }
 }
+
+/* 0.8.0: the time bar. Only transform and opacity are animated: the graphics card moves them, the processor stays free for the render. */
+.cf-bar-fill, .cf-bar-head { transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
+.cf-bar-light { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent); animation: cf-bar-light 2.2s linear infinite; }
+.cf-bar-pulse { transform: translate(-50%, -50%); animation: cf-bar-pulse 1.8s ease-out infinite; }
+@keyframes cf-bar-light { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
+@keyframes cf-bar-pulse { from { transform: translate(-50%, -50%) scale(0.9); opacity: 0.8; } to { transform: translate(-50%, -50%) scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cf-bar-light, .cf-bar-pulse { animation: none; opacity: 0; }
+  .cf-bar-fill, .cf-bar-head { transition: none; }
+}

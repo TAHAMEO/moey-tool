@@ -533,7 +533,7 @@
   :root[data-visual="minimal"] .cf-group-title,
   :root[data-visual="minimal"] .cf-label,
   :root[data-visual="minimal"] .cf-guide,
-  :root[data-visual="minimal"] .cf-account .flex > div + div {
+  :root[data-visual="minimal"] .cf-account button > span + span {
     display: none;
   }
   :root[data-visual="minimal"] .cf-brand > a {
@@ -551,13 +551,17 @@
     border-top: 1px solid var(--border);
     padding-top: 10px;
   }
-  :root[data-visual="minimal"] .cf-account > div {
+  :root[data-visual="minimal"] .cf-account > div,
+  :root[data-visual="minimal"] .cf-account > div > div {
+    flex-direction: column;
+    gap: 6px;
     border: 0;
     background: transparent;
     padding: 0;
   }
 }
 :root[data-visual="minimal"] .cf-side {
+  --surface: #ffffff;
   --muted: #71717a;
   --faint: #a1a1aa;
   --surface-2: #f4f4f5;
@@ -567,6 +571,7 @@
   color-scheme: light;
 }
 :root[data-visual="minimal"][data-theme="dark"] .cf-side {
+  --surface: #0c0c0e;
   --surface-2: #18181b;
   --border: #27272a;
   --primary: #fafafa;
@@ -616,6 +621,9 @@
 }
 :root[data-visual="minimal"] .cf-link[aria-current="page"] .cf-ni svg {
   color: #09090b;
+}
+:root[data-visual="minimal"][data-theme="dark"] .cf-link[aria-current="page"] .cf-ni svg {
+  color: #ffffff;
 }
 
 /* =====================================================================================================

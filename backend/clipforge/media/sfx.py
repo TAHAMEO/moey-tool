@@ -22,9 +22,16 @@ from pathlib import Path
 SFX_DIR = Path(__file__).resolve().parents[1] / "assets" / "sfx"
 BUNDLED = {"pop": "pop.wav", "ding": "ding.wav", "click": "click.wav", "swish": "swish.wav", "glitch": "glitch.wav",
            "question": "question.wav", "drop": "drop.wav"}
+#: 0.8.2: the sounds of reactions and memes, made for CLIPFORGE (scripts/make_assets_082.py). Only the
+#: ones a clip uses are opened.
+MEME_SOUNDS = ("boom", "scratch", "fail", "rimshot", "horn", "boing", "alert", "error", "win", "suspense", "crickets", "heartbeat", "snap")
+BUNDLED |= {name: f"{name}.wav" for name in MEME_SOUNDS}
 #: Level offsets (dB) of the bundled sounds, and where their peak is (seconds).
 BUNDLED_LEVEL = {"pop": (-4.0, 0.0), "ding": (-8.0, 0.0), "click": (-8.0, 0.0), "swish": (-4.0, 0.12),
                  "glitch": (-6.0, 0.0), "question": (-9.0, 0.0), "drop": (-5.0, 0.0)}
+BUNDLED_LEVEL |= {name: (-3.0, 0.0) for name in MEME_SOUNDS} | {"boom": (0.0, 0.0), "suspense": (-5.0, 0.0), "crickets": (-7.0, 0.0)}
+#: At least this long between two of them.
+MEME_SPACING_S = 1.2
 
 #: name -> (FFmpeg lavfi source producing mono 48 kHz, its length in seconds, where its peak is,
 #: a level offset in dB). The peak is placed on the moment the effect belongs to.
@@ -70,10 +77,11 @@ class Effect:
 def plan_effects(*, level: str, total_s: float, transitions: list[float], hook: bool,
                  rehooks: list[float], emphasis: list[float], library: dict[str, str] | None = None,
                  numbers: list[float] | None = None, answers: list[float] | None = None,
-                 transition_kind: str = "dip") -> list[Effect]:
+                 transition_kind: str = "dip", extra: list[tuple[float, str]] | None = None) -> list[Effect]:
     """The effects of one clip, in time order. ``library``: the owner's sounds by effect name;
     ``numbers``: when a number or a strong word is said; ``answers``: when the answer to a question
-    starts (the riser ends there)."""
+    starts (the riser ends there); ``extra``: the sounds of reactions and memes (0.8.2): they belong to
+    something on the screen, so they come first and are not counted in the limits."""
     wanted = LEVELS.get(level, set())
     moments: list[tuple[float, str, int]] = []  # (time, moment, priority: lower wins a clash)
     if "hook" in wanted and hook:
@@ -85,8 +93,18 @@ def plan_effects(*, level: str, total_s: float, transitions: list[float], hook: 
     moments += [(t, "number", 5) for t in (numbers or []) if "number" in wanted]
     chosen: list[Effect] = []
     counts: dict[str, int] = {}
+
+    def file_of(name: str) -> str | None:
+        own = (library or {}).get(name)
+        bundled = SFX_DIR / BUNDLED[name] if name in BUNDLED and (SFX_DIR / BUNDLED[name]).exists() else None
+        return own or (str(bundled) if bundled else None)
+
+    for at, name in sorted(extra or []) if level != "none" else []:
+        if 0 <= at < total_s - 0.3 and name in NAMES and all(abs(at - e.at) >= MEME_SPACING_S for e in chosen):
+            chosen.append(Effect(at=round(at, 3), name=name, path=file_of(name)))
+    placed = len(chosen)
     for at, moment, _ in sorted(moments, key=lambda m: (m[2], m[0])):
-        if not 0 <= at < total_s - 0.3 or len(chosen) >= MAX_PER_CLIP:
+        if not 0 <= at < total_s - 0.3 or len(chosen) - placed >= MAX_PER_CLIP:
             continue
         if any(abs(at - e.at) < SPACING_S for e in chosen):
             continue
@@ -94,9 +112,7 @@ def plan_effects(*, level: str, total_s: float, transitions: list[float], hook: 
             continue
         counts[moment] = counts.get(moment, 0) + 1
         name = TRANSITION_SOUND.get(transition_kind, "whoosh") if moment == "transition" else KIND_FOR[moment]
-        own = (library or {}).get(name)
-        bundled = SFX_DIR / BUNDLED[name] if name in BUNDLED and (SFX_DIR / BUNDLED[name]).exists() else None
-        chosen.append(Effect(at=round(at, 3), name=name, path=own or (str(bundled) if bundled else None)))
+        chosen.append(Effect(at=round(at, 3), name=name, path=file_of(name)))
     return sorted(chosen, key=lambda e: e.at)
 
 
@@ -107,7 +123,7 @@ def filter_parts(effects: list[Effect], volume_db: float, input_index: dict[str,
     for n, effect in enumerate(effects):
         if effect.path and effect.path in input_index:
             offset, peak = BUNDLED_LEVEL.get(effect.name, (-4.0, 0.0)) if Path(effect.path).parent == SFX_DIR else (0.0, 0.0)
-            source = f"[{input_index[effect.path]}:a]atrim=0:2,asetpts=PTS-STARTPTS"
+            source = f"[{input_index[effect.path]}:a]atrim=0:3,asetpts=PTS-STARTPTS"
         elif effect.name in RECIPES:
             source, _length, peak, offset = RECIPES[effect.name]
         else:
@@ -119,9 +135,10 @@ def filter_parts(effects: list[Effect], volume_db: float, input_index: dict[str,
     return parts, labels
 
 
-def bundled_paths() -> list[str]:
-    """The bundled sound files (added as inputs when effects are on)."""
-    return [str(SFX_DIR / f) for f in BUNDLED.values() if (SFX_DIR / f).exists()]
+def bundled_paths(extra: list[tuple[float, str]] | None = None) -> list[str]:
+    """The bundled sound files (added as inputs when effects are on); a meme sound only when it is used."""
+    used = {name for _, name in extra or []}
+    return [str(SFX_DIR / f) for name, f in BUNDLED.items() if (name not in MEME_SOUNDS or name in used) and (SFX_DIR / f).exists()]
 
 
 def library_sounds(items: list[tuple[str, str, list[str]]]) -> dict[str, str]:
@@ -140,7 +157,10 @@ def library_sounds(items: list[tuple[str, str, list[str]]]) -> dict[str, str]:
 USED_FOR = {"whoosh": "a jump in time (transitions)", "swish": "a white-flash transition", "pop": "text popping in",
             "ding": "a new idea, the re-hook line", "impact": "a strong word", "drop": "a number",
             "riser": "a question, before the answer", "click": "a cut", "glitch": "a glitch transition",
-            "question": "a question"}
+            "question": "a question", "boom": "a shocked moment", "scratch": "a sudden stop", "fail": "something went wrong",
+            "rimshot": "a joke", "horn": "a boss moment", "boing": "a silly moment", "alert": "a phone alert on screen",
+            "error": "an error box on screen", "win": "a win", "suspense": "a secret, a slow reveal", "crickets": "an awkward silence",
+            "heartbeat": "a tense moment", "snap": "comic speed lines"}
 
 
 def preview_file(name: str, cache_dir: Path) -> Path | None:

@@ -175,7 +175,7 @@ def _start(pick, cfg, run_id: uuid.UUID, user_id: uuid.UUID | None) -> str | Non
             **app_settings.length_request(clips, list(publishing.platforms)),
             # A trending video on no particular topic: its best moments, whatever they are about.
             "focus": pick.topic if pick.meta.get("focus", True) else None,
-            "caption_style": _adapted_caption(db, clips), "burn_captions": clips.burn_captions, "languages": clips.languages,
+            **_adapted_caption(db, clips), "burn_captions": clips.burn_captions, "languages": clips.languages,
             # Always asked to publish: what isn't published by itself waits for your approval (not a draft).
             "publish_requested": True, "auto_publish": auto,
             "automation": {"run_id": str(run_id), "topic": pick.topic, "rights": pick.rights, "reason": pick.reason},
@@ -196,10 +196,11 @@ def _start(pick, cfg, run_id: uuid.UUID, user_id: uuid.UUID | None) -> str | Non
         return str(project.id)
 
 
-def _adapted_caption(db, clips) -> str:
-    """The caption style the owner keeps choosing (learning/habits.py), else the saved one."""
+def _adapted_caption(db, clips) -> dict:
+    """The caption style the owner keeps choosing (learning/habits.py), else the saved one; nothing
+    when they never chose one (the editing style's own captions are used)."""
     if not getattr(clips, "adapt_to_habits", True):
-        return clips.caption_style
+        return app_settings.caption_request(clips)
     from ..learning import habits
 
-    return habits.adapt_clip_settings(db, clips).caption_style
+    return app_settings.caption_request(habits.adapt_clip_settings(db, clips))

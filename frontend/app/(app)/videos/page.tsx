@@ -75,7 +75,7 @@ export default function VideosPage() {
           </div>
         ) : undefined} />
       {selecting && (
-        <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-2 p-3 text-[13px]">
+        <Card className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-2 p-3 text-[13px]" style={{ background: "var(--surface)" }}>
           <Zap className="size-4 text-warning" />
           <span className="font-medium">Force publish</span>
           <span className="text-muted">{picked.size ? `${picked.size} video${picked.size === 1 ? "" : "s"} selected` : "tap the videos to publish all their clips now — no schedule, no daily limit"}</span>

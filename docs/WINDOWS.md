@@ -9,10 +9,29 @@ on your PC.
 
 | | |
 |---|---|
-| Windows | Windows 11, or Windows 10 version 1809 or later — 64-bit, Intel or AMD processor (not ARM) |
+| Windows | Windows 11, or Windows 10 version 1607 or later — 64-bit, Intel or AMD processor. Windows 7, 8, 8.1, 32-bit and ARM PCs: see [Older PCs](#older-pcs-windows-7-8-and-81) |
 | Memory | 4 GB minimum, 8 GB or more recommended (the speech model uses about 1.5–2 GB while it transcribes; local AI: Qwen 2.5 7B about 8 GB, Qwen 3.5 9B about 10 GB more) |
 | Disk | about 10 GB free, plus room for your videos |
 | Internet | about 2.8 GB is downloaded during the first installation (1.6 GB of it is the speech model, faster-whisper large-v3-turbo; installers before 2.0 downloaded the 480 MB `small` model, which keeps working) |
+
+## Older PCs: Windows 7, 8 and 8.1
+
+Setup looks at the PC first. The programs CLIPFORGE is made of (Python 3.12, PostgreSQL, FFmpeg, the AI
+libraries) call parts of Windows that only exist since Windows 10, so on an older PC — also on a 32-bit Windows or
+an ARM processor — setup says so and adds a **CLIPFORGE shortcut that opens the CLIPFORGE of another PC** in the
+same home network:
+
+1. On a PC with Windows 10 or 11, install CLIPFORGE and open *Settings → Other PCs and apps → Use from another PC*.
+   Turn it on. It shows an address (for example `http://192.168.1.20:38110`) and an 8-character code. If Windows
+   asks, allow access on **private networks**.
+2. Run the same setup on the old PC and type that address.
+3. Open the shortcut and type the code once. An up-to-date browser (Chrome 111+, Edge 111+, Firefox 128+) gets the
+   whole app; the last browsers of Windows 7 get a simple page: paste a link or send a video, watch the progress,
+   download the clips.
+
+Only devices in the home network can connect, only with the code, and only while it is switched on; six wrong codes
+lock a device out for five minutes. Everyone with the code uses CLIPFORGE as you, so make a new code if you gave it away.
+`setup.exe /S /connect=192.168.1.20` does the same without questions, on any Windows.
 
 ## Install
 
