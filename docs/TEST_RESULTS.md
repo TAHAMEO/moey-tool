@@ -4,6 +4,22 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Connect all, phone QR, posting by hand (2026-12-22, 0.8.1)
+
+Whole backend suite, slow media tests included: **762 passed, 0 failed, 6 skipped**. Frontend type check and
+production build pass.
+
+- **Running copy in a browser**, against a stand-in for Zernio: two accounts connected in one window, card needed
+  for the third, phone code shown, Google's file noticed in Downloads, posting by hand and taking it back.
+- **Crash checks**: 144 broken requests to the new addresses (no server error), Zernio unreachable, the API killed
+  and started again, the worker killed in the middle of a post (it went out, once).
+- **Fault found and fixed**: if Zernio dropped CLIPFORGE's registration, every new sign-in stopped at an error page.
+  CLIPFORGE now registers again by itself.
+- **Setup** under Wine: Windows 7, 8 and 8.1 install and uninstall the shortcut to another PC; Windows 10 opens the
+  full setup.
+
+Not tested: a real Zernio, Google, TikTok, Instagram or Facebook account, a real phone, a real Windows PC.
+
 ## Templates, edit by words, simpler interface, older Windows (2026-12-22, 0.8.0)
 
 Whole backend suite on the final backend code, slow media tests included: **721 passed, 0 failed, 6 skipped**. Frontend
