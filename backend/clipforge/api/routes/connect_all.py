@@ -157,11 +157,13 @@ def callback(request: Request, state: str = "", code: str = "", iss: str = "", e
     if principal is None:
         return _result(origin, [], NOT_HERE)
     if error or not code:
+        if (row := db.get(OAuthState, state)) is not None and row.user_id == principal.id:
+            db.delete(row)  # answered: Zernio knows CLIPFORGE's registration
         refused = "" if error in ("", "access_denied") else f"Zernio refused the sign-in: {error_description or error}"
         return _result(origin, [], refused or "cancelled")
     try:
         row = db.get(OAuthState, state)
-        returns_to = row.redirect_uri.removesuffix(zernio.CALLBACK) if row is not None else ""
+        returns_to = row.redirect_uri.partition("#")[0].removesuffix(zernio.CALLBACK) if row is not None else ""
         account = zernio.finish(db, state, code, iss, principal.id)
         audit(db, "connection.add", user_id=principal.id, target_type="social_account", target_id=account.id,
               details={"platform": zernio.PLATFORM}, ip=client_ip(request))

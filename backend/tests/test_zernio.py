@@ -8,11 +8,11 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from clipforge.config import get_settings
 from clipforge.db.base import session_scope, utcnow
-from clipforge.db.models import Job, OutputPackage, Publication, SocialAccount
+from clipforge.db.models import Job, OutputPackage, Publication, Secret, SocialAccount
 from clipforge.platforms import health, social, zernio
 from clipforge.platforms.http import PlatformError
 from clipforge.publishing import schedule, zernio_publish
@@ -119,6 +119,7 @@ def test_cancelling_at_zernio_and_forged_answers(owner_client, fake):
     assert len(state) <= 80
     back = f"{LOCAL}/api/connections/zernio/callback?hop=1&state={state}"
     assert ended(go(owner_client, f"{back}&error=access_denied")) == {"error": "cancelled"}
+    started = owner_client.post("/api/connections/zernio/start", json={"platforms": ["youtube"], "origin": LOCAL}).json()  # that one is spent
     good = urlsplit(fake.allow(started["auth_url"])).query
     evil = good.replace(good.split("iss=")[1], "https%3A%2F%2Fevil.test")
     assert "another website" in ended(go(owner_client, f"{LOCAL}/api/connections/zernio/callback?{evil}"))["error"]
@@ -126,6 +127,18 @@ def test_cancelling_at_zernio_and_forged_answers(owner_client, fake):
     assert "too long" in ended(go(owner_client, f"{LOCAL}/api/connections/zernio/next?hop=1&o=l3000&run=nope&now=y"))["error"]
     # an address that isn't this computer is never redirected to
     assert zernio.origin_of("l99999999") == zernio.origin_of("evil.test") == get_settings().public_base_url.rstrip("/")
+
+
+def test_a_registration_zernio_dropped_is_made_again(owner_client, fake):
+    first = owner_client.post("/api/connections/zernio/start", json={"platforms": ["youtube"], "origin": LOCAL}).json()["auth_url"]
+    old = next(iter(fake.clients))
+    second = owner_client.post("/api/connections/zernio/start", json={"platforms": ["youtube"], "origin": LOCAL}).json()["auth_url"]
+    assert old in first and old in second  # a second try right away keeps it
+    with session_scope() as db:
+        db.execute(update(Secret).where(Secret.purpose == zernio.CLIENT_PURPOSE).values(created_at=utcnow() - timedelta(minutes=30)))
+    fake.clients.clear()  # Zernio forgot it: its page only shows an error, and the owner tries again
+    assert ended(go(owner_client, fake.approve(sign_in(owner_client, fake, "youtube"))))["connected"] == "youtube"
+    assert old not in fake.clients and len(fake.clients) == 1
 
 
 def test_a_visitor_without_a_session_gets_nothing(client, fake):

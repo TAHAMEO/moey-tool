@@ -81,7 +81,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   #shorts. Music videos are skipped by default.
 - **Force publish** skips only CLIPFORGE's own limits and schedules. Platform limits (YouTube's daily
   API quota, a channel's upload limit, Instagram's 24-hour limit, TikTok's rate limits) are waited
-  out, not bypassed, and unverified Google projects still upload as private. The channel upload limit
+  out, not bypassed, The channel upload limit
   isn't announced by YouTube, so a forced video re-checks it every 4 hours.
 - **YouTube quota counts are CLIPFORGE's own estimate** (YouTube's published unit costs). Other apps
   using the same Google project aren't counted; when YouTube answers "quota exceeded" CLIPFORGE stops
@@ -105,7 +105,16 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Instagram has no scheduling in its API**, so scheduled Reels are published by CLIPFORGE at the
   time: CLIPFORGE must be running then. Public YouTube videos are scheduled with YouTube itself and
   go out even when CLIPFORGE is off.
-- **Instagram, TikTok and Facebook sign-in need an HTTPS redirect address**;
+- **"Connect all accounts" goes through Zernio**, another company: it holds the platforms' permission to
+  post, and finished Shorts pass through its servers. Two accounts are free, each further one costs $6 a
+  month and Zernio asks for a card first. Google Drive, fetching your own originals and YouTube playlists
+  need your own Google sign-in. It was tested against a stand-in for Zernio, not with a real account.
+- **Google's Personal mode** lets only the Google account that made the file sign in. For several
+  channels under different Google accounts, set up a Google project (the longer way in the same window).
+- **Posting it yourself**: CLIPFORGE can't see such a post, so its statistics aren't read. The phone code
+  needs the phone in the same Wi-Fi as the PC.
+- **Instagram and Facebook sign-in with your own app need an HTTPS redirect address** (TikTok too, unless
+  *Return straight to this computer* is on);
   installations on `http://localhost` use the shared static sign-in page
   (`https://tahameo.github.io/moey-tool/connect.html`, from `deploy/oauth-relay/connect.html`). It
   only works once GitHub Pages is switched on for the repository (see ONE_CLICK_CONNECT.md); until
@@ -113,17 +122,17 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   minutes), so the set-up asks for your own `https://` address instead. Every platform still needs
   its app registered once with that address. Google Desktop-app clients need
   nothing extra.
-- **Unverified Google projects** upload to YouTube as private until the project passes YouTube's
-  API audit; apps in *Testing* get refresh tokens that expire after 7 days.
-- **YouTube API quota**: 10,000 units/day by default ≈ four uploads with captions and thumbnails.
+- **Google apps in *Testing*** get sign-ins that end after 7 days; CLIPFORGE warns before. A Personal mode
+  file doesn't have that limit.
+- **YouTube API quota**: 100 uploads and 100 searches a day, and 10,000 units for everything else
+  (about 504 per Short with captions and a thumbnail).
 - **Instagram** has a rolling 24-hour publishing limit and no caption-file upload (captions are
   always burned in).
 
 - **A TikTok test upload leaves a draft in your TikTok inbox**: TikTok's API has no way to upload
   without either posting or sending it to the inbox. Only you see it; delete it in the TikTok app.
-- **A YouTube test upload costs about 1,650 quota units** (the upload itself is 1,600) — roughly
-  three quarters of one Short with captions and a thumbnail. Use *Quick check* (1 unit) for routine
-  checks.
+- **A YouTube test upload uses one of the day's 100 uploads** and about 50 quota units. Use *Quick check*
+  (1 unit) for routine checks.
 
 ## Functional limits
 

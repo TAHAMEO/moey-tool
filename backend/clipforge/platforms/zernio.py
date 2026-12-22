@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -164,7 +164,7 @@ def _client_id(db: Session, redirect: str) -> str:
     saved = apps._saved(db, CLIENT_PURPOSE) or {}
     # For 127.0.0.1 the port may differ from the registered one; anything else must match exactly.
     base = f"http://127.0.0.1{CALLBACK}" if redirect.startswith("http://127.0.0.1") else redirect
-    if saved.get("client_id") and saved.get("redirect") == base and saved.get("site") == _site():
+    if saved.get("client_id") and saved.get("redirect") == base and saved.get("site") == _site() and not _client_doubtful(db):
         return saved["client_id"]
     response = request(PLATFORM, "POST", f"{_site()}/api/oauth/register", timeout=30, max_attempts=3, json={
         "client_name": "CLIPFORGE", "redirect_uris": [base], "token_endpoint_auth_method": "none",
@@ -177,6 +177,14 @@ def _client_id(db: Session, redirect: str) -> str:
     store_secret(db, CLIENT_PURPOSE, {"client_id": body["client_id"], "redirect": base, "site": _site(),
                                       "registration_access_token": body.get("registration_access_token")}, hint="public client")
     return body["client_id"]
+
+
+def _client_doubtful(db: Session) -> bool:
+    """The last sign-in with this registration never came back: Zernio may have dropped it, and then its page only
+    shows an error CLIPFORGE can't see. Registering again is free; not more than once in ten minutes."""
+    made = db.execute(select(func.max(Secret.created_at)).where(Secret.purpose == CLIENT_PURPOSE)).scalar()
+    return made is not None and made < utcnow() - timedelta(minutes=10) and db.execute(
+        select(OAuthState.state).where(OAuthState.provider == PLATFORM, OAuthState.created_at > made).limit(1)).scalar() is not None
 
 
 def _forget_client(db: Session) -> None:
@@ -204,7 +212,8 @@ def start(db: Session, user_id: uuid.UUID, *, origin: str | None, platforms: lis
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     state = f"zernio.{secrets.token_urlsafe(24)}.{code}.{encode(platforms) or '-'}"
-    db.add(OAuthState(state=state, provider=PLATFORM, user_id=user_id, code_verifier=verifier, redirect_uri=redirect))
+    db.add(OAuthState(state=state, provider=PLATFORM, user_id=user_id, code_verifier=verifier,
+                      redirect_uri=f"{redirect}#{client_id}"))  # the registration may be a newer one by then
     return f"{_site()}/oauth/authorize?" + urlencode({
         "response_type": "code", "client_id": client_id, "redirect_uri": redirect, "scope": SCOPES, "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
@@ -225,14 +234,14 @@ def finish(db: Session, state: str, code: str, issuer: str, user_id: uuid.UUID) 
     db.delete(row)
     if issuer and issuer.rstrip("/") != _site():
         raise PlatformError(PLATFORM, "The sign-in came back from another website, so it was not used. Please try again.")
-    saved = apps._saved(db, CLIENT_PURPOSE) or {}
-    tokens = _token({"grant_type": "authorization_code", "code": code, "redirect_uri": row.redirect_uri,
-                     "client_id": saved.get("client_id", ""), "code_verifier": row.code_verifier or ""})
+    redirect, _, client_id = row.redirect_uri.partition("#")
+    tokens = _token({"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
+                     "client_id": client_id, "code_verifier": row.code_verifier or ""})
     missing = set(SCOPES.split()) - set(str(tokens.get("scope") or SCOPES).split())
     if missing:
         raise PlatformError(PLATFORM, "Zernio was not allowed everything CLIPFORGE needs (posting and accounts). Sign in again "
                             "and leave all the boxes ticked.", reason="scope")
-    tokens["client_id"] = saved["client_id"]
+    tokens["client_id"] = client_id
     return social.save_account(db, platform=PLATFORM, external_id="main", display_name="Zernio", tokens=tokens,
                                scopes=str(tokens.get("scope") or SCOPES).split(),
                                meta={"sign_in_ends": tokens["refresh_expires_at"], "profile_id": None})

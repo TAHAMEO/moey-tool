@@ -122,6 +122,14 @@ export type Publication = {
   last_error: string | null;
   metrics: Record<string, number> | null;
   unavailable_metrics: Record<string, string> | null;
+  /** The owner posted it themselves (components/videos/PostByHand.tsx). */
+  by_hand?: boolean;
+};
+
+export type ByHand = {
+  platform: string; title: string; text: string; upload_page: string | null; video_url: string; filename: string;
+  /** A phone in the same home network can open it (the Windows app). */
+  phone: boolean;
 };
 
 export type Package = {
@@ -361,7 +369,7 @@ export type PublishingSettings = {
   max_per_day_tiktok: number; max_per_day_facebook: number;
   tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
   tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean;
-  youtube_daily_quota: number; force_publish: boolean;
+  youtube_daily_quota: number; youtube_daily_uploads?: number; connect_all?: boolean; force_publish: boolean;
 };
 export type SourceSettings = { public_downloads: boolean };
 /** 0.7.20: an editing style (built-in or uploaded); see backend/clipforge/styles.py. */
@@ -435,9 +443,16 @@ export type SocialAccount = {
   external_id: string; status: string; scopes: string[]; connected_at: string; token_expires_at: string | null;
   /** What "Test upload" does on this platform (null: it can't be tested, e.g. Google Drive). */
   test_upload?: string | null;
+  /** "zernio": connected with "Connect all"; null: with the platform directly. */
+  via?: "zernio" | null;
+  sign_in_ends?: string | null;
+  /** The sign-in runs out within days: reconnect before a post fails. */
+  ends_soon?: boolean;
   meta: { username?: string | null; account_type?: string | null; channel_title?: string | null; email?: string | null;
     page_name?: string | null; default?: boolean;
     label?: string | null; avatar_url?: string | null;
+    /** Through Zernio: why it needs reconnecting. */
+    note?: "signed_out" | "removed" | "parked" | null;
     /** The last Settings → Accounts → Test (cleared when a failed one is followed by a reconnect). */
     last_test?: { ok: boolean; mode: "check" | "upload"; at: string; summary: string } | null };
 };
@@ -445,11 +460,13 @@ export type SocialAppStatus = {
   configured: boolean; source: AppSource; client_id: string | null; relay_url: string | null; redirect_uri: string | null;
   relay_target: string | null; problem: string | null; direct_redirect_uri: string; https: boolean; console: string;
   label: string; id_name: string; shared_relay_url?: string | null; config_id?: string | null;
+  desktop?: boolean; desktop_redirect_uri?: string | null;
 };
 export type AppSource = "saved" | "built_in" | "env" | null;
 export type GoogleAppStatus = {
   configured: boolean; source: AppSource; kind: "web" | "desktop" | null; client_id: string | null;
   redirect_uri: string | null; problem: string | null; web_redirect_uri: string;
+  enable_url?: string | null;
 };
 export type InstagramAppStatus = {
   configured: boolean; source: AppSource; app_id: string | null; relay_url: string | null; redirect_uri: string | null;
@@ -460,6 +477,8 @@ export type InstagramAppStatus = {
 export type ConnectionsResponse = {
   accounts: SocialAccount[];
   apps: { google: GoogleAppStatus; instagram: InstagramAppStatus; tiktok: SocialAppStatus; facebook: SocialAppStatus; youtube_api_key: boolean };
+  zernio: { enabled: boolean; signed_in: boolean; account_id: string | null; status: string | null; accounts: number;
+    free_accounts: number; price: number; monthly_usd: number; billing_url: string };
   youtube_quota_remaining: number;
   youtube_quota?: YouTubeQuota;
 };
@@ -585,7 +604,8 @@ export type AutomationStatus = {
 /** Today's YouTube API quota: used, left, what used it and how many Shorts still fit. */
 export type YouTubeQuota = {
   limit: number; used: number; remaining: number; upload_cost: number; uploads_left: number; waiting_uploads: number;
-  exhausted: boolean; resets_at: string; by_operation: Record<string, number>; warning: string | null;
+  exhausted: boolean; resets_at: string; by_operation: Record<string, number>; uploads: { used: number; limit: number };
+  searches: { used: number; limit: number }; warning: string | null;
 };
 
 /** What CLIPFORGE learned from the owner's 👍 / 👎 on clips (GET /api/learning/taste). */

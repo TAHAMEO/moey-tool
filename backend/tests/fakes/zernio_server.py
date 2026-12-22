@@ -83,6 +83,10 @@ class FakeZernio:
                     return self.fail(503, "unavailable")
                 if parts.path.startswith("/api/oauth/"):
                     return fake.oauth(self, parts.path.rsplit("/", 1)[-1], raw)
+                if parts.path == "/oauth/authorize" or parts.path.startswith("/auth/"):  # a browser: "Allow" is pressed at once
+                    page = f"{fake.base}{self.path}"
+                    there = fake.allow(page) if parts.path == "/oauth/authorize" else fake.approve(page)
+                    return self.send(302, headers={"Location": there})
                 if parts.path.startswith("/storage/"):
                     fake.media[parts.path.split("/")[-1]]["bytes"] = len(raw)
                     return self.send(200, {})

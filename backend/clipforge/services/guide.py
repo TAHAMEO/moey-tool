@@ -169,8 +169,8 @@ def _connect_step(accounts: list[SocialAccount]) -> dict[str, Any]:
                      f"{_account_label(accounts[0])} needs reconnecting: it stopped accepting CLIPFORGE's sign-in.",
                      state="problem", action={"label": "Reconnect", "href": ACCOUNTS})
     return _step("connect", "Connect YouTube",
-                 "Connect your YouTube channel in Settings → Accounts (or Instagram, TikTok or "
-                 "Facebook). The page shows each step.",
+                 "Settings → Accounts → Connect all: one sign-in for YouTube, Instagram, TikTok and Facebook, "
+                 "without keys (two accounts are free). Or connect one with your own app.",
                  action={"label": "Connect an account", "href": ACCOUNTS})
 
 

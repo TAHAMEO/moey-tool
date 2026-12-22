@@ -253,6 +253,7 @@ libass caption builder.
 | nanoid | 3.3.20 | MIT |
 | next | 16.4.6 | MIT |
 | picocolors | 1.1.1 | ISC |
+| qrcode-generator | 2.0.4 | MIT |
 | react | 19.3.1 | MIT |
 | @types/react | 19.3.0 | MIT |
 | react-dom | 19.3.1 | MIT |

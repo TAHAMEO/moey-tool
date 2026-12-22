@@ -51,11 +51,17 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
           description="Adds a “Force publish” button for the videos you select (My Videos → a video → tick clips). They go out right away, ahead of everything else, with no schedule and without the daily limits below. If a platform limit is hit (YouTube's daily quota or upload limit, Instagram's 24-hour limit), the video waits for the reset and then goes out by itself." />
         <p className="text-[12px] text-muted">Emergency stop, “Hold publishing” and “Drafts only” still stop forced videos. Uploading many videos a day can get a channel reviewed for spam by the platform.</p>
       </Row>
+      <Row>
+        <Toggle checked={p.connect_all ?? true} disabled={!editable} onChange={(v) => set({ connect_all: v })} label="Offer “Connect all accounts”"
+          description="One sign-in through Zernio, without keys. Off: only your own Google, Meta and TikTok apps are offered. Accounts that are connected keep working either way." />
+      </Row>
       <Row className="grid gap-4 sm:grid-cols-2">
         <NumberField label="YouTube uploads per day" value={p.max_per_day_youtube} min={0} max={50} disabled={!editable} onCommit={(v) => set({ max_per_day_youtube: v })} />
         <NumberField label="Instagram posts per day" value={p.max_per_day_instagram} min={0} max={25} disabled={!editable} onCommit={(v) => set({ max_per_day_instagram: v })} />
         <NumberField label="TikTok posts per day" value={p.max_per_day_tiktok ?? 3} min={0} max={15} disabled={!editable} onCommit={(v) => set({ max_per_day_tiktok: v })} />
         <NumberField label="Facebook Reels per day" value={p.max_per_day_facebook ?? 3} min={0} max={25} disabled={!editable} onCommit={(v) => set({ max_per_day_facebook: v })} />
+        <NumberField label="YouTube uploads Google allows per day" value={p.youtube_daily_uploads ?? 100} min={1} max={100000} disabled={!editable}
+          onCommit={(v) => set({ youtube_daily_uploads: v })} />
         <NumberField label="YouTube API quota per day (units)" value={p.youtube_daily_quota ?? 10000} min={1000} max={10000000} disabled={!editable}
           onCommit={(v) => set({ youtube_daily_quota: v })} />
       </Row>
