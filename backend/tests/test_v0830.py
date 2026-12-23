@@ -351,7 +351,7 @@ def test_a_hyphen_belongs_to_its_word():
 
 
 def test_a_dark_hall_is_framed_on_its_screen():
-    from clipforge.media.render import _tight_window
+    from clipforge.media.render import _tight_window, _without_bars
 
     path = SimpleNamespace(source_width=1920, source_height=1080)
     middle = np.zeros(640)
@@ -359,6 +359,8 @@ def test_a_dark_hall_is_framed_on_its_screen():
     x, width = _tight_window([middle], path)
     assert 860 <= width <= 900 and x <= 600 and x + width >= 1255
     assert _tight_window([np.ones(640)], path) is None and _tight_window([], path) is None
+    bars = np.r_[np.zeros(40), np.full(280, 200.0), np.zeros(40)]
+    assert _without_bars([bars], 1080) == (120, 840) and _without_bars([np.full(360, 90.0)], 1080) == (0, 1080)
 
 
 def test_a_caption_leaves_the_lips_when_the_face_fills_the_picture(monkeypatch):

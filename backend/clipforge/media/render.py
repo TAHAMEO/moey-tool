@@ -19,6 +19,7 @@ Pipeline for one clip and aspect ratio:
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import logging
 import math
 import re
@@ -819,7 +820,7 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
         if seg.fit or seg.strategy != Strategy.GENERAL or seg.duration_s < 0.5:
             continue
         times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.25, 0.5, 0.75)]
-        outside_share, columns = [], []
+        outside_share, columns, lit, grays = [], [], [], []
         for t in times:
             frames = list(ffmpeg_tools.sample_frames(mezzanine, fps=1, width=640, start_s=t, end_s=t + 0.9))
             if not frames:
@@ -832,20 +833,41 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
             total = edges.sum()
             if total < 500:  # flat frame: nothing to protect
                 continue
+            grays.append(gray)
+            lit.append(np.percentile(gray, 98, axis=1))
             columns.append(edges.sum(axis=0) / total)
             inside = edges[:, max(0, x0):min(edges.shape[1], x1)].sum()
             outside_share.append(1 - inside / total)
         if outside_share and float(np.median(outside_share)) >= threshold:
             seg.fit, seg.width, seg.height = True, path.source_width, path.source_height
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
-            tighter = _tight_window(columns, path)
-            if tighter:
-                x, seg.width = tighter
-                seg.keyframes = [CropKeyframe(t=seg.start_s, x=float(x), y=0.0)]
+            # scenery (a game, a walk): the part where nearly everything is, a little of the edge may go
+            loose = (plan.picture or {}).get("kind") == "scenery"
+            if loose and len(grays) > 1:  # where things move, not where the most lines are (a timer beside a game)
+                moved = [np.abs(a.astype(np.int16) - b).mean(axis=0) for a, b in itertools.pairwise(grays)]
+                columns = moved if max(m.max() for m in moved) > 6 else columns
+            x, seg.width = _tight_window(columns, path, edge=0.10 if loose else 0.012) or (0, path.source_width)
+            top, seg.height = _without_bars(lit, path.source_height)
+            seg.keyframes = [CropKeyframe(t=seg.start_s, x=float(x), y=float(top))]
             plan.notes.append(f"kept full frame for a {seg.duration_s:.1f}s shot with text/graphics outside the crop")
 
 
-def _tight_window(columns: list, path: CropPath) -> tuple[int, int] | None:
+def _without_bars(lit: list, height: int) -> tuple[int, int]:
+    """0.8.3: (top, height) of the picture without the black bars the video itself has above and below."""
+    import numpy as np
+
+    rows = np.flatnonzero(np.max(lit, axis=0) > 24) if lit else []
+    if len(rows) < 2:
+        return 0, height
+    n = len(lit[0])
+    top, bottom = rows[0] / n, (rows[-1] + 1) / n
+    if top + 1 - bottom < 0.04 or bottom - top < 0.4:
+        return 0, height
+    first = round(top * height / 2) * 2
+    return first, min(height - first, round((bottom - top) * height / 2) * 2)
+
+
+def _tight_window(columns: list, path: CropPath, edge: float = 0.012) -> tuple[int, int] | None:
     """0.8.3: (x, width) of the narrowest window that holds nearly all the detail of a shot that is kept whole,
     or None when that is (almost) the whole picture. A screen in a dark hall was a third of the frame between
     two blurred bars; without the empty walls beside it, it is shown a good deal larger. Never narrower than 4:5."""
@@ -856,7 +878,7 @@ def _tight_window(columns: list, path: CropPath) -> tuple[int, int] | None:
     detail = np.max(columns, axis=0)
     share = np.cumsum(detail) / detail.sum()
     n = len(detail)
-    x0, x1 = int(np.searchsorted(share, 0.012)) / n, (int(np.searchsorted(share, 0.988)) + 1) / n
+    x0, x1 = int(np.searchsorted(share, edge)) / n, (int(np.searchsorted(share, 1 - edge)) + 1) / n
     x0, x1 = max(0.0, x0 - 0.02), min(1.0, x1 + 0.02)
     width = max((x1 - x0) * path.source_width, path.source_height * 0.8)
     if width > 0.88 * path.source_width:

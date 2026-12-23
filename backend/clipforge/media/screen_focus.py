@@ -88,7 +88,7 @@ def apply(mezzanine: Path, path, plan) -> int:
         return 0
     segments, close = [], 0
     for seg in path.segments:
-        whole = seg.fit and seg.height >= path.source_height and seg.strategy == Strategy.GENERAL
+        whole = seg.fit and seg.strategy == Strategy.GENERAL
         if not whole or seg.duration_s < OPENING_S + HOLD_S:
             segments.append(seg)
             continue
@@ -96,7 +96,8 @@ def apply(mezzanine: Path, path, plan) -> int:
             mezzanine, fps=LOOKS_PER_S, width=WIDTH, start_s=plan.clip_start + seg.start_s, end_s=plan.clip_start + seg.end_s)]
         for a, b, v in views(activity(frames), seg.duration_s, ratio):
             if v is None:
-                w, h, x, y = path.source_width, path.source_height, 0.0, 0.0
+                k = seg.keyframes[0] if seg.keyframes else CropKeyframe(t=0.0, x=0.0, y=0.0)
+                w, h, x, y = seg.width, seg.height, k.x, k.y
             else:
                 w = h = round(v[2] * path.source_height / 2) * 2
                 x, y = v[0] * path.source_width - w / 2, v[1] * path.source_height - h / 2

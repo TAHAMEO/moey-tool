@@ -487,7 +487,8 @@ def _new_kinds(s: Scene, draw: list, *, u: float, cx: float, top: float, low: fl
         most = max(v for v, _ in pair) or 1.0
         bw, base = u * 0.26, low - (u * 0.15 if text or data["unit"] else u * 0.04)
         tallest = base - top - u * 0.16
-        name = text_picture((data["unit"] or text).upper(), round(u * 0.07), ink, wide, file=file, lines=1) if data["unit"] or text else None
+        label = " ".join(x for x in (data["unit"], text) if x)
+        name = text_picture(label.upper(), round(u * 0.07), ink, wide, file=file, lines=1) if label else None
         cache2: dict[str, np.ndarray] = {}
 
         def compare(f, t):
