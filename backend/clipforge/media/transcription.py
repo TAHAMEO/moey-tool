@@ -141,11 +141,39 @@ BATCH_SIZE = 8
 def own_letters(word: str) -> str:
     """0.8.3: the recogniser sometimes starts a Hindi or Urdu word with a Greek or Cyrillic letter ("λोग" for
     "लोग"); no caption font has the two together, so it showed as a box."""
+    word = word.replace("\ufffd", "")  # half a letter, cut in two between two pieces of text
     if not (any("\u0900" <= ch <= "\u097f" or "\u0600" <= ch <= "\u06ff" for ch in word)):
         return word
     if any("\u0900" <= ch <= "\u097f" for ch in word):
         word = word.replace("λ", "ल").replace("Λ", "ल")
     return "".join(ch for ch in word if not "\u0370" <= ch <= "\u052f")
+
+
+#: First bytes of the letters a language is never written in: Greek and Cyrillic (CE-D3), Arabic script (D8-DB),
+#: the Indian scripts (E0). Whisper mixes Hindi and Urdu, one language in two scripts: "اور" inside a Hindi line.
+_NEVER = {"hi": {*range(0xCE, 0xD4), *range(0xD8, 0xDC)}, "ur": {*range(0xCE, 0xD4), 0xE0}}
+_foreign: dict[tuple[int, str], list[int]] = {}
+
+
+def foreign_tokens(tokenizer, language: str | None) -> list[int]:
+    """0.8.3: the pieces of text Whisper may not write for this language, because they are in another script.
+    English words stay allowed: people mix them in."""
+    lang = (language or "").split("-")[0].lower()
+    never = _NEVER.get(lang)
+    if not never:
+        return []
+    size = tokenizer.get_vocab_size()
+    if (size, lang) not in _foreign:
+        plain = [*range(33, 127), *range(161, 173), *range(174, 256)]
+        byte = {chr(b): b for b in plain}  # GPT-2's way of writing bytes as letters
+        byte.update({chr(256 + n): b for n, b in enumerate(b for b in range(256) if b not in plain)})
+        out = []
+        for i in range(size):
+            piece = tokenizer.id_to_token(i) or ""
+            if not piece.startswith("<|") and any(byte.get(ch) in never for ch in piece):
+                out.append(i)
+        _foreign[size, lang] = out
+    return _foreign[size, lang]
 
 
 def _batched_speech() -> bool:
@@ -355,6 +383,10 @@ class FasterWhisperEngine(Engine):
             FasterWhisperEngine.last_detection = {"language": detected, "probability": round(float(probability), 3)}
             lang = detected if probability >= 0.5 else None
         options = self.decode_options(lang)
+        try:
+            options["suppress_tokens"] = [-1, *foreign_tokens(model.hf_tokenizer, lang)]  # -1 = Whisper's own list as before
+        except Exception as exc:  # noqa: BLE001 - another tokenizer: recognise as before
+            log.info("Letters of other scripts are not held back (%s)", type(exc).__name__)
         segments = None
         if _batched_speech():
             try:  # Settings → Clips → batched speech (0.7.0): several 30 s windows at once

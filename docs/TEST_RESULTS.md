@@ -6,7 +6,7 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 
 ## Twelve kinds of video, compared with 0.8.2 (2026-12-23, 0.8.3)
 
-Whole backend suite, slow media tests included: **827 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
+Whole backend suite, slow media tests included: **828 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
 
 - **The same 12 videos through 0.8.2 and 0.8.3** with the same request, everything on Auto: a talk on a dark stage, a video
   call, a screen recording, old black-and-white film, Hindi, Italian, gameplay, a science film, a film made of pictures, a
@@ -19,7 +19,7 @@ Whole backend suite, slow media tests included: **827 passed, 0 failed, 6 skippe
 - **Crash checks**: 150 broken values for the new settings (no server error); the worker killed in the middle of a Short:
   picked up again by itself after 3 minutes and finished.
 - **Faults found by this and fixed before release**: a dark stage lifted to grey by one mistaken face; a number that took its
-  words from the next sentence; small talk drawn as a list; a Greek letter in a Hindi word; the slow camera move that ran
+  words from the next sentence; small talk drawn as a list; Urdu and Greek letters inside Hindi captions; the slow camera move that ran
   across the video's own cuts, too slow to be seen.
 
 Not tested: a real Windows PC, a graphics card, real accounts, very long videos, Wikimedia Commons and Openverse live. Some

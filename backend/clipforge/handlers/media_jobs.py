@@ -667,17 +667,20 @@ def _render_job(ctx: JobContext) -> dict:
         ctx.progress(0.02, label="Finding B-roll", stage="broll", message="Searching Pexels for B-roll")
         said = " ".join(w["text"] for w in words if start <= w["start"] < end)
         broll_library = [*broll_library, *stock.fetch_for_clip(said, stock_key, get_settings().data_dir / "cache" / "pexels")]
+    no_free_picture = False
     if visual_cfg.broll_free and paths["has_video"]:
         # 0.8.3: photos of the things this clip names, free for any use (visual/free_stock.py)
         from ..visual import free_stock
 
         ctx.progress(0.02, label="Finding B-roll", stage="broll", message="Looking for free pictures of what is said")
+        own_clips = len(broll_library)
         try:
             broll_library = [*broll_library, *free_stock.for_clip(
                 [w for w in words if start <= w["start"] < end], get_settings().data_dir / "cache" / "free-pictures",
                 aspect=render.RATIOS[aspects[0]], fps=30)]
         except Exception as exc:  # noqa: BLE001 - B-roll is optional; the clip is made without it
             log.warning("Free pictures failed: %s", exc)
+        no_free_picture = len(broll_library) == own_clips
         visual_cfg = visual_cfg.model_copy(update={"broll": True})
     analyses = load_analysis(source_id)
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
@@ -826,6 +829,8 @@ def _render_job(ctx: JobContext) -> dict:
         plan.screen_focus = clips_cfg.screen_focus and (seen is None or seen.kind in ("screen", "mixed"))
         _grade(plan, clips_cfg, spec, paths, scene_cuts, looks)
         plan.notes.append(f"editing style: {style.reason}")
+        if no_free_picture:
+            plan.notes.append("free photos: none found that fits what is said (or the photo collections did not answer)")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])

@@ -548,3 +548,20 @@ def test_a_hindi_word_keeps_its_own_letters():
     from clipforge.media.transcription import own_letters
 
     assert own_letters("λोग") == "लोग" and own_letters("हिंदी") == "हिंदी" and own_letters("café") == "café" and own_letters("λ") == "λ"
+    assert own_letters("को\ufffd\ufffdने") == "कोने" and own_letters("\ufffd") == ""
+
+
+def test_hindi_and_urdu_are_written_in_their_own_letters_only():
+    from clipforge.media import transcription as tr
+
+    plain = [*range(33, 127), *range(161, 173), *range(174, 256)]
+    letter = {b: chr(b) for b in plain}
+    letter.update({b: chr(256 + n) for n, b in enumerate(b for b in range(256) if b not in plain)})
+    pieces = ["और", "اور", "лог", "λ", "hello", " और", "é"]
+    names = ["".join(letter[b] for b in p.encode()) for p in pieces] + ["<|hi|>"]
+    tok = SimpleNamespace(get_vocab_size=lambda: len(names), id_to_token=lambda i: names[i])
+    tr._foreign.clear()
+    assert tr.foreign_tokens(tok, "hi") == [1, 2, 3]
+    assert tr.foreign_tokens(tok, "ur") == [0, 2, 3, 5]
+    assert tr.foreign_tokens(tok, "en") == [] and tr.foreign_tokens(tok, None) == []
+    tr._foreign.clear()
