@@ -327,3 +327,70 @@ def test_new_settings_have_safe_defaults_and_reach_the_plan():
     assert plan.scenes == "busy" and plan.scenes_auto and plan.scenes_calm
     _extras_onto(plan, ClipSettings(animated_scenes="off"), PRESETS["signature"], text="hello", decided={"scenes": "busy"})
     assert plan.scenes == "off" and not plan.scenes_auto
+
+
+# ------------------------------------------------------------------ what the trial edits showed
+def test_a_quiet_game_is_not_cut_down_to_its_few_words():
+    from clipforge.media import render
+
+    words = [{"text": "there", "start": 20.0, "end": 20.5}, {"text": "floor", "start": 60.0, "end": 60.6}]
+    quiet = render.plan_edits(10, 80, [(10, 19.5), (21, 59.5), (61, 80)], words, remove_silences=True)
+    assert quiet.keep == [(10, 80)] and any("about the picture" in n for n in quiet.notes)
+    talk = [{"text": "word", "start": 10 + i * 0.5, "end": 10.45 + i * 0.5} for i in range(60)]
+    assert render.plan_edits(10, 80, [(41, 60)], talk, remove_silences=True).removed_silence_s > 15
+
+
+def test_a_hyphen_belongs_to_its_word():
+    from clipforge.media import transcription as tr
+
+    said = [(" E", 1.0, 1.2), ("-Tank", 1.2, 1.6), (" -", 2.0, 2.1), (" and", 2.2, 2.4), (" -5", 6.0, 6.4)]
+    model = SimpleNamespace(transcribe=lambda audio, **o: ([SimpleNamespace(words=[
+        SimpleNamespace(word=w, start=a, end=b, probability=0.9) for w, a, b in said])], None))
+    words = tr.FasterWhisperEngine()._transcribe(model, np.zeros(16000, np.float32), 0.0, "en")
+    assert [w.text for w in words] == ["E-Tank", "-", "and", "-5"] and (words[0].start, words[0].end) == (1.0, 1.6)
+
+
+def test_a_dark_hall_is_framed_on_its_screen():
+    from clipforge.media.render import _tight_window
+
+    path = SimpleNamespace(source_width=1920, source_height=1080)
+    middle = np.zeros(640)
+    middle[200:420] = 1
+    x, width = _tight_window([middle], path)
+    assert 860 <= width <= 900 and x <= 600 and x + width >= 1255
+    assert _tight_window([np.ones(640)], path) is None and _tight_window([], path) is None
+
+
+def test_a_caption_leaves_the_lips_when_the_face_fills_the_picture(monkeypatch):
+    from clipforge.media import render
+
+    monkeypatch.setattr(render, "obstacle_spans", lambda *a: [(0, 10, 0.12, 0.78)])
+    place = render.caption_placement(None, None, 0.30)
+    assert 1 - place(1, 2, 0.05) > 0.8
+    monkeypatch.setattr(render, "obstacle_spans", lambda *a: [(0, 10, 0.2, 0.5)])
+    assert render.caption_placement(None, None, 0.30)(1, 2, 0.05) is None
+
+
+def test_the_sound_is_read_apart_from_the_pictures(two_cameras, tmp_path, monkeypatch):
+    from clipforge.media import ffmpeg_tools, render
+
+    seen, real = [], ffmpeg_tools.run
+    monkeypatch.setattr(ffmpeg_tools, "run", lambda args, *a, **k: (seen.append([str(x) for x in args]), real(args, *a, **k))[1])
+    plan = render.plan_edits(0, 12, [], [], remove_silences=False, aspect="16:9", burn_captions=False)
+    plan.keep, plan.fps = [(0.0, 3.0), (5.0, 8.0), (9.0, 11.0)], 30
+    out = tmp_path / "o.mp4"
+    render.render(two_cameras, plan, [], out, tmp_path / "w", has_video=True, has_audio=True)
+    args = next(a for a in seen if a.count("-an") == 3)
+    assert args.count("-vn") == 1
+    got = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=duration", "-of", "csv=p=0", str(out)], capture_output=True,
+                         text=True, check=True).stdout.split()
+    assert abs(float(got[0]) - 8) < 0.05 and abs(float(got[1]) - 8) < 0.05
+
+
+def test_no_present_on_free_in_a_sad_story():
+    from clipforge.shorts import production_plan as pp
+
+    text = "Everyone was scared of the war. People died that winter and nobody was free to go home. We were afraid and we cried. "
+    words = [{"text": w, "start": i * 0.4, "end": i * 0.4 + 0.3} for i, w in enumerate((text * 3).split())]
+    d = pp.review(pp.make(words, 0, words[-1]["end"], style_spec=SimpleNamespace(cards=True))).decisions
+    assert d["scenes_calm"] and not d["explainer_cards"] and not d["animations"]

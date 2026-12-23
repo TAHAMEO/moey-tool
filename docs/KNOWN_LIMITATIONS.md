@@ -210,8 +210,8 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   A Perfect 30 clip that cannot reach the target inside its topic is delivered with a visible warning.
   Changing an editorial clip's start/end by hand turns it into a plain clip. No motion graphics,
   colour correction, dialogue enhancement or self-evaluation yet (roadmap Stages 4–5).
-- **Visual editing** (all off by default): B-roll only from your own media library (no stock search,
-  nothing generated); split-screen boxes are static (no following a person who moves) and there is no
+- **Visual editing** (off by default, except split-screen): B-roll from your own media library, Pexels (your key) or free photo
+  collections (photos, not videos; the free search can pick a wrong picture); split-screen boxes are static (no following a person who moves) and there is no
   active-speaker highlight; no beat-synced cuts; motion needs an FFmpeg that evaluates `scale` per
   frame (checked at run time; skipped otherwise — verified with FFmpeg 6.1 on Linux and the Windows app's FFmpeg 6.0
   on Windows Server 2022/2025).
@@ -239,7 +239,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Scores are heuristics**: the 10 "potential" scores rank moments within a video; they are not
   view predictions.
 - **Music, B-roll and logos** come only from the owner's own library (rights confirmed). There is
-  no stock media library.
+  no stock music library.
 - **Live ingest**: SRT only (RTMP isn't offered because FFmpeg's RTMP listener does not check
   stream keys), 4 concurrent sessions per main worker, OBS or another SRT-capable encoder. On
   Windows, WSL forwards TCP but not UDP to `localhost`, so SRT ingest from the same PC needs WSL's

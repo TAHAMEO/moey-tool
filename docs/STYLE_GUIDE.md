@@ -79,6 +79,22 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.8.3
+
+- **The edit looks at the picture, not only at the words**: a speaker, a still picture (a slide behind a talk), a screen
+  recording, or scenery each get their own plan. The style is chosen from the words of *this clip* and its picture; a
+  serious subject gets calm captions and nothing playful, also in Hindi, Urdu and Roman Urdu.
+- **Scenes above the speaker**: the picture slides down, the drawing comes in above it, and the speaker keeps talking in
+  view. Only where the face and the captions stay clear. New drawings: a percentage ring, rolling years, two numbers
+  against each other, a place on a globe.
+- **Screens and slides**: the whole screen first, then a close view of the part that changes, and the camera follows it.
+- **Two people in a video call** each get half of the picture (split-screen is now on by default).
+- **Colour per shot**: every camera gets its own correction, the same camera always the same one. A dark stage stays
+  dark, a face against the light is lifted, black-and-white is left alone.
+- **J-cuts**: at a jump the next sentence is heard a moment before it is seen, only over silence.
+- **Free B-roll photos** without a key, see [Visual editing](VISUAL.md#free-photos-083).
+- **Quiet videos** (a game, a walk, a craft) keep their quiet parts.
+
 ## What's new in 0.8.2
 
 - **Memes** (*Video editing → Memes*): stickers, funny alerts (phone message, error box, achievement, breaking news),

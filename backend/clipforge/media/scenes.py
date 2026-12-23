@@ -57,6 +57,8 @@ _SMALL = {"a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "i",
 _NUMBER = re.compile(r"^[$€£₹]?\d[\d,.]*(?:%|k|m|x|\+|th|st|nd|rd|s)?$", re.IGNORECASE)
 _UNIT = re.compile(r"^(percent|thousand|million|billion|hundred|lakh|crore|years?|days?|hours?|minutes?|seconds?|dollars?|rupees?|people|times|months?|weeks?|miles?|kilometers?|feet|pounds?|kg|times)$", re.IGNORECASE)
 
+_MONTHS = {"january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"}
+
 #: 0.8.3: places that get a pin on a globe (names that are hardly ever anything else).
 _PLACES = re.compile(
     r"^(america|usa|canada|mexico|brazil|argentina|chile|peru|colombia|england|britain|uk|ireland|scotland|france|germany|spain|"
@@ -166,10 +168,20 @@ def _number_label(words: list, i: int, unit: str, power: dict | None) -> str:
     def named(part: list) -> list:
         return [x for x in part if not any(ch.isdigit() for ch in x.text) and _core(x.text) != unit and _core(x.text) not in _SMALL]
 
-    after, before = named(words[i + 1:b]), named(words[a:i])
+    def digits(w) -> bool:
+        return any(ch.isdigit() for ch in w.text)
+
+    # 0.8.3: words that stand together ("cars that summer"), up to the next number and without the unit
+    stop = next((k for k in range(i + 1, b) if digits(words[k])), b)
+    begin = next((k + 1 for k in range(i - 1, a - 1, -1) if digits(words[k])), a)
+    after = [x for x in words[i + 1:stop] if _core(x.text) != unit][:6]
+    before = [x for x in words[begin:i] if _core(x.text) != unit][-4:]
     if words[i].text.strip().endswith((",", ".", "!", "?", ";")):
         after, before = [], before or after  # "when I turned 15, it was ...": the number closes its own thought
-    return _key_words(after[:4] or before[-3:] or named(words), 4 if after else 3, power) if (after or before or named(words)) else ""
+    if named(after):
+        return _key_words(after, 4, power)
+    rest = before if named(before) else [x for x in words[i + 1:] if not digits(x)][:8] if named(words[i + 1:]) else named(words)
+    return _key_words(rest, 3, power) if rest else ""
 
 
 def _second_number(words: list, i: int, unit: str) -> dict | None:
@@ -184,7 +196,7 @@ def _second_number(words: list, i: int, unit: str) -> dict | None:
         unit2 = next((_core(x.text) for x in words[j + 1:j + 3] if _UNIT.match(_core(x.text))), "")
         if unit and unit2 and unit != unit2:
             return None  # hours against people says nothing
-        return {"second": float(value), "at2": float(words[j].start) - float(words[0].start), "unit": "" if (unit2 or unit) == "percent" else unit2 or unit,
+        return {"second": float(value), "to": j, "at2": float(words[j].start) - float(words[0].start), "unit": "" if (unit2 or unit) == "percent" else unit2 or unit,
                 "after": "%" if "percent" in (unit, unit2) or "%" in bare or "%" in words[i].text else ""}
     return None
 
@@ -204,9 +216,10 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
                     "unit": "" if unit == "percent" else unit, "at": float(w.start) - a, "whole": "." not in value, "year": 1500 <= n <= 2100 and len(value) == 4 and not unit}
             other = _second_number(words, i, unit)
             if other is not None and not data["year"]:
-                return Scene(a, b, "compare", _number_label(words, i, unit, power), data={**data, **other}), 1.0
+                return Scene(a, b, "compare", _number_label(words, other.pop("to"), unit or other["unit"], power), data={**data, **other}), 1.0
             if data["year"]:
-                return Scene(a, b, "year", _number_label(words, i, unit, power), data=data), 0.9
+                plain = [x for x in words if x is w or _core(x.text) not in _MONTHS]  # "in February of 2011": not "February"
+                return Scene(a, b, "year", _number_label(plain, plain.index(w), unit, power), data=data), 0.9
             if data["after"] == "%" and 0 < n <= 100:
                 return Scene(a, b, "ring", _number_label(words, i, unit, power), data=data), 1.0
             if _UP.search(text) or _DOWN.search(text):

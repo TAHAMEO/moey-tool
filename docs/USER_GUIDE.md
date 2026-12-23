@@ -292,7 +292,8 @@ funny styles use memes, calm ones don't, and a sad story never gets a joke by it
 - **Memes** tab — how many, which kinds, English or Roman Urdu/Hindi jokes, sounds on or off. *Add a meme* takes your
   own picture, GIF or short video; it pops in when a word from its tags is said. Below it: moves to the eyes, zooms on
   strong words, and how a shocked moment looks.
-- **Animations and sound** tab → *Animated scenes* — between the speaker, or the whole Short.
+- **Animations and sound** tab → *Animated scenes* — up to 4 in a Short, many, or the whole Short; above the speaker or
+  over the whole picture (0.8.3).
 - **Picture** tab → *New background* and *Decoration*. A new background works best with one person and good light, and
   takes noticeably longer to render: every frame is cut out.
 

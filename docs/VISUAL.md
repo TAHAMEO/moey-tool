@@ -1,6 +1,6 @@
 # Visual editing (CLIPFORGE 2.0, Stage 3)
 
-Motion effects, pacing, split-screen, B-roll and two new caption styles. **All off by default** —
+Motion effects, pacing, split-screen, B-roll and two new caption styles. **Off by default, except split-screen (0.8.3)** —
 switch them on in **Settings → Visual editing**, or per video in Brain Chat ("make 3 shorts with
 b-roll and split screen", "perfect 30 second short with zoom effects, no b-roll"). Every effect has
 a reason, shown on the clip under *Visual edits*.
@@ -64,6 +64,14 @@ walking around; no active-speaker highlight (needs per-face voice activity, road
    each library clip once. The voice and captions continue underneath — sync is never touched.
 4. With B-roll on, lines that would benefit from a visual you don't have get a **B-roll idea**: a short prompt for a
    stock search or an external video generator. Nothing is generated or downloaded.
+
+### Free photos (0.8.3)
+
+*Video editing → B-roll from free photo collections* (off by default). When a clip names a thing that can be photographed
+(coffee, a bridge, a city, the moon; also in Hindi, Urdu and Roman Urdu), its photo is looked up on Wikimedia Commons,
+NASA and Openverse, filmed with a slow camera move and shown from the moment the word is said. Only pictures marked
+public domain or CC0 are taken, and the clip keeps their source, author and licence. Only the searched word is sent.
+A search can pick a wrong picture, and a collection can be busy: look at the clip before posting it.
 
 Stock-footage search is a defined interface (`visual.broll.StockSource`) with no provider
 configured — adding one needs an API key, a licence check and the SSRF-safe downloader.

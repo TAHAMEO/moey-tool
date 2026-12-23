@@ -210,9 +210,9 @@ def review(plan: Plan) -> Plan:
     if (plan.picture or {}).get("kind") == "screen":
         notes.append("picture: a screen or slides; the camera goes to where things happen on it")
     if d.get("scenes_calm"):
-        d["animations"] = False
+        d["animations"] = d["explainer_cards"] = False  # (a present for "free", a house for "home")
         notes.append("feeling: a serious subject; only facts are drawn, nothing playful")
-    if any(r.startswith("slow speech") for r in plan.risks) and not d.get("explainer_cards"):
+    if any(r.startswith("slow speech") for r in plan.risks) and not d.get("explainer_cards") and not d.get("scenes_calm"):
         d["explainer_cards"] = True
         notes.append("pace: slow speech; explainer cards cut away to show what is said")
     moments = [b for b in plan.beats if b.kind == "moment"]
