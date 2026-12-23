@@ -138,6 +138,16 @@ class VoskEngine(Engine):
 BATCH_SIZE = 8
 
 
+def own_letters(word: str) -> str:
+    """0.8.3: the recogniser sometimes starts a Hindi or Urdu word with a Greek or Cyrillic letter ("λोग" for
+    "लोग"); no caption font has the two together, so it showed as a box."""
+    if not (any("\u0900" <= ch <= "\u097f" or "\u0600" <= ch <= "\u06ff" for ch in word)):
+        return word
+    if any("\u0900" <= ch <= "\u097f" for ch in word):
+        word = word.replace("λ", "ल").replace("Λ", "ल")
+    return "".join(ch for ch in word if not "\u0370" <= ch <= "\u052f")
+
+
 def _batched_speech() -> bool:
     """Settings → Clips → "batched_speech" (default off); off when settings cannot be read (tests, first start).
     Measured with CLIPFORGE's own decoding options in docs/TEST_RESULTS.md (0.7.0)."""
@@ -359,6 +369,7 @@ class FasterWhisperEngine(Engine):
         for segment in segments:
             for w in segment.words or []:
                 text = w.word.strip()
+                text = own_letters(text)
                 if not text:
                     continue
                 said = words[-1] if words else None

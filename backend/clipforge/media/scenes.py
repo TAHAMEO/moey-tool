@@ -55,6 +55,7 @@ _DOWN = re.compile(r"\b(decreas\w+|dropp?\w*|declin\w+|crash\w*|lost|losing|fell
 _VS = re.compile(r"^(or|vs|versus|ya|या|یا)$", re.IGNORECASE)
 _STEP = re.compile(r"^(first|second|third|fourth|firstly|secondly|next|finally|pehl\w*|doosr\w*|teesr\w*|पहल\w*|दूसर\w*|तीसर\w*)$", re.IGNORECASE)
 _SMALL = {"a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them", "my", "your", "his", "its", "our", "their", "this", "that", "these", "those", "to", "of", "in", "on", "at", "for", "from", "with", "by", "as", "and", "but", "or", "so", "if", "then", "than", "there", "here", "have", "has", "had", "do", "does", "did", "not", "no", "yes", "just", "really", "very", "also", "um", "uh", "like", "what", "when", "where", "who", "how", "which", "because", "about", "into", "out", "up", "down", "over", "can", "could", "will", "would", "should", "may", "might", "must", "get", "got", "go", "going", "know", "think", "said", "say", "hai", "hain", "tha", "thi", "ho", "ka", "ki", "ke", "ko", "se", "mein", "par", "aur", "bhi", "toh", "yeh", "ye", "woh", "wo", "main", "hum", "aap", "kya", "jo", "few", "some", "any", "such", "every", "each", "other", "same", "lot", "lots", "bit", "still", "much", "many", "thing", "things", "something", "all"}
+_CHATTER = {"well", "okay", "ok", "right", "alright", "yeah", "oh", "ah", "now", "love", "want", "need", "hello", "hi", "thanks", "thank", "please", "sure", "actually", "basically", "maybe", "mean", "see", "look", "guys", "achha", "haan", "matlab"}
 _ARTICLES = {"the", "a", "an", "my", "your", "his", "her", "its", "our", "their", "this", "that", "it", "them", "him", "you", "me"}
 _NUMBER = re.compile(r"^[$€£₹]?\d[\d,.]*(?:%|k|m|x|\+|th|st|nd|rd|s)?$", re.IGNORECASE)
 _UNIT = re.compile(r"^(percent|thousand|million|billion|hundred|lakh|crore|years?|days?|hours?|minutes?|seconds?|dollars?|rupees?|people|times|months?|weeks?|miles?|kilometers?|feet|pounds?|kg|times)$", re.IGNORECASE)
@@ -255,6 +256,11 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
             while len(named) > 1 and _core(named[0]) in _SMALL | {"need", "want", "like"}:
                 named = named[1:]  # "you need patience" is the item "patience"
             item = " ".join(named).strip(" .!?")
+            said = [_core(x) for x in item.split()]
+            # "Well, I would love to, uh, now pass the microphone" is talk with commas, not a list
+            if said and (said[-1] in _SMALL or all(x in _SMALL or x in _CHATTER for x in said)):
+                clock += len(p.split())
+                continue
             if _core(item) not in _SMALL and item.lower() not in [x.lower() for x, _ in items]:  # "the, the breads": no empty line
                 items.append((item, float(words[min(clock, len(words) - 1)].start) - a))
             clock += len(p.split()) + (1 if text.find(p + " and ") >= 0 else 0)

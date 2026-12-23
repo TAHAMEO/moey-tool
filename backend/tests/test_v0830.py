@@ -533,3 +533,18 @@ def test_the_camera_follows_the_videos_own_cuts_and_reframes_a_long_answer():
     assert motion.longest_static(inputs, effects, []) < 12
     quiet = motion.MotionInputs(duration=40.0, words=[], cuts=[], roles=[], existing_changes=[], blocked=[])
     assert [e.kind for e in motion.plan(quiet, pacing=False, role_effects=False, drift=True)[0]] == ["push_in"]  # nobody talks
+
+
+def test_talk_with_commas_is_not_a_list():
+    from clipforge.media import scenes
+
+    s, _ = scenes.scene_for(said("Well, I would love to, uh, now pass the microphone"))
+    assert s.kind != "list"
+    s, _ = scenes.scene_for(said("They look and feel like new, fresh and fragrant"))
+    assert s.kind == "list"
+
+
+def test_a_hindi_word_keeps_its_own_letters():
+    from clipforge.media.transcription import own_letters
+
+    assert own_letters("λोग") == "लोग" and own_letters("हिंदी") == "हिंदी" and own_letters("café") == "café" and own_letters("λ") == "λ"
