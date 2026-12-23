@@ -348,6 +348,10 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
             { value: "on", label: "Always — 💰 for money, ⏰ for time, 💡 for an idea … above the captions" },
             { value: "off", label: "Off" }]} />
         </Field>
+        <Toggle checked={c.sound_leads ?? true} disabled={!editable} onChange={(v) => set({ sound_leads: v })}
+          label="Sound before the picture (J-cut)" description="Where a clip jumps, the next sentence is heard a moment before it is seen, as editors do it. Only over silence, so lips never move without a voice." />
+        <Toggle checked={c.screen_focus ?? true} disabled={!editable} onChange={(v) => set({ screen_focus: v })}
+          label="Follow the action on screens" description="Screen recordings and slides: the whole screen first, then a close view of the part that changes. Off: the whole screen all the time." />
         <Toggle checked={c.progress_bar ?? true} disabled={!editable} onChange={(v) => set({ progress_bar: v })}
           label="Progress bar" description="A thin bar in your accent colour along the top that fills as the Short plays. Some styles turn it off." />
         <Toggle checked={c.color_boost ?? false} disabled={!editable} onChange={(v) => set({ color_boost: v })}
