@@ -94,6 +94,9 @@ words stay sharp. The text hook uses the same font as the captions.
 - **J-cuts**: at a jump the next sentence is heard a moment before it is seen, only over silence.
 - **Free B-roll photos** without a key, see [Visual editing](VISUAL.md#free-photos-083).
 - **Quiet videos** (a game, a walk, a craft) keep their quiet parts.
+- **Videos where nobody speaks** are now cut too: by movement, new shots, people in view and louder sound. Before, they
+  stopped with "No speech was recognised". They get no captions and no hook text.
+- **A video's own black bars** are left out, so the picture is larger.
 
 ## What's new in 0.8.2
 
