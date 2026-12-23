@@ -468,3 +468,13 @@ def test_pieces_of_one_shot_share_one_colour(two_cameras):
     # a pause cut out inside the first shot: no source cut between the pieces, so one look
     shots, _ = grading.shots(two_cameras, [(0.0, 1.5), (2.0, 3.8), (4.2, 7.5)], [4.0, 8.0])
     assert [s.look for s in shots][:2] == [0, 0] and shots[2].look == 1
+
+
+def test_a_face_that_never_moves_is_no_speaker():
+    from clipforge.media import picture
+
+    def looks(step):
+        return [{"t": n / 2, "faces": [{"cx": 0.16 + step * (n % 2), "cy": 0.34, "area": 0.045}], "motion": 0.15, "sharpness": 2300.0,
+                 "brightness": 96.0} for n in range(40)]
+    assert picture.read(looks(0.0), [(0.0, 20.0)]).kind == "screen"  # window shapes on a screen recording
+    assert picture.read(looks(0.01), [(0.0, 20.0)]).kind == "speaker"

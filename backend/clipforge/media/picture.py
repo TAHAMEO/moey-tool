@@ -15,6 +15,7 @@ seconds a clip keeps into one of:
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import asdict, dataclass
 
 #: ``motion`` in the analysis is the mean change between two looks, of 255.
@@ -40,6 +41,14 @@ def _middle(values: list[float]) -> float:
     return values[len(values) // 2] if values else 0.0
 
 
+def _frozen(looks: list[dict]) -> bool:
+    """A "face" that never moves by a hair is not somebody talking: a shape on a screen, a photo on a slide.
+    (People move 1-4 % of the picture between two looks, also when they sit still.)"""
+    at = [max(v["faces"], key=lambda f: f.get("area", 0)) for v in looks if v.get("faces")]
+    steps = [abs(a.get("cx", 0) - b.get("cx", 0)) + abs(a.get("cy", 0) - b.get("cy", 0)) for a, b in itertools.pairwise(at)]
+    return len(steps) >= 5 and _middle(steps) < 0.002
+
+
 def read(visual: list[dict] | None, keep: list[tuple[float, float]], scene_cuts: list[float] | None = None) -> Picture | None:
     """None when the video was not looked at (then the edit is made as before)."""
     looks = [v for v in visual or [] if isinstance(v, dict) and any(a <= v.get("t", -1) <= b for a, b in keep)]
@@ -49,6 +58,8 @@ def read(visual: list[dict] | None, keep: list[tuple[float, float]], scene_cuts:
     # a face that is found once in a while on a slide or a wall is a mistake: it has to be there a third of the time
     faces = sum(any(f.get("area", 0) >= 0.004 for f in v.get("faces") or []) for v in looks) / len(looks)
     motion = _middle([float(v.get("motion") or 0.0) for v in looks])
+    if faces and motion < 1.0 and _frozen(looks):
+        faces = 0.0
     cuts = sum(any(a < c < b for a, b in keep) for c in scene_cuts or []) / seconds * 60
     if faces >= 0.55:
         kind = "speaker"
