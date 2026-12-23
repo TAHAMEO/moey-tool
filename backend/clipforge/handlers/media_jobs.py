@@ -1001,10 +1001,10 @@ def build_visual(plan, words: list[dict], analyses: dict, cfg, *, timeline, mezz
     from ..visual import plan as vplan
 
     src_size = None
-    if has_video:
-        info = ffmpeg_tools.probe(mezzanine)
-        src_size = (info.width or 0, info.height or 0) if info.width and info.height else None
     try:
+        if has_video:
+            info = ffmpeg_tools.probe(mezzanine)
+            src_size = (info.width or 0, info.height or 0) if info.width and info.height else None
         visual = vplan.build(plan, words, analyses, cfg, segments=timeline, src_size=src_size, library=library,
                              has_video=has_video, request=request, video=mezzanine)
     except Exception as exc:  # noqa: BLE001 - visual polish must never block a render

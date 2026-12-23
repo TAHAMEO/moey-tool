@@ -296,12 +296,12 @@ def test_visual_plan_maps_editorial_roles_onto_the_output_timeline():
     assert vplan.to_source(keep, 4.0) == pytest.approx(6.0) and vplan.to_output(keep, 10.0) == pytest.approx(8.0)
 
 
-def test_everything_off_by_default_renders_as_before():
+def test_everything_off_renders_as_before():
     from clipforge.handlers.media_jobs import build_visual
     from clipforge.services.app_settings import VisualSettings
 
     plan = render.plan_edits(0.0, 10.0, [], [], aspect="9:16")
-    assert build_visual(plan, [], {}, VisualSettings(), timeline=None, mezzanine=Path("/nonexistent"),
+    assert build_visual(plan, [], {}, VisualSettings(split_screen="off"), timeline=None, mezzanine=Path("/nonexistent"),
                         has_video=True, library=[], request={}) is None
     assert plan.motion == [] and plan.layout is None and plan.broll == []
 
