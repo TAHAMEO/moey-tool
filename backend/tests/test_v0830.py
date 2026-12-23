@@ -478,3 +478,23 @@ def test_a_face_that_never_moves_is_no_speaker():
                  "brightness": 96.0} for n in range(40)]
     assert picture.read(looks(0.0), [(0.0, 20.0)]).kind == "screen"  # window shapes on a screen recording
     assert picture.read(looks(0.01), [(0.0, 20.0)]).kind == "speaker"
+
+
+def test_a_science_film_is_not_a_money_talk():
+    from clipforge import styles
+    from clipforge.media.picture import Picture
+
+    text = ("It was installed in the International Space Station in 2002 to allow small and medium-sized investigations from many disciplines, "
+            "including biotechnology, combustion science and fluid physics. Many of these experiments can involve fluids and flames. "
+            "Every investigation is watched by the astronauts and by researchers on Earth.")
+    film = Picture("mixed", 0.4, 5.0, 100.0, 9.0)
+    assert styles.auto_pick(text, duration_s=22, picture=film)[0] == "documentary"
+    assert styles.auto_pick(text, duration_s=22)[0] != "bold_creator"
+    assert styles.auto_pick("I invested my money and my investments made a profit for the business", duration_s=6)[0] == "bold_creator"
+
+
+def test_or_between_two_deeds_is_not_a_choice():
+    from clipforge.media import scenes
+
+    assert scenes.scene_for(said("make the astronauts sick or damage the station"))[0].kind != "versus"
+    assert scenes.scene_for(said("would you take coffee or tea?"))[0].kind == "versus"

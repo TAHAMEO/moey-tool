@@ -55,6 +55,7 @@ _DOWN = re.compile(r"\b(decreas\w+|dropp?\w*|declin\w+|crash\w*|lost|losing|fell
 _VS = re.compile(r"^(or|vs|versus|ya|या|یا)$", re.IGNORECASE)
 _STEP = re.compile(r"^(first|second|third|fourth|firstly|secondly|next|finally|pehl\w*|doosr\w*|teesr\w*|पहल\w*|दूसर\w*|तीसर\w*)$", re.IGNORECASE)
 _SMALL = {"a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them", "my", "your", "his", "its", "our", "their", "this", "that", "these", "those", "to", "of", "in", "on", "at", "for", "from", "with", "by", "as", "and", "but", "or", "so", "if", "then", "than", "there", "here", "have", "has", "had", "do", "does", "did", "not", "no", "yes", "just", "really", "very", "also", "um", "uh", "like", "what", "when", "where", "who", "how", "which", "because", "about", "into", "out", "up", "down", "over", "can", "could", "will", "would", "should", "may", "might", "must", "get", "got", "go", "going", "know", "think", "said", "say", "hai", "hain", "tha", "thi", "ho", "ka", "ki", "ke", "ko", "se", "mein", "par", "aur", "bhi", "toh", "yeh", "ye", "woh", "wo", "main", "hum", "aap", "kya", "jo", "few", "some", "any", "such", "every", "each", "other", "same", "lot", "lots", "bit", "still", "much", "many", "thing", "things", "something", "all"}
+_ARTICLES = {"the", "a", "an", "my", "your", "his", "her", "its", "our", "their", "this", "that", "it", "them", "him", "you", "me"}
 _NUMBER = re.compile(r"^[$€£₹]?\d[\d,.]*(?:%|k|m|x|\+|th|st|nd|rd|s)?$", re.IGNORECASE)
 _UNIT = re.compile(r"^(percent|thousand|million|billion|hundred|lakh|crore|years?|days?|hours?|minutes?|seconds?|dollars?|rupees?|people|times|months?|weeks?|miles?|kilometers?|feet|pounds?|kg|times)$", re.IGNORECASE)
 
@@ -231,7 +232,10 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
         if _VS.match(_core(w.text)) and 0 < i < len(words) - 1:
             left = [x for x in words[max(0, i - 3):i] if _core(x.text) not in _SMALL]
             right = [x for x in words[i + 1:i + 4] if _core(x.text) not in _SMALL]
-            if left and right:
+            # "sick or damage the station": two things done, not two choices to put side by side
+            after = words.index(right[0]) + 1 if right else 0
+            clause = bool(right) and not right[0].text.strip().endswith((",", ".", "?", "!")) and after < len(words) and _core(words[after].text) in _ARTICLES
+            if left and right and not clause:
                 return Scene(a, b, "versus", key, data={"a": left[-1].text.strip(" ,.?!"), "b": right[0].text.strip(" ,.?!"),
                                                         "at_b": float(right[0].start) - a}), 0.85
     for i, w in enumerate(words):

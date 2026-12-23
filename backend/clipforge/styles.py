@@ -261,7 +261,7 @@ PRESETS: dict[str, StyleSpec] = {
 
 #: Words that mark a money / how-to / education clip (the Bold Creator look).
 _CREATOR_WORDS = re.compile(r"\b(money|business|sales?|clients?|income|profit|revenue|marketing|tips?|steps?|"
-                            r"mistakes?|strategy|how to|secret|framework|invest\w*|million|\$\d)", re.IGNORECASE)
+                            r"mistakes?|strategy|how to|secret|framework|invest(?:s|ed|ing|ors?|ments?)?\b|million|\$\d)", re.IGNORECASE)
 _TECH_WORDS = re.compile(r"\b(ai|app|iphone|apple|tech|software|code|design|setup|productivity|aesthetic)\b",
                          re.IGNORECASE)
 
@@ -270,6 +270,12 @@ _MOTIVATION_WORDS = re.compile(r"\b(never give up|keep going|discipline|mindset|
                                r"success|motivat\w*|push yourself|you can|goals?|grind|consistency)\b", re.IGNORECASE)
 _STORY_WORDS = re.compile(r"\b(i remember|when i was|my (mom|mother|dad|father|family|friend|wife|husband)|"
                           r"growing up|one day|story|i grew up|as a kid)\b", re.IGNORECASE)
+
+
+#: 0.8.3: things explained over pictures (a science, nature or history film).
+_KNOWLEDGE_WORDS = re.compile(r"\b(scien\w+|experiments?|research\w*|astronauts?|nasa|telescope|planets?|species|fossils?|galax\w+|century|centuries|"
+                              r"ancient|empire|history|historical|biolog\w+|physics|chemistry|volcano\w*|ocean|climate|vigyan|itihaas)\b|"
+                              r"विज्ञान|वैज्ञानिक|इतिहास|سائنس|تاریخ", re.IGNORECASE)
 
 
 @dataclass
@@ -340,6 +346,8 @@ def auto_pick(text: str, *, duration_s: float, scores: dict | None = None, mode:
         return "documentary", "a serious subject: calm captions, no jokes, no zooms"
     if shows and picture.motion >= 14 and rate >= 1.5 and speakers < 2:
         return "high_energy", "fast-moving pictures without a speaker (a game, sport, action)"
+    if picture is not None and (shows or picture.cuts_per_min >= 5) and speakers < 2 and about(_KNOWLEDGE_WORDS, least=2, per_100=1.0):
+        return "documentary", "science, nature or history told over many pictures"
     if about(_CREATOR_WORDS, _MONEY_SOUTH_ASIA, least=2, per_100=1.0):
         return "bold_creator", "money, business or how-to talk"
     if speakers >= 2:
