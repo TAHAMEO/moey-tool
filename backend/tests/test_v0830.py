@@ -517,3 +517,19 @@ def test_one_mistaken_face_does_not_light_a_dark_stage(tmp_path):
     looks = [{"t": n / 2, "faces": [{"cx": 0.7, "cy": 0.5, "area": 0.03}] if n == 3 else []} for n in range(24)]
     _, stats = grading.shots(stage, [(0.0, 12.0)], [], looks)
     assert stats[0].face is None and any("blacks stay black" in r for r in grading.correction(stats[0]).reasons)
+
+
+def test_the_camera_follows_the_videos_own_cuts_and_reframes_a_long_answer():
+    from clipforge.visual import motion
+
+    words = [{"text": f"word{n}" + ("." if n % 12 == 11 else ""), "start": n / 2, "end": n / 2 + 0.4} for n in range(80)]
+    inputs = motion.MotionInputs(duration=40.0, words=words, cuts=[], roles=[], existing_changes=[8.0], blocked=[])
+    effects, _ = motion.plan(inputs, pacing=False, role_effects=False, drift=True)
+    assert effects[0].end <= 8.0 <= effects[1].start  # the source changes its shot at 8 s: so does the camera
+    close = [e for e in effects if e.kind == "pace_punch"]
+    assert len(close) >= 2 and all(e.scale >= 1.1 and e.duration >= 3.4 for e in close)
+    assert all(any(abs(e.start - w["start"]) < 0.1 for w in words) for e in close)  # never inside a word
+    assert all(a.end <= b.start + 0.001 for a, b in itertools.pairwise(effects))
+    assert motion.longest_static(inputs, effects, []) < 12
+    quiet = motion.MotionInputs(duration=40.0, words=[], cuts=[], roles=[], existing_changes=[], blocked=[])
+    assert [e.kind for e in motion.plan(quiet, pacing=False, role_effects=False, drift=True)[0]] == ["push_in"]  # nobody talks
