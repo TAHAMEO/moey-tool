@@ -48,12 +48,13 @@ PALETTES = {
     "paper": ("#F6F1E4", "#E6DCC3", "#E5383B", "#1B1B1B"),
     "forest": ("#0C2E22", "#2C7A50", "#C8F560", "#FFFFFF"),
     "grape": ("#2B0F54", "#7B2FBE", "#5CF2C6", "#FFFFFF"),
+    "slate": ("#0E1013", "#363D46", "#DCC9A0", "#F5F2EA"),  # 0.8.3: quiet, for a serious subject
 }
 _UP = re.compile(r"\b(grow(?:th|ing|s)?|grew|increas\w+|doubled?|tripled?|more and more|gain\w*|rose|rising|went up|higher|improv\w+|barh\w*|zyada)\b|(?<![\w\u0900-\u097F])बढ़", re.IGNORECASE)
 _DOWN = re.compile(r"\b(decreas\w+|dropp?\w*|declin\w+|crash\w*|lost|losing|fell|went down|lower|less and less|kam ho\w*)\b|(?<![\w\u0900-\u097F])(?:घट|कम(?![\w\u0900-\u097F]))", re.IGNORECASE)
 _VS = re.compile(r"^(or|vs|versus|ya|या|یا)$", re.IGNORECASE)
 _STEP = re.compile(r"^(first|second|third|fourth|firstly|secondly|next|finally|pehl\w*|doosr\w*|teesr\w*|पहल\w*|दूसर\w*|तीसर\w*)$", re.IGNORECASE)
-_SMALL = {"a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them", "my", "your", "his", "its", "our", "their", "this", "that", "these", "those", "to", "of", "in", "on", "at", "for", "from", "with", "by", "as", "and", "but", "or", "so", "if", "then", "than", "there", "here", "have", "has", "had", "do", "does", "did", "not", "no", "yes", "just", "really", "very", "also", "um", "uh", "like", "what", "when", "where", "who", "how", "which", "because", "about", "into", "out", "up", "down", "over", "can", "could", "will", "would", "should", "may", "might", "must", "get", "got", "go", "going", "know", "think", "said", "say", "hai", "hain", "tha", "thi", "ho", "ka", "ki", "ke", "ko", "se", "mein", "par", "aur", "bhi", "toh", "yeh", "ye", "woh", "wo", "main", "hum", "aap", "kya", "jo"}
+_SMALL = {"a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them", "my", "your", "his", "its", "our", "their", "this", "that", "these", "those", "to", "of", "in", "on", "at", "for", "from", "with", "by", "as", "and", "but", "or", "so", "if", "then", "than", "there", "here", "have", "has", "had", "do", "does", "did", "not", "no", "yes", "just", "really", "very", "also", "um", "uh", "like", "what", "when", "where", "who", "how", "which", "because", "about", "into", "out", "up", "down", "over", "can", "could", "will", "would", "should", "may", "might", "must", "get", "got", "go", "going", "know", "think", "said", "say", "hai", "hain", "tha", "thi", "ho", "ka", "ki", "ke", "ko", "se", "mein", "par", "aur", "bhi", "toh", "yeh", "ye", "woh", "wo", "main", "hum", "aap", "kya", "jo", "few", "some", "any", "such", "every", "each", "other", "same", "lot", "lots", "bit", "still", "much", "many", "thing", "things", "something", "all"}
 _NUMBER = re.compile(r"^[$€£₹]?\d[\d,.]*(?:%|k|m|x|\+|th|st|nd|rd|s)?$", re.IGNORECASE)
 _UNIT = re.compile(r"^(percent|thousand|million|billion|hundred|lakh|crore|years?|days?|hours?|minutes?|seconds?|dollars?|rupees?|people|times|months?|weeks?|miles?|kilometers?|feet|pounds?|kg|times)$", re.IGNORECASE)
 
@@ -273,7 +274,7 @@ def plan(words: list, total_s: float, *, mode: str = "mix", busy: list[tuple[flo
     0.8.3 ``layout`` (``mix``): "full" covers the picture; "share" puts the scene above the speaker, who stays
     on screen, where ``room(start, end)`` finds the space (it gives the share of the height, or 0); "auto"
     changes between the two, so the edit does not repeat itself. ``busy``: like ``mix``, but more of them, for
-    a picture that shows nothing. ``calm``: facts only, in dark blue, for a serious subject."""
+    a picture that shows nothing. ``calm``: facts only, on dark grey, for a serious subject."""
     if not words or mode not in ("mix", "busy", "full"):
         return []
     low, high = FULL_S if mode == "full" else MIX_S
@@ -281,8 +282,8 @@ def plan(words: list, total_s: float, *, mode: str = "mix", busy: list[tuple[flo
     for a, b in _phrases(words, low, high):
         scene, worth = scene_for(words[a:b + 1], power=power)
         options.append((scene, worth))
-    names = list(PALETTES)
-    colour = palette if palette in PALETTES else "midnight" if calm else names[salt % len(names)]
+    names = [n for n in PALETTES if n != "slate"]
+    colour = palette if palette in PALETTES else "slate" if calm else names[salt % len(names)]
     if mode == "full":
         scenes = [s for s, _ in options]
         for i, s in enumerate(scenes):
@@ -392,6 +393,7 @@ def _backdrop(w: int, h: int, palette: str):
     yy, xx = yy / sh, xx / sw
     rng = np.random.default_rng(4)
     dots = [(rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform(0.002, 0.007), rng.uniform(0.02, 0.06)) for _ in range(26)]
+    dots = dots if palette != "slate" else []
     dot = tuple(float(v) for v in accent)
 
     def at(t: float) -> np.ndarray:

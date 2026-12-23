@@ -157,9 +157,22 @@ def shots(video: Path, keep: list[tuple[float, float]], cuts: list[float], visua
                 frames[n].append(f)
             if skin is not None:
                 skins[n].append(skin)
+    # Pieces of one uncut shot of the source (a pause was taken out between them) are one picture: one correction,
+    # even when a screen behind the speaker got brighter. Two of them would show as a jump in colour.
+    owner: list[int] = []
+    for n, (a, _b) in enumerate(spans):
+        joined = n > 0 and a >= spans[n - 1][1] - 0.01 and not any(spans[n - 1][1] - 0.2 <= c <= a + 0.2 for c in cuts)
+        owner.append(owner[-1] if joined else n)
+    pooled = [[f for k, o in enumerate(owner) if o == n for f in frames[k]] for n in range(len(spans))]
     out, groups = [], []  # groups: [stats of the first shot, frames, skins]
     for n, (a, b) in enumerate(spans):
-        s = _measure(frames[n])
+        if owner[n] != n:
+            out.append(Shot(a, b, out[owner[n]].look))
+            if groups:
+                groups[out[-1].look][1].extend(frames[n])
+                groups[out[-1].look][2].extend(skins[n])
+            continue
+        s = _measure(pooled[n])
         if s is None:
             out.append(Shot(a, b, out[-1].look if out else 0))
             continue

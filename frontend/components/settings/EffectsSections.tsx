@@ -54,6 +54,7 @@ const PALETTES: (Option<NonNullable<ClipSettings["scene_palette"]>> & { colours:
   { value: "candy", label: "Candy", colours: ["#FF4D8D", "#FF9A5A"] }, { value: "ocean", label: "Ocean", colours: ["#04405C", "#0FA3B1"] },
   { value: "paper", label: "Paper", colours: ["#F6F1E4", "#E6DCC3"] }, { value: "forest", label: "Forest", colours: ["#0C2E22", "#2C7A50"] },
   { value: "grape", label: "Grape", colours: ["#2B0F54", "#7B2FBE"] },
+  { value: "slate", label: "Slate", colours: ["#0E1013", "#363D46"] },
 ];
 const ONOFF = [{ value: "auto", label: "Auto — when the editing style uses it" }, { value: "on", label: "On" }, { value: "off", label: "Off" }];
 

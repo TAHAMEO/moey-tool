@@ -232,7 +232,7 @@ class ClipSettings(_Section):
     sound_leads: bool = True
     #: 0.8.3: screen recordings and slides: the camera goes to the part that changes
     screen_focus: bool = True
-    scene_palette: Literal["auto", "midnight", "candy", "ocean", "paper", "forest", "grape"] = "auto"
+    scene_palette: Literal["auto", "midnight", "candy", "ocean", "paper", "forest", "grape", "slate"] = "auto"
     # 0.8.2: something in the air and a frame around the picture (media/decoration.py)
     decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] = "auto"
     frame: Literal["auto", "off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] = "auto"

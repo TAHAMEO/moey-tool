@@ -118,7 +118,7 @@ def test_many_scenes_over_a_still_picture_and_only_facts_for_a_serious_subject()
     assert len(many) > len(few) >= 1 and len(few) <= scenes.MIX_MOST
     assert all(b.start - a.start >= scenes.BUSY_SPACING - 0.01 for a, b in itertools.pairwise(many))
     calm = scenes.plan(words, total, mode="busy", calm=True)
-    assert calm and {s.kind for s in calm} <= set(scenes.CALM) and calm[0].palette == "midnight"
+    assert calm and {s.kind for s in calm} <= set(scenes.CALM) and calm[0].palette == "slate"
 
 
 def test_a_scene_goes_above_the_speaker_only_where_the_face_stays_clear():
@@ -460,3 +460,11 @@ def test_the_language_spoken_wins_only_when_it_is_clear(monkeypatch, tmp_path):
     assert engine.hear_language(tmp_path, "ur") == "ur"  # Urdu is often heard as Hindi
     engine, _ = _hearing(monkeypatch, [{"hi": 0.58, "en": 0.22, "ur": 0.16}], seconds=23)
     assert engine.hear_language(tmp_path, "en") == "hi"  # Hindi and Urdu together are clear
+
+
+def test_pieces_of_one_shot_share_one_colour(two_cameras):
+    from clipforge.media import grading
+
+    # a pause cut out inside the first shot: no source cut between the pieces, so one look
+    shots, _ = grading.shots(two_cameras, [(0.0, 1.5), (2.0, 3.8), (4.2, 7.5)], [4.0, 8.0])
+    assert [s.look for s in shots][:2] == [0, 0] and shots[2].look == 1

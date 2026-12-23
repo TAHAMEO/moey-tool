@@ -811,7 +811,8 @@ def _render_job(ctx: JobContext) -> dict:
                            else decided.get("focus_look", "blur"))
         plan.focus_span = clips_cfg.focus_span
         plan.explainer_cards = clips_cfg.explainer_cards == "on" or (clips_cfg.explainer_cards == "auto" and
-                                                                     bool(spec.cards or decided.get("explainer_cards")))
+                                                                     bool(spec.cards or decided.get("explainer_cards"))
+                                                                     and not decided.get("scenes_calm"))
         plan.animations = clips_cfg.animations if clips_cfg.animations != "auto" or decided.get("animations", True) else "off"
         plan.animation_kinds = list(clips_cfg.animation_kinds)
         plan.text_behind = clips_cfg.text_behind == "on" or (clips_cfg.text_behind == "auto" and bool(spec.text_behind))
