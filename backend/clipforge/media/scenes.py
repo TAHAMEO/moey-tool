@@ -182,7 +182,10 @@ def _number_label(words: list, i: int, unit: str, power: dict | None) -> str:
         after, before = [], before or after  # "when I turned 15, it was ...": the number closes its own thought
     if named(after):
         return _key_words(after, 4, power)
-    rest = before if named(before) else [x for x in words[i + 1:] if not digits(x)][:8] if named(words[i + 1:]) else named(words)
+    closed = words[i].text.strip().endswith((".", "!", "?", "।", "؟", "۔"))  # what follows is another sentence
+    rest = before if named(before) or closed else [x for x in words[i + 1:] if not digits(x)][:8] if named(words[i + 1:]) else named(words)
+    if closed and not named(rest):
+        return ""
     return _key_words(rest, 3, power) if rest else ""
 
 
@@ -227,7 +230,7 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
             if _UP.search(text) or _DOWN.search(text):
                 return Scene(a, b, "chart", key, data={**data, "up": bool(_UP.search(text))}), 1.0
             rest = _number_label(words, i, unit, power)
-            return Scene(a, b, "number", rest, _icon_for(text), data), 0.95
+            return Scene(a, b, "number", rest, _icon_for(text), data), 0.95 if rest or unit or data["before"] else 0.2  # a bare "10" says nothing
     for i, w in enumerate(words):
         if _VS.match(_core(w.text)) and 0 < i < len(words) - 1:
             left = [x for x in words[max(0, i - 3):i] if _core(x.text) not in _SMALL]

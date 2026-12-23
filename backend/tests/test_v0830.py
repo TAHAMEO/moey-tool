@@ -498,3 +498,22 @@ def test_or_between_two_deeds_is_not_a_choice():
 
     assert scenes.scene_for(said("make the astronauts sick or damage the station"))[0].kind != "versus"
     assert scenes.scene_for(said("would you take coffee or tea?"))[0].kind == "versus"
+
+
+def test_a_number_never_borrows_words_from_the_next_sentence():
+    from clipforge.media import scenes
+
+    s, _ = scenes.scene_for(said("around age 10. The first person is Rafaela"))
+    assert "Rafaela" not in s.text and "first" not in s.text
+    assert scenes.scene_for(said("10. The first person is Rafaela"))[1] < 0.3  # nothing to say what it counts
+
+
+def test_one_mistaken_face_does_not_light_a_dark_stage(tmp_path):
+    from clipforge.media import grading
+
+    stage = tmp_path / "stage.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x0d0d0d:s=480x270:r=30:d=12,drawbox=x=20:y=40:w=90:h=120:c=0xa0c8ff:t=fill",
+                    "-pix_fmt", "yuv420p", str(stage)], check=True)
+    looks = [{"t": n / 2, "faces": [{"cx": 0.7, "cy": 0.5, "area": 0.03}] if n == 3 else []} for n in range(24)]
+    _, stats = grading.shots(stage, [(0.0, 12.0)], [], looks)
+    assert stats[0].face is None and any("blacks stay black" in r for r in grading.correction(stats[0]).reasons)

@@ -184,7 +184,8 @@ def shots(video: Path, keep: list[tuple[float, float]], cuts: list[float], visua
         groups[same][1].extend(frames[n])
         groups[same][2].extend(skins[n])
         out.append(Shot(a, b, same))
-    return out, [_measure(f, k) for _s, f, k in groups]
+    # a "face" in one look of many is a mistake (a shape on a dark stage): it must not decide the light
+    return out, [_measure(f, k if len(k) * 3 >= len(f) else []) for _s, f, k in groups]
 
 
 def windowed(filters: list[str], start: float, end: float) -> str:
