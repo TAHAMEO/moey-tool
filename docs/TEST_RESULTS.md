@@ -4,6 +4,27 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Twelve kinds of video, compared with 0.8.2 (2026-12-23, 0.8.3)
+
+Whole backend suite, slow media tests included: **827 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
+
+- **The same 12 videos through 0.8.2 and 0.8.3** with the same request, everything on Auto: a talk on a dark stage, a video
+  call, a screen recording, old black-and-white film, Hindi, Italian, gameplay, a science film, a film made of pictures, a
+  tour without speech, an advert, an interview. 0.8.2 made 11 Shorts, 0.8.3 all 12. All were looked at.
+- **Longest stretch without a larger change in the picture**: screen recording 45 to 9 s, interview 22 to 5 s, gardening film 16 to
+  11 s. **Longer than before**: the video call (25 to 30 s: split-screen, no camera moves), gameplay (now 70 s long instead of 5).
+- **Language**: 0.8.2 wrote Hindi in broken Latin letters and turned part of the Italian into English; both now come in their own language.
+- **Memory**: FFmpeg's peak on the same edit 3247 to 726 MB, the picture identical (SSIM 1.0), the time the same.
+- **Running copy in a browser**: every new setting changed and saved, phone width.
+- **Crash checks**: 150 broken values for the new settings (no server error); the worker killed in the middle of a Short:
+  picked up again by itself after 3 minutes and finished.
+- **Faults found by this and fixed before release**: a dark stage lifted to grey by one mistaken face; a number that took its
+  words from the next sentence; small talk drawn as a list; a Greek letter in a Hindi word; the slow camera move that ran
+  across the video's own cuts, too slow to be seen.
+
+Not tested: a real Windows PC, a graphics card, real accounts, very long videos, Wikimedia Commons and Openverse live. Some
+Hindi words are still heard wrong.
+
 ## Memes, reactions, animated scenes, new backgrounds (2026-12-22, 0.8.2)
 
 Whole backend suite, slow media tests included: **780 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
