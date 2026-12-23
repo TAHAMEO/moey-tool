@@ -223,7 +223,13 @@ class ClipSettings(_Section):
     meme_language: Literal["en", "roman"] = "en"
     # 0.8.2: animated scenes (media/scenes.py): "mix" between the pictures of the speaker, "full" the whole
     # Short; and their colours
-    animated_scenes: Literal["auto", "mix", "full", "off"] = "auto"
+    animated_scenes: Literal["auto", "mix", "busy", "full", "off"] = "auto"
+    #: 0.8.3: where a scene goes: over the whole picture, above the speaker (who stays in view), or both in turn
+    scene_layout: Literal["auto", "share", "full"] = "auto"
+    #: 0.8.3: each camera or place in a clip gets its own colour correction
+    color_per_shot: bool = True
+    #: 0.8.3: where the clip jumps over content, the next words start a moment before their picture (J-cut)
+    sound_leads: bool = True
     scene_palette: Literal["auto", "midnight", "candy", "ocean", "paper", "forest", "grape"] = "auto"
     # 0.8.2: something in the air and a frame around the picture (media/decoration.py)
     decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] = "auto"

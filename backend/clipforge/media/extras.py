@@ -60,6 +60,38 @@ def swap_background(plan, source: Path, work: Path, *, cancelled=None, on_progre
     return source, 0.0
 
 
+#: 0.8.3: a scene above the speaker: how much of the height it may take, the room a head needs above the face
+#: found (hair), and where the captions begin.
+SHARE_H, SHARE_HAIR, SHARE_CAPTIONS = (0.30, 0.42), 0.45, 0.715
+
+
+def scene_room(faces: list[tuple[float, float, float, float]]):
+    """``room(start, end)`` for :func:`scenes.plan`: the share of the height a scene can have above the speaker,
+    whose picture slides down under it; 0 when the face would then be behind the captions, or there is none."""
+    def room(start: float, end: float) -> float:
+        here = [f for f in faces if f[0] < end - 0.02 and f[1] > start + 0.02]
+        if not here or min(f[0] for f in here) > start + 0.05 or max(f[1] for f in here) < end - 0.05:
+            return 0.0  # no face, or not all the time
+        covered = sum(min(end, f[1]) - max(start, f[0]) for f in here)
+        if covered < (end - start) * 0.97:
+            return 0.0
+        tallest = max((b - t) * (1 + SHARE_HAIR) for _s, _e, t, b in here)
+        highest, lowest = min(t - (b - t) * SHARE_HAIR for _s, _e, t, b in here), max(b for *_x, b in here)
+        spread = (lowest - highest) - tallest  # the face sits at different heights in this stretch
+        if spread > 0.10:
+            return 0.0
+        share = min(SHARE_H[1], SHARE_CAPTIONS - (lowest - highest))
+        return round(share, 3) if share >= SHARE_H[0] else 0.0
+    return room
+
+
+def share_shift(faces: list[tuple[float, float, float, float]], start: float, end: float, share: float) -> float:
+    """How far (share of the height) the picture moves down so that the head is just under the scene."""
+    here = [f for f in faces if f[0] < end - 0.02 and f[1] > start + 0.02]
+    top = min((t - (b - t) * SHARE_HAIR for _s, _e, t, b in here), default=0.0)
+    return round(min(share, max(0.0, share - max(0.0, top))), 4)
+
+
 def before_captions(plan, path, video: Path, words: list, work: Path, *, has_video: bool, simple: bool, total: float,
                     width: int, height: int, cancelled=None) -> Extras:
     """Scenes, camera moments and which memes. ``simple``: the picture is one plain full frame (no split,
@@ -67,20 +99,29 @@ def before_captions(plan, path, video: Path, words: list, work: Path, *, has_vid
     x = Extras()
     text = _text_windows(plan)
     x.busy = []
-    if plan.scenes in ("mix", "full") and words and (has_video or plan.scenes == "full"):
+    if plan.scenes_auto and not simple:  # a split screen, a template's panel, a text card: the picture is already designed
+        plan.scenes = "off"
+    if plan.scenes in ("mix", "busy", "full") and words and (has_video or plan.scenes == "full"):
         try:
             mode = plan.scenes
             taken = text + [(float(b["start"]), float(b["end"])) for b in plan.broll]
+            from .render import obstacle_spans
+
+            faces = obstacle_spans(plan, path) if has_video and simple and height > width * 1.2 and plan.scene_layout != "full" else []
             found = scenes.plan(words, total, mode=mode, busy=taken, power=plan.caption_power, palette=plan.scene_palette,
-                                salt=round(plan.clip_start))
+                                salt=round(plan.clip_start), layout=plan.scene_layout, room=scene_room(faces) if faces else None, calm=plan.scenes_calm)
             drawn = scenes.draw(found, work / "scenes", width=width, height=height, fps=plan.fps, cancelled=cancelled)
             if mode == "full" and len(drawn) < len(found):
                 raise RuntimeError(f"only {len(drawn)} of {len(found)} scenes could be drawn")
             if mode == "full":
                 plan.broll, plan.motion, plan.zoom_windows = [], [], []
                 plan.text_behind = plan.focus_blur = plan.explainer_cards = False
+            for d in drawn:
+                if d.get("share"):
+                    d["shift"] = share_shift(faces, d["start"], d["end"], d["share"])
             plan.broll = sorted([*plan.broll, *drawn], key=lambda b: b["start"])
-            plan.scenes_used = [{"at": d["start"], "kind": d["scene"], "text": d["query"]} for d in drawn]
+            plan.scenes_used = [{"at": d["start"], "kind": d["scene"], "text": d["query"], "layout": "beside" if d.get("share") else "full"}
+                                for d in drawn]
             x.busy += [(d["start"], d["end"]) for d in drawn]
         except Exception as exc:
             if cancelled is not None and cancelled():

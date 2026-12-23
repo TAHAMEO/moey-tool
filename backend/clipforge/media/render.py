@@ -208,6 +208,16 @@ class EditPlan:
     #: 0.8.2 animated scenes (media/scenes.py): "off", "mix" (between the speaker) or "full" (all animation).
     scenes: str = "off"
     scene_palette: str = "auto"
+    #: 0.8.3: "full", "share" (above the speaker) or "auto" (both in turn)
+    scene_layout: str = "auto"
+    scenes_calm: bool = False
+    #: 0.8.3 colour per shot (media/grading.py Shot list, clip time): one grade does not fit a cut to another camera.
+    grade_shots: list = field(default_factory=list)
+    #: 0.8.3 the sound of the next moment starts a little before its picture (see sound_leads)
+    sound_leads: bool = False
+    leads_used: int = 0
+    scenes_auto: bool = False  # the edit plan asked for the scenes, not the owner
+    picture: dict = field(default_factory=dict)
     scenes_used: list = field(default_factory=list)
     #: 0.8.2 decoration (media/decoration.py) and a new background (media/background.py; "custom:<id>"
     #: uses background_path).
@@ -852,6 +862,46 @@ def output_length(plan: EditPlan, path: CropPath) -> float:
     return sum(piece_frames(_pieces(plan, path), plan.fps)) / plan.fps
 
 
+LEAD_S = 0.16
+
+
+def sound_leads(plan: EditPlan, pieces: list, frames: list[int], words: list[dict]) -> dict[int, int]:
+    """0.8.3: {piece: frames} that start on the picture of the piece before (a J-cut), so a jump to another
+    moment is heard an instant before it is seen and feels like one thought. Only where the clip jumps over
+    content, nothing is said in the source right after the cut (no lips without a voice), and there is no
+    transition effect on it."""
+    out: dict[int, int] = {}
+    count = round(LEAD_S * plan.fps)
+    if not plan.sound_leads or plan.transition in TRANSITIONS or split_layout(plan) is not None or plan.grade_lut:
+        return out
+    for n in range(1, len(pieces)):
+        end, start = pieces[n - 1][1], pieces[n][0]
+        if not (start - end >= TRANSITION_MIN_SKIP_S or start < end - 0.05) or frames[n] < 6 * count or frames[n - 1] < 3 * count:
+            continue
+        a = plan.clip_start + end
+        if any(w["start"] < a + LEAD_S + 0.05 and w["end"] > a + 0.03 for w in words):
+            continue
+        out[n] = count
+    return out
+
+
+def piece_grade(plan: EditPlan, pa: float, pb: float, fps: float) -> str | None:
+    """0.8.3: the colour filters of one piece: the correction of the shot it is from (or of each shot in it, for
+    just as long as that shot is on screen), then the look they all share."""
+    from . import grading
+
+    here = [s for s in plan.grade_shots if s["filters"] and min(pb, s["end"]) - max(pa, s["start"]) > 0.02]
+    inside = [s for s in plan.grade_shots if min(pb, s["end"]) - max(pa, s["start"]) > 0.02]
+    chains = []
+    if here and len({tuple(s["filters"]) for s in inside}) == 1:
+        chains = [",".join(here[0]["filters"])]
+    else:
+        half = 0.5 / max(1.0, fps)  # a cut lies between two pictures
+        chains = [grading.windowed(s["filters"], (s["start"] - pa - half) if s["start"] > pa else -1.0,
+                                   (s["end"] - pa - half - 1e-4) if s["end"] < pb else 1e5) for s in here]
+    return ",".join([*chains, *([plan.grade_chain] if plan.grade_chain else [])]) or None
+
+
 def punch_flags(plan: EditPlan, pieces: list[tuple[float, float, CropSegment]]) -> list[bool]:
     """Which pieces get the jump-cut punch-in (``JUMP_PUNCH_IN``).
 
@@ -1149,12 +1199,40 @@ def transition_chain(parts: list[str], current: str, times: list[float], kind: s
     return "[vtr]"
 
 
+#: 0.8.3: how long B-roll takes to come in and leave.
+BROLL_IN_S, SHARE_IN_S = 0.24, 0.34
+
+
+def _slide(a: float, b: float, d: float) -> str:
+    """0 -> 1 -> 0 between ``a`` and ``b``: eased (cubic) in and out over ``d`` seconds."""
+    return f"(1-pow(1-clip((t-{a:.3f})/{d:.3f}\\,0\\,1)\\,3))*(1-pow(clip((t-{b - d * 0.8:.3f})/{d * 0.8:.3f}\\,0\\,1)\\,3))"
+
+
+def share_chain(parts: list[str], current: str, raw: dict, index: int, n: int, out_w: int, out_h: int, *, fps: str | float) -> str:
+    """0.8.3: a scene above the speaker. The picture slides down (never over its own face), the scene comes in
+    from the top edge, and both go back: nothing is cut away, so the speaker keeps talking in view."""
+    a, b = float(raw["start"]), float(raw["end"])
+    rows, shift, p = round(out_h * raw["share"] / 2) * 2, round(out_h * raw.get("shift", 0.0)), _slide(a, b, SHARE_IN_S)
+    window = f"enable='between(t,{a:.3f},{b:.3f})'"
+    if shift > 1:
+        parts.append(f"{current}split=2[sa{n}][sb{n}]")
+        parts.append(f"[sb{n}]trim=start={max(0.0, a - 0.05):.3f}:end={b + 0.05:.3f}[sm{n}]")
+        parts.append(f"[sa{n}][sm{n}]overlay=x=0:y='{shift}*{p}':eof_action=pass:{window}[sd{n}]")
+        current = f"[sd{n}]"
+    parts.append(f"[{index}:v]scale={out_w}:{rows},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
+    parts.append(f"{current}[br{n}]overlay=x=0:y='{rows}*({p}-1)':eof_action=pass:{window}[bo{n}]")
+    return f"[bo{n}]"
+
+
 def broll_chain(parts: list[str], current: str, placements: list[dict], indices: list[int], out_w: int,
                 out_h: int, *, fps: str | float = FPS) -> str:
     """B-roll cutaways over the edit (the dialogue audio is untouched): each library clip is
     scaled to cover the frame, retimed to its slot and shown only during it."""
     for n, (raw, index) in enumerate(zip(placements, indices, strict=True)):
         a, b = float(raw["start"]), float(raw["end"])
+        if raw.get("share"):
+            current = share_chain(parts, current, raw, index, n, out_w, out_h, fps=fps)
+            continue
         parts.append(f"[{index}:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,"
                      f"crop={out_w}:{out_h},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
         parts.append(f"{current}[br{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bo{n}]")
@@ -1182,7 +1260,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       still_at: float | None = None, broll_indices: list[int] | None = None,
                       source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None,
                       sfx_inputs: dict[str, int] | None = None, icons: list | None = None,
-                      cards: list | None = None, extras=None) -> tuple[str, str]:
+                      cards: list | None = None, extras=None, leads: dict[int, dict] | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it).
@@ -1206,66 +1284,82 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     parts: list[str] = []
     vlabels, alabels = [], []
     total = sum(frames) / plan.fps
+    leads = leads or {}
+
+    def picture(k: int | str, index: int, pa: float, pb: float, seg: CropSegment, punch: bool, first: int, last: int,
+                grade: str | None) -> None:
+        """The picture of one piece as ``[vx{k}]``: its frames ``first`` up to ``last``."""
+        # The piece's clock starts at its cut point, NOT at its first picture (0.7.15): the first
+        # picture after a cut is up to one frame later, and "PTS-STARTPTS" pulled the picture
+        # that much ahead of the sound at every cut (measured: 18-29 ms on average, 54 ms worst).
+        trim = (f"[{index}:v]setpts=PTS" if piece_inputs
+                else f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-{pa:.4f}/TB")
+        if split_layout(plan) is not None:  # the layout replaces single-subject framing
+            parts.extend(split_piece_chain(f"{trim},{rate}", k, split_layout(plan), out_w, out_h, fps))
+        elif seg.fit:
+            # The whole frame — or, for "auto" framing of square and close-up shots, a wider
+            # window of it — over a blurred fill.
+            window = ""
+            if seg.width < path.source_width or seg.height < path.source_height:
+                piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
+                                        keyframes=seg.keyframes, strategy=seg.strategy)
+                window = f",{segment_crop_filter(piece_seg, relative=True)}"
+            box_h = round(plan.panel["h"] * out_h / 2) * 2 if plan.panel else out_h
+            box_y = round(plan.panel["y"] * out_h / 2) * 2 if plan.panel else 0
+            fit_sharpen = upscale_sharpen(min(out_w / max(1, seg.width), box_h / max(1, seg.height)))
+            fit_sharpen = f"{fit_sharpen}," if plan.sharpen_upscale and fit_sharpen else ""
+            parts.append(f"{trim},{rate}{window}{',' + grade if grade else ''}[s{k}]")
+            solid = plan.panel["background"] if plan.panel and plan.panel["background"] != "blur" else None
+            if solid:
+                # a plain page: the picture padded onto the colour (one input, nothing to blur)
+                parts.append(f"[s{k}]null[ff{k}]")
+            else:
+                parts.extend([
+                    f"[s{k}]split=2[fb{k}][ff{k}]",
+                    f"[fb{k}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{k}]"])
+            shrink = f"{fit_sharpen}scale={out_w}:{box_h}:force_original_aspect_ratio=decrease:flags=lanczos"
+            place_y = f"{box_y}+({box_h}-h)/2" if plan.panel else "(H-h)/2"
+            parts.extend([
+                f"[ff{k}]{shrink},pad={out_w}:{out_h}:(ow-iw)/2:{box_y}+({box_h}-ih)/2:color=0x{solid[1:]},setsar=1,format=yuv420p[v{k}]",
+            ] if solid else [
+                f"[ff{k}]{shrink}[fg{k}]",
+                f"[bg{k}][fg{k}]overlay=(W-w)/2:{place_y},setsar=1,format=yuv420p[v{k}]",
+            ])
+        else:
+            piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
+                                    keyframes=seg.keyframes, strategy=seg.strategy, zoom=seg.zoom)
+            chain = [_smooth_crop(plan, piece_seg, path, interpolate) or segment_crop_filter(piece_seg, relative=True)]
+            chain = [rate, *chain] if not interpolate else [*chain, rate]
+            if punch:
+                chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
+            if grade:
+                # 0.7.50: the colour grade on the cropped picture, before it is enlarged (a third of
+                # the pixels of the 1080x1920 frame: the same look, far less work)
+                chain.append(grade)
+            sharpen = upscale_sharpen(out_h * (JUMP_PUNCH_IN if punch else 1.0) / max(1, seg.height))
+            if plan.sharpen_upscale and sharpen:
+                chain.append(sharpen)
+            chain += [f"scale={out_w}:{out_h}:flags=lanczos", *([COLOR_BOOST] if plan.color_boost else []), "setsar=1",
+                      "format=yuv420p"]
+            parts.append(f"{trim},{','.join(chain)}[v{k}]")
+        # Exactly ``frames[n]`` frames: a piece that comes up a frame short repeats its last
+        # frame (never the next piece's), a longer one is cut.
+        parts.append(f"[v{k}]tpad=stop_mode=clone:stop=3,trim={f'start_frame={first}:' if first else ''}end_frame={last},"
+                     f"setpts=PTS-STARTPTS[vx{k}]")
+
     for n, (pa, pb, seg) in enumerate(pieces):
         exact = frames[n] / plan.fps
         if has_video:
-            # The piece's clock starts at its cut point, NOT at its first picture (0.7.15): the first
-            # picture after a cut is up to one frame later, and "PTS-STARTPTS" pulled the picture
-            # that much ahead of the sound at every cut (measured: 18-29 ms on average, 54 ms worst).
-            trim = (f"[{n}:v]setpts=PTS" if piece_inputs
-                    else f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-{pa:.4f}/TB")
-            if split_layout(plan) is not None:  # the layout replaces single-subject framing
-                parts += split_piece_chain(f"{trim},{rate}", n, split_layout(plan), out_w, out_h, fps)
-            elif seg.fit:
-                # The whole frame — or, for "auto" framing of square and close-up shots, a wider
-                # window of it — over a blurred fill.
-                window = ""
-                if seg.width < path.source_width or seg.height < path.source_height:
-                    piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
-                                            keyframes=seg.keyframes, strategy=seg.strategy)
-                    window = f",{segment_crop_filter(piece_seg, relative=True)}"
-                box_h = round(plan.panel["h"] * out_h / 2) * 2 if plan.panel else out_h
-                box_y = round(plan.panel["y"] * out_h / 2) * 2 if plan.panel else 0
-                fit_sharpen = upscale_sharpen(min(out_w / max(1, seg.width), box_h / max(1, seg.height)))
-                fit_sharpen = f"{fit_sharpen}," if plan.sharpen_upscale and fit_sharpen else ""
-                parts.append(f"{trim},{rate}{window}{',' + plan.grade_chain if plan.grade_chain else ''}[s{n}]")
-                solid = plan.panel["background"] if plan.panel and plan.panel["background"] != "blur" else None
-                if solid:
-                    # a plain page: the picture padded onto the colour (one input, nothing to blur)
-                    parts += [f"[s{n}]null[ff{n}]"]
-                else:
-                    parts += [
-                        f"[s{n}]split=2[fb{n}][ff{n}]",
-                        f"[fb{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{n}]"]
-                shrink = f"{fit_sharpen}scale={out_w}:{box_h}:force_original_aspect_ratio=decrease:flags=lanczos"
-                place_y = f"{box_y}+({box_h}-h)/2" if plan.panel else "(H-h)/2"
-                parts += [
-                    f"[ff{n}]{shrink},pad={out_w}:{out_h}:(ow-iw)/2:{box_y}+({box_h}-ih)/2:color=0x{solid[1:]},setsar=1,format=yuv420p[v{n}]",
-                ] if solid else [
-                    f"[ff{n}]{shrink}[fg{n}]",
-                    f"[bg{n}][fg{n}]overlay=(W-w)/2:{place_y},setsar=1,format=yuv420p[v{n}]",
-                ]
-            else:
-                piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
-                                        keyframes=seg.keyframes, strategy=seg.strategy, zoom=seg.zoom)
-                chain = [_smooth_crop(plan, piece_seg, path, interpolate) or segment_crop_filter(piece_seg, relative=True)]
-                chain = [rate, *chain] if not interpolate else [*chain, rate]
-                if punched[n]:
-                    chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
-                if plan.grade_chain:
-                    # 0.7.50: the colour grade on the cropped picture, before it is enlarged (a third of
-                    # the pixels of the 1080x1920 frame: the same look, far less work)
-                    chain.append(plan.grade_chain)
-                sharpen = upscale_sharpen(out_h * (JUMP_PUNCH_IN if punched[n] else 1.0) / max(1, seg.height))
-                if plan.sharpen_upscale and sharpen:
-                    chain.append(sharpen)
-                chain += [f"scale={out_w}:{out_h}:flags=lanczos", *([COLOR_BOOST] if plan.color_boost else []), "setsar=1",
-                          "format=yuv420p"]
-                parts.append(f"{trim},{','.join(chain)}[v{n}]")
-            # Exactly ``frames[n]`` frames: a piece that comes up a frame short repeats its last
-            # frame (never the next piece's), a longer one is cut.
-            parts.append(f"[v{n}]tpad=stop_mode=clone:stop=3,trim=end_frame={frames[n]},setpts=PTS-STARTPTS[vx{n}]")
-            vlabels.append(f"[vx{n}]")
+            lead = leads.get(n)
+            picture(n, n, pa, pb, seg, punched[n], lead["frames"] if lead else 0, frames[n],
+                    piece_grade(plan, pa, pb, plan.fps))
+            if lead:
+                # 0.8.3 J-cut: this piece's sound starts over the last picture of the piece before it
+                _a, end, before = pieces[n - 1]
+                picture(f"l{n}", lead["index"], end, end + lead["frames"] / plan.fps, before, punched[n - 1], 0, lead["frames"],
+                        piece_grade(plan, max(_a, end - 0.1), end, plan.fps))
+                parts.append(f"[vxl{n}][vx{n}]concat=n=2:v=1:a=0[vj{n}]")
+            vlabels.append(f"[vj{n}]" if lead else f"[vx{n}]")
         if has_audio:
             fade = min(0.012, exact / 4)
             source = (f"[{n}:a]atrim=end={exact:.6f}" if piece_inputs
@@ -1849,6 +1943,14 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         at = ["-itsoffset", f"{max(0.0, shift - plan.clip_start):.4f}"] if shift else ["-ss", f"{plan.clip_start:.4f}"]
         inputs = [*at, "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}", "-i", str(source)]
         next_index = 1
+    leads: dict[int, dict] = {}
+    if piece_inputs and has_video:
+        for n, count in sound_leads(plan, pieces, piece_frames(pieces, plan.fps), words).items():
+            inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pieces[n - 1][1] - shift:.4f}", "-t", f"{count / plan.fps + 0.25:.4f}",
+                       "-i", str(source)]
+            leads[n] = {"index": next_index, "frames": count}
+            next_index += 1
+        plan.leads_used = len(leads)
     second_index = None
     if plan.panel and plan.panel.get("second") and has_video:
         inputs += ["-stream_loop", "-1", "-t", f"{output_length(plan, path) + 0.5:.3f}", "-i", plan.panel["second"]]
@@ -1901,7 +2003,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            broll_indices=broll_indices, source_fps=source_fps,
                                            piece_inputs=piece_inputs, second_index=second_index, sfx_inputs=sfx_inputs,
                                            icons=[(i, idx, top) for (i, top), idx in zip(icon_plan, icon_indices, strict=True)],
-                                           cards=list(zip(card_plan, card_indices, strict=True)), extras=extras)
+                                           cards=list(zip(card_plan, card_indices, strict=True)), extras=extras, leads=leads)
     length = output_length(plan, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
@@ -2008,6 +2110,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "animations": plan.animations_used,
         "explainer_cards": plan.cards_used,
         "color": plan.grade_reasons,
+        "color_shots": len({tuple(x["filters"]) for x in plan.grade_shots}),
+        "sound_leads": plan.leads_used,
+        "picture": plan.picture,
         **extras_mod.report(plan),
         "text_behind": plan.behind_used,
         "focus_blur": (plan.behind_used or {}).get("focus") if isinstance(plan.behind_used, dict) else None,

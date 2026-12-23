@@ -62,7 +62,8 @@ class ClipAdjust(BaseModel):
     reactions: Literal["auto", "on", "off"] | None = None
     reaction_look: Literal["auto", "shock", "dramatic", "manga", "glitch", "blackout", "alarm"] | None = None
     memes: Literal["auto", "on", "more", "off"] | None = None
-    animated_scenes: Literal["auto", "mix", "full", "off"] | None = None
+    animated_scenes: Literal["auto", "mix", "busy", "full", "off"] | None = None
+    scene_layout: Literal["auto", "share", "full"] | None = None
     decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] | None = None
     frame: Literal["auto", "off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] | None = None
     background_swap: str | None = Field(None, max_length=80)

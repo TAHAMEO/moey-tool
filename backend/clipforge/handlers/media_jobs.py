@@ -436,18 +436,20 @@ def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
     return speech.normalize_language(detected)
 
 
-def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str | None, list[str], str | None]:
+def _grade(plan, clips_cfg, spec, paths: dict, cuts: list[float], visual: list[dict]) -> None:
     """0.7.50: the clip's colour grade: correction measured on its own frames, the look (the owner's
-    LUT, the chosen look, or the style's), the owner's sliders, a gentle sharpen if it is soft."""
+    LUT, the chosen look, or the style's), the owner's sliders, a gentle sharpen if it is soft.
+    0.8.3: the correction is made per shot (media/grading.py ``shots``)."""
     from ..media import grading
 
     if not paths.get("has_video"):
-        return None, [], None
+        return
+    found, stats = [], []
     try:
-        stats = grading.analyze(Path(paths["mezzanine"]), start, end) if (clips_cfg.color_correct or clips_cfg.auto_sharpen) else None
+        if clips_cfg.color_correct or clips_cfg.auto_sharpen:
+            found, stats = grading.shots(Path(paths["mezzanine"]), plan.keep, cuts if clips_cfg.color_per_shot else [], visual)
     except Exception as exc:  # noqa: BLE001 - grading is polish; never fail a render for it
         log.warning("Colour analysis failed: %s", exc)
-        stats = None
     lut = None
     if clips_cfg.color_lut:
         with session_scope() as db:
@@ -455,13 +457,23 @@ def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str 
             if item is not None and item.kind == "lut" and item.asset_id:
                 lut = _local(db.get(MediaAsset, item.asset_id).storage_key)
     name = (spec.look if clips_cfg.color_look == "auto" else clips_cfg.color_look) or None
-    grade = grading.combine(
-        grading.correction(stats) if clips_cfg.color_correct else grading.Grade(),
+    seconds = [sum(s.end - s.start for s in found if s.look == n) for n in range(len(stats))]
+    main = max(range(len(stats)), key=lambda n: seconds[n]) if stats else None
+    common = grading.combine(
         grading.look(None if name == "none" else name, clips_cfg.color_look_strength, lut=lut),
         grading.manual(clips_cfg.color_exposure, clips_cfg.color_contrast, clips_cfg.color_saturation,
                        clips_cfg.color_temperature, clips_cfg.color_tint),
-        grading.sharpen_if_soft(stats) if clips_cfg.auto_sharpen else grading.Grade())
-    return grade.chain(), grade.reasons, (str(lut) if lut is not None else None)
+        grading.sharpen_if_soft(stats[main]) if clips_cfg.auto_sharpen and main is not None else grading.Grade())
+    reasons: list[str] = []
+    if clips_cfg.color_correct and main is not None:
+        fixes = [grading.correction(s) for s in stats]
+        plan.grade_shots = [{"start": round(s.start - plan.clip_start, 4), "end": round(s.end - plan.clip_start, 4),
+                             "filters": fixes[s.look].filters} for s in found if s.look < len(fixes)]
+        reasons = list(fixes[main].reasons)
+        others = sum(f.filters != fixes[main].filters for f in fixes)
+        if others:
+            reasons.append(f"shots: {len(found)} shots from {len(stats)} different pictures; each kind has its own correction")
+    plan.grade_chain, plan.grade_reasons, plan.grade_lut = common.chain(), reasons + common.reasons, (str(lut) if lut is not None else None)
 
 
 def _power_words(words: list[dict], start: float, end: float) -> dict:
@@ -634,6 +646,7 @@ def _render_job(ctx: JobContext) -> dict:
     analyses = load_analysis(source_id)
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
+    looks = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
     settings = get_settings()
     work = settings.work_dir / "render" / str(clip_id)
     # The speech audio lets every cut be checked on the waveform (no clipped words).
@@ -653,11 +666,14 @@ def _render_job(ctx: JobContext) -> dict:
     start, end = shorts_plan["start"], shorts_plan["end"]
     # 0.7.20: the editing style (look, motion, pacing, progress bar), chosen or picked by Auto.
     from .. import styles as edit_styles
+    from ..media import picture as pictures
+
+    seen = pictures.read(looks, [(start, end)], scene_cuts) if paths["has_video"] else None
 
     style = edit_styles.resolve(options.get("edit_style") or adjust.get("edit_style") or project.request.get("edit_style")
                                 or clips_cfg.edit_style,
                                 clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
-                                mode=clip_mode,
+                                mode=clip_mode, picture=seen,
                                 speakers=len({w.get("speaker") for w in words
                                               if w.get("speaker") is not None and start <= w["start"] < end}) or 1,
                                 video=edit_styles.video_pick(
@@ -684,7 +700,7 @@ def _render_job(ctx: JobContext) -> dict:
     edit_plan = pplan.review(pplan.make(
         words, start, end, events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [],
         style=style.key, style_spec=spec, cuts=len([c for c in scene_cuts if start < c < end]),
-        power=_power_words(words, start, end)))
+        power=_power_words(words, start, end), picture=seen))
     ctx.event(f"Clip {rank} plan reviewed: " + "; ".join(edit_plan.review)[:400], stage="plan")
     shorts_plan["record"]["production_plan"] = edit_plan.to_dict()
     decided = edit_plan.decisions
@@ -769,7 +785,8 @@ def _render_job(ctx: JobContext) -> dict:
         _extras_onto(plan, clips_cfg, spec, text=clip_text or "", decided=decided, own_memes=own_memes, background_path=background_path)
         plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
-        plan.grade_chain, plan.grade_reasons, plan.grade_lut = _grade(clips_cfg, spec, paths, start, end)
+        plan.sound_leads, plan.picture = clips_cfg.sound_leads, seen.to_dict() if seen else {}
+        _grade(plan, clips_cfg, spec, paths, scene_cuts, looks)
         plan.notes.append(f"editing style: {style.reason}")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
         if shorts_plan.get("reorder"):
@@ -899,8 +916,11 @@ def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = Non
     if not plan.meme_kinds:
         plan.memes = "off"
     plan.meme_language, plan.own_memes = clips_cfg.meme_language, own_memes or []
-    plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or "off")
-    plan.scene_palette = clips_cfg.scene_palette
+    # 0.8.3: on Auto every clip gets the scenes its picture leaves room for (many over a still slide, none over a documentary)
+    plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or (decided or {}).get("scenes") or "off")
+    plan.scene_palette, plan.scene_layout = clips_cfg.scene_palette, clips_cfg.scene_layout
+    plan.scenes_auto = clips_cfg.animated_scenes == "auto" and not spec.scenes
+    plan.scenes_calm = bool((decided or {}).get("scenes_calm"))
     plan.decoration = clips_cfg.decoration if clips_cfg.decoration != "auto" else (spec.decoration or "off")
     plan.frame = clips_cfg.frame if clips_cfg.frame != "auto" else (spec.frame or "off")
     plan.background_swap, plan.background_path = clips_cfg.background_swap, background_path

@@ -83,7 +83,7 @@ class StyleSpec(BaseModel):
     reactions: bool | None = None
     reaction_look: Literal["auto", "shock", "dramatic", "manga", "glitch", "blackout", "alarm"] | None = None
     memes: Literal["off", "on", "more"] | None = None
-    scenes: Literal["off", "mix", "full"] | None = None
+    scenes: Literal["off", "mix", "busy", "full"] | None = None
     decoration: Literal["off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] | None = None
     frame: Literal["off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] | None = None
     #: 0.7.20: the colour of the box behind the words ("boxed" captions; e.g. white for black text).
@@ -298,29 +298,61 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:40] or "style"
 
 
+_SERIOUS_WORDS = re.compile(r"\b(died|dead|death|killed|suicide|funeral|cancer|war|prison|jail|victims?|grief|mourn\w*|tragedy|afraid|"
+                            r"scared|fear|oppression|threat\w*|abuse\w*|refugees?|hunger|poverty|crying|cried|maut|jung|dard)\b|"
+                            r"मौत|युद्ध|दर्द|मर गय", re.IGNORECASE)
+#: 0.8.3: the same in Hindi and Urdu, so Auto understands those clips too.
+_MONEY_SOUTH_ASIA = re.compile(r"\b(paisa|paise|kamai|kamao|karobar|munafa|bachat|tarika|tareeqa|lakh|crore)\b|पैस|कमाई|कारोबार|मुनाफ|तरीक|लाख|करोड़|پیس|کاروبار|طریق", re.IGNORECASE)
+_DRIVE_SOUTH_ASIA = re.compile(r"\b(mehnat|kamyab\w*|himmat|hausla|khwab|sapn\w*)\b|मेहनत|कामयाब|सफल|हिम्मत|हौसल|सपन|محنت|کامیاب|خواب", re.IGNORECASE)
+_STORY_SOUTH_ASIA = re.compile(r"\b(ek din|bachpan|meri maa|mere abbu|mere papa|kahani)\b|एक दिन|बचपन|मेरी माँ|मेरे पिता|कहानी|ایک دن|بچپن", re.IGNORECASE)
+
+
+def _enough(count: int, words: int, *, least: int, per_100: float) -> bool:
+    """0.8.3: enough words of a kind to say what a text is about: at least ``least``, and that many in every
+    100 words. (Counting alone called any long talk "money, business or how-to", because in ten minutes
+    somebody says "steps" and "business" once each.)"""
+    return count >= least and count / max(1, words) * 100 >= per_100
+
+
+def about_serious(text: str) -> bool:
+    return _enough(len(_SERIOUS_WORDS.findall(text)), len(text.split()), least=2, per_100=1.4)
+
+
 def auto_pick(text: str, *, duration_s: float, scores: dict | None = None, mode: str = "standard",
-              speakers: int = 1) -> tuple[str, str]:
+              speakers: int = 1, picture=None) -> tuple[str, str]:
     """The style for a clip when the owner chose Auto, and why. Rules (in order): a funny moment or
-    fast, excited speech -> High Energy; money / how-to / education talk -> Bold Creator; a
-    conversation or calm, slow speech -> Clean Podcast; tech or design talk -> Apple Glow; else the
-    Signature look."""
+    fast, excited speech -> High Energy; a serious subject -> Documentary; money / how-to / education talk ->
+    Bold Creator; a conversation or calm, slow speech -> Clean Podcast; tech or design talk -> Apple Glow; else
+    the Signature look. ``picture`` (0.8.3, media/picture.py): pictures that speak for themselves (a
+    documentary, a tour) get the quiet Documentary style, fast ones without a speaker (a game) High Energy."""
     scores = scores or {}
     words = len(text.split())
     rate = words / max(1.0, duration_s)
     energy = float(scores.get("energy", scores.get("emotion", 0.5)) or 0.5)
+
+    def about(*patterns, least: int, per_100: float) -> bool:
+        return _enough(sum(len(p.findall(text)) for p in patterns), words, least=least, per_100=per_100)
+
+    shows = picture is not None and picture.kind == "scenery"
     if mode == "funny" or (rate >= 3.3 and energy >= 0.6):
         return "high_energy", f"fast, lively speech ({rate:.1f} words/s)" if mode != "funny" else "a funny moment"
-    if len(_CREATOR_WORDS.findall(text)) >= 2:
+    if about_serious(text):
+        return "documentary", "a serious subject: calm captions, no jokes, no zooms"
+    if shows and picture.motion >= 14 and rate >= 1.5 and speakers < 2:
+        return "high_energy", "fast-moving pictures without a speaker (a game, sport, action)"
+    if about(_CREATOR_WORDS, _MONEY_SOUTH_ASIA, least=2, per_100=1.0):
         return "bold_creator", "money, business or how-to talk"
     if speakers >= 2:
         return "podcast_cinema", "a conversation (filmed-podcast camera: eases in, focus pulls on the big lines)"
+    if shows:
+        return "documentary", "pictures that tell the story themselves (few faces, many shots)"
     if rate <= 2.2 and energy < 0.5:
         return "clean_podcast", f"calm, unhurried speech ({rate:.1f} words/s)"
-    if len(_TECH_WORDS.findall(text)) >= 2:
+    if about(_TECH_WORDS, least=2, per_100=1.0):
         return "apple_motion", "tech or design talk"
-    if len(_STORY_WORDS.findall(text)) >= 3:
+    if about(_STORY_WORDS, _STORY_SOUTH_ASIA, least=3, per_100=0.8) or about(_STORY_SOUTH_ASIA, least=2, per_100=1.0):
         return "storytime", "a personal story"
-    if len(_MOTIVATION_WORDS.findall(text)) >= 2:
+    if about(_MOTIVATION_WORDS, _DRIVE_SOUTH_ASIA, least=2, per_100=1.0):
         return "rise_up", "motivation and mindset"
     return "signature", "a typical talking clip"
 
@@ -334,11 +366,11 @@ def video_pick(text: str, *, duration_s: float, speakers: int = 1) -> tuple[str,
 
 def resolve(choice: str, custom: list[dict] | None, *, text: str = "", duration_s: float = 30.0,
             scores: dict | None = None, mode: str = "standard", speakers: int = 1,
-            video: tuple[str, str] | None = None) -> StyleChoice:
+            video: tuple[str, str] | None = None, picture=None) -> StyleChoice:
     """The style a clip is made with (``choice`` is "auto", a preset key or "custom:<id>")."""
     styles = all_styles(custom)
     if choice == "auto" or choice not in styles:
-        key, why = auto_pick(text, duration_s=duration_s, scores=scores, mode=mode, speakers=speakers)
+        key, why = auto_pick(text, duration_s=duration_s, scores=scores, mode=mode, speakers=speakers, picture=picture)
         if key == "signature" and video is not None:
             key, why = video
         reason = f"Auto: {styles[key].name} for {why}" if choice == "auto" else f"{styles[key].name} (style {choice!r} not found)"

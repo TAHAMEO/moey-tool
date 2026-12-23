@@ -1,0 +1,57 @@
+"""What the picture of a clip is (0.8.3), so the edit fits it and not only the words.
+
+The analysis already looks at the video twice a second (faces, movement, brightness). ``read`` turns the
+seconds a clip keeps into one of:
+
+``speaker``  someone is on screen most of the time: the usual edit;
+``scenery``  pictures that change by themselves (a documentary, a tour, a game): they are the show, so little
+             is drawn over them;
+``still``    nobody in view and nothing moves (a slide, a dark stage, a logo): the picture gives the viewer
+             nothing, so animated scenes carry the clip;
+``mixed``    a bit of everything.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+#: ``motion`` in the analysis is the mean change between two looks, of 255.
+MOVING, QUIET = 6.0, 3.0
+
+
+@dataclass
+class Picture:
+    kind: str = "speaker"
+    face_share: float = 0.0     # of the looks, how many had a face big enough to matter
+    motion: float = 0.0         # the middle one of the changes between looks
+    brightness: float = 0.0
+    cuts_per_min: float = 0.0   # of the source itself
+
+    def to_dict(self) -> dict:
+        return {k: round(v, 3) if isinstance(v, float) else v for k, v in asdict(self).items()}
+
+
+def _middle(values: list[float]) -> float:
+    values = sorted(values)
+    return values[len(values) // 2] if values else 0.0
+
+
+def read(visual: list[dict] | None, keep: list[tuple[float, float]], scene_cuts: list[float] | None = None) -> Picture | None:
+    """None when the video was not looked at (then the edit is made as before)."""
+    looks = [v for v in visual or [] if isinstance(v, dict) and any(a <= v.get("t", -1) <= b for a, b in keep)]
+    seconds = sum(b - a for a, b in keep)
+    if len(looks) < 6 or seconds < 3:
+        return None
+    # a face that is found once in a while on a slide or a wall is a mistake: it has to be there a third of the time
+    faces = sum(any(f.get("area", 0) >= 0.004 for f in v.get("faces") or []) for v in looks) / len(looks)
+    motion = _middle([float(v.get("motion") or 0.0) for v in looks])
+    cuts = sum(any(a < c < b for a, b in keep) for c in scene_cuts or []) / seconds * 60
+    if faces >= 0.55:
+        kind = "speaker"
+    elif faces < 0.35 and cuts < 2 and motion < QUIET:
+        kind = "still"
+    elif faces < 0.35 and (cuts >= 6 or motion >= MOVING):
+        kind = "scenery"
+    else:
+        kind = "mixed"
+    return Picture(kind, faces, motion, _middle([float(v.get("brightness") or 0.0) for v in looks]), cuts)

@@ -15,6 +15,7 @@ Everything is FFmpeg filters inside the render graph (no extra encode). Measured
 
 from __future__ import annotations
 
+import itertools
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,6 +50,8 @@ class Stats:
     cast_b: float              # mean B / mean G
     saturation: float          # mean HSV saturation (0-1)
     sharpness: float           # variance of the Laplacian (higher = sharper)
+    face: float | None = None  # 0.8.3: how bright the face is (the middle of its pixels), when there is one
+    face_high: float = 0.0     # ... and its bright side (90 % of its pixels are below this)
 
 
 @dataclass
@@ -60,18 +63,27 @@ class Grade:
         return ",".join(self.filters) if self.filters else None
 
 
-def analyze(video: Path, start: float, end: float, *, samples: int = 8) -> Stats | None:
-    """Measure a few frames of ``video`` between ``start`` and ``end`` (small, fast)."""
-    frames = []
-    for k in range(samples):
-        t = start + (end - start) * (k + 0.5) / samples
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1", "-vf",
-                              "scale=160:-2", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True,
-                             check=False, timeout=60).stdout
-        if raw:
-            h = len(raw) // (160 * 3)
-            if h:
-                frames.append(np.frombuffer(raw[: 160 * 3 * h], np.uint8).reshape(h, 160, 3))
+def _frame(video: Path, t: float) -> np.ndarray | None:
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1", "-vf",
+                          "scale=160:-2", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True,
+                         check=False, timeout=60).stdout
+    h = len(raw) // (160 * 3)
+    return np.frombuffer(raw[: 160 * 3 * h], np.uint8).reshape(h, 160, 3) if h else None
+
+
+def _on_face(frame: np.ndarray, faces: list[dict] | None) -> np.ndarray | None:
+    """The middle of the largest face (cheeks, nose, forehead: no hair, no background)."""
+    face = max(faces or [], key=lambda f: f.get("area", 0), default=None)
+    if not face or face.get("area", 0) < 0.004:
+        return None
+    h, w = frame.shape[:2]
+    half = 0.27 * (face["area"] * w * h) ** 0.5
+    cx, cy = face["cx"] * w, face["cy"] * h
+    part = frame[max(0, round(cy - half)):round(cy + half) + 1, max(0, round(cx - half)):round(cx + half) + 1]
+    return part.reshape(-1, 3) if part.size >= 27 else None
+
+
+def _measure(frames: list[np.ndarray], faces: list[np.ndarray] | None = None) -> Stats | None:
     if not frames:
         return None
     rgb = np.concatenate([f.reshape(-1, 3) for f in frames]).astype(np.float32)
@@ -86,9 +98,85 @@ def analyze(video: Path, start: float, end: float, *, samples: int = 8) -> Stats
         gray = f.mean(axis=2)
         lap = gray[1:-1, 1:-1] * 4 - gray[:-2, 1:-1] - gray[2:, 1:-1] - gray[1:-1, :-2] - gray[1:-1, 2:]
         sharp.append(float(lap.var()))
-    return Stats(p2=float(np.percentile(luma, 2)), p50=float(np.percentile(luma, 50)), p98=float(np.percentile(luma, 98)),
-                 dark_share=float((luma < 30).mean()), cast_r=float(pick[:, 0].mean()) / g, cast_b=float(pick[:, 2].mean()) / g,
-                 saturation=float(sat.mean()), sharpness=float(np.median(sharp)))
+    stats = Stats(p2=float(np.percentile(luma, 2)), p50=float(np.percentile(luma, 50)), p98=float(np.percentile(luma, 98)),
+                  dark_share=float((luma < 30).mean()), cast_r=float(pick[:, 0].mean()) / g, cast_b=float(pick[:, 2].mean()) / g,
+                  saturation=float(sat.mean()), sharpness=float(np.median(sharp)))
+    if faces:
+        skin = np.concatenate(faces).astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+        stats.face, stats.face_high = float(np.median(skin)), float(np.percentile(skin, 90))
+    return stats
+
+
+def analyze(video: Path, start: float, end: float, *, samples: int = 8) -> Stats | None:
+    """Measure a few frames of ``video`` between ``start`` and ``end`` (small, fast)."""
+    frames = [_frame(video, start + (end - start) * (k + 0.5) / samples) for k in range(samples)]
+    return _measure([f for f in frames if f is not None])
+
+
+@dataclass
+class Shot:
+    """0.8.3: one stretch between two cuts of the source, with its own correction."""
+
+    start: float               # source seconds
+    end: float
+    look: int = 0              # shots that look alike (the same camera) share a number, and so one correction
+    grade: Grade = field(default_factory=Grade)
+
+
+SHOTS_MOST, SHOT_FRAMES = 40, 3
+
+
+def shots(video: Path, keep: list[tuple[float, float]], cuts: list[float], visual: list[dict] | None = None) -> tuple[list[Shot], list[Stats]]:
+    """The shots of a clip and what each camera's picture measures. An interview filmed with two cameras, or a
+    video that changes between a bright and a dark place, needs a correction for each; the same camera coming
+    back gets exactly the same one, so nothing flickers."""
+    spans = []
+    for a, b in keep:
+        points = [a, *[c for c in sorted(cuts) if a + 0.2 < c < b - 0.2], b]
+        spans += list(itertools.pairwise(points))
+    if not spans or len(spans) > SHOTS_MOST:
+        spans = [(min(a for a, _ in keep), max(b for _, b in keep))]
+    looks = [v for v in visual or [] if isinstance(v, dict)]
+    count = SHOT_FRAMES if len(spans) > 2 else 8 if len(spans) == 1 else 4
+
+    def grab(at: tuple[int, float]):
+        n, t = at
+        near = min(looks, key=lambda v: abs(v.get("t", -9) - t), default=None)
+        t = float(near["t"]) if near and spans[n][0] < near["t"] < spans[n][1] and abs(near["t"] - t) < 0.5 else t
+        f = _frame(video, t)
+        return n, f, _on_face(f, near.get("faces")) if f is not None and near and abs(near.get("t", -9) - t) < 0.26 else None
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    wanted = [(n, a + (b - a) * (k + 0.5) / count) for n, (a, b) in enumerate(spans) for k in range(count)]
+    frames: list[list] = [[] for _ in spans]
+    skins: list[list] = [[] for _ in spans]
+    with ThreadPoolExecutor(3) as pool:
+        for n, f, skin in pool.map(grab, wanted):
+            if f is not None:
+                frames[n].append(f)
+            if skin is not None:
+                skins[n].append(skin)
+    out, groups = [], []  # groups: [stats of the first shot, frames, skins]
+    for n, (a, b) in enumerate(spans):
+        s = _measure(frames[n])
+        if s is None:
+            out.append(Shot(a, b, out[-1].look if out else 0))
+            continue
+        same = next((g for g, (o, _f, _s) in enumerate(groups) if abs(o.p50 - s.p50) < 14 and abs(o.p98 - s.p98) < 26
+                     and abs(o.cast_r - s.cast_r) < 0.045 and abs(o.cast_b - s.cast_b) < 0.045), None)
+        if same is None:
+            groups.append((s, [], []))
+            same = len(groups) - 1
+        groups[same][1].extend(frames[n])
+        groups[same][2].extend(skins[n])
+        out.append(Shot(a, b, same))
+    return out, [_measure(f, k) for _s, f, k in groups]
+
+
+def windowed(filters: list[str], start: float, end: float) -> str:
+    """The filters, only between two times of the piece (all of ``correction``'s can be switched by time)."""
+    return ",".join(f"{f}{':' if '=' in f else '='}enable='between(t,{start:.4f},{end:.4f})'" for f in filters)
 
 
 def correction(stats: Stats | None) -> Grade:
@@ -106,8 +194,15 @@ def correction(stats: Stats | None) -> Grade:
         grade.filters.append(f"lutrgb=r='{level}':g='{level}':b='{level}'")
         grade.reasons.append(f"levels: blacks at {stats.p2:.0f}, whites at {stats.p98:.0f} (of 255) stretched")
     # exposure: a dark or bright picture moves part of the way toward a mid-grey middle
-    if stats.p50 < 95:
+    # 0.8.3: the light on the face counts, not the room: a lit face in a dark room is meant to look like that,
+    # and a dark stage with a bright screen turned grey when it was lifted. Skin is never moved toward a "right"
+    # brightness (there is none): a face is only helped when it is much darker than the picture around it.
+    moody = (stats.face is not None and stats.face >= 70) or (stats.face is None and stats.dark_share > 0.5 and stats.p98 > 120)
+    backlit = stats.face is not None and stats.face < 62 and stats.p50 > stats.face * 1.6
+    if stats.p50 < 95 and not backlit:
         gamma = min(1.35, 1 + (95 - stats.p50) / 160)
+        if moody:
+            gamma = 1 + (gamma - 1) * 0.3
         grade.filters.append(f"eq=gamma={gamma:.3f}")
         grade.reasons.append(f"exposure: the middle of the picture is dark ({stats.p50:.0f}); brightened")
     elif stats.p50 > 175:
@@ -115,9 +210,17 @@ def correction(stats: Stats | None) -> Grade:
         grade.filters.append(f"eq=gamma={gamma:.3f}")
         grade.reasons.append(f"exposure: the picture is bright ({stats.p50:.0f}); brought down")
     # badly lit: many deep shadows -> lift the shadows (the face out of the dark), keep the blacks
-    if stats.dark_share > 0.22 and stats.p50 < 120:
+    if backlit:
+        grade.filters.append("curves=all='0/0 0.12/0.19 0.30/0.40 0.6/0.65 1/1'")
+        grade.reasons.append(f"lighting: the face ({stats.face:.0f}) is much darker than the picture behind it ({stats.p50:.0f}); brought up")
+    elif stats.dark_share > 0.22 and stats.p50 < 120 and moody:
+        grade.reasons.append("lighting: a dark scene with its subject lit; the blacks stay black")
+    elif stats.dark_share > 0.22 and stats.p50 < 120:
         grade.filters.append("curves=all='0/0 0.12/0.17 0.35/0.40 1/1'")
         grade.reasons.append(f"lighting: {stats.dark_share:.0%} of the picture in deep shadow; shadows lifted")
+    if stats.face_high > 243:
+        grade.filters.append("curves=all='0/0 0.6/0.585 0.85/0.80 1/0.955'")
+        grade.reasons.append("exposure: the bright side of the face is almost white; its highlights brought down")
     # white balance: neutral things should be neutral (gray world on near-neutral pixels), 60 % of the way
     r_gain, b_gain = 1 / max(0.5, stats.cast_r), 1 / max(0.5, stats.cast_b)
     if abs(r_gain - 1) > 0.04 or abs(b_gain - 1) > 0.04:
@@ -127,7 +230,9 @@ def correction(stats: Stats | None) -> Grade:
         cast = "warm (orange)" if stats.cast_r > stats.cast_b else "cool (blue)"
         grade.reasons.append(f"white balance: a {cast} cast on neutral colours; corrected")
     # saturation: flat footage gets a little life, over-saturated a little less
-    if stats.saturation < 0.16:
+    if stats.saturation < 0.035:
+        grade.reasons.append("saturation: a black-and-white picture; left as it is")
+    elif stats.saturation < 0.16:
         grade.filters.append("eq=saturation=1.12")
         grade.reasons.append("saturation: flat colours; lifted a little")
     elif stats.saturation > 0.5:

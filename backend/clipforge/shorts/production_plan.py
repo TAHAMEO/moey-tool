@@ -24,6 +24,7 @@ import itertools
 import re as _re
 from dataclasses import asdict, dataclass, field
 
+from .. import styles
 from ..media import textutils as tu
 from . import length as slength
 
@@ -60,6 +61,7 @@ class Plan:
     openings: list = field(default_factory=list)
     #: 0.7.60: where the sentence the clip starts in began (when only a few seconds earlier)
     sentence_start: float | None = None
+    picture: dict = field(default_factory=dict)  # 0.8.3: what is on screen (media/picture.py)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -79,7 +81,7 @@ def _ends_sentence(text: str) -> bool:
 
 
 def make(words: list[dict], start: float, end: float, *, events: list[dict] | None = None, style: str = "",
-         style_spec=None, power: dict | None = None, cuts: int = 0) -> Plan:
+         style_spec=None, power: dict | None = None, cuts: int = 0, picture=None) -> Plan:
     span = _span(words, start, end)
     text = " ".join(w["text"] for w in span)
     duration = max(0.1, end - start)
@@ -156,6 +158,15 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
         "text_hook": False,
         "end_on_payoff": True,
     }
+    # 0.8.3: what the picture gives the viewer decides how much is drawn
+    serious = styles.about_serious(text)
+    kind_of = picture.kind if picture is not None else "speaker"
+    plan.decisions["scenes"] = {"still": "busy", "scenery": "off"}.get(kind_of, "mix")
+    plan.decisions["scenes_calm"] = serious
+    if picture is not None:
+        plan.picture = picture.to_dict()
+        if kind_of == "still":
+            plan.risks.append("the picture shows nobody and nothing moves")
     plan.why = {"style": f"the clip is {kind}: {promise}"}
     plan.start = round(start, 3)
     plan.openings = [(round(x.start, 3), x.text[:80]) for x in sents[1:6]]
@@ -192,6 +203,12 @@ def review(plan: Plan) -> Plan:
         notes.append(f"camera: {still}; the camera eases slowly in on the speaker through each shot")
     elif still:
         notes.append(f"camera: {still}; the style's slow camera drift and the zooms on cuts keep the picture moving")
+    if d.get("scenes") == "busy":
+        notes.append("picture: nobody in view and nothing moves; animated scenes carry the clip")
+    elif d.get("scenes") == "off" and plan.picture:
+        notes.append("picture: the video's own pictures are the show; no scenes over them")
+    if d.get("scenes_calm"):
+        notes.append("feeling: a serious subject; only facts are drawn, nothing playful")
     if any(r.startswith("slow speech") for r in plan.risks) and not d.get("explainer_cards"):
         d["explainer_cards"] = True
         notes.append("pace: slow speech; explainer cards cut away to show what is said")
