@@ -154,6 +154,13 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   enlarged after cropping. *Motion effects* with *Pacing* add about 30 % to the render time.
   *Clean up the voice* reduces steady noise (hiss, hum, air conditioning), not music or other voices.
 
+- **0.8.3 decides by rules.** The kind of picture (speaker, screen, scenery, still) comes from two looks a second; an
+  unusual video can be read wrong, and *Editing style* then has to be chosen by hand. Scene texts are words that were said:
+  a misheard word is drawn as it was heard.
+- **0.8.3 language check**: Hindi and Urdu sound alike to the recogniser, so what Settings say is kept between those two. A
+  video that switches languages keeps the language in Settings. Name the language in the request to be sure.
+- **0.8.3 videos without speech** are cut by movement, shots and loudness, not by meaning: check the clip before you post it.
+- **0.8.3 free photos** were tested live only with NASA; Wikimedia Commons and Openverse with recorded answers.
 - **0.7.20 styles and on-screen text have limits.** *Auto* picks a style from simple signals (speech
   speed and energy, words about money or tech, a funny moment); it can pick a calmer or livelier style
   than you would, and you can always choose one yourself. On-screen text is found when it stays put
