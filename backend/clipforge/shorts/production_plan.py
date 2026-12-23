@@ -207,7 +207,10 @@ def review(plan: Plan) -> Plan:
         notes.append("picture: nobody in view and nothing moves; animated scenes carry the clip")
     elif d.get("scenes") == "off" and plan.picture:
         notes.append("picture: the video's own pictures are the show; no scenes over them")
+    if (plan.picture or {}).get("kind") == "screen":
+        notes.append("picture: a screen or slides; the camera goes to where things happen on it")
     if d.get("scenes_calm"):
+        d["animations"] = False
         notes.append("feeling: a serious subject; only facts are drawn, nothing playful")
     if any(r.startswith("slow speech") for r in plan.risks) and not d.get("explainer_cards"):
         d["explainer_cards"] = True

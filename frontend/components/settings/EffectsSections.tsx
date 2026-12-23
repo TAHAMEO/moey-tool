@@ -187,11 +187,15 @@ export function ScenesSection(props: SectionProps) {
   const mode = c.animated_scenes ?? "auto";
   return (
     <SettingsSection id="scenes" title="Animated scenes"
-      description="Full-screen animation drawn from what is said: numbers count up, charts grow, two cards for “this or that”, checklists, icons and moving type. Nothing is downloaded.">
+      description="Animation drawn from what is said: numbers count up, percentages fill a ring, years roll by, places get a pin on a globe, charts grow, two cards for “this or that”, checklists, icons and moving type. Nothing is downloaded.">
       <Row className="space-y-4">
         <Field label="Where" group>
           <Chips value={[mode]} disabled={!props.editable} onChange={(v) => v.length && set({ animated_scenes: v[v.length - 1] as ClipSettings["animated_scenes"] })} options={[
-            { value: "auto", label: "Auto (editing style)" }, { value: "mix", label: "Between the speaker (B-roll)" }, { value: "full", label: "The whole Short is animation" }, { value: "off", label: "Off" }]} />
+            { value: "auto", label: "Auto (what the picture needs)" }, { value: "mix", label: "Up to 4 in a Short" }, { value: "busy", label: "Many" }, { value: "full", label: "The whole Short is animation" }, { value: "off", label: "Off" }]} />
+        </Field>
+        <Field label="Place" group>
+          <Chips value={[c.scene_layout ?? "auto"]} disabled={!props.editable || mode === "full" || mode === "off"} onChange={(v) => v.length && set({ scene_layout: v[v.length - 1] as ClipSettings["scene_layout"] })} options={[
+            { value: "auto", label: "Both in turn" }, { value: "share", label: "Above the speaker" }, { value: "full", label: "Over the whole picture" }]} />
         </Field>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/fx-previews/scenes.webp" alt="Six animated scenes: a number, a chart, two cards, a checklist, a question and an icon" loading="lazy" className="w-full rounded-xl" />

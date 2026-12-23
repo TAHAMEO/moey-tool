@@ -71,6 +71,7 @@ class BrollPlacement(BaseModel):
     concept: str = ""
     match: float = Field(default=0.0, ge=0, le=1)
     reason: str = ""
+    credit: dict = Field(default_factory=dict)  # 0.8.3: a found picture's source, page, author, licence
 
     @property
     def duration(self) -> float:

@@ -217,7 +217,7 @@ export type Chapter = {
 };
 export type VisualSettings = {
   motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto";
-  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean; broll_stock?: boolean;
+  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean; broll_stock?: boolean; broll_free?: boolean;
 };
 export type EditorialSettings = {
   default_mode: "standard" | "perfect30" | "funny"; chapters: boolean; min_chapter_s: number; use_llm: boolean;
@@ -419,7 +419,9 @@ export type ClipSettings = {
   /** 0.8.2 */
   eye_focus?: "auto" | "on" | "off"; word_zoom?: "auto" | "on" | "off"; reactions?: "auto" | "on" | "off";
   reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
-  animated_scenes?: "auto" | "mix" | "full" | "off";
+  animated_scenes?: "auto" | "mix" | "busy" | "full" | "off";
+  /** 0.8.3 */
+  scene_layout?: "auto" | "share" | "full"; color_per_shot?: boolean; sound_leads?: boolean; screen_focus?: boolean;
   decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
   frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
   meme_kinds?: ("sticker" | "alert" | "shades" | "confused" | "confetti" | "own")[]; meme_sounds?: boolean; meme_language?: "en" | "roman";
@@ -698,7 +700,7 @@ export type ClipAdjust = {
   /** 0.8.2 */
   eye_focus?: "auto" | "on" | "off"; word_zoom?: "auto" | "on" | "off"; reactions?: "auto" | "on" | "off";
   reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
-  animated_scenes?: "auto" | "mix" | "full" | "off";
+  animated_scenes?: "auto" | "mix" | "busy" | "full" | "off"; scene_layout?: "auto" | "share" | "full";
   decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
   frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
 };

@@ -230,6 +230,8 @@ class ClipSettings(_Section):
     color_per_shot: bool = True
     #: 0.8.3: where the clip jumps over content, the next words start a moment before their picture (J-cut)
     sound_leads: bool = True
+    #: 0.8.3: screen recordings and slides: the camera goes to the part that changes
+    screen_focus: bool = True
     scene_palette: Literal["auto", "midnight", "candy", "ocean", "paper", "forest", "grape"] = "auto"
     # 0.8.2: something in the air and a frame around the picture (media/decoration.py)
     decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] = "auto"
@@ -448,7 +450,7 @@ class VisualSettings(_Section):
     #: A visual change every 2.5-5 s where the content calls for it (tighter framing cuts in).
     pacing: bool = False
     #: Two people on screen together -> one above the other in 9:16.
-    split_screen: Literal["off", "auto"] = "off"
+    split_screen: Literal["off", "auto"] = "auto"  # 0.8.3: on (was off): a video call was a thin strip
     #: Cutaways from the media library (rights-confirmed B-roll) that match what is said.
     broll: bool = False
     broll_max_share: float = Field(0.3, ge=0.05, le=0.6)
@@ -458,6 +460,9 @@ class VisualSettings(_Section):
     # 0.7.50: B-roll from Pexels' free stock videos for what is said (needs your free Pexels API key,
     # saved encrypted under Settings → Video editing; downloaded once into a cache)
     broll_stock: bool = False
+    #: 0.8.3: photos of the things a clip names, from Wikimedia Commons, NASA and Openverse (public domain and
+    #: CC0 only; no account, no key). Only the searched word is sent; found pictures are kept in a cache.
+    broll_free: bool = False
 
 
 class AutomationSettings(_Section):

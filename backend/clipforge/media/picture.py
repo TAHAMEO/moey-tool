@@ -8,6 +8,8 @@ seconds a clip keeps into one of:
              is drawn over them;
 ``still``    nobody in view and nothing moves (a slide, a dark stage, a logo): the picture gives the viewer
              nothing, so animated scenes carry the clip;
+``screen``   a screen recording or slides with something to read: the camera goes to where things happen
+             (media/screen_focus.py), and only the clearest thoughts get a scene;
 ``mixed``    a bit of everything.
 """
 
@@ -17,6 +19,8 @@ from dataclasses import asdict, dataclass
 
 #: ``motion`` in the analysis is the mean change between two looks, of 255.
 MOVING, QUIET = 6.0, 3.0
+#: Letters and windows make many hard edges (a slide about 2,000, a dark hall about 50).
+DETAILED = 500.0
 
 
 @dataclass
@@ -49,7 +53,7 @@ def read(visual: list[dict] | None, keep: list[tuple[float, float]], scene_cuts:
     if faces >= 0.55:
         kind = "speaker"
     elif faces < 0.35 and cuts < 2 and motion < QUIET:
-        kind = "still"
+        kind = "screen" if _middle([float(v.get("sharpness") or 0.0) for v in looks]) >= DETAILED else "still"
     elif faces < 0.35 and (cuts >= 6 or motion >= MOVING):
         kind = "scenery"
     else:

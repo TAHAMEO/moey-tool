@@ -18,6 +18,8 @@ export function VisualSection({ settings, save, editable }: SectionProps) {
       <Row className="space-y-4">
         <Toggle checked={v.split_screen === "auto"} disabled={!editable} onChange={(x) => set({ split_screen: x ? "auto" : "off" })}
           label="Split-screen for two people" description="When two people are on screen together for most of a clip, each gets half of the vertical frame, with captions on the divider." />
+        <Toggle checked={v.broll_free ?? false} disabled={!editable} onChange={(x) => set({ broll_free: x })}
+          label="B-roll from free photo collections (no key)" description="When a clip names a thing that can be photographed (coffee, a bridge, a city, the moon), its photo is looked up on Wikimedia Commons, NASA and Openverse and shown with a slow camera move. Only public-domain and CC0 pictures. Only the searched word is sent. Check the clip before you post it: a search can pick the wrong picture." />
         <Toggle checked={v.broll} disabled={!editable} onChange={(x) => set({ broll: x })}
           label="B-roll from my media library" description="Cutaways that match what is being said, from clips you uploaded and hold the rights to. The voice keeps playing underneath." />
         <Toggle checked={v.broll_stock ?? false} disabled={!editable} onChange={(x) => set({ broll_stock: x })}

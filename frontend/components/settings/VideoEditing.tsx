@@ -681,6 +681,8 @@ export function ColorSection({ settings, save, editable }: SectionProps) {
       <Row className="space-y-4">
         <Toggle checked={c.color_correct ?? true} disabled={!editable} onChange={(v) => set({ color_correct: v })}
           label="Auto correct" description="Fixes exposure, black and white points, a colour cast, dark badly lit scenes and flat or over-strong colours — each only when the clip needs it, and only part of the way." />
+        <Toggle checked={c.color_per_shot ?? true} disabled={!editable || !(c.color_correct ?? true)} onChange={(v) => set({ color_per_shot: v })}
+          label="Correct every shot on its own" description="A clip that changes between cameras or places gets a correction for each; the same camera always gets the same one. Off: one correction for the whole clip." />
         <Toggle checked={c.auto_sharpen ?? true} disabled={!editable} onChange={(v) => set({ auto_sharpen: v })}
           label="Sharpen soft pictures" description="A gentle sharpen when a clip is soft (out of focus or heavily compressed); sharp clips are left alone." />
       </Row>

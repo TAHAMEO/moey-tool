@@ -643,6 +643,18 @@ def _render_job(ctx: JobContext) -> dict:
         ctx.progress(0.02, label="Finding B-roll", stage="broll", message="Searching Pexels for B-roll")
         said = " ".join(w["text"] for w in words if start <= w["start"] < end)
         broll_library = [*broll_library, *stock.fetch_for_clip(said, stock_key, get_settings().data_dir / "cache" / "pexels")]
+    if visual_cfg.broll_free and paths["has_video"]:
+        # 0.8.3: photos of the things this clip names, free for any use (visual/free_stock.py)
+        from ..visual import free_stock
+
+        ctx.progress(0.02, label="Finding B-roll", stage="broll", message="Looking for free pictures of what is said")
+        try:
+            broll_library = [*broll_library, *free_stock.for_clip(
+                [w for w in words if start <= w["start"] < end], get_settings().data_dir / "cache" / "free-pictures",
+                aspect=render.RATIOS[aspects[0]], fps=30)]
+        except Exception as exc:  # noqa: BLE001 - B-roll is optional; the clip is made without it
+            log.warning("Free pictures failed: %s", exc)
+        visual_cfg = visual_cfg.model_copy(update={"broll": True})
     analyses = load_analysis(source_id)
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
@@ -786,6 +798,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.sfx_library = sfx_mod.library_sounds(sfx_items)
         plan.color_boost = clips_cfg.color_boost
         plan.sound_leads, plan.picture = clips_cfg.sound_leads, seen.to_dict() if seen else {}
+        plan.screen_focus = clips_cfg.screen_focus and (seen is None or seen.kind in ("screen", "mixed"))
         _grade(plan, clips_cfg, spec, paths, scene_cuts, looks)
         plan.notes.append(f"editing style: {style.reason}")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))

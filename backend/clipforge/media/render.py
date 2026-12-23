@@ -216,6 +216,7 @@ class EditPlan:
     #: 0.8.3 the sound of the next moment starts a little before its picture (see sound_leads)
     sound_leads: bool = False
     leads_used: int = 0
+    screen_focus: bool = False  # follow what changes on a screen recording (media/screen_focus.py)
     scenes_auto: bool = False  # the edit plan asked for the scenes, not the owner
     picture: dict = field(default_factory=dict)
     scenes_used: list = field(default_factory=list)
@@ -614,6 +615,15 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
             plan.picture_in_picture = True
             plan.notes.append("reaction layout (a facecam over a video): the frame is kept whole as one picture")
     _protect_offscreen_content(mezzanine, path, plan)
+    if plan.screen_focus and plan.aspect in ("9:16", "1:1") and not plan.panel:
+        from . import screen_focus
+
+        try:
+            close = screen_focus.apply(mezzanine, path, plan)
+            if close:
+                plan.notes.append(f"screen: the camera goes to where things happen ({close} close view(s))")
+        except Exception as exc:  # noqa: BLE001 - the whole screen is shown instead
+            log.warning("Following the screen failed: %s", exc)
     if plan.close_framing and plan.aspect == "9:16":
         frame_closer(path, plan)
     if plan.hide_source_subtitles and plan.burn_captions:
@@ -1219,7 +1229,7 @@ def share_chain(parts: list[str], current: str, raw: dict, index: int, n: int, o
         parts.append(f"[sb{n}]trim=start={max(0.0, a - 0.05):.3f}:end={b + 0.05:.3f}[sm{n}]")
         parts.append(f"[sa{n}][sm{n}]overlay=x=0:y='{shift}*{p}':eof_action=pass:{window}[sd{n}]")
         current = f"[sd{n}]"
-    parts.append(f"[{index}:v]scale={out_w}:{rows},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
+    parts.append(f"[{index}:v]scale={out_w}:{rows}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{rows},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
     parts.append(f"{current}[br{n}]overlay=x=0:y='{rows}*({p}-1)':eof_action=pass:{window}[bo{n}]")
     return f"[bo{n}]"
 
@@ -1906,6 +1916,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         chosen_anims = anim_mod.plan(cap_words if plan.burn_captions else out_words, output_length(plan, path),
                                      level=plan.animations, kinds=plan.animation_kinds or None, busy=busy,
                                      power=plan.caption_power)
+        # 0.8.3: a burst is a ring around a word: with the face right above the captions it was drawn on the chin
+        near = obstacle_spans(plan, path) if any(a.kind == "burst" for a in chosen_anims) else []
+        chosen_anims = [a for a in chosen_anims if a.kind != "burst" or not any(
+            f[0] < a.at + anim_mod.SHOW_S and f[1] > a.at and f[3] > 0.56 for f in near)]
         if chosen_anims:
             import pysubs2
 

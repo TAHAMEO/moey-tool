@@ -299,7 +299,7 @@ def slug(name: str) -> str:
 
 
 _SERIOUS_WORDS = re.compile(r"\b(died|dead|death|killed|suicide|funeral|cancer|war|prison|jail|victims?|grief|mourn\w*|tragedy|afraid|"
-                            r"scared|fear|oppression|threat\w*|abuse\w*|refugees?|hunger|poverty|crying|cried|maut|jung|dard)\b|"
+                            r"scared|fear|oppression|nazis?|hitler|genocide|holocaust|slavery|racis[mt]|prejudice|massacre|bombing|threat\w*|abuse\w*|refugees?|hunger|poverty|crying|cried|maut|jung|dard)\b|"
                             r"मौत|युद्ध|दर्द|मर गय", re.IGNORECASE)
 #: 0.8.3: the same in Hindi and Urdu, so Auto understands those clips too.
 _MONEY_SOUTH_ASIA = re.compile(r"\b(paisa|paise|kamai|kamao|karobar|munafa|bachat|tarika|tareeqa|lakh|crore)\b|पैस|कमाई|कारोबार|मुनाफ|तरीक|लाख|करोड़|پیس|کاروبار|طریق", re.IGNORECASE)

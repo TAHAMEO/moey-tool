@@ -99,6 +99,16 @@ def before_captions(plan, path, video: Path, words: list, work: Path, *, has_vid
     x = Extras()
     text = _text_windows(plan)
     x.busy = []
+    if plan.broll and plan.scene_layout != "full" and has_video and simple and height > width * 1.2:
+        # 0.8.3: every other cutaway goes above the speaker instead of over them (where there is room)
+        from .render import obstacle_spans
+
+        faces = obstacle_spans(plan, path)
+        room = scene_room(faces)
+        for n, b in enumerate(plan.broll):
+            share = room(float(b["start"]), float(b["end"])) if faces and (plan.scene_layout == "share" or n % 2) else 0.0
+            if share:
+                b.update(share=share, shift=share_shift(faces, float(b["start"]), float(b["end"]), share))
     if plan.scenes_auto and not simple:  # a split screen, a template's panel, a text card: the picture is already designed
         plan.scenes = "off"
     if plan.scenes in ("mix", "busy", "full") and words and (has_video or plan.scenes == "full"):
