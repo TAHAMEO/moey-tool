@@ -425,3 +425,38 @@ def test_a_split_box_stays_on_its_own_side():
     other = split._box(0.75, 0.5, 0.03, 1920, 1080, (0.5, 1.0))
     assert box.x + box.w <= 962 and other.x >= 958
     assert abs(box.w / box.h - split.HALF_ASPECT) < 0.02
+
+
+# ------------------------------------------------------- the language really spoken
+def _hearing(monkeypatch, heard, seconds=120.0):
+    import numpy as np
+
+    from clipforge.media import transcription as tr
+
+    engine, calls = tr.FasterWhisperEngine(), []
+
+    class Model:
+        def detect_language(self, audio, vad_filter=True):
+            calls.append(1)
+            p = heard[min(len(calls), len(heard)) - 1]
+            return max(p, key=p.get), max(p.values()), list(p.items())
+
+    monkeypatch.setattr(engine, "_local_model", lambda: "m")
+    monkeypatch.setattr(engine, "_load", lambda *a, **k: Model())
+    monkeypatch.setattr(engine, "device", lambda: ("cpu", "int8"))
+    monkeypatch.setattr(tr.ffmpeg_tools, "wav_duration", lambda p: seconds)
+    monkeypatch.setattr(tr.ffmpeg_tools, "read_wav", lambda p, a=0, b=None: np.zeros(16000, np.int16))
+    return engine, calls
+
+
+def test_the_language_spoken_wins_only_when_it_is_clear(monkeypatch, tmp_path):
+    engine, calls = _hearing(monkeypatch, [{"hi": 0.9, "en": 0.05}])
+    assert engine.hear_language(tmp_path, "en") == "hi" and len(calls) == 3
+    engine, calls = _hearing(monkeypatch, [{"en": 0.95, "hi": 0.02}])
+    assert engine.hear_language(tmp_path, "en") == "en" and len(calls) == 1  # one listen is enough
+    engine, _ = _hearing(monkeypatch, [{"hi": 0.9, "en": 0.1}, {"en": 0.5, "hi": 0.5}, {"en": 0.55, "hi": 0.3}])
+    assert engine.hear_language(tmp_path, "en") == "en"  # mixed: what Settings say
+    engine, _ = _hearing(monkeypatch, [{"hi": 0.95, "ur": 0.04}])
+    assert engine.hear_language(tmp_path, "ur") == "ur"  # Urdu is often heard as Hindi
+    engine, _ = _hearing(monkeypatch, [{"hi": 0.58, "en": 0.22, "ur": 0.16}], seconds=23)
+    assert engine.hear_language(tmp_path, "en") == "hi"  # Hindi and Urdu together are clear

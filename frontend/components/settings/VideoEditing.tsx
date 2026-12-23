@@ -264,6 +264,8 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
               if (langs.length && langs.join(",") !== c.languages.join(",")) set({ languages: langs });
             }} />
         </Field>
+        <Toggle checked={c.check_language ?? true} disabled={!editable} onChange={(v) => set({ check_language: v })}
+          label="Check the spoken language" description="A video clearly spoken in another language gets its captions in that language, not in the one above." />
         {settings.shorts && (
           <Toggle checked={settings.shorts.seo_transcript} disabled={!editable} onChange={(v) => save("shorts", { seo_transcript: v })}
             label="Save each clip's transcript" description="A .txt of everything said in the clip, kept next to the SRT and VTT for search, titles and descriptions." />

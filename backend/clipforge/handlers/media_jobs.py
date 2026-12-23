@@ -254,9 +254,29 @@ def transcribe_job(ctx: JobContext) -> dict:
     except transcription.TranscriptionUnavailable as exc:
         engine = _download_speech_model(ctx, language, exc)
     try:
+        if ctx.payload.get("check_language") and language != "auto":
+            language = _spoken_in(ctx, source_id, language, engine)
         return _transcribe(ctx, source_id, language, engine)
     finally:
         transcription.release_models()  # free the model's memory for rendering in this worker
+
+
+def _spoken_in(ctx: JobContext, source_id: uuid.UUID, language: str, engine) -> str:
+    """0.8.3: ``language`` (the one in Settings), or the one really spoken when that is clearly another."""
+    if not hasattr(engine, "hear_language"):
+        return language
+    with session_scope() as db:
+        key = db.execute(select(MediaAsset.storage_key).where(MediaAsset.source_id == source_id,
+                                                              MediaAsset.kind == "asr_audio")).scalars().first()
+    try:
+        heard = speech.normalize_language(engine.hear_language(_local(key), language)) if key else language
+    except Exception as exc:  # noqa: BLE001 - a check; never a reason to stop
+        log.warning("Language check failed: %s", exc)
+        return language
+    if heard != language:
+        ctx.event(f"This video is spoken in {heard.upper()}, not in {language.upper()} (Settings): its words are written in "
+                  f"{heard.upper()}.", stage="transcribe")
+    return heard
 
 
 def _download_speech_model(ctx: JobContext, language: str, missing: Exception):
@@ -432,13 +452,12 @@ def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
     """The language captions are checked against: what was asked for, or (for "auto") what the
     speech engine detected; "auto" when neither is known."""
     wanted = speech.normalize_language(requested)
-    if wanted != "auto":
-        return wanted
     with session_scope() as db:
         detected = db.execute(select(Transcript.language).where(Transcript.source_id == source_id,
                                                                 Transcript.status == "completed")
                               .order_by(Transcript.created_at.desc())).scalars().first()
-    return speech.normalize_language(detected)
+    heard = speech.normalize_language(detected)  # 0.8.3: what the words were written in wins over the setting
+    return heard if heard != "auto" else wanted
 
 
 def _grade(plan, clips_cfg, spec, paths: dict, cuts: list[float], visual: list[dict]) -> None:

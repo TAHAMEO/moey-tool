@@ -309,6 +309,33 @@ class FasterWhisperEngine(Engine):
                 model._clipforge_batched = pipeline
             return pipeline
 
+    def hear_language(self, wav: Path, expected: str) -> str:
+        """The language spoken in ``wav``: ``expected`` unless another one is heard clearly. The start is enough when it
+        is in the expected language; otherwise two more places are listened to and all three must agree on average."""
+        model_ref = self._local_model()
+        total = ffmpeg_tools.wav_duration(wav)
+        if model_ref is None or total < 3:
+            return expected
+        model = self._load(model_ref, None if self.device()[0] != "cuda" else ("cpu", "int8"))
+        #: Close pairs that are easily mixed up: what the owner chose stays.
+        alike = {frozenset(p) for p in (("hi", "ur"), ("no", "nn"), ("no", "da"), ("ms", "id"), ("hr", "sr"), ("hr", "bs"), ("sr", "bs"))}
+        found: dict[str, float] = {}
+        starts = [0.0] if total <= 40 else [total * 0.12, total * 0.45, total * 0.78]
+        for n, at in enumerate(starts, 1):
+            audio = ffmpeg_tools.read_wav(wav, at, min(total, at + 30.0)).astype(np.float32) / 32768.0
+            _name, _p, everything = model.detect_language(audio, vad_filter=True)
+            for name, p in everything:
+                found[name] = found.get(name, 0.0) + float(p)
+            if found.get(expected, 0.0) / n >= 0.6:
+                return expected
+        best = max(found, key=found.get, default=expected)
+        # Hindi 0.58 and Urdu 0.16 are one spoken language heard at 0.74
+        sure = sum(p for name, p in found.items() if name == best or frozenset((name, best)) in alike) / len(starts)
+        if frozenset((best, expected)) in alike or sure < 0.6 or sure < 2.5 * found.get(expected, 0.0) / len(starts):
+            return expected
+        FasterWhisperEngine.last_detection = {"language": best, "probability": round(found[best] / len(starts), 3)}
+        return best
+
     def _transcribe(self, model, audio, start_s: float, language: str | None) -> list[WordOut]:
         lang = language if language and language != "auto" else None
         if lang is None and audio.size >= ffmpeg_tools.ASR_RATE:

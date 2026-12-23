@@ -203,9 +203,11 @@ def transcribe_analyze_node(state: VideoState, config) -> VideoState:
     with session_scope() as db:
         from ..media.speech import normalize_language
 
-        language = normalize_language((db.get(Project, uuid.UUID(state["project_id"])).request.get("languages") or ["en"])[0])
+        request = db.get(Project, uuid.UUID(state["project_id"])).request
+        language = normalize_language((request.get("languages") or ["en"])[0])
+        check = app_settings.get_section(db, "clips").check_language and not request.get("language_named")
     outcomes = await_children(config, "understand", [
-        ChildSpec("transcribe", "media.transcribe", {"source_id": state["source_id"], "language": language},
+        ChildSpec("transcribe", "media.transcribe", {"source_id": state["source_id"], "language": language, "check_language": check},
                   queue="media", max_attempts=4, label="Transcribing"),
         ChildSpec("analyze", "media.analyze", {"source_id": state["source_id"],
                                                "has_video": state["prepared"].get("has_video", True)},

@@ -421,7 +421,7 @@ export type ClipSettings = {
   reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
   animated_scenes?: "auto" | "mix" | "busy" | "full" | "off";
   /** 0.8.3 */
-  scene_layout?: "auto" | "share" | "full"; color_per_shot?: boolean; sound_leads?: boolean; screen_focus?: boolean;
+  scene_layout?: "auto" | "share" | "full"; color_per_shot?: boolean; sound_leads?: boolean; screen_focus?: boolean; check_language?: boolean;
   decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
   frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
   meme_kinds?: ("sticker" | "alert" | "shades" | "confused" | "confetti" | "own")[]; meme_sounds?: boolean; meme_language?: "en" | "roman";

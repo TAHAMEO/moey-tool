@@ -96,6 +96,8 @@ words stay sharp. The text hook uses the same font as the captions.
 - **Quiet videos** (a game, a walk, a craft) keep their quiet parts.
 - **Videos where nobody speaks** are now cut too: by movement, new shots, people in view and louder sound. Before, they
   stopped with "No speech was recognised". They get no captions and no hook text.
+- **The language really spoken**: a video clearly in Hindi, Urdu, Italian… gets its captions in that language even when Settings
+  say English. Before, its speech was written as English nonsense. Naming a language in the request always wins.
 - **A video's own black bars** are left out, so the picture is larger.
 
 ## What's new in 0.8.2

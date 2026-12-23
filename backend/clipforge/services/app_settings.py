@@ -317,6 +317,9 @@ class ClipSettings(_Section):
     progress_bar: bool = True
     burn_captions: bool = True
     languages: list[str] = Field(default_factory=lambda: ["en"])
+    #: 0.8.3: a video that is clearly in another language than the one set above is written in its own (Hindi speech
+    #: set to "en" came out as English nonsense). Not used when the language was named in the request.
+    check_language: bool = True
     remove_silences: bool = True
     #: 0.7.15: 0.5 s (was 0.7) - short-form pacing; each side keeps 0.15 s, so a natural breath stays.
     min_silence_to_cut_s: float = Field(0.5, ge=0.2, le=5)
