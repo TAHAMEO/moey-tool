@@ -365,7 +365,12 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
             transcript.language = resolved_language[:16]
         db.get(Source, source_id).transcript_status = "available"
     if not deduped:
-        raise PermanentError("No speech was recognised in this media.", code="no_speech")
+        with session_scope() as db:
+            pictures = db.execute(select(MediaAsset).where(MediaAsset.source_id == source_id, MediaAsset.kind == "proxy")).scalars().first()
+        if pictures is None:
+            raise PermanentError("No speech was recognised in this media.", code="no_speech")
+        # 0.8.3: a video where nobody speaks is cut by its pictures and its sound (highlights.from_pictures)
+        ctx.event("Nobody speaks in this video: clips are chosen by what is seen and heard, without captions.", stage="transcribe")
     return {"transcript_id": str(transcript_id), "engine": engine.name, "model": engine.model_label,
             "words": len(deduped), "language": resolved_language, "hesitations": stats.get("hesitations", 0),
             "cleanup": cleanup, "reused": False}

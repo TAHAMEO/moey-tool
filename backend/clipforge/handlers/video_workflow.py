@@ -281,7 +281,7 @@ def select_node(state: VideoState, config) -> VideoState:
     with session_scope() as db:
         existing_ids = [str(c.id) for c in db.execute(select(Clip).where(
             Clip.project_id == uuid.UUID(state["project_id"]))).scalars()]
-    if mode != "standard" and not existing_ids:
+    if mode != "standard" and not existing_ids and words:
         run = editorial.run(mode, words, sigs, request, editorial_cfg, job_id=ctx.job_id,
                             project_id=uuid.UUID(state["project_id"]), source_id=source_id)
         if run.timelines:
@@ -289,10 +289,13 @@ def select_node(state: VideoState, config) -> VideoState:
         explanation = run.stats.get("explanation") or f"The {mode} editor found no moment that passes its rules."
         ctx.event(f"{explanation} Standard clips were made instead.", stage="select")
         _note_limitation(state["project_id"], f"{explanation} Standard clips were made instead.")
-    chosen, stats = highlights.select(words, sigs, req)
+    if words:
+        chosen, stats = highlights.select(words, sigs, req)
+    else:  # 0.8.3: nobody speaks (scenery, music, a craft)
+        chosen, stats = highlights.from_pictures(sigs, req)
     if not chosen:
         _fail(state, "I couldn't find complete, self-contained moments in this source.", code="no_highlights")
-    if editorial_cfg.chapters and not existing_ids:
+    if words and editorial_cfg.chapters and not existing_ids:
         try:  # chapters for the project page and search (standard selection is unchanged; keyword
             # titles only, so standard mode makes no extra model call)
             editorial.analyse(words, sigs, editorial_cfg, focus=request.get("focus"), job_id=ctx.job_id,
@@ -305,7 +308,7 @@ def select_node(state: VideoState, config) -> VideoState:
             clip_ids.append(str(existing.id))
         if not clip_ids:
             for rank, cand in enumerate(sorted(chosen, key=lambda c: c.total, reverse=True), 1):
-                start, end = highlights.padded_bounds(cand, words, sigs.duration)
+                start, end = highlights.padded_bounds(cand, words, sigs.duration) if words else (cand.start, cand.end)
                 clip = Clip(project_id=uuid.UUID(state["project_id"]), source_id=source_id, rank=rank, start_s=start,
                             end_s=end, title=(cand.llm or {}).get("title") or "", hook=cand.hook,
                             transcript_text=cand.text, scores=cand.scores, total_score=cand.total,

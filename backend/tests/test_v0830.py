@@ -396,3 +396,32 @@ def test_no_present_on_free_in_a_sad_story():
     words = [{"text": w, "start": i * 0.4, "end": i * 0.4 + 0.3} for i, w in enumerate((text * 3).split())]
     d = pp.review(pp.make(words, 0, words[-1]["end"], style_spec=SimpleNamespace(cards=True))).decisions
     assert d["scenes_calm"] and not d["explainer_cards"] and not d["animations"]
+
+
+# ------------------------------------------------------- a video where nobody speaks
+def _quiet_source(duration=60.0):
+    from clipforge.media import highlights
+
+    visual = [{"t": n / 2, "faces": [], "motion": 30.0 if 24 <= n / 2 < 48 else 1.0, "sharpness": 300.0, "brightness": 120.0}
+              for n in range(int(duration * 2))]
+    return highlights.SourceSignals(duration=duration, visual=visual, scenes=[{"start": 0.0}, {"start": 24.0}, {"start": 48.0}],
+                                    levels_db=[-20.0 if 24 <= n / 2 < 48 else -45.0 for n in range(int(duration * 2))])
+
+
+def test_a_video_without_speech_is_cut_by_its_pictures():
+    from clipforge.media import highlights
+
+    req = highlights.SelectionRequest(count=2, min_s=15, max_s=30)
+    chosen, stats = highlights.from_pictures(_quiet_source(), req)
+    assert (chosen[0].start, chosen[0].end) == (24.0, 48.0) and stats["candidates"] >= 2
+    assert all(15 <= c.duration <= 30 for c in chosen)
+    assert highlights.from_pictures(highlights.SourceSignals(duration=30.0), req)[0] == []  # sound only: nothing to see
+
+
+def test_a_split_box_stays_on_its_own_side():
+    from clipforge.visual import split
+
+    box = split._box(0.25, 0.5, 0.03, 1920, 1080, (0.0, 0.5))
+    other = split._box(0.75, 0.5, 0.03, 1920, 1080, (0.5, 1.0))
+    assert box.x + box.w <= 962 and other.x >= 958
+    assert abs(box.w / box.h - split.HALF_ASPECT) < 0.02

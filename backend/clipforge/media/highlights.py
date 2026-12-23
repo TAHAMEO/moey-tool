@@ -568,6 +568,61 @@ def _near_duplicate_test(shortlist: list[Candidate]):
     return same
 
 
+def from_pictures(sigs: SourceSignals, req: SelectionRequest) -> tuple[list[Candidate], dict]:
+    """0.8.3: clips of a video where nobody speaks: the stretches where most happens (movement, new shots, people,
+    louder sound), from the start of a shot to the end of one. Before, such a video failed: "no speech"."""
+    looks = [v for v in sigs.visual if isinstance(v, dict) and "t" in v]
+    if not looks or sigs.duration < 2:
+        return [], {"candidates": 0, "llm_model": None}
+    t = np.asarray([float(v["t"]) for v in looks])
+
+    def level(values) -> np.ndarray:
+        a = np.asarray(values, np.float64)
+        lo, hi = np.percentile(a, 10), np.percentile(a, 95)
+        return np.clip((a - lo) / max(1e-6, hi - lo), 0, 1) if hi - lo > 1e-6 else np.full(len(a), 0.5)
+
+    moving = level([min(60.0, float(v.get("motion") or 0.0)) for v in looks])
+    crisp = level([math.log1p(float(v.get("sharpness") or 0.0)) for v in looks])
+    people = np.asarray([1.0 if v.get("faces") else 0.0 for v in looks])
+    seen = np.asarray([1.0 if 30 <= float(v.get("brightness") or 0.0) <= 225 else 0.0 for v in looks])
+    if sigs.levels_db:
+        at = np.clip((t / sigs.level_window_s).astype(int), 0, len(sigs.levels_db) - 1)
+        loud = level(np.asarray(sigs.levels_db)[at])
+    else:
+        loud = np.full(len(looks), 0.5)
+    worth = (0.38 * moving + 0.17 * crisp + 0.15 * people + 0.30 * loud) * (0.4 + 0.6 * seen)
+    cuts = sorted({0.0, *(round(float(s["start"]), 2) for s in sigs.scenes if s.get("start") is not None), round(sigs.duration, 2)})
+    starts = sorted({c for c in cuts if c < sigs.duration - 2} | {round(x, 2) for x in np.arange(0, max(0.1, sigs.duration - 2), 3.0)})
+    longest = min(req.max_s, sigs.duration)
+    aim = min(longest, max(req.min_s, req.target_s or min(30.0, req.max_s)))
+    found: list[Candidate] = []
+    for a in starts:
+        ends = [c for c in cuts if min(req.min_s, longest) - 0.01 <= c - a <= longest + 0.01 and abs(c - a - aim) <= 0.35 * aim]
+        b = min(ends, key=lambda c: abs(c - a - aim)) if ends else min(sigs.duration, a + aim)
+        if b - a < min(req.min_s, longest) - 0.01:
+            continue
+        inside = (t >= a) & (t < b)
+        if not inside.any():
+            continue
+        first = (t >= a) & (t < a + 3)
+        shots = sum(1 for c in cuts if a + 0.5 < c < b - 0.5)
+        clean = 0.06 * (a in cuts) + 0.04 * (b in cuts) + 0.05 * min(1.0, shots / 3)
+        total = _clip01(0.65 * float(worth[inside].mean()) + 0.2 * float(worth[first].mean() if first.any() else 0) + clean)
+        scores = dict.fromkeys(SCORE_KEYS, 0.5)
+        scores.update(visual=round(float(moving[inside].mean() * 0.6 + crisp[inside].mean() * 0.4), 3), audio=round(float(loud[inside].mean()), 3),
+                      hook=round(float(worth[first].mean() if first.any() else 0.5), 3))
+        found.append(Candidate(first=0, last=0, start=round(a, 3), end=round(b, 3), text="", hook="", scores=scores, total=round(total, 4),
+                               reasons=["The liveliest stretch of a video without speech", *(["It starts on a new shot"] if a in cuts else [])],
+                               features={"duration": round(b - a, 2), "words": 0, "wps": 0.0, "sentences": 0, "shots": shots + 1,
+                                         "face_ratio": round(float(people[inside].mean()), 2)}, method="pictures"))
+    found.sort(key=lambda c: c.total, reverse=True)
+    chosen: list[Candidate] = []
+    for cand in found:
+        if len(chosen) < req.count and all(_overlap(cand, kept) < 0.1 for kept in chosen):
+            chosen.append(cand)
+    return chosen, {"candidates": len(found), "llm_model": None, "shortlist": len(chosen)}
+
+
 def padded_bounds(cand: Candidate, words: list[dict], duration: float) -> tuple[float, float]:
     first_word = words[next(i for i, w in enumerate(words) if w["start"] >= cand.start - 1e-3)] if words else None
     start_idx = words.index(first_word) if first_word else 0
