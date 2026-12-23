@@ -1,0 +1,329 @@
+"""0.8.3: the edit looks at the picture, scenes beside the speaker, colour per shot, J-cuts, free pictures."""
+
+from __future__ import annotations
+
+import itertools
+import json
+import subprocess
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+
+def said(text: str, pace: float = 0.33, start: float = 0.0) -> list:
+    return [SimpleNamespace(text=t, start=start + i * pace, end=start + i * pace + pace * 0.9) for i, t in enumerate(text.split())]
+
+
+def looks(n: int, *, faces: float = 0.0, motion: float = 0.0, sharp: float = 60.0) -> list[dict]:
+    return [{"t": i * 0.5, "motion": motion, "brightness": 90, "sharpness": sharp,
+             "faces": [{"cx": 0.5, "cy": 0.4, "area": 0.03}] if i < n * faces else []} for i in range(n)]
+
+
+# ------------------------------------------------------------------ what the picture is
+@pytest.mark.parametrize("kw,cuts,kind", [
+    ({"faces": 0.9, "motion": 2}, [], "speaker"), ({"faces": 0.05, "motion": 0.5}, [], "still"),
+    ({"faces": 0.05, "motion": 0.5, "sharp": 2000}, [], "screen"), ({"faces": 0.1, "motion": 12}, [], "scenery"),
+    ({"faces": 0.1, "motion": 4}, [3, 7, 11, 15, 19, 23], "scenery"), ({"faces": 0.45, "motion": 4}, [], "mixed")])
+def test_the_picture_of_a_clip_is_understood(kw, cuts, kind):
+    from clipforge.media import picture
+
+    assert picture.read(looks(60, **kw), [(0, 30)], cuts).kind == kind
+    assert picture.read([], [(0, 30)]) is None and picture.read(None, [(0, 30)]) is None
+
+
+def test_the_plan_draws_more_on_a_still_picture_and_nothing_on_a_documentary():
+    from clipforge.media.picture import Picture
+    from clipforge.shorts import production_plan as pp
+
+    words = [{"text": w, "start": i * 0.4, "end": i * 0.4 + 0.3} for i, w in enumerate(("we walked home and talked about work. " * 8).split())]
+    got = {k: pp.review(pp.make(words, 0, 22, picture=Picture(k))) for k in ("still", "scenery", "speaker", "screen")}
+    assert [got[k].decisions["scenes"] for k in ("still", "scenery", "speaker", "screen")] == ["busy", "off", "mix", "mix"]
+    assert any("nobody in view" in n for n in got["still"].review) and got["still"].to_dict()["picture"]["kind"] == "still"
+    json.dumps(got["still"].to_dict())
+    # without a look at the picture the plan is made all the same
+    assert pp.review(pp.make(words, 0, 22)).decisions["scenes"] == "mix"
+
+
+# ------------------------------------------------------------------ the style
+def test_auto_weighs_words_by_how_often_they_come():
+    from clipforge import styles
+
+    long_talk = "and then the people came to the hall and sat down to hear it " * 40 + " these steps are business"
+    assert styles.video_pick(long_talk, duration_s=300) is None  # two words in 500 are not "how-to talk"
+    war = "The war took my brother. Everyone was afraid and many people died that winter in the city."
+    pick = styles.resolve("auto", [], text=war, duration_s=12)
+    assert pick.key == "documentary" and "serious" in pick.reason
+    paisa = "Paisa kamai ka tareeqa simple hai, har mahine lakh rupay bachat karo aur karobar shuru karo."
+    assert styles.resolve("auto", [], text=paisa, duration_s=8).key == "bold_creator"
+    assert styles.resolve("auto", [], text="मेहनत करो, हिम्मत रखो, सपने पूरे होंगे और तुम सफल हो जाओगे", duration_s=5).key == "rise_up"
+
+
+def test_auto_looks_at_the_picture_too():
+    from clipforge import styles
+    from clipforge.media.picture import Picture
+
+    text = "the river runs past the old mill and on to the sea where the birds are"
+    assert styles.resolve("auto", [], text=text, duration_s=6, picture=Picture("scenery", 0.1, 8)).key == "documentary"
+    assert styles.resolve("auto", [], text=text, duration_s=6, picture=Picture("scenery", 0.0, 20)).key == "high_energy"
+    assert styles.resolve("auto", [], text=text, duration_s=6, picture=Picture("speaker", 0.9, 3)).key == "signature"
+    assert styles.resolve("pill_box", [], text=text, picture=Picture("scenery", 0.0, 20)).key == "pill_box"  # the owner's choice stays
+
+
+# ------------------------------------------------------------------ scenes
+@pytest.mark.parametrize("text,kind", [
+    ("about 73 percent of small companies never survive", "ring"), ("back in 1969 we landed on the Moon", "year"),
+    ("it went from 10 to 50 thousand people", "compare"), ("she moved to Pakistan with her family", "place"),
+    ("वो भारत में रहते थे बहुत साल", "place"), ("we sold 300 cars that summer", "number")])
+def test_new_scenes_are_found_and_drawn(text, kind):
+    from clipforge.media import scenes
+
+    scene, worth = scenes.scene_for(said(text))
+    assert scene.kind == kind and worth >= 0.65
+    scene.end = scene.start + 2.2
+    for share in (0.0, 0.4):
+        scene.share = share
+        h = 640 if not share else 256
+        paint = scenes._painter(scene, 360, h, first=True, last=True)
+        frame = scenes._backdrop(360, h, "midnight")(0.0)
+        empty = frame.copy()
+        for t in (0.0, 0.05, 0.4, 1.2, 2.1):
+            paint(frame, t)
+        assert np.abs(frame.astype(int) - empty).max(axis=2).mean() > 1.5  # something is there
+        assert frame.shape == (h, 360, 3)
+
+
+def test_two_numbers_are_only_compared_when_they_are_set_against_each_other():
+    from clipforge.media import scenes
+
+    assert scenes.scene_for(said("3 days and 40 people came"))[0].kind == "number"
+    assert scenes.scene_for(said("from 5 hours to 9 people"))[0].kind != "compare"
+    assert scenes.scene_for(said("it is 5 to 5 now"))[0].kind != "compare"
+
+
+def test_a_scene_never_mixes_two_sentences_or_shows_ums():
+    from clipforge.media import scenes
+
+    shown = scenes._key_words(said("very nice. Do you have any, uh, direct family here?"))
+    assert "nice" not in shown.lower() and "uh" not in shown.lower().split()
+
+
+def test_many_scenes_over_a_still_picture_and_only_facts_for_a_serious_subject():
+    from clipforge.media import scenes
+
+    words = said("The old house stood on the hill for years. " "In 1969 my brain was tired of money. " "Everyone walked home in the cold night. "
+                 "We need food, water, and time. " "The phone rang again and nobody moved. " "It was a long and quiet winter evening. " * 2, 0.35)
+    total = words[-1].end + 1
+    few, many = scenes.plan(words, total), scenes.plan(words, total, mode="busy")
+    assert len(many) > len(few) >= 1 and len(few) <= scenes.MIX_MOST
+    assert all(b.start - a.start >= scenes.BUSY_SPACING - 0.01 for a, b in itertools.pairwise(many))
+    calm = scenes.plan(words, total, mode="busy", calm=True)
+    assert calm and {s.kind for s in calm} <= set(scenes.CALM) and calm[0].palette == "midnight"
+
+
+def test_a_scene_goes_above_the_speaker_only_where_the_face_stays_clear():
+    from clipforge.media import extras
+
+    room = extras.scene_room([(0.0, 20.0, 0.20, 0.36)])
+    share = room(5, 8)
+    assert extras.SHARE_H[0] <= share <= extras.SHARE_H[1]
+    down = extras.share_shift([(0.0, 20.0, 0.20, 0.36)], 5, 8, share)
+    head_top, chin = 0.20 - 0.16 * extras.SHARE_HAIR + down, 0.36 + down
+    assert head_top >= share - 0.002 and chin <= extras.SHARE_CAPTIONS and down <= share
+    assert extras.scene_room([])(5, 8) == 0 and extras.scene_room([(0, 6, 0.2, 0.36)])(5, 8) == 0  # nobody there, or not all the time
+    assert extras.scene_room([(0, 20, 0.1, 0.6)])(5, 8) == 0  # a face that fills the picture
+
+
+# ------------------------------------------------------------------ colour
+@pytest.fixture(scope="module")
+def two_cameras(tmp_path_factory):
+    """12 s: a normal picture, a dark orange one, the normal one again."""
+    out = tmp_path_factory.mktemp("cams") / "two.mp4"
+    a, b = "testsrc2=s=480x270:r=30:d=4", "testsrc2=s=480x270:r=30:d=4,eq=brightness=-0.28:saturation=0.6,colorbalance=rm=0.35:bm=-0.35"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", a, "-f", "lavfi", "-i", b, "-f", "lavfi", "-i", a, "-f", "lavfi", "-i",
+                    "sine=300:d=12", "-filter_complex", "[0][1][2]concat=n=3:v=1:a=0[v]", "-map", "[v]", "-map", "3:a", "-pix_fmt", "yuv420p",
+                    str(out)], check=True)
+    return out
+
+
+def test_each_camera_gets_one_correction(two_cameras):
+    from clipforge.media import grading
+
+    shots, stats = grading.shots(two_cameras, [(0.0, 12.0)], [4.0, 8.0])
+    assert [s.look for s in shots] == [0, 1, 0] and len(stats) == 2
+    assert grading.correction(stats[0]).filters != grading.correction(stats[1]).filters
+    one, _ = grading.shots(two_cameras, [(0.0, 12.0)], [])
+    assert len(one) == 1
+
+
+def test_corrections_are_switched_exactly_on_the_cut(two_cameras, tmp_path):
+    from clipforge.media import render
+
+    plan = render.plan_edits(0, 12, [], [], remove_silences=False, aspect="16:9", burn_captions=False)
+    plan.grade_shots = [{"start": 0, "end": 4, "filters": []}, {"start": 4, "end": 8, "filters": ["lutrgb=r=0:g=0:b=0"]},
+                        {"start": 8, "end": 12, "filters": []}]
+    plan.fade_in = plan.fade_out = False
+    plan.fps = 30
+    out = tmp_path / "o.mp4"
+    render.render(two_cameras, plan, [], out, tmp_path / "w", has_video=True, has_audio=True)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out), "-vf", "scale=1:1:flags=area", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         capture_output=True, check=True).stdout
+    dark = [i for i, v in enumerate(raw) if v < 24]
+    assert dark[0] == 120 and dark[-1] == 239 and len(dark) == 120
+
+
+def test_a_dark_stage_stays_dark_and_a_face_against_the_light_is_helped():
+    from clipforge.media.grading import Stats, correction
+
+    stage = Stats(2, 14, 159, 0.88, 1.0, 1.0, 0.3, 90)
+    assert not any("curves" in f for f in correction(stage).filters)
+    backlit = Stats(4, 150, 250, 0.1, 1.0, 1.0, 0.3, 90, face=45, face_high=70)
+    assert any("face" in r for r in correction(backlit).reasons)
+    # dark skin in good light is not "underexposed": nothing moves it toward some right brightness
+    fine = Stats(4, 110, 240, 0.1, 1.0, 1.0, 0.3, 90, face=70, face_high=110)
+    assert not any("exposure" in r or "lighting" in r for r in correction(fine).reasons)
+    assert "black-and-white" in " ".join(correction(Stats(4, 110, 240, 0.1, 1, 1, 0.01, 90)).reasons)
+
+
+# ------------------------------------------------------------------ J-cuts
+def test_sound_leads_only_over_silence_at_a_jump():
+    from clipforge.media import render
+
+    words = [{"text": "a", "start": 3.0, "end": 4.7}, {"text": "b", "start": 12.0, "end": 14.0}]
+    plan = render.plan_edits(3, 15, [], words, remove_silences=False, aspect="16:9")
+    plan.keep, plan.fps, plan.sound_leads = [(3.0, 6.0), (11.0, 15.0)], 30, True
+    pieces = [(0.0, 3.0, None), (8.0, 12.0, None)]
+    assert render.sound_leads(plan, pieces, [90, 120], words) == {1: 5}
+    talking = [*words, {"text": "c", "start": 6.05, "end": 6.4}]  # lips would move without a voice
+    assert render.sound_leads(plan, pieces, [90, 120], talking) == {}
+    plan.transition = "flash"
+    assert render.sound_leads(plan, pieces, [90, 120], words) == {}
+    plan.transition, plan.sound_leads = "none", False
+    assert render.sound_leads(plan, pieces, [90, 120], words) == {}
+
+
+# ------------------------------------------------------------------ screens
+def test_the_camera_goes_where_a_screen_changes():
+    from clipforge.media import screen_focus as sf
+
+    still = np.full((180, 320), 200, np.uint8)
+    frames = [still.copy() for _ in range(80)]
+    for i in range(20, 80):  # typing at the lower right from 5 s on
+        frames[i][140:146, 220 + (i % 12) * 4:224 + (i % 12) * 4] = 0
+    boxes = sf.activity(frames)
+    assert boxes[5] is None and boxes[40] is not None
+    got = sf.views(boxes, 20.0, 320 / 180)
+    assert got[0][2] is None and got[0][0] == 0.0 and got[-1][1] == 20.0
+    close = [v for _a, _b, v in got if v]
+    assert close and close[0][0] > 0.6 and close[0][1] > 0.6 and close[0][2] < 0.7
+    assert all(abs(a[1] - b[0]) < 1e-6 for a, b in itertools.pairwise(got))
+    assert sf.views([None] * 80, 20.0, 1.78) == [(0.0, 20.0, None)]
+
+
+# ------------------------------------------------------------------ free pictures
+class Web:
+    """The collections, played back."""
+
+    def __init__(self, pages=(), status=200):
+        self.pages, self.status, self.asked = list(pages), status, []
+
+    def get(self, url, params=None):
+        self.asked.append((url, params))
+        body = {"query": {"pages": {str(i): p for i, p in enumerate(self.pages)}}} if "wikimedia" in url else {"results": [], "collection": {"items": []}}
+
+        def bad():
+            if self.status >= 400:
+                raise RuntimeError(self.status)
+        return SimpleNamespace(status_code=self.status, json=lambda: body, raise_for_status=bad)
+
+
+def page(title, licence="CC0", w=3000, h=2000, index=1, **meta):
+    return {"index": index, "title": f"File:{title}.jpg", "imageinfo": [{"mime": "image/jpeg", "width": w, "height": h, "thumburl": f"https://upload.wikimedia.org/{index}.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/x", "extmetadata": {"LicenseShortName": {"value": licence}, "Artist": {"value": "<a>Someone</a>"}, **meta}}]}
+
+
+def test_only_things_that_can_be_photographed_are_searched():
+    from clipforge.visual import free_stock as fs
+
+    words = [{"text": t, "start": 0, "end": 1} for t in ["I", "love", "my", "coffee,", "and", "coffee", "from", "Lahore", "is", "a", "strong", "opinion", "about", "bridges"]]
+    assert [q for _s, q in fs.things_in(words)] == ["coffee", "lahore landscape", "bridge"]
+    assert fs.things_in([{"text": t, "start": 0, "end": 1} for t in ["honestly", "it", "was", "a", "feeling", "of", "success", "and", "hope"]]) == []
+    assert fs.things_in([{"text": "चाय", "start": 0, "end": 1}]) == [("चाय", "tea")]
+
+
+def test_a_free_picture_is_filmed_once_and_keeps_its_licence(tmp_path):
+    import cv2
+
+    from clipforge.visual import free_stock as fs
+
+    rng = np.random.default_rng(1)
+    picture = cv2.resize(rng.integers(0, 255, (20, 30, 3), np.uint8), (1500, 1000), interpolation=cv2.INTER_CUBIC)
+    web = Web([page("Coffee shop logo", index=1), page("Man drinking coffee", index=2), page("Coffee cup", "CC BY-SA 4.0", index=3),
+               page("Coffee small", w=600, h=400, index=4), page("Tea", index=5), page("Cup of coffee", index=6)])
+    fetched = []
+
+    def download(url, dest):
+        fetched.append(url)
+        cv2.imwrite(str(dest) + ".jpg", picture)
+        (dest.parent / (dest.name + ".jpg")).replace(dest)
+
+    src = fs.FreePictures(tmp_path, client=web, download=download)
+    words = [{"text": "coffee", "start": 0, "end": 1}]
+    clips = fs.for_clip(words, tmp_path, aspect=(180, 320), fps=30, source=src)
+    assert fetched == ["https://upload.wikimedia.org/6.jpg"] and len(clips) == 1
+    assert clips[0].credit["licence"] == "CC0" and clips[0].credit["author"] == "Someone" and clips[0].word == "coffee"
+    shape = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height,nb_frames", "-of", "csv=p=0", clips[0].path],
+                           capture_output=True, text=True, check=True).stdout.strip()
+    assert shape == "180,320,180"
+    asked = len(web.asked)
+    fs.for_clip(words, tmp_path, aspect=(180, 320), fps=30, source=fs.FreePictures(tmp_path, client=web, download=download))
+    assert len(web.asked) == asked and len(fetched) == 1  # from the cache
+    # only the word leaves the computer
+    assert all("coffee" in json.dumps(p) and "User" not in json.dumps(p) for _u, p in web.asked)
+
+
+def test_a_busy_collection_is_left_alone_and_asked_again_next_time(tmp_path):
+    from clipforge.visual import free_stock as fs
+
+    web = Web(status=429)
+    src = fs.FreePictures(tmp_path, client=web)
+    words = [{"text": t, "start": i, "end": i + 1} for i, t in enumerate(["coffee", "bridge", "horse"])]
+    assert fs.for_clip(words, tmp_path, aspect=(180, 320), fps=30, source=src) == []
+    assert len(web.asked) == 2 and not list(tmp_path.glob("*.none"))  # one try at each collection, nothing remembered as "no picture"
+    empty = fs.FreePictures(tmp_path, client=Web())
+    assert empty.film("coffee", "coffee") is None and list(tmp_path.glob("*.none"))
+
+
+def test_a_found_picture_comes_on_its_word():
+    from clipforge.visual import broll
+
+    words = [{"text": t, "start": 4 + i * 0.4, "end": 4 + i * 0.4 + 0.35} for i, t in enumerate(
+        ["We", "were", "sitting", "there", "with", "a", "big", "coffee", "and", "talking", "about", "the", "whole", "plan", "again."])]
+    clip = broll.LibraryClip("free:1", "coffee", path="x.mp4", duration=6, word="coffee", credit={"licence": "CC0"})
+
+    class Same:
+        def embed(self, texts):
+            return np.ones((len(texts), 4), np.float32) / 2
+
+    placed, _s, _n = broll.plan(words, 30, [clip], embedder=Same())
+    at = next(w["start"] for w in words if w["text"] == "coffee")
+    assert len(placed) == 1 and abs(placed[0].start - (at - 0.15)) < 0.01 and placed[0].credit["licence"] == "CC0"
+    other = broll.LibraryClip("free:2", "horse", path="y.mp4", duration=6, word="horse")
+    assert broll.plan(words, 30, [other], embedder=Same())[0] == []  # never on a line that does not say it
+
+
+# ------------------------------------------------------------------ settings
+def test_new_settings_have_safe_defaults_and_reach_the_plan():
+    from clipforge.handlers.media_jobs import _extras_onto
+    from clipforge.media import render
+    from clipforge.services.app_settings import ClipSettings, VisualSettings
+    from clipforge.styles import PRESETS
+
+    c, v = ClipSettings(), VisualSettings()
+    assert (c.scene_layout, c.color_per_shot, c.sound_leads, c.screen_focus) == ("auto", True, True, True)
+    assert v.broll_free is False and v.split_screen == "auto"
+    plan = render.plan_edits(0, 20, [], [], remove_silences=False, aspect="9:16")
+    _extras_onto(plan, c, PRESETS["signature"], text="hello", decided={"scenes": "busy", "scenes_calm": True})
+    assert plan.scenes == "busy" and plan.scenes_auto and plan.scenes_calm
+    _extras_onto(plan, ClipSettings(animated_scenes="off"), PRESETS["signature"], text="hello", decided={"scenes": "busy"})
+    assert plan.scenes == "off" and not plan.scenes_auto

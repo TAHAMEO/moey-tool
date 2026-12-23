@@ -88,7 +88,7 @@ def apply(mezzanine: Path, path, plan) -> int:
         return 0
     segments, close = [], 0
     for seg in path.segments:
-        whole = seg.fit and seg.width >= path.source_width and seg.strategy == Strategy.GENERAL
+        whole = seg.fit and seg.height >= path.source_height and seg.strategy == Strategy.GENERAL
         if not whole or seg.duration_s < OPENING_S + HOLD_S:
             segments.append(seg)
             continue

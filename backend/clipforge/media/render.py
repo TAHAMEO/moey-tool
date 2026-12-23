@@ -299,6 +299,10 @@ def _hesitation_cuts(words: list[dict], clip_start: float, clip_end: float, *, m
     return cuts
 
 
+#: Under this share of speech a clip is about its picture, and its quiet parts are not "pauses" (0.8.3).
+QUIET_SHARE = 0.25
+
+
 def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, float]], words: list[dict], *,
                remove_silences: bool = True, min_silence_s: float = 0.7, keep_pad_s: float = 0.15,
                remove_fillers: bool = True, remove_hesitations: bool = False, wav: Path | None = None,
@@ -319,6 +323,14 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
         cuts: list[tuple[float, float, str]] = []
+        if remove_silences and clip_end - clip_start >= 8:
+            # 0.8.3: a clip where hardly anybody speaks (a game, a walk, a craft) is about its picture: cutting its
+            # "pauses" left 5 seconds of 70
+            heard = sum(max(0.0, min(b, clip_end) - max(a, clip_start)) for a, b in speech)
+            if heard < QUIET_SHARE * (clip_end - clip_start):
+                remove_silences = False
+                notes.append(f"speech in only {heard / (clip_end - clip_start):.0%} of the clip: it is about the picture, so its "
+                             "quiet parts stay")
         pauses = list(silences) if remove_silences else []
         if remove_silences and wav is not None:  # 0.7.15: also the pauses the 0.5 s grid misses
             pauses += cutpoints.fine_pauses(wav, clip_start, clip_end, min_s=min_silence_s)
@@ -489,6 +501,8 @@ def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word
 
 #: Captions keep clear of this much of the bottom (the platforms' name, caption and buttons) …
 CAPTION_SAFE_BOTTOM = 0.20
+#: (0.8.3: down to here when the face leaves no other place)
+CAPTION_LOWEST = 0.18
 #: … and of the top (the platforms' search and camera icons).
 CAPTION_SAFE_TOP = 0.12
 
@@ -521,6 +535,12 @@ def caption_placement(plan: EditPlan, path: CropPath, default_margin: float,
         candidates = [b + 0.005 + block for _, b in obstacles] + [t - 0.005 for t, _ in obstacles]
         options = sorted((abs(c - default_bottom), c) for c in candidates if free(c))
         if not options:
+            # 0.8.3: a face that fills the picture leaves no free place: the lowest one covers the chin or the
+            # collar, where the usual one was on the lips
+            lowest = 1 - CAPTION_LOWEST
+            if lowest - block > default_bottom - block + 0.01 and any(t < default_bottom - block * 0.5 < b for t, b in obstacles):
+                place.moved += 1
+                return round(1 - lowest, 4)
             return None
         place.moved += 1
         return round(1 - options[0][1], 4)
@@ -799,7 +819,7 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
         if seg.fit or seg.strategy != Strategy.GENERAL or seg.duration_s < 0.5:
             continue
         times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.25, 0.5, 0.75)]
-        outside_share = []
+        outside_share, columns = [], []
         for t in times:
             frames = list(ffmpeg_tools.sample_frames(mezzanine, fps=1, width=640, start_s=t, end_s=t + 0.9))
             if not frames:
@@ -812,12 +832,37 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
             total = edges.sum()
             if total < 500:  # flat frame: nothing to protect
                 continue
+            columns.append(edges.sum(axis=0) / total)
             inside = edges[:, max(0, x0):min(edges.shape[1], x1)].sum()
             outside_share.append(1 - inside / total)
         if outside_share and float(np.median(outside_share)) >= threshold:
             seg.fit, seg.width, seg.height = True, path.source_width, path.source_height
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
+            tighter = _tight_window(columns, path)
+            if tighter:
+                x, seg.width = tighter
+                seg.keyframes = [CropKeyframe(t=seg.start_s, x=float(x), y=0.0)]
             plan.notes.append(f"kept full frame for a {seg.duration_s:.1f}s shot with text/graphics outside the crop")
+
+
+def _tight_window(columns: list, path: CropPath) -> tuple[int, int] | None:
+    """0.8.3: (x, width) of the narrowest window that holds nearly all the detail of a shot that is kept whole,
+    or None when that is (almost) the whole picture. A screen in a dark hall was a third of the frame between
+    two blurred bars; without the empty walls beside it, it is shown a good deal larger. Never narrower than 4:5."""
+    import numpy as np
+
+    if not columns:
+        return None
+    detail = np.max(columns, axis=0)
+    share = np.cumsum(detail) / detail.sum()
+    n = len(detail)
+    x0, x1 = int(np.searchsorted(share, 0.012)) / n, (int(np.searchsorted(share, 0.988)) + 1) / n
+    x0, x1 = max(0.0, x0 - 0.02), min(1.0, x1 + 0.02)
+    width = max((x1 - x0) * path.source_width, path.source_height * 0.8)
+    if width > 0.88 * path.source_width:
+        return None
+    x = min(max(0.0, (x0 + x1) / 2 * path.source_width - width / 2), path.source_width - width)
+    return round(x), round(width / 2) * 2
 
 
 def _pieces(plan: EditPlan, path: CropPath) -> list[tuple[float, float, CropSegment]]:
@@ -1245,7 +1290,11 @@ def broll_chain(parts: list[str], current: str, placements: list[dict], indices:
             continue
         parts.append(f"[{index}:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,"
                      f"crop={out_w}:{out_h},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
-        parts.append(f"{current}[br{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bo{n}]")
+        # 0.8.3: a found or library picture pushes in from the side (every second one from the other side) and
+        # is cut away on the voice; a scene draws its own way in
+        side = 0 if raw.get("scene") or b - a < 1.0 else (1 if n % 2 == 0 else -1)
+        x = f"'{side * out_w}*pow(1-clip((t-{a:.3f})/{BROLL_IN_S}\\,0\\,1)\\,3)'" if side else "0"
+        parts.append(f"{current}[br{n}]overlay={x}:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bo{n}]")
         current = f"[bo{n}]"
     return current
 
@@ -1268,7 +1317,7 @@ def _smooth_crop(plan: EditPlan, segment: CropSegment, path: CropPath, interpola
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
-                      source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None,
+                      source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None, sound_index: int | None = None,
                       sfx_inputs: dict[str, int] | None = None, icons: list | None = None,
                       cards: list | None = None, extras=None, leads: dict[int, dict] | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
@@ -1372,7 +1421,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             vlabels.append(f"[vj{n}]" if lead else f"[vx{n}]")
         if has_audio:
             fade = min(0.012, exact / 4)
-            source = (f"[{n}:a]atrim=end={exact:.6f}" if piece_inputs
+            source = (f"[{sound_index}:a]atrim=start={pa:.4f}:end={pa + exact:.6f}" if sound_index is not None
+                      else f"[{n}:a]atrim=end={exact:.6f}" if piece_inputs
                       else f"[0:a]atrim=start={pa:.4f}:end={pa + exact:.6f}")
             # Same length as the picture: each input runs 0.25 s past the piece, so the trim always
             # lands; the joint concat pads a piece the source ends in with silence. (``apad`` here
@@ -1944,24 +1994,34 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
     piece_inputs = (0 < len(pieces) <= min(MAX_PIECE_INPUTS, machine.profile().piece_input_limit)
                     and len(pieces) * (len(str(source)) + 60) <= PIECE_INPUT_CHARS)
+    # 0.8.3: the sound comes from an input of its own. Read together, FFmpeg went on through the pieces for
+    # their sound and kept every enlarged picture it met on the way: 5.2 GB for a 32 s Short at 60 fps, and the
+    # same graph with the sound apart stays flat and is about a third faster.
+    apart = bool(piece_inputs and has_video and has_audio and len(pieces) > 1)
+    sound_index = None
+    at = ["-itsoffset", f"{max(0.0, shift - plan.clip_start):.4f}"] if shift else ["-ss", f"{plan.clip_start:.4f}"]
+    whole = [*at, "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}", "-i", str(source)]
     if piece_inputs:
         inputs = []
         for pa, pb, _seg in pieces:
             # Two decoding threads per piece: only one piece decodes at a time, and each extra
             # thread holds frames of its own (40 cuts: 2.9 GB -> 1.9 GB, same speed).
             inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pa - shift:.4f}", "-t", f"{pb - pa + 0.25:.4f}",
-                       "-i", str(source)]
+                       *(["-an"] if apart else []), "-i", str(source)]
         next_index = len(pieces)
     else:
         # (the copy with a new background starts at the first kept picture: its clock is moved there)
-        at = ["-itsoffset", f"{max(0.0, shift - plan.clip_start):.4f}"] if shift else ["-ss", f"{plan.clip_start:.4f}"]
-        inputs = [*at, "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}", "-i", str(source)]
+        inputs = whole
         next_index = 1
+    if apart:
+        inputs += ["-vn", *whole]
+        sound_index = next_index
+        next_index += 1
     leads: dict[int, dict] = {}
     if piece_inputs and has_video:
         for n, count in sound_leads(plan, pieces, piece_frames(pieces, plan.fps), words).items():
             inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pieces[n - 1][1] - shift:.4f}", "-t", f"{count / plan.fps + 0.25:.4f}",
-                       "-i", str(source)]
+                       "-an", "-i", str(source)]
             leads[n] = {"index": next_index, "frames": count}
             next_index += 1
         plan.leads_used = len(leads)
@@ -2015,7 +2075,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
                                            music_index=music_index, still_at=still_at if want_still else None,
                                            broll_indices=broll_indices, source_fps=source_fps,
-                                           piece_inputs=piece_inputs, second_index=second_index, sfx_inputs=sfx_inputs,
+                                           piece_inputs=piece_inputs, second_index=second_index, sound_index=sound_index, sfx_inputs=sfx_inputs,
                                            icons=[(i, idx, top) for (i, top), idx in zip(icon_plan, icon_indices, strict=True)],
                                            cards=list(zip(card_plan, card_indices, strict=True)), extras=extras, leads=leads)
     length = output_length(plan, path)

@@ -332,8 +332,14 @@ class FasterWhisperEngine(Engine):
         for segment in segments:
             for w in segment.words or []:
                 text = w.word.strip()
-                if text:
-                    words.append(WordOut(text, start_s + w.start, start_s + w.end, float(w.probability)))
+                if not text:
+                    continue
+                said = words[-1] if words else None
+                if said and len(text) > 1 and text[0] == "-" and text[1].isalnum() and start_s + w.start - said.end < 0.4:
+                    # 0.8.3: "E" "-Tank" is one word: a caption showed "E" and then "-Tank"
+                    words[-1] = WordOut(said.text + text, said.start, start_s + w.end, min(said.conf, float(w.probability)))
+                    continue
+                words.append(WordOut(text, start_s + w.start, start_s + w.end, float(w.probability)))
         return words
 
 

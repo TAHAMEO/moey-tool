@@ -15,7 +15,6 @@ stock footage, no account and no internet.
 
 from __future__ import annotations
 
-import itertools
 import logging
 import math
 import re
@@ -126,15 +125,21 @@ def _key_words(words: list, most: int = 4, power: dict | None = None) -> str:
         if not c or c in _SMALL:
             continue
         scored.append(((power or {}).get(c, 0.0) + min(len(c), 9) / 18 + (0.5 if any(ch.isdigit() for ch in c) else 0), i))
-    best = sorted(i for _, i in sorted(scored, reverse=True)[:most])
-    if not best:
+    if not scored:
         return " ".join(w.text.strip(" ,.;:!?\"") for w in words[:most])
-    # words that stood side by side bring the small word between them along ("state of the art")
-    keep = list(best)
-    for a, b in itertools.pairwise(best):
-        if 1 < b - a <= 2 and len(keep) < most + 1:
-            keep += range(a + 1, b)
-    return " ".join(words[i].text.strip(" ,.;:!?\"'") for i in sorted(keep))
+    # 0.8.3: words that were said one after another, never picked from all over the sentence (that wrote
+    # "felt gaze were numbered some"): the strongest stretch that starts and ends on a word that counts
+    worth = {i: s for s, i in scored}
+    best, span = -1.0, (scored[0][1], scored[0][1])
+    for a in sorted(worth):
+        got = 0.0
+        for b in range(a, min(len(words), a + most + 1)):
+            got += worth.get(b, -0.06)
+            if b in worth and got > best + 1e-9:
+                best, span = got, (a, b)
+            if words[b].text.strip().endswith((",", ";", ":", "।")):
+                break
+    return " ".join(words[i].text.strip(" ,.;:!?\"'") for i in range(span[0], span[1] + 1))
 
 
 def _icon_for(text: str) -> str:
