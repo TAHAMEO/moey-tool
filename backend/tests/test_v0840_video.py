@@ -79,6 +79,7 @@ def test_captions_follow_the_layout_and_never_run_over_a_change():
     ("नहीं, यह काम मुश्किल है।", "nahi, yeh kaam mushkil hai."),
     ("वीडियो को लाइक और शेयर करो", "video ko like aur share karo"),
     ("मैं आपको बताता हूँ कि पैसा कैसे कमाया जाता है", "main aapko batata hoon ki paisa kaise kamaya jata hai"),
+    ("पढ़ाई और लड़ाई", "padhai aur ladai"),
     ("AI से २० मिनट", "AI se 20 minute"),
 ])
 def test_hinglish(hindi, typed):

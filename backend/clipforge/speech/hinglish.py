@@ -57,7 +57,7 @@ def word(text: str) -> str:
                 latin = "w"
             sounds.append((latin, after not in _SIGNS and after != _HALT))
         elif ch in _VOWELS:
-            sounds.append((_VOWELS[ch] if n == 0 or ch != "आ" else "a", False))
+            sounds.append((_VOWELS[ch] if n == 0 else {"आ": "a", "ई": "i"}.get(ch, _VOWELS[ch]), False))      # पढ़ाई: padhai
         elif ch in _SIGNS:
             sounds.append((_SIGNS[ch], False))
         elif ch in "ंँ":
