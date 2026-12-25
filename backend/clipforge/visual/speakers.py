@@ -29,8 +29,8 @@ SHORTEST_S = 1.5
 CLEAR = 1.3
 
 
-def mouths(video: Path, layout: SplitLayout, keep: list[tuple[float, float]], src: tuple[int, int]) -> list[list[tuple[float, float]]]:
-    """``[(time, how open the mouth is)]`` for each of the two people, in source time."""
+def mouths(video: Path, layout: SplitLayout | list[SplitBox], keep: list[tuple[float, float]], src: tuple[int, int]) -> list[list[tuple[float, float]]]:
+    """``[(time, how open the mouth is)]`` for each person (a box around each, or the two of a split screen), in source time."""
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions
     from mediapipe.tasks.python.vision import FaceLandmarker, FaceLandmarkerOptions
@@ -39,13 +39,14 @@ def mouths(video: Path, layout: SplitLayout, keep: list[tuple[float, float]], sr
 
     options = FaceLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(models.ensure("face_landmarker"))),
                                     num_faces=1, min_face_detection_confidence=0.4)
-    out: list[list[tuple[float, float]]] = [[], []]
+    boxes = layout if isinstance(layout, list) else [layout.top, layout.bottom]
+    out: list[list[tuple[float, float]]] = [[] for _ in boxes]
     width = min(1280, src[0])
     scale = width / src[0]
     with FaceLandmarker.create_from_options(options) as marker:
         for a, b in keep:
             for t, frame in ffmpeg_tools.sample_frames(video, fps=FPS, width=width, start_s=a, end_s=b):
-                for n, box in enumerate((layout.top, layout.bottom)):
+                for n, box in enumerate(boxes):
                     x, y, w, h = (int(v * scale) for v in (box.x, box.y, box.w, box.h))
                     crop = np.ascontiguousarray(frame[y:y + h, x:x + w])
                     found = marker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=crop)).face_landmarks
@@ -60,7 +61,7 @@ def mouths(video: Path, layout: SplitLayout, keep: list[tuple[float, float]], sr
 
 def turns(movement: list[list[tuple[float, float]]], keep: list[tuple[float, float]],
           *, step: float = 0.5) -> list[tuple[float, float, int | None]]:
-    """``[(start, end, who)]`` in source time; ``who`` 0 top, 1 bottom, None when it isn't clear."""
+    """``[(start, end, who)]`` in source time; ``who`` is a place in ``movement`` (0 top, 1 bottom), None when it isn't clear."""
     times = [[t for t, _ in side] for side in movement]
 
     def spread(n: int, t: float) -> float:
@@ -75,12 +76,9 @@ def turns(movement: list[list[tuple[float, float]]], keep: list[tuple[float, flo
         run: list[tuple[float, float, int | None]] = []
         for k in range(steps):
             t0, t1 = a + (b - a) * k / steps, a + (b - a) * (k + 1) / steps
-            left, right = spread(0, (t0 + t1) / 2), spread(1, (t0 + t1) / 2)
-            if max(left, right) > 0.008:       # someone's mouth moves at all: else the last one keeps the floor
-                if left > right * CLEAR:
-                    who = 0
-                elif right > left * CLEAR:
-                    who = 1
+            most, second = sorted(((spread(n, (t0 + t1) / 2), n) for n in range(len(movement))), reverse=True)[:2]
+            if most[0] > 0.008 and most[0] > second[0] * CLEAR:  # nobody's mouth moves: the last one keeps the floor
+                who = most[1]
             if run and run[-1][2] == who:
                 run[-1] = (run[-1][0], t1, who)
             else:

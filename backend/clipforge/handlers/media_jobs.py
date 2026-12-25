@@ -33,7 +33,17 @@ from ..db.models import (
 )
 from ..ingestion import acquire as acq
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
-from ..media import analysis, ffmpeg_tools, machine, render, speech, subtitles, thumbnails, transcription
+from ..media import (
+    analysis,
+    ffmpeg_tools,
+    machine,
+    own_fonts,
+    render,
+    speech,
+    subtitles,
+    thumbnails,
+    transcription,
+)
 from ..services import app_settings
 from ..storage import asset_present, get_storage
 
@@ -589,6 +599,7 @@ def _render_job(ctx: JobContext) -> dict:
         clip_text, clip_mode = clip.transcript_text or clip.hook or "", (clip.editorial or {}).get("mode") or "standard"
         clips_cfg = app_settings.get_section(db, "clips")
         clips_cfg = app_settings.in_force(clips_cfg)  # 0.8.5: with everything on Auto the owner's saved choices rest
+        own_fonts.sync(db)  # 0.8.6: the owner's fonts, also on a worker that never saw them
         if clips_cfg.adapt_to_habits and not clips_cfg.full_auto:  # 0.7.71: the caption / editing style the owner keeps choosing
             from ..learning import habits
 
@@ -608,6 +619,8 @@ def _render_job(ctx: JobContext) -> dict:
         if template:
             clips_cfg = clips_cfg.model_copy(update=templates.settings_over(template[1]))
         overrides = {k: v for k, v in adjust.items() if k not in ("edit_style", "template") and k in type(clips_cfg).model_fields}
+        if overrides.get("word_zoom") == "off" and overrides.get("camera_moves") == "still":
+            overrides["punch_in_zoom"] = False  # 0.8.6: "clip 2 mein zoom band karo" means every zoom
         if overrides:
             clips_cfg = clips_cfg.model_copy(update=overrides)
         shorts_cfg = app_settings.get_section(db, "shorts")
@@ -756,9 +769,10 @@ def _render_job(ctx: JobContext) -> dict:
                   "effect": clips_cfg.caption_effect, "size": clips_cfg.caption_size, "case": clips_cfg.caption_case}
     caption_look = edit_styles.merge_look(style.look, owner_look)
     spec = style.spec
+    no_zooms = not clips_cfg.punch_in_zoom and clips_cfg.word_zoom == "off" and clips_cfg.camera_moves == "still"  # the owner's word stands over the style's
     if spec.motion is not None or spec.pacing is not None:
         visual_cfg = visual_cfg.model_copy(update={
-            **({"motion_effects": spec.motion != "off"} if spec.motion is not None else {}),
+            **({"motion_effects": spec.motion != "off" and not no_zooms} if spec.motion is not None else {}),
             **({"motion_intensity": spec.motion} if spec.motion not in (None, "off") else {}),
             **({"pacing": spec.pacing} if spec.pacing is not None else {})})
     # 0.7.50: plan the edit, review the plan, then edit by it (where the owner left the choice on Auto)
@@ -809,7 +823,7 @@ def _render_job(ctx: JobContext) -> dict:
             caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
             or project.request.get("caption_style") or style_caption or clips_cfg.caption_style,
             burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
-            punch_in=clips_cfg.punch_in_zoom if spec.punch_in is None else spec.punch_in, loudness_lufs=clips_cfg.loudness_lufs,
+            punch_in=clips_cfg.punch_in_zoom and spec.punch_in is not False, loudness_lufs=clips_cfg.loudness_lufs,
             music=options.get("music_path"), music_db=clips_cfg.music_volume_db,
             watermark=options.get("watermark_path"), watermark_position=brand.watermark_position,
             caption_accent=brand.accent_color, wav=asr_wav, min_piece_s=clips_cfg.min_piece_s, fps=fps,
@@ -825,6 +839,7 @@ def _render_job(ctx: JobContext) -> dict:
             render.set_title(plan, top)
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         plan.caption_face_aware = clips_cfg.caption_face_aware
+        plan.caption_place = clips_cfg.caption_place
         plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
         plan.text_card_audiogram = clips_cfg.text_card_audiogram
         plan.close_framing = clips_cfg.close_framing
@@ -872,6 +887,9 @@ def _render_job(ctx: JobContext) -> dict:
         if shorts_cfg.rehook:
             visual = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
             shorts_plan["record"]["retention_plan"] = apply_rehook(plan, words, shorts_cfg, visual=visual, seed=str(clip_id))
+        # 0.8.6: with split screens off nobody is put above anybody else; without "follow who talks" everyone stays in the picture
+        plan.group_rows = bool(visual_request.get("split", visual_cfg.split_screen != "off"))
+        plan.group_follow = visual_cfg.split_follow
         visual_plan = build_visual(plan, words, analyses, visual_cfg, timeline=timeline, mezzanine=paths["mezzanine"],
                                    has_video=paths["has_video"], library=broll_library, request=visual_request)
         shown = words

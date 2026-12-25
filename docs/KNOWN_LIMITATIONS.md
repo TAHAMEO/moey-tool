@@ -165,6 +165,13 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Assistant** (0.8.5): it hears its name only while CLIPFORGE is open in a tab, and noise can hide it. Calls were tested with
   computer voices played into the browser, not in a real room. Short words are sometimes misheard; it then asks again. Without
   an AI model it knows small talk and CLIPFORGE's own tasks, nothing more.
+- **0.8.6 commands by voice**: English is heard best, then Hindi. Urdu sentences spoken by the computer voice we test with were mostly
+  heard wrongly; how well a person's Urdu is heard was not tested. A misheard Hindi command is compared by its sound with what the
+  assistant can do; when that fails, say it another way or type it.
+- **0.8.6 people in rows**: the same person can show in two rows for a moment when two rows need them both. More than six people are shown
+  as before. In a walking video, where people come and go, faces can still leave the picture. A facecam without a clear edge can be missed;
+  the video is then shown whole.
+- **0.8.6 pictures**: made by rules, not by a model that understands the photo. WOFF2 fonts and font collections (TTC) can't be read.
 - **0.8.5 orders to the assistant**: clear orders are understood without a model; a sentence it cannot read goes to the connected
   model, and a small one (3 billion parameters) can misread long orders. On a PC without a graphics card an answer in open talk takes
   many seconds, longer while a video is being made; orders stay immediate. The assistant deletes nothing.
@@ -172,7 +179,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   work, channel and goals, and "remember …"; other things said in passing are not noticed. In a call a name can be written down
   the way it was heard. Reminders are mentioned when you talk to it, they do not ring.
 - **0.8.5 templates**: files of CapCut and other apps can't be opened. A template measured from a video gets its layout, caption
-  colours, pace and colours; the font is not recognised, and a caption box can be missed. Your own font files can't be added yet.
+  colours, pace and colours; the font is not recognised, and a caption box can be missed. Your own font files can be added since 0.8.6.
 - **0.8.4 WhatsApp and Telegram** were tested against recorded answers, not with a real phone. WhatsApp: 24 hours after your
   last message, 50 messages a day, videos up to 16 MB on the free connection.
 - **Not built: eye contact correction** (moving the eyes in a video so they look at the camera).

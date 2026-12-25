@@ -265,12 +265,15 @@ def sample_frames(video: Path, *, fps: float, width: int, start_s: float = 0.0, 
     proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     frame_bytes = width * height * 3
     index = 0
+    # 0.8.6: FFmpeg's fps filter gives the last picture of each step, not the first. The time given with it was the
+    # first one's: at one picture a second everything seen was dated almost half a second too early.
+    late = max(0.0, 0.5 / fps - 1 / (info.fps or 30.0))
     try:
         while True:
             buf = proc.stdout.read(frame_bytes)
             if len(buf) < frame_bytes:
                 break
-            yield start_s + index / fps, np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 3)
+            yield start_s + index / fps + late, np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 3)
             index += 1
     finally:
         proc.stdout.close()

@@ -107,7 +107,29 @@ def _phrases(words: list, shortest: float, longest: float) -> list[tuple[int, in
     return out
 
 
-_FILLER = re.compile(r"^(u+h+m*|u+m+|e+r+m*|a+h+|h+m+|mm+|oh|okay|ok|yeah|well)$", re.IGNORECASE)
+_FILLER = re.compile(r"^(u+h+m*|u+m+|e+r+m*|a+h+|h+m+|mm+|oh|okay|ok|yeah|well|gosh|whoa+|woah+|wow+|wo+|ha(ha)*|hey|yep|yes|no|nah|nope|damn|dude|god|"
+                     r"arre+|are+y|achha|accha|haan|nahi|yaar|matlab|अरे|अच्छा|हाँ|हां|नहीं|यार|मतलब|واہ|اچھا|ہاں|نہیں|یار)$", re.IGNORECASE)
+#: 0.8.6: the hour of a day is no number to put on a card ("at 2 a.m." became a card with "2" and "m")
+_HOUR = re.compile(r"^(a|p|a\.?m|p\.?m|am|pm|o'?clock|baje|बजे|بجے)$", re.IGNORECASE)
+#: these cover the whole picture only when the picture shows nothing itself: they say no more than the captions do
+_THIN = {"icon", "question", "quote"}
+
+
+def _says_something(scene) -> bool:
+    """0.8.6: a card has to be readable on its own: "gosh", "m" and "Whoa" were not."""
+    if scene.kind in ("compare", "ring", "year", "place"):
+        return True
+    said = [_core(x) for x in str(scene.text).split()]
+    said = [x for x in said if len(x) >= 3 and not _FILLER.match(x) and x not in _SMALL]
+    if scene.kind == "list":
+        items = [str(x) for x, _at in scene.data.get("items", [])]
+        real = [x for x in items if any(len(_core(y)) >= 3 and not _FILLER.match(_core(y)) and _core(y) not in _SMALL for y in x.split())]
+        return len(real) >= 3 and len(real) == len(items) and len({x.lower() for x in real}) == len(real)
+    if scene.kind == "versus":
+        return all(len(_core(str(scene.data.get(k, "")))) >= 2 and not _FILLER.match(_core(str(scene.data.get(k, "")))) for k in ("a", "b"))
+    if scene.kind == "number":
+        return bool(said) or bool(scene.data.get("unit") or scene.data.get("before"))
+    return bool(said) if scene.kind == "chart" else len(said) >= 2 or (len(said) == 1 and len(said[0]) >= 5)
 
 
 def _one_sentence(words: list) -> list:
@@ -215,6 +237,8 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
     for i, w in enumerate(words):
         bare = w.text.strip().strip(".,!?;:\"'")
         value = re.sub(r"[^\d.]", "", bare).strip(".")
+        if any(_HOUR.match(x.text.strip(" .,!?").replace(" ", "")) for x in words[i + 1:i + 2]):
+            continue
         if _NUMBER.match(bare) and value and value.count(".") <= 1:
             n = float(value)
             unit = next((_core(x.text) for x in words[i + 1:i + 3] if _UNIT.match(_core(x.text))), "")
@@ -314,7 +338,7 @@ def plan(words: list, total_s: float, *, mode: str = "mix", busy: list[tuple[flo
         s.start = round(s.start, 3)
         if len(chosen) >= most or worth < needed:
             break
-        if (calm and s.kind not in CALM) or (s.kind == "icon" and icons_left <= 0) or (s.kind == "quote" and len(s.text.split()) < 2):
+        if not _says_something(s) or (calm and s.kind not in CALM) or (s.kind == "icon" and icons_left <= 0) or (s.kind == "quote" and len(s.text.split()) < 2):
             continue
         if s.start < 2.5 or s.end > total_s - 1.0 or not _clear(s.start, s.end, busy or []):
             continue
@@ -327,8 +351,11 @@ def plan(words: list, total_s: float, *, mode: str = "mix", busy: list[tuple[flo
     if layout in ("share", "auto") and room is not None:
         fits = [room(s.start, s.end) for s in chosen]
         for k, (s, share) in enumerate(zip(chosen, fits, strict=True)):
-            if share and (layout == "share" or k % 3 != 2):  # auto: two beside the speaker, then one over everything
+            if share and (layout == "share" or k % 3 != 2 or s.kind in _THIN):  # auto: two beside the speaker, then one over everything
                 s.share = share
+        if not busy_mode:
+            # 0.8.6: without room beside the speaker, only a fact may take their place on the screen
+            chosen = [s for s in chosen if s.share or s.kind not in _THIN]
     return chosen
 
 

@@ -8,6 +8,7 @@ import { useToast } from "@/components/toast";
 import { Button } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { Card, Message } from "@/lib/types";
+import { PictureGrid } from "@/components/pictures/PictureGrid";
 import { JobCard } from "./JobCard";
 
 function RichText({ text }: { text: string }) {
@@ -166,6 +167,7 @@ export function MessageView({ message }: { message: Message }) {
           if (card.type === "job") return <JobCard key={card.job_id} jobId={card.job_id} projectId={card.project_id} />;
           if (card.type === "settings_suggestion") return <SettingsSuggestion key={i} card={card} />;
           if (card.type === "settings_changed") return <SettingsChanged key={i} card={card} />;
+          if (card.type === "pictures") return <PictureGrid key={i} items={card.items} className="mt-3" />;
           if (card.type === "memory_matches") return <MemoryMatches key={i} card={card} />;
           if (card.type === "link") return (
             <Link key={i} href={card.href} className="mt-3 inline-flex text-[13px] font-medium text-primary hover:underline">{card.label} →</Link>

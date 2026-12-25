@@ -82,6 +82,8 @@ class CropSegment:
     subject_bottom: float = 0.0
     #: CLIPFORGE 0.7.15: the face's horizontal centre in the window (share of its width; 0 = unknown).
     subject_cx: float = 0.0
+    #: CLIPFORGE 0.8.6: several windows of the source on screen at once, one above the other (visual/groups.py).
+    tiles: list[Tile] = field(default_factory=list)
 
     @property
     def duration_s(self) -> float:
@@ -100,6 +102,17 @@ class CropSegment:
 
 
 @dataclass
+class Tile:
+    """CLIPFORGE 0.8.6: one window of the source and the rectangle of the output it fills."""
+
+    segment: CropSegment
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+@dataclass
 class CropPath:
     """The full crop plan for one clip."""
 
@@ -108,6 +121,10 @@ class CropPath:
     segments: list[CropSegment] = field(default_factory=list)
     #: CLIPFORGE 0.7.60: a facecam laid over another video (a reaction): keep the frame whole
     picture_in_picture: bool = False
+    #: CLIPFORGE 0.8.6: where the camera cuts, clip time (the segments may be cut further).
+    shots: list[tuple[float, float]] = field(default_factory=list)
+    #: CLIPFORGE 0.8.6: every face seen while framing: (clip time, middle, width), source pixels. Not kept in the file.
+    faces: list[tuple[float, float, float]] = field(default_factory=list, repr=False)
 
     @property
     def duration_s(self) -> float:
@@ -118,33 +135,33 @@ class CropPath:
             "source_width": self.source_width,
             "source_height": self.source_height,
             "segments": [{**asdict(s), "strategy": s.strategy.value} for s in self.segments],
+            "shots": [list(s) for s in self.shots],
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CropPath:
-        segments = []
-        for raw in data.get("segments", []):
-            keyframes = [CropKeyframe(**k) for k in raw.get("keyframes", [])]
-            segments.append(
-                CropSegment(
-                    start_s=raw["start_s"],
-                    end_s=raw["end_s"],
-                    width=raw["width"],
-                    height=raw["height"],
-                    keyframes=keyframes,
-                    strategy=Strategy(raw.get("strategy", "general")),
-                    zoom=raw.get("zoom", 0.0),
-                    fit=raw.get("fit", False),
-                    subject_width=raw.get("subject_width", 0.0),
-                    subject_top=raw.get("subject_top", 0.0),
-                    subject_bottom=raw.get("subject_bottom", 0.0),
-                    subject_cx=raw.get("subject_cx", 0.0),
-                )
+        def segment(raw: dict[str, Any]) -> CropSegment:
+            return CropSegment(
+                start_s=raw["start_s"],
+                end_s=raw["end_s"],
+                width=raw["width"],
+                height=raw["height"],
+                keyframes=[CropKeyframe(**k) for k in raw.get("keyframes", [])],
+                strategy=Strategy(raw.get("strategy", "general")),
+                zoom=raw.get("zoom", 0.0),
+                fit=raw.get("fit", False),
+                subject_width=raw.get("subject_width", 0.0),
+                subject_top=raw.get("subject_top", 0.0),
+                subject_bottom=raw.get("subject_bottom", 0.0),
+                subject_cx=raw.get("subject_cx", 0.0),
+                tiles=[Tile(segment(t["segment"]), t["x"], t["y"], t["w"], t["h"]) for t in raw.get("tiles") or []],
             )
+
         return cls(
             source_width=data["source_width"],
             source_height=data["source_height"],
-            segments=segments,
+            segments=[segment(raw) for raw in data.get("segments", [])],
+            shots=[(a, b) for a, b in data.get("shots") or []],
         )
 
     def save(self, path: Path) -> Path:

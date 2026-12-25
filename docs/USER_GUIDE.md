@@ -284,6 +284,31 @@ message box in Brain Chat; for one clip, under *Adjust*. The copy button makes y
 saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
 "Gameplay stack" needs a second video: add one to the media library with the tag `gameplay`.
 
+## Your own files: which file to give (0.8.6)
+
+*Settings → Videos and media → Media library*, or *Add your own …* next to the choice it belongs to. Only give files you may use.
+
+| You want to add | Give this file | Good to know |
+|---|---|---|
+| **A font** for captions and pictures | `.ttf`, `.otf` or `.woff`, or the `.zip` a font site gives (up to 40 MB) | From a ZIP the heavy weights are taken, up to 6 families. It must have English, Hindi or Urdu letters; the app says which it found. `.woff2` can't be read: take the TTF. You can also drop the file into Brain Chat |
+| **A meme** | `.png`, `.jpg`, `.webp`, `.gif`, `.mp4`, `.mov`, `.webm` | Write tags: it pops in when one of these words is said. A PNG with a see-through background looks best |
+| **A background** behind the person | `.png`, `.jpg`, `.webp`, `.mp4`, `.mov`, `.webm` | Upright, 1080 × 1920 |
+| **Music** | `.mp3`, `.m4a`, `.wav`, `.aac`, `.flac`, `.ogg` | |
+| **A sound effect** | `.mp3`, `.m4a`, `.wav`, `.ogg` | Under *Animations and sound* you say where it plays |
+| **B-roll** (cut-in clips) or **gameplay** | `.mp4`, `.mov`, `.webm`, `.mkv` | Tags are the words it is shown at; `gameplay` for the "Gameplay stack" template |
+| **Your logo** | `.png` | With a see-through background |
+| **Colours** | `.cube` (a 3D LUT from Resolve, Premiere, …) | |
+| **A template** or an editing style | `.cftemplate`, or a finished Short to copy the layout, colours and pace from | *Templates → Add* |
+| **A photo** to put words on | `.jpg`, `.png`, `.webp` (up to 50 megapixels) | *Pictures*, or Brain Chat |
+
+## Pictures (0.8.6)
+
+*Pictures* puts words on a photo, for example one from [pexels.com](https://www.pexels.com). Choose the photo, write the words, and
+four different looks come back: Poster, Magazine, Clean, Film title, Behind the person, Labels, Card, Quote. The words go where the photo is calm, never on
+a face; the colour comes from the photo; white or dark letters follow what is behind them. Shape: as the photo is, Story, Instagram post, square or YouTube
+thumbnail. English, Hindi and Urdu, and your own fonts. In Brain Chat: attach the photo and write the words, then
+"peela rang", "poster style", "aur dikhao".
+
 ## Another voice and dubbing (0.8.4)
 
 *My Videos* → a clip → **Voice & dubbing**:
@@ -316,12 +341,26 @@ Use only memes and backgrounds you may use: famous meme pictures and film clips 
 A small character lives on every page. Drag it anywhere; it stays where you put it.
 
 - **Talk to it**: click it and type or press the microphone, in English, Hindi, Urdu or Hinglish. It answers in your
-  language (or always in English or Hindi, as you set it), aloud if you like. With *Listen for its name* on, say its name and then what you want; after its answer you can go on
+  language (or always in English or Hindi, as you set it), aloud if you like. With *Come when I say “Chiku”* on, say its name and then what you want; after its answer you can go on
   without the name.
 - **Call it (0.8.5)**: say its name, or press the phone button. Then just talk: it listens, answers, and listens again. You can
   cut in while it talks. "Band karo", "bye", "khuda hafiz" or "hang up" ends the call. Typing and voice messages work as before.
 - **Small talk** (how are you, jokes, stories, riddles, the time, sums) works without anything connected. To talk about
   anything at all it needs an AI model: *Connections → Local AI on this PC* is free.
+- **On, quiet, off, by word (0.8.6)**, typed or said, in English, Hindi, Urdu or Hinglish. The same switches are in *Settings → Assistant and phone*:
+
+  | Say | What happens |
+  |---|---|
+  | its name ("Chiku …") | the talk starts (*Come when I say “Chiku”* has to be on) |
+  | "stop", "ruk jao", "bas karo", "bye" | the talk ends; it waits for its name again |
+  | "chup raho", "be quiet" | it only writes, and still does what you ask |
+  | "bolkar jawab do", "speak" | it speaks again |
+  | "so jao", "band ho jao", "switch off", "mic band karo" | **off**: no microphone, no voice, no messages, until you click it |
+  | "mic on karo", "listen for your name" | it listens for its name again |
+
+  Your own word for switching it off can be written in the settings ("khatam tata").
+- **Where we left off (0.8.6)**: when you come back it says what you were doing last and what is still open. Ask any time: "hum kahan the?",
+  "pichli baar kya kar rahe the?", "kya kaam baaki hai?".
 - **It remembers (0.8.5)**: tell it "mera birthday 5 march ko hai", "mujhe cricket pasand hai", "kal mera exam hai", "meri behen ka
   naam Sara hai" or "my channel is about travel", written or said, in any chat. It asks on ("who is your favourite player?"),
   and after the exam it asks how it went. "Yaad rakhna kal doodh lana hai" comes back the next day when you greet or call it (it is
@@ -340,6 +379,8 @@ A small character lives on every page. Drag it anywhere; it stays where you put 
   | "clip 1 ka look badlo", "undo clip 1" | another look, or the one before |
   | "isi video se 2 aur shorts banao" | more clips from the same video |
   | "video cancel karo", "sab roko", "phir se shuru" | stops, pauses or goes on |
+  | "captions neeche karo", "captions bade karo", "zoom band karo" | (0.8.6) any switch of *Video editing* by its everyday name |
+  | "poster style, story ke liye" (with a photo) | (0.8.6) words on a picture, see *Pictures* |
   | "settings kholo", "panda ban jao", "wapas karo" | opens a page, changes the character, takes back its last change of a setting |
   | "ollama connect karo" | connects the free AI on this PC |
 
@@ -349,6 +390,12 @@ A small character lives on every page. Drag it anywhere; it stays where you put 
   when a Short is ready.
 - **Its name, look and voice** are in *Settings → Assistant and phone*. Listening happens on your PC; no sound is sent out.
 - Your browser asks for the microphone the first time. The name is only heard while CLIPFORGE is open in a browser tab.
+
+### When it hears you wrong (0.8.6)
+
+A spoken Hindi word is often written down a little differently ("चोप हो जाओ" for "चुप हो जाओ"). A sentence that means nothing as it was
+written is compared by its sound with everything the assistant can do. Say it again in other words when that is not enough; the
+microphone in a quiet room, close to your mouth, helps most. Urdu is heard less well than Hindi and English.
 
 ### A scene, asked for in words
 

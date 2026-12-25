@@ -41,6 +41,12 @@ Instagram accounts, then learns from the results.
 - **A small character that talks with you.** It sits anywhere on the screen, has the name you give it, comes when called and
   talks back and forth like on a phone call, in English, Hindi and Hinglish, and says what is done and what is running. It can
   also write to your phone over WhatsApp or Telegram.
+- **Everybody in the picture (0.8.6).** Four, five or six people at a table show in rows, all of them; a gamer's or a reactor's face
+  goes on top and the game or the film under it; captions sit on the line between, off the faces.
+- **Your own fonts, and pictures with words (0.8.6).** Give a TTF, an OTF or a font site's ZIP. Put words on a photo in eight looks, for a
+  Story, a post or a thumbnail.
+- **An assistant you can switch by word (0.8.6).** "Chup raho", "bolkar jawab do", "so jao": quiet, aloud, off. It reaches every
+  setting by its everyday name and tells you where you left off.
 - **64 templates that are whole edits (0.8.5)**, with sixteen formats that do well now; make your own from a sentence, a finished
   Short or a file.
 - **An assistant that remembers (0.8.5).** Call it by the name you gave it and talk back and forth. It keeps what you tell it about

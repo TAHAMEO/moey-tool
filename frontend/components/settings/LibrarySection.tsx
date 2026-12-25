@@ -19,12 +19,14 @@ const KINDS = [
   { value: "meme", label: "Meme (picture, GIF, short video)", accept: ".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm" },
   { value: "background", label: "Background (picture or video)", accept: ".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm" },
   { value: "logo", label: "Logo / watermark (PNG)", accept: ".png" },
+  { value: "font", label: "Caption font (TTF, OTF, WOFF or ZIP)", accept: ".ttf,.otf,.woff,.zip" },
   { value: "master", label: "Original master of one of my videos", accept: ".mp4,.mov,.mkv,.webm,.m4v" },
 ];
 
 const KIND_NOTES: Record<string, string> = {
   master: "Name the file after the video's YouTube title. CLIPFORGE matches it by name, checks the length matches, then cuts clips from this full-quality original.",
   meme: "It pops in when one of its tags is said. Write the words in Tags, for example: money, paisa, no way.",
+  font: "The TTF or OTF file of the weight you want, Bold or Black reads best; or the ZIP Google Fonts gives you. It appears first in the font list. English, Hindi and Urdu fonts work.",
   background: "A picture or a video that loops. Wide ones (16:9, 1920 × 1080 or larger) look best.",
 };
 
@@ -74,7 +76,7 @@ export function AddToLibrary({ open, onClose, onAdded, only }: { open: boolean; 
         </Field>
         <Field label="Title" hint="optional"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
         <Field label="Licence note" hint="where it's from / licence"><Input value={form.license_note} placeholder="e.g. Purchased from … licence #…" onChange={(e) => setForm({ ...form, license_note: e.target.value })} /></Field>
-        <Field label="Tags" hint="comma separated"><Input value={form.tags} placeholder={form.kind === "meme" ? "money, paisa, no way" : "calm, upbeat"} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
+        <Field label="Tags" hint="comma separated"><Input value={form.tags} placeholder={form.kind === "meme" ? "money, paisa, no way" : form.kind === "font" ? "brand" : "calm, upbeat"} onChange={(e) => setForm({ ...form, tags: e.target.value })} /></Field>
         <label className="flex items-start gap-2.5 text-[13px]">
           <input type="checkbox" className="mt-0.5 size-4 accent-[var(--primary)]" checked={form.rights} onChange={(e) => setForm({ ...form, rights: e.target.checked })} />
           <span>I own this file or hold a licence that allows using it in videos I publish.</span>
@@ -107,7 +109,7 @@ export function LibrarySection() {
 
   return (
     <SettingsSection id="library" title="Media library"
-      description="Music, sound effects, B-roll, memes, backgrounds and logos you own or licensed. CLIPFORGE never adds stock or third-party media on its own.">
+      description="Music, sound effects, B-roll, memes, backgrounds, fonts and logos you own or licensed. CLIPFORGE never adds stock or third-party media on its own.">
       <Row className="flex justify-end">
         {can("editor") && <Button size="sm" variant="secondary" icon={<Upload className="size-3.5" />} onClick={() => setOpen(true)}>Add file</Button>}
       </Row>

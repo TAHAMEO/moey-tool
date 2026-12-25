@@ -9,6 +9,7 @@ import { useToast } from "@/components/toast";
 import { Button, ErrorState, Field, Input, Select, Skeleton, Toggle } from "@/components/ui";
 import { useResource } from "@/lib/hooks";
 import type { ClipSettings, EditStyle, StyleCatalog } from "@/lib/types";
+import { AddToLibrary } from "./LibrarySection";
 import { OwnSounds } from "./OwnSounds";
 import { Advanced, Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
@@ -211,7 +212,8 @@ function ColourField({ label, value, fallback, onChange, disabled }: {
 export function CaptionsSection({ settings, save, editable }: SectionProps) {
   const c = settings.clips;
   const set = (patch: Partial<ClipSettings>) => save("clips", patch);
-  const { data: catalog } = useResource<StyleCatalog>("/settings/styles");
+  const { data: catalog, reload: reloadCatalog } = useResource<StyleCatalog>("/settings/styles");
+  const [adding, setAdding] = useState(false);
   const style = catalog?.styles.find((s) => s.key === c.edit_style) ?? catalog?.styles[0];
   const look = {
     font: c.caption_font || style?.font, text: c.caption_text_color || style?.text_color,
@@ -237,9 +239,14 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
             <Field label="Font">
               <Select value={c.caption_font ?? ""} onChange={(v) => set({ caption_font: v })} options={[
                 { value: "", label: "Style's font" },
-                ...(catalog?.fonts ?? []).map((f) => ({ value: f.key, label: `${f.family} — ${f.description}` }))]} />
+                ...(catalog?.fonts ?? []).map((f) => ({ value: f.key, label: `${f.family.replace(/ Own$/, "")} — ${f.description}` }))]} />
             </Field>
-            <span />
+            {editable && (
+              <div className="flex items-end">
+                <Button variant="secondary" icon={<Upload className="size-4" />} onClick={() => setAdding(true)}>Add your own font</Button>
+                <AddToLibrary open={adding} onClose={() => setAdding(false)} onAdded={reloadCatalog} only="font" />
+              </div>
+            )}
           </div>
           <Field label="Effect" group>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Effect">
@@ -270,6 +277,10 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
             <Field label="Letters" group>
               <Chips value={[pick(c.caption_case)]} disabled={!editable} onChange={(v) => v.length && set({ caption_case: v[v.length - 1] as ClipSettings["caption_case"] })}
                 options={[{ value: "style", label: "Style" }, { value: "upper", label: "CAPITALS" }, { value: "sentence", label: "Sentence case" }]} />
+            </Field>
+            <Field label="Place" hint="a face is always kept clear" group>
+              <Chips value={[pick(c.caption_place)]} disabled={!editable} onChange={(v) => v.length && set({ caption_place: v[v.length - 1] as ClipSettings["caption_place"] })}
+                options={[{ value: "style", label: "Style" }, { value: "low", label: "Low" }, { value: "middle", label: "Middle" }, { value: "high", label: "High" }]} />
             </Field>
           </div>
         </div>

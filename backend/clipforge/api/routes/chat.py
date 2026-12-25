@@ -18,12 +18,16 @@ from ...config import get_settings
 from ...db.base import get_db
 from ...db.models import Conversation, MediaAsset, Message
 from ...security.audit import audit
+from ...services.pictures import readable
 from ...storage import get_storage, looks_like_media, sha256_file
 from ..deps import Principal, client_ip, editor, viewer
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 ALLOWED_UPLOAD_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg"}
+#: 0.8.6: photos to write on, and your own caption fonts
+ALLOWED_PICTURES, ALLOWED_FONTS = {".png", ".jpg", ".jpeg", ".webp"}, {".ttf", ".otf", ".woff", ".zip"}
+ALLOWED_UPLOAD_EXT |= ALLOWED_PICTURES | ALLOWED_FONTS
 
 
 class NewConversation(BaseModel):
@@ -167,7 +171,7 @@ def complete_upload(body: CompleteUpload, request: Request, db: Session = Depend
 def _check_ext(name: str) -> str:
     ext = Path(name).suffix.lower()
     if ext not in ALLOWED_UPLOAD_EXT:
-        raise HTTPException(400, {"code": "type", "message": "Upload a video or audio file (mp4, mov, webm, mkv, mp3, wav, m4a…)."})
+        raise HTTPException(400, {"code": "type", "message": "Upload a video, an audio file, a picture or a font (mp4, mov, mkv, mp3, wav, jpg, png, ttf, otf…)."})
     return ext
 
 
@@ -175,7 +179,11 @@ def _store_upload(db: Session, request: Request, principal: Principal, path: Pat
     """Check a received file, keep it once (by content) and record it as an upload."""
     ext = _check_ext(name)
     size = path.stat().st_size
-    if size == 0 or not looks_like_media(path):
+    if ext in ALLOWED_PICTURES:
+        if not readable(path):
+            raise HTTPException(400, {"code": "not_media", "message": "That picture can't be read. Save it as PNG or JPG and add it again."})
+        mime = {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
+    elif size == 0 or ext not in ALLOWED_FONTS and not looks_like_media(path):  # a font is looked at when it is added (media/own_fonts.py)
         raise HTTPException(400, {"code": "not_media", "message": "That file doesn't look like a video or audio file."})
     sha = sha256_file(path)
     existing = db.execute(select(MediaAsset).where(MediaAsset.sha256 == sha, MediaAsset.kind == "upload")).scalars().first()

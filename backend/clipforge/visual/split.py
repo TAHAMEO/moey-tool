@@ -51,9 +51,11 @@ def _box(cx: float, cy: float, area: float, src_w: int, src_h: int, side: tuple[
 
 
 def sample_faces(video: Path, keep: list[tuple[float, float]], *, fps: float = 1.0, width: int = 960,
-                 min_confidence: float = 0.6, max_samples: int = 90) -> list[dict]:
+                 min_confidence: float = 0.6, max_samples: int = 90, check: bool = False) -> list[dict]:
     """Face samples {t, faces: [{cx, cy, area}]} (source time, fractions of the frame) for the
-    kept intervals, from overlapping square tiles of half the frame height."""
+    kept intervals, from overlapping square tiles of half the frame height. ``check`` (0.8.6): each face is looked at
+    once more from close up, and gets ``sure`` when eyes, nose and mouth are found in it (a dish on a poster and a tap
+    over a sink had passed for faces)."""
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions
     from mediapipe.tasks.python.vision import FaceDetector, FaceDetectorOptions
@@ -63,6 +65,7 @@ def sample_faces(video: Path, keep: list[tuple[float, float]], *, fps: float = 1
     detector = FaceDetector.create_from_options(FaceDetectorOptions(
         base_options=BaseOptions(model_asset_path=str(models.ensure("face_detector"))),
         min_detection_confidence=min_confidence))
+    second = _second_look() if check else None
     total = sum(b - a for a, b in keep) or 1.0
     rate = min(fps, max_samples / total)
     samples: list[dict] = []
@@ -83,10 +86,44 @@ def sample_faces(video: Path, keep: list[tuple[float, float]], *, fps: float = 1
                                 continue
                             found.append({"cx": round(cx, 4), "cy": round(cy, 4),
                                           "area": round(box.width * box.height / (w * h), 5)})
+                            if second is not None:
+                                found[-1]["sure"] = _is_face(second, frame, cx * w, cy * h, max(box.width, box.height))
                 samples.append({"t": round(float(t), 2), "faces": found})
     finally:
         detector.close()
+        if second is not None:
+            second.close()
     return samples
+
+
+def _second_look():
+    from mediapipe.tasks.python import BaseOptions
+    from mediapipe.tasks.python.vision import FaceLandmarker, FaceLandmarkerOptions
+
+    from ..media import models
+
+    return FaceLandmarker.create_from_options(FaceLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=str(models.ensure("face_landmarker"))), num_faces=1,
+        min_face_detection_confidence=0.5, min_face_presence_confidence=0.5))
+
+
+def _is_face(landmarker, frame, cx: float, cy: float, side: float) -> bool:
+    """A face mesh fits where a face was found, about as large as it."""
+    import cv2
+    import mediapipe as mp
+
+    h, w = frame.shape[:2]
+    r = 1.1 * side
+    x0, y0, x1, y1 = int(max(0, cx - r)), int(max(0, cy - r)), int(min(w, cx + r)), int(min(h, cy + r))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return False
+    k = 256 / (y1 - y0)
+    crop = cv2.resize(frame[y0:y1, x0:x1], (max(8, round((x1 - x0) * k)), 256), interpolation=cv2.INTER_CUBIC)
+    marks = landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(crop))).face_landmarks
+    if not marks:
+        return False
+    xs = [m.x * (x1 - x0) for m in marks[0]]
+    return 0.45 < (max(xs) - min(xs)) / side < 1.9 and abs(x0 + sum(xs) / len(xs) - cx) < 0.6 * side
 
 
 def detect(visual: list[dict], keep: list[tuple[float, float]], src_w: int, src_h: int, *,
@@ -130,9 +167,30 @@ def detect(visual: list[dict], keep: list[tuple[float, float]], src_w: int, src_
     middle = (left["cx"] + right["cx"]) / 2
     layout = SplitLayout(top=_box(left["cx"], left["cy"], left["area"], src_w, src_h, (0.0, middle)),
                          bottom=_box(right["cx"], right["cy"], right["area"], src_w, src_h, (middle, 1.0)),
+                         heads=[(round(f["cx"] * src_w, 1), round(f["cy"] * src_h, 1), round((f["area"] * src_w * src_h) ** 0.5, 1)) for f in (left, right)],
                          coverage=round(coverage, 3),
                          reason=f"two people on screen in {coverage:.0%} of the clip, {separation:.0%} of the width apart")
     return layout, layout.reason
+
+
+def held(layout: SplitLayout, visual: list[dict], keep: list[tuple[float, float]], src_w: int, src_h: int) -> float:
+    """0.8.6: the share of all the faces of the clip that the two boxes really show. Two people who sit still are nearly always in
+    them; when the picture cuts to a close-up or to other people in between, the same two boxes cut through a face there."""
+    shown = total = 0
+    for v in visual:
+        if not any(a <= v.get("t", -1) <= b for a, b in keep):
+            continue
+        faces = v.get("faces") or []
+        largest = max((f.get("area", 0) for f in faces), default=0)
+        for f in faces:
+            side = (f.get("area", 0) * src_w * src_h) ** 0.5
+            if side < 0.018 * src_w or f["area"] < 0.18 * largest:
+                continue
+            total += 1
+            x, y = f["cx"] * src_w, f["cy"] * src_h
+            shown += any(b.x <= x - 0.4 * side and x + 0.4 * side <= b.x + b.w and b.y <= y - 0.4 * side and y + 0.4 * side <= b.y + b.h
+                         for b in (layout.top, layout.bottom))
+    return shown / total if total else 1.0
 
 
 def picture_in_picture(visual: list[dict], keep: list[tuple[float, float]], *, min_share: float = 0.5) -> bool:

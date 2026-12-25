@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from ..vendor.autoclip.captions import FONT_DIR
+from ..vendor.autoclip.captions import font_path
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 ACCENTS = ("#FFE500", "#FF3B7F", "#22D3EE", "#3CF07A", "#FF7A1A", "#A78BFA")
@@ -29,7 +29,7 @@ def _rgb(colour: str) -> tuple[int, int, int]:
 
 @functools.lru_cache(maxsize=64)
 def font(file: str, size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(FONT_DIR / file), max(6, size))
+    return ImageFont.truetype(str(font_path(file)), max(6, size))
 
 
 # ------------------------------------------------------------------ motion curves (0 -> 1)

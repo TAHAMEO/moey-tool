@@ -44,7 +44,7 @@ def editing_styles(db: Session = Depends(get_db, scope="function"), _: Principal
         "styles": [{"key": key, "builtin": not key.startswith("custom:"), **spec.model_dump(exclude_none=True)}
                    for key, spec in styles.all_styles(clips.custom_styles).items()],
         "fonts": [{"key": key, "family": family, "file": file, "description": note}
-                  for key, (family, file, note) in vcaptions.FONTS.items()],
+                  for key, (family, file, note) in sorted(vcaptions.load_own_fonts().items(), key=lambda f: not f[0].startswith(vcaptions.OWN))],
         "effects": [{"key": key, "label": label} for key, label in vcaptions.FONT_EFFECTS.items()],
         "animations": [{"key": key, "label": label} for key, label in STYLE_NAMES.items()],
         "template": styles.StyleSpec(name="My style", description="What this style is for",
@@ -124,15 +124,15 @@ def template_from_file(body: FromUpload, principal: Principal = Depends(admin)) 
 
 @router.get("/settings/styles/fonts/{file}")
 def style_font(file: str, _: Principal = Depends(viewer)):
-    """A bundled caption font (for the style previews in Settings)."""
+    """A caption font, bundled or the owner's own (for the style previews in Settings)."""
     from fastapi.responses import FileResponse
 
     from ...vendor.autoclip import captions as vcaptions
 
-    files = {f for _, f, _ in vcaptions.FONTS.values()}
+    files = {f for _, f, _ in vcaptions.load_own_fonts().values()}
     if file not in files:
         raise HTTPException(404, {"code": "not_found", "message": "No such font."})
-    return FileResponse(vcaptions.FONT_DIR / file, media_type="font/ttf",
+    return FileResponse(vcaptions.font_path(file), media_type="font/ttf",
                         headers={"Cache-Control": "public, max-age=604800"})
 
 

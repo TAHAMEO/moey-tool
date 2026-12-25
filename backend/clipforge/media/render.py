@@ -81,6 +81,8 @@ class EditPlan:
     caption_accent: str | None = None
     #: 0.7.15: move a caption line off the speaker's face (clips.caption_face_aware).
     caption_face_aware: bool = True
+    #: 0.8.6: "style", or the owner's own place: low, middle, high (clips.caption_place)
+    caption_place: str = "style"
     #: 0.7.15: frame above subtitles already burned into the source (clips.hide_source_subtitles).
     hide_source_subtitles: bool = True
     #: 0.7.15: bring a small, far-away speaker closer (clips.close_framing).
@@ -165,6 +167,11 @@ class EditPlan:
     #: windows ([start, end] on the output timeline).
     overlays: list[dict] = field(default_factory=list)
     zoom_windows: list[list[float]] = field(default_factory=list)
+    #: 0.8.6: each shot framed for the people in it (visual/groups.py), and whether the one who talks may fill the frame
+    group_framing: bool = True
+    group_follow: bool = True
+    #: … and may put several people, or a person and the picture beside them, above each other (Split screen in Settings)
+    group_rows: bool = True
     #: Kinetic captions: power-word scores for this clip (word -> 0-1), see shorts.captions.
     caption_power: dict[str, float] = field(default_factory=dict)
     #: Stage 3 visual plan (visual.contracts): eased motion effects, a split-screen layout and
@@ -513,6 +520,8 @@ def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word
 CAPTION_SAFE_BOTTOM = 0.20
 #: (0.8.3: down to here when the face leaves no other place)
 CAPTION_LOWEST = 0.18
+#: 0.8.6: the owner's own places for the captions (distance from the bottom).
+CAPTION_PLACES = {"low": CAPTION_SAFE_BOTTOM, "middle": 0.46, "high": 0.74}
 #: … and of the top (the platforms' search and camera icons).
 CAPTION_SAFE_TOP = 0.12
 
@@ -579,6 +588,12 @@ def obstacle_spans(plan: EditPlan, path: CropPath,
 
             if seg.subject_bottom > seg.subject_top:
                 spans.append((out_t + pa - ra, out_t + pb - ra, *to_out(seg.subject_top, seg.subject_bottom)))
+            if seg.tiles:  # 0.8.6: people in rows: a band for each row, nothing else is known about the picture
+                tall = sum(t.h for t in seg.tiles)
+                for t in seg.tiles:
+                    if t.segment.subject_bottom > t.segment.subject_top:
+                        spans.append((out_t + pa - ra, out_t + pb - ra, (t.y + t.segment.subject_top * t.h) / tall, (t.y + t.segment.subject_bottom * t.h) / tall))
+                continue
             if text_regions:
                 kx = sum(k.x for k in seg.keyframes) / len(seg.keyframes) if seg.keyframes else 0.0
                 ky = sum(k.y for k in seg.keyframes) / len(seg.keyframes) if seg.keyframes else 0.0
@@ -591,6 +606,9 @@ def obstacle_spans(plan: EditPlan, path: CropPath,
                     spans.append((out_t + pa - ra, out_t + pb - ra, *to_out(max(0.0, wt), min(1.0, wb))))
         out_t += b - a
     return spans
+
+
+WHOLE_NOTE = "reaction layout (a facecam over a video): the frame is kept whole as one picture"
 
 
 def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcript=None) -> CropPath:
@@ -637,6 +655,10 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
         log.warning("Reframing failed (%s); using centre crop", exc)
         plan.notes.append("face-aware reframing unavailable; centre crop used")
         path = centre_crop(info.width, info.height, duration, aspect_w=aw, aspect_h=ah)
+    if plan.aspect == "9:16" and src_ratio > 1.2 and _camera_on_top(mezzanine, plan, path, (out_w, out_h)):
+        plan.picture_in_picture = False  # the visual plan had already chosen the whole picture
+        plan.notes[:] = [n for n in plan.notes if n != WHOLE_NOTE and "kept as one picture" not in n]
+        return path
     if plan.aspect == "9:16" and not plan.picture_in_picture and src_ratio > 1.2:
         found = getattr(path, "picture_in_picture", False)
         if not found:
@@ -646,9 +668,19 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
                 found = vsplit.inset_box(mezzanine, plan.clip_start, plan.clip_end) is not None
             except Exception as exc:  # noqa: BLE001 - layout polish must never block a render
                 log.debug("Inset check skipped: %s", exc)
+        if found and _somebody_large(path):
+            found = False  # 0.8.6: a person in front of the camera with a picture beside them is no facecam
         if found:
             plan.picture_in_picture = True
-            plan.notes.append("reaction layout (a facecam over a video): the frame is kept whole as one picture")
+            plan.notes.append(WHOLE_NOTE)
+    if plan.group_framing and plan.aspect == "9:16" and not plan.panel and not plan.picture_in_picture and plan.framing != "fit":
+        from ..visual import groups
+
+        try:
+            if note := groups.arrange(mezzanine, path, clip_start=plan.clip_start, clip_end=plan.clip_end, out=(out_w, out_h), follow_talk=plan.group_follow, stack=plan.group_rows):
+                plan.notes.append(note)
+        except Exception as exc:  # noqa: BLE001 - the framing before stays
+            log.warning("Framing the people of each shot failed: %s", exc)
     _protect_offscreen_content(mezzanine, path, plan)
     if plan.screen_focus and plan.aspect in ("9:16", "1:1") and not plan.panel:
         from . import screen_focus
@@ -832,6 +864,32 @@ def apply_framing(path: CropPath, plan: EditPlan) -> None:
                           + " over a blurred fill so the person is not over-zoomed")
 
 
+def _somebody_large(path: CropPath) -> bool:
+    """Most of the clip follows one face at least a fifth of the window wide."""
+    held = sum(s.duration_s for s in path.segments if s.subject_width >= 0.2 * s.width)
+    return held >= 0.6 * max(0.1, path.duration_s)
+
+
+def _camera_on_top(mezzanine: Path, plan: EditPlan, path: CropPath, out: tuple[int, int]) -> bool:
+    """0.8.6: a facecam in a corner goes on top, the game or the watched video under it (visual/stacks.py)."""
+    if not plan.group_framing or not plan.group_rows or plan.panel or plan.framing == "fit":
+        return False
+    from ..visual import stacks
+    from ..visual.split import sample_faces
+
+    try:
+        samples = sample_faces(mezzanine, [(plan.clip_start, plan.clip_end)], fps=1.0, max_samples=30, check=True)
+        camera = stacks.camera_box(mezzanine, plan.clip_start, plan.clip_end, (path.source_width, path.source_height), samples)
+        if camera is None:
+            return False
+        stacks.camera_over(path, *camera, out)
+    except Exception as exc:  # noqa: BLE001 - the whole picture is shown instead
+        log.warning("Putting the facecam on top failed: %s", exc)
+        return False
+    plan.notes.append("facecam layout: the camera on top, the picture it belongs to under it")
+    return True
+
+
 def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, *, threshold: float = 0.3) -> None:
     """Switch no-face shots to the blurred 'fit' layout when cropping would cut text or graphics.
 
@@ -848,8 +906,8 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
     for seg in path.segments:
         if seg.fit or seg.strategy != Strategy.GENERAL or seg.duration_s < 0.5:
             continue
-        times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.25, 0.5, 0.75)]
-        outside_share, columns, lit, grays = [], [], [], []
+        times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.1, 0.3, 0.5, 0.7, 0.88)]
+        outside_share, columns, lit, grays, calm = [], [], [], [], []
         for t in times:
             frames = list(ffmpeg_tools.sample_frames(mezzanine, fps=1, width=640, start_s=t, end_s=t + 0.9))
             if not frames:
@@ -860,25 +918,92 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
             x0 = int((seg.keyframes[0].x if seg.keyframes else (path.source_width - seg.width) / 2) * scale)
             x1 = int(x0 + seg.width * scale)
             total = edges.sum()
-            if total < 500:  # flat frame: nothing to protect
+            if total < 150:  # flat frame: nothing to protect
                 continue
             grays.append(gray)
             lit.append(np.percentile(gray, 98, axis=1))
             columns.append(edges.sum(axis=0) / total)
             inside = edges[:, max(0, x0):min(edges.shape[1], x1)].sum()
             outside_share.append(1 - inside / total)
-        if outside_share and float(np.median(outside_share)) >= threshold:
+            calm.append(total < 0.05 * edges.size)
+        # 0.8.6: on a calm picture (a title on a colour) nearly every line is a letter: one moment with a part of
+        # them outside is enough ("PREVIOU", "cing WS" was what a viewer read)
+        letters = any(c and o >= 0.12 for c, o in zip(calm, outside_share, strict=True)) and sum(calm) >= len(calm) / 2
+        if outside_share and (float(np.median(outside_share)) >= threshold or letters):
             seg.fit, seg.width, seg.height = True, path.source_width, path.source_height
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
             # scenery (a game, a walk): the part where nearly everything is, a little of the edge may go
-            loose = (plan.picture or {}).get("kind") == "scenery"
+            # (much moves from one look to the next: a game with its numbers around it, not a page to read)
+            lively = len(grays) > 2 and float(np.median([np.abs(a.astype(np.int16) - b).mean() for a, b in itertools.pairwise(grays)])) > 12
+            title = _standing_title(grays) if lively else []
+            loose = not letters and not title and (plan.picture or {}).get("kind") != "screen" and (lively or _is_scenery(mezzanine, plan, seg))
             if loose and len(grays) > 1:  # where things move, not where the most lines are (a timer beside a game)
                 moved = [np.abs(a.astype(np.int16) - b).mean(axis=0) for a, b in itertools.pairwise(grays)]
                 columns = moved if max(m.max() for m in moved) > 6 else columns
-            x, seg.width = _tight_window(columns, path, edge=0.10 if loose else 0.012) or (0, path.source_width)
+            if loose and plan.aspect == "9:16":
+                # 0.8.6: scenery fills a 4:5 window where the most happens: whole, it was a strip a third of the screen
+                # high between two blurs
+                x, seg.width = _liveliest(columns, path, [(cx, w) for t, cx, w in path.faces if seg.start_s <= t < seg.end_s])
+            else:
+                x, seg.width = _tight_window(title or columns, path, edge=0.10 if loose else 0.012) or (0, path.source_width)
             top, seg.height = _without_bars(lit, path.source_height)
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=float(x), y=float(top))]
             plan.notes.append(f"kept full frame for a {seg.duration_s:.1f}s shot with text/graphics outside the crop")
+
+
+def _standing_title(grays: list) -> list:
+    """0.8.6: where the lines of a title are that stands still in the middle of a moving picture (gold glitter behind "The Judging:
+    I. Concept"), as one row of counts per look; [] when there is none. A game's numbers stand still too, but around the edge."""
+    import cv2
+    import numpy as np
+
+    if len(grays) < 4:
+        return []
+    edges = np.stack([cv2.dilate(cv2.Canny(g, 80, 160), np.ones((2, 2), np.uint8)) > 0 for g in grays])
+
+    def still(some) -> np.ndarray:
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(some.all(axis=0).astype(np.uint8), connectivity=8)
+        # specks that happened to meet are no letters
+        return np.isin(labels, [i for i in range(1, count) if max(stats[i][2], stats[i][3]) >= 8])
+
+    always = still(edges)
+    h, w = always.shape
+    middle = always[int(0.15 * h):int(0.85 * h), int(0.15 * w):int(0.85 * w)].sum()
+    if always.mean() < 0.0015 or middle < 0.6 * always.sum():
+        return []
+    return [m.sum(axis=0) for m in (always, still(edges[:3]), still(edges[-3:])) if m.any()]  # a line may come later or go sooner
+
+
+def _is_scenery(mezzanine: Path, plan: EditPlan, seg: CropSegment) -> bool:
+    """A place, a walk, a game: nothing has to be read at the sides. A slide or a screen keeps its writing in one place."""
+    kind = (plan.picture or {}).get("kind")
+    if kind in ("scenery", "screen", "still"):
+        return kind == "scenery"
+    from . import source_subtitles
+
+    try:
+        a = plan.clip_start + seg.start_s
+        return seg.duration_s >= 0.8 and not source_subtitles.detect_text_regions(mezzanine, a, a + seg.duration_s)
+    except Exception as exc:  # noqa: BLE001 - then it is shown whole
+        log.debug("Looking for writing in a shot failed: %s", exc)
+        return False
+
+
+def _liveliest(columns: list, path: CropPath, faces: list[tuple[float, float]] | None = None) -> tuple[int, int]:
+    """(x, width) of the 4:5 window that holds the most of a shot; the middle, unless another place is clearly richer or
+    has the people (``faces``: middle and width of each one seen in the shot)."""
+    import numpy as np
+
+    detail = np.mean(np.asarray(columns, dtype=np.float64), axis=0)
+    n, width = len(detail), min(path.source_width, round(path.source_height * WIDE_WINDOW_RATIO / 2) * 2)
+    span = max(1, round(width / path.source_width * n))
+    held = np.convolve(detail, np.ones(span), mode="valid")
+    middle = (n - span) / 2
+    pull = held / max(1e-9, held.max()) - 0.35 * np.abs(np.arange(len(held)) - middle) / max(1.0, middle)
+    for cx, w in faces or []:
+        x = np.arange(len(held)) / n * path.source_width
+        pull = pull + 0.7 * w / sum(f[1] for f in faces) * ((x < cx - 0.6 * w) & (cx + 0.6 * w < x + width))
+    return round(int(np.argmax(pull)) / n * path.source_width), width
 
 
 def _without_bars(lit: list, height: int) -> tuple[int, int]:
@@ -1289,14 +1414,32 @@ def split_view(plan: EditPlan, start_s: float, end_s: float) -> dict:
     return next((v for v in views if v["start"] <= middle < v["end"]), {"kind": "half", "person": None})
 
 
-def view_spans(plan: EditPlan, path: CropPath) -> list[tuple[float, float, float, float]]:
+def view_spans(plan: EditPlan, path: CropPath, *, both: bool = False) -> list[tuple[float, float, float, float]]:
     """Like :func:`obstacle_spans` while the picture follows who talks: the face when one person fills the frame
-    (speakers.person_box puts the eyes at 38 % of the height)."""
+    (speakers.person_box puts the eyes at 38 % of the height, a small picture less far down: ``heads`` says where).
+    ``both`` (0.8.6): also the two faces while both people show, one above the other."""
     spans, done = [], 0.0
+    layout = split_layout(plan) or {}
+    heads = layout.get("heads") or []
+
+    def face(box: dict, who: int | None) -> tuple[float, float]:
+        if who is None or who >= len(heads):
+            return 0.2, 0.62
+        _x, y, side = heads[who]
+        return max(0.0, (y - 0.75 * side - box["y"]) / box["h"]), min(1.0, (y + 0.75 * side - box["y"]) / box["h"])
+
     pieces = _pieces(plan, path)
     for (pa, pb, _seg), count in zip(pieces, piece_frames(pieces, plan.fps), strict=True):
-        if split_view(plan, pa, pb)["kind"] in ("full", "close"):
-            spans.append((done, done + count / plan.fps, 0.2, 0.62))
+        view = split_view(plan, pa, pb)
+        who, ends = view.get("person"), done + count / plan.fps
+        if view["kind"] in ("full", "close"):
+            boxes = layout.get(view["kind"]) or []
+            spans.append((done, ends, *(face(boxes[who], who) if who is not None and who < len(boxes) else (0.2, 0.62))))
+        elif both and heads:
+            seam = LEAD_SHARE if view["kind"] == "lead" else 0.5
+            for n, (y0, tall) in enumerate(((0.0, seam), (seam, 1 - seam))):
+                top, bottom = face(layout["top" if n == 0 else "bottom"], n)
+                spans.append((done, ends, y0 + top * tall, y0 + bottom * tall))
         done += count / plan.fps
     return spans
 
@@ -1350,6 +1493,59 @@ def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int, f
         (f"[st{n}][sbo{n}]vstack=inputs=2,drawbox=x=0:y={half - 3}:w={out_w}:h=6:color=black@0.85:t=fill,"
         f"setsar=1,format=yuv420p,fps={fps}[v{n}]"),
     ]
+
+
+def tile_chain(trim: str, k: int | str, seg: CropSegment, path: CropPath, plan: EditPlan, pa: float, pb: float, out_w: int, out_h: int,
+               interpolate: bool) -> list[str]:
+    """0.8.6: several windows of one shot, one above the other, with a thin line between them."""
+    n = len(seg.tiles)
+    chain = [f"{trim},split={n}" + "".join(f"[g{k}_{i}]" for i in range(n))]
+    for i, tile in enumerate(seg.tiles):
+        s = tile.segment
+        cut = CropSegment(start_s=pa, end_s=pb, width=s.width, height=s.height, keyframes=s.keyframes, strategy=s.strategy)
+        sharpen = upscale_sharpen(tile.h / max(1, s.height)) if plan.sharpen_upscale else ""
+        chain.append(f"[g{k}_{i}]{_smooth_crop(plan, cut, path, interpolate) or segment_crop_filter(cut, relative=True)},"
+                     f"{sharpen + ',' if sharpen else ''}scale={tile.w}:{tile.h}:flags=lanczos{',' + COLOR_BOOST if plan.color_boost else ''},setsar=1[t{k}_{i}]")
+    lines = "".join(f",drawbox=x=0:y={t.y - 3}:w={out_w}:h=6:color=black@0.85:t=fill" for t in seg.tiles[1:])
+    chain.append("".join(f"[t{k}_{i}]" for i in range(n)) + f"vstack=inputs={n}{lines},setsar=1,format=yuv420p[v{k}]")
+    return chain
+
+
+def tile_spans(plan: EditPlan, path: CropPath) -> list[tuple[float, float, CropSegment]]:
+    """(start, end, segment) on the output timeline while several people show in rows."""
+    spans, done = [], 0.0
+    pieces = _pieces(plan, path)
+    for (_pa, _pb, seg), count in zip(pieces, piece_frames(pieces, plan.fps), strict=True):
+        if seg.tiles:
+            spans.append((done, done + count / plan.fps, seg))
+        done += count / plan.fps
+    return spans
+
+
+def on_the_seam(plan: EditPlan, path: CropPath, elsewhere):
+    """0.8.6: while people show in rows, the captions sit on the line between two rows; else where ``elsewhere`` puts them."""
+    spans = tile_spans(plan, path)
+    if not spans:
+        return elsewhere
+    # a card over the whole screen has no rows: on the line between them the words stood on its number
+    covered = [(float(b["start"]), float(b["end"])) for b in plan.broll if b.get("scene") and not b.get("share")]
+
+    def place(start: float, end: float, block: float) -> float | None:
+        middle = (start + end) / 2
+        if any(a <= middle < b for a, b in covered):
+            return None  # the usual place
+        seg = next((s for a, b, s in spans if a <= middle < b), None)
+        if seg is None:
+            found = elsewhere(start, end, block) if elsewhere else None
+            place.moved = getattr(elsewhere, "moved", 0)
+            return found
+        height = sum(t.h for t in seg.tiles)
+        seam = seg.tiles[-1].y / height if len(seg.tiles) > 2 else seg.tiles[1].y / height
+        return round(1 - seam - block / 2, 4)
+
+    place.moved = getattr(elsewhere, "moved", 0)
+    place.breaks = sorted({t for a, b, *_s in [*spans, *covered] for t in (a, b) if t > 0.05} | set(getattr(elsewhere, "breaks", []) or []))
+    return place
 
 
 def motion_chain(parts: list[str], current: str, effects: list[dict], out_w: int, out_h: int, total: float, *,
@@ -1425,7 +1621,7 @@ def _bottom_ramp(parts: list[str], label: str, out_w: int, out_h: int, total: fl
                  f"loop=loop=-1:size=1,trim=duration={total + 0.5:.3f},setpts=N/({fps})/TB[{label}]")
 
 
-def bottom_blur_chain(parts: list[str], current: str, out_w: int, out_h: int, total: float, *, fps: str) -> str:
+def bottom_blur_chain(parts: list[str], current: str, out_w: int, out_h: int, total: float, *, fps: str, away: list[tuple[float, float]] | None = None) -> str:
     """A soft blur rising from the bottom of the frame: a blurred, slightly darker copy laid over the
     picture with a ramp as its alpha (alpha, not maskedmerge: a grey mask there blends the colour
     planes of the whole frame)."""
@@ -1439,7 +1635,9 @@ def bottom_blur_chain(parts: list[str], current: str, out_w: int, out_h: int, to
                  "eq=brightness=-0.05,format=yuva420p[bbblur]")
     _bottom_ramp(parts, "bbmask", out_w, out_h, total, fps, BLUR_FROM, BLUR_FULL, crop_top=top)
     parts.append("[bbblur][bbmask]alphamerge[bbalpha]")
-    parts.append(f"[bbsharp][bbalpha]overlay=0:{top}:format=yuv420[vbb]")
+    # 0.8.6: not while people show in rows: the lowest row is a person, not the bottom of a picture
+    on = f":enable='not({'+'.join(f'between(t,{a:.3f},{b:.3f})' for a, b in away)})'" if away else ""
+    parts.append(f"[bbsharp][bbalpha]overlay=0:{top}:format=yuv420{on}[vbb]")
     return "[vbb]"
 
 
@@ -1582,6 +1780,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                 else f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-{pa:.4f}/TB")
         if split_layout(plan) is not None:  # the layout replaces single-subject framing
             parts.extend(split_piece_chain(f"{trim},{rate}", k, split_layout(plan), out_w, out_h, fps, split_view(plan, pa, pb)))
+        elif seg.tiles:
+            parts.extend(tile_chain(f"{trim},{rate}{',' + grade if grade else ''}", k, seg, path, plan, pa, pb, out_w, out_h, interpolate))
         elif seg.fit:
             # The whole frame — or, for "auto" framing of square and close-up shots, a wider
             # window of it — over a blurred fill.
@@ -1700,7 +1900,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             parts.append(f"[zb{n}][zz{n}]overlay=0:0:eof_action=pass:enable='between(t,{za:.3f},{zb:.3f})'[zo{n}]")
             current = f"[zo{n}]"
     if has_video and plan.motion:
-        current = motion_chain(parts, current, plan.motion, out_w, out_h, total, fps=plan.fps)
+        rows = tile_spans(plan, path)  # 0.8.6: a zoom would push the people in rows out of the frame
+        current = motion_chain(parts, current, [m for m in plan.motion if not any(float(m.get("start", 0)) < b and float(m.get("end", 0)) > a for a, b, _s in rows)],
+                               out_w, out_h, total, fps=plan.fps)
     cut_times = transition_times(pieces, frames, plan.fps) if has_video and plan.transition in TRANSITIONS else []
     if cut_times:
         current = transition_chain(parts, current, cut_times, plan.transition)
@@ -1726,7 +1928,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     parts.append(f"{current}{','.join(fades) or 'null'}[vfade]")
     current = extras_mod.air_chain(parts, "[vfade]", extras.air_index, out_w, out_h, fps)
     if has_video and plan.bottom_blur:
-        current = bottom_blur_chain(parts, current, out_w, out_h, total, fps=fps)
+        current = bottom_blur_chain(parts, current, out_w, out_h, total, fps=fps, away=[(a, b) for a, b, _s in tile_spans(plan, path)])
     if has_video and plan.bottom_fade:
         current = bottom_fade_chain(parts, current, out_w, out_h, total, fps=fps)
     if has_video and cards:
@@ -1899,10 +2101,12 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     subs.info["PlayResX"], subs.info["PlayResY"] = str(width), str(height)
     lines = wrap_hook(text)
     style = pysubs2.SSAStyle()
-    from .speech import font_for
+    from .speech import font_covers, font_for, script_of
 
     family, file = vcaptions.FONTS.get(font, ("Anton", "Anton-Regular.ttf", ""))[:2]
-    script = font_for(text)
+    script = font_for(text, file if file.startswith(vcaptions.OWN) else None)
+    if not script and file.startswith(vcaptions.OWN) and not font_covers(file, script_of(text)):
+        family, file = "Anton", "Anton-Regular.ttf"
     style.fontname = script[0] if script else family
     longest = max(len(line) for line in lines)
     # Fit the longest line into 86 % of the width (Anton capitals are about half an em wide).
@@ -1983,7 +2187,7 @@ def apply_caption_look(style: vcaptions.CaptionStyle, look: dict | None) -> vcap
     if not look:
         return style
     changes: dict = {}
-    font = vcaptions.FONTS.get(str(look.get("font") or ""))
+    font = vcaptions.load_own_fonts().get(str(look.get("font") or ""))
     size = style.size_ratio
     if font and font[1] != style.font_file:
         changes.update(font=font[0], font_file=font[1], bold=look.get("font") in vcaptions.BOLD_FONTS)
@@ -2021,12 +2225,14 @@ def caption_style_for(plan: EditPlan, text: str = "") -> vcaptions.CaptionStyle:
     """The preset caption style, with the brand accent colour on the highlighted word. Hindi
     (Devanagari) and Urdu (Arabic script) captions switch to a bundled Noto font that has their
     glyphs; capitals do not exist in those scripts, so all-caps is turned off."""
-    from .speech import font_for
+    from .speech import font_covers, font_for, script_of
 
-    style = vcaptions.get_style(plan.caption_style)
+    style = preset = vcaptions.get_style(plan.caption_style)
     if plan.caption_accent and style.accent:  # presets without a highlight stay plain
         style = dataclasses.replace(style, accent=plan.caption_accent)
     style = apply_caption_look(style, plan.caption_look)
+    if text and style.font_file.startswith(vcaptions.OWN) and script_of(text) == "latin" and not font_covers(style.font_file, "latin"):
+        style = dataclasses.replace(style, font=preset.font, font_file=preset.font_file, bold=preset.bold)  # an own Urdu or Hindi font, English words
     script_font = font_for(text, style.font_file) if text else None
     if script_font:
         style = dataclasses.replace(style, font=script_font[0], font_file=script_font[1], all_caps=False)
@@ -2096,6 +2302,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     power_words: list[str] = []
     if plan.burn_captions and cap_words:
         style = caption_style_for(plan, " ".join(w.text for w in cap_words))
+        if plan.caption_place in CAPTION_PLACES:
+            style = dataclasses.replace(style, margin_v_ratio=CAPTION_PLACES[plan.caption_place])
         if split_layout(plan) is not None:
             # Split-screen: captions sit on the divider, never on either person's face.
             usual_margin = style.margin_v_ratio
@@ -2136,13 +2344,18 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                 log.warning("On-screen text check failed (%s)", exc)
                 regions = []
             placement = caption_placement(plan, path, style.margin_v_ratio, text_regions=regions)
+        if has_video and not plan.panel and not all_scenes:
+            placement = on_the_seam(plan, path, placement)
         ass_path = vcaptions.write_ass(workspace / "captions.ass", cap_words, style, width=out_w, height=out_h,
                                        emphasis=emphasis, placement=placement)
         if placement is not None and placement.moved:
             plan.notes.append(f"{placement.moved} caption line(s) moved off a face or on-screen text")
         if style.font in ("Noto Naskh Arabic",):
             set_rtl(ass_path)
-    faces = obstacle_spans(plan, path) if has_video and not all_scenes and (plan.hook_text or plan.overlays or extras.memes) else []
+    faces = []
+    if has_video and not all_scenes and (plan.hook_text or plan.overlays or extras.memes):
+        # 0.8.6: two people: the plain segments know no faces there, and the opening words stood on a chin
+        faces = view_spans(plan, path, both=True) if split_layout(plan) is not None else obstacle_spans(plan, path)
 
     def faces_during(a: float, b: float) -> list[tuple[float, float]]:
         return [(t, bt) for s0, s1, t, bt in faces if s0 < b and s1 > a]
@@ -2390,6 +2603,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
         busy += extras.busy
+        busy += [(a, b) for a, b, _s in tile_spans(plan, path)]  # 0.8.6: people in rows
         # never on an explainer card (the person is cut out and put back sharp: it would show through)
         busy += [(c["at"] - 0.3, c["at"] + 2.3) for c in plan.cards_used]
         power = plan.caption_power or _power_of(cap_words or out_words)

@@ -62,13 +62,23 @@ export type Card =
   | { type: "settings_suggestion"; section: string; patch: Record<string, unknown>; reason?: string }
   | { type: "settings_changed"; section: string; patch: Record<string, unknown>; undo: Record<string, unknown> }
   | { type: "memory_matches"; items: { id: string; memory: string }[] }
+  | { type: "pictures"; items: Picture[] }
   | { type: "link"; href: string; label: string; go?: boolean };
+
+/** 0.8.6: a photo with words on it, in one of the looks. */
+export type Picture = { id: string; url: string; style: string; name: string; width: number; height: number; text?: string; small?: string; from?: string; created_at?: string };
+export type PictureChoices = {
+  styles: { key: string; name: string; description: string }[];
+  shapes: { key: string; name: string; size: [number, number] | null }[];
+  fonts: { key: string; family: string; own: boolean }[];
+  latest: Picture[];
+};
 
 export type Message = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  meta: { intent?: string; actions?: { step: string; detail: string }[]; cards?: Card[]; attachments?: string[]; renamed?: string | boolean | null; speak?: string; mood?: string; lang?: string };
+  meta: { intent?: string; actions?: { step: string; detail: string }[]; cards?: Card[]; attachments?: string[]; renamed?: string | boolean | null; speak?: string; mood?: string; lang?: string; power?: string };
   created_at?: string;
 };
 
@@ -409,7 +419,7 @@ export type ClipSettings = {
   edit_style?: string; caption_animation?: "style" | ClipSettings["caption_style"];
   caption_font?: string; caption_text_color?: string; caption_highlight_color?: string; caption_keyword_color?: string;
   caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass" | "gold" | "chrome" | "sunset" | "ice"; caption_script?: "spoken" | "latin"; watch_video?: boolean;
-  caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
+  caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence"; caption_place?: "style" | "low" | "middle" | "high";
   custom_styles?: EditStyle[]; color_boost?: boolean;
   /** 0.8.0: the ready-made template new clips use: "" none, "auto", a key or "custom:<id>". */
   template?: string; custom_templates?: Template[];
@@ -449,7 +459,7 @@ export type RetentionSettings = { source_media_days: number; work_files_days: nu
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
   clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
-  companion: { enabled: boolean; character: "chiku" | "mishti" | "bolt" | "momo" | "sheru" | "bhootu" | "chai" | "panda" | "mirchi" | "dino"; name: string; person: string; language: "same" | "english" | "hindi"; voice_en: string; voice_hi: string; call_by_name: boolean; interrupt: boolean; remember: boolean; ask_back: boolean; voice: boolean; voice_gender: "character" | "female" | "male"; voice_speed: number; wake_word: boolean; talk_while_working: boolean };
+  companion: { enabled: boolean; character: "chiku" | "mishti" | "bolt" | "momo" | "sheru" | "bhootu" | "chai" | "panda" | "mirchi" | "dino"; name: string; person: string; language: "same" | "english" | "hindi"; voice_en: string; voice_hi: string; call_by_name: boolean; interrupt: boolean; remember: boolean; ask_back: boolean; voice: boolean; voice_gender: "character" | "female" | "male"; voice_speed: number; wake_word: boolean; talk_while_working: boolean; asleep: boolean; listen_again: boolean; off_words: string; left_off: boolean };
   messenger: { shorts_ready: boolean; posted: boolean; problems: boolean; daily_hour: number; send_videos: boolean; two_way: boolean };
 };
 

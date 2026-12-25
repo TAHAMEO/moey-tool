@@ -69,6 +69,8 @@ class SplitLayout(BaseModel):
     full: list[SplitBox] = Field(default_factory=list)
     close: list[SplitBox] = Field(default_factory=list)
     views: list[SplitView] = Field(default_factory=list)
+    #: 0.8.6: where the two faces are in the source, upper person first: (middle x, middle y, size), pixels
+    heads: list[tuple[float, float, float]] = Field(default_factory=list)
     #: share of sampled frames that showed both people
     coverage: float = Field(ge=0, le=1)
     reason: str = ""

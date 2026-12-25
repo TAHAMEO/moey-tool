@@ -155,6 +155,17 @@ def smooth_series(
     return ease_moves(output, config.ease_sigma_s)
 
 
+def keep_in_view(series: list[tuple[float, float]], targets: list[tuple[float, float]], reach: float) -> list[tuple[float, float]]:
+    """CLIPFORGE 0.8.6: the calm camera of :func:`smooth_series`, but never further than ``reach`` from where it should
+    be: somebody who walks out of the picture faster than the camera's top speed was cut in half until it caught up.
+    ``targets`` are the raw places; between them the camera eases."""
+    if len(series) < 2 or not targets:
+        return series
+    ts, vs = [t for t, _ in targets], [v for _, v in targets]
+    moved = [(t, min(max(v, float(np.interp(t, ts, vs)) - reach), float(np.interp(t, ts, vs)) + reach)) for t, v in series]
+    return moved if moved == series else ease_moves(moved, 0.12)
+
+
 def ease_moves(series: list[tuple[float, float]], sigma_s: float, *, step_s: float = 0.1) -> list[tuple[float, float]]:
     """Resample to ``step_s`` and blur over time with a Gaussian of ``sigma_s``: moves become
     S-curves (no sudden start or stop), still stretches stay still, the ends are held."""

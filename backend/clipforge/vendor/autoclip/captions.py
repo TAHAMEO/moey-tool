@@ -13,6 +13,7 @@ it's why event counts look high relative to word counts.
 from __future__ import annotations
 
 import functools
+import json
 
 import logging
 import re
@@ -106,7 +107,7 @@ class CaptionStyle:
 
     @property
     def font_path(self) -> Path:
-        return FONT_DIR / self.font_file
+        return font_path(self.font_file)
 
 
 #: CLIPFORGE 0.7.20: caption fonts bundled in assets/fonts (all SIL OFL 1.1, Luckiest Guy Apache 2.0):
@@ -170,6 +171,38 @@ FONTS: dict[str, tuple[str, str, str]] = {
     "chango": ("Chango", "Chango-Regular.ttf", "Very fat and bubbly: kids, candy, jokes"),
     "vt323": ("VT323", "VT323-Regular.ttf", "Old computer screen: hacking, tech stories, VHS"),
 }
+#: CLIPFORGE 0.8.6: keys and files of the owner's own fonts (media/own_fonts.py) start with this.
+OWN = "own_"
+
+
+def own_font_dir() -> Path:
+    from ...config import get_settings
+
+    return get_settings().data_dir / "fonts"
+
+
+def font_path(file: str) -> Path:
+    """Where a caption font's file is: with the app, or with the owner's own."""
+    return (own_font_dir() if file.startswith(OWN) else FONT_DIR) / file
+
+
+def load_own_fonts() -> dict[str, tuple[str, str, str]]:
+    """``FONTS`` with the owner's own fonts as they are now: the web app, the workers and the voice each run on their own, so
+    whoever needs the list reads the folder again (a few small files)."""
+    now: dict[str, tuple[str, str, str]] = {}
+    for entry in sorted(own_font_dir().glob(f"{OWN}*.json")):
+        try:
+            e = json.loads(entry.read_text("utf-8"))
+            if (entry.parent / e["file"]).is_file():
+                now[e["key"]] = (e["family"], e["file"], e["note"])
+        except (OSError, ValueError, KeyError):
+            continue
+    for key in [k for k in FONTS if k.startswith(OWN) and k not in now]:
+        FONTS.pop(key, None)
+    FONTS.update(now)
+    return FONTS
+
+
 #: Fonts drawn with bold on (the others are already as heavy as they should be: faux-bold would smear them).
 BOLD_FONTS = {"anton", "poppins_black", "poppins", "inter"}
 
@@ -783,7 +816,7 @@ def char_width(font_file: str, caps: bool) -> float | None:
     try:
         from PIL import ImageFont
 
-        font = ImageFont.truetype(str(FONT_DIR / font_file), 200)
+        font = ImageFont.truetype(str(font_path(font_file)), 200)
         sample = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if caps else "the quick brown fox jumps over lazy dog THE"
         return font.getlength(sample) / len(sample) / 200
     except Exception:
@@ -797,7 +830,7 @@ def cap_height(font_file: str) -> float | None:
     try:
         from PIL import ImageFont
 
-        top, bottom = ImageFont.truetype(str(FONT_DIR / font_file), 1000).getbbox("H")[1::2]
+        top, bottom = ImageFont.truetype(str(font_path(font_file)), 1000).getbbox("H")[1::2]
         return (bottom - top) / 1000
     except Exception:
         return None
@@ -810,7 +843,7 @@ def win_scale(font_file: str) -> float:
     try:
         from fontTools.ttLib import TTFont
 
-        with TTFont(str(FONT_DIR / font_file), lazy=True) as font:
+        with TTFont(str(font_path(font_file)), lazy=True) as font:
             return max(1.0, (font["OS/2"].usWinAscent + font["OS/2"].usWinDescent) / font["head"].unitsPerEm)
     except Exception:
         return 1.0
@@ -825,7 +858,7 @@ DRAWN_SIZE_FONTS = frozenset({
 
 def _drawn_width(font_file: str) -> float:
     """How much narrower than ``char_width`` the letters are drawn (with 8 % kept in hand)."""
-    if font_file in {FONTS[k][1] for k in DRAWN_SIZE_FONTS}:
+    if font_file.startswith(OWN) or font_file in {FONTS[k][1] for k in DRAWN_SIZE_FONTS}:
         return max(1.0, win_scale(font_file) * 0.92)
     return 1.0
 
@@ -1320,7 +1353,7 @@ def line_width(text: str, font_file: str) -> float:
     try:
         from PIL import ImageFont
 
-        return max(0.5, ImageFont.truetype(str(FONT_DIR / font_file), 200).getlength(text) / 200 / win_scale(font_file))
+        return max(0.5, ImageFont.truetype(str(font_path(font_file)), 200).getlength(text) / 200 / win_scale(font_file))
     except (OSError, ValueError):
         return max(0.5, len(text) * 0.58)
 

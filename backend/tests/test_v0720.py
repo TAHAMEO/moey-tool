@@ -316,12 +316,16 @@ def test_bottom_fade_and_blur_use_alpha_not_a_grey_mask():
 
 
 def test_behind_words_stay_above_the_face():
+    import numpy as np
+
     from clipforge.media import behind_text
 
-    cap = behind_text.SIZE_RATIO * behind_text.CAP
-    # the words' bottom edge sits above the top of the face
-    centre = max(behind_text.SAFE_TOP + cap / 2, 0.3 - 0.01 - cap / 2)
-    assert centre + cap / 2 <= 0.3
+    person = np.zeros((behind_text.MASK_H, behind_text.MASK_W))
+    person[round(0.22 * behind_text.MASK_H):, 80:210] = 1.0  # a head from 22 % of the height down
+    for word in ("NOW", "FAVORITE", "INTERESTING"):
+        place = behind_text.spot(person, word, behind_text._advance(word, "Anton-Regular.ttf"), 1080, 1920, face_top=0.3)
+        # 0.8.6: where the head comes in front lies above the face, and nearly all of the letters above that
+        assert place["cut"] <= 0.3 and place["covered"] < 0.2, (word, place)
 
 
 # --- 0.7.20: a clip ends when its moment is over ---------------------------------------------------

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -31,12 +32,10 @@ MAX_WORDS = 6
 #: Size of the words (share of the frame height) and where their centre sits.
 SIZE_RATIO = 0.24
 CENTRE_Y = 0.30  # when no person is found
-#: Capital height as a share of the font size (Anton), for placing the words' bottom edge.
-CAP = 0.78
 #: Never above this (the platforms' top bar).
 SAFE_TOP = 0.06
 #: Share of the letters' height tucked behind the head when it reaches into the words.
-TUCK = 0.38
+TUCK = 0.15
 
 
 def pick_words(words: list, power: dict | None, total_s: float,
@@ -62,58 +61,111 @@ def pick_words(words: list, power: dict | None, total_s: float,
     return chosen
 
 
-def word_centre(mask: Path) -> float:
-    """Where the big words go (share of the height): at the top of the head, so most letters show
-    above and beside it. From the median person mask."""
-    raw = b"".join(subprocess.run(["ffmpeg", "-v", "error", "-i", str(m), "-vf", "fps=2", "-f", "rawvideo", "-pix_fmt",
-                                   "gray", "-"], capture_output=True, check=False).stdout
-                   for m in (mask if isinstance(mask, list) else [mask]))
-    size = MASK_W * MASK_H
-    frames = [np.frombuffer(raw[i:i + size], np.uint8).reshape(MASK_H, MASK_W) for i in range(0, len(raw) - size + 1, size)]
-    if not frames:
-        return CENTRE_Y
-    person = np.median(np.stack(frames[:60]), axis=0) > 128
-    cover = person.mean(axis=1)
-    rows = np.flatnonzero(cover > 0.02)
-    if rows.size == 0:
-        return CENTRE_Y
-    top = rows[0]
-    # the word sits at the top of the head: most of it shows above and beside the head, the head
-    # covers the lower middle of it (the look editors make by hand)
-    centre = top / MASK_H + SIZE_RATIO * 0.22
-    return float(min(0.45, max(0.15, centre)))
+@lru_cache(maxsize=32)
+def _capitals(font_file: str) -> tuple[float, float]:
+    """(height of the capitals, how far their middle lies under the middle of the line) as shares of the font size, the way libass draws it."""
+    from fontTools.ttLib import TTFont
+
+    from ..vendor.autoclip import captions as vcaptions
+
+    try:
+        with TTFont(vcaptions.font_path(font_file), lazy=True) as font:
+            up, down = font["OS/2"].usWinAscent, font["OS/2"].usWinDescent
+            if not up + down:
+                up, down = font["hhea"].ascent, -font["hhea"].descent
+            high = getattr(font["OS/2"], "sCapHeight", 0) or 0.7 * font["head"].unitsPerEm
+        return high / (up + down), ((up - down) / 2 - high / 2) / (up + down)
+    except Exception:  # noqa: BLE001 - Anton's
+        return 0.49, 0.1
 
 
-def best_centre(mask: Path | list[Path], cap: float, width_share: float = 0.94) -> tuple[float, float, float] | None:
-    """0.7.20: where the big words show best, as editors place them: big, across the top, the head
-    covering only the bottom of the letters. Tries heights in the upper half and sizes down to 60%
-    (a smaller word above a tall head beats a big one hidden behind it). Returns (centre share,
-    covered share, size scale) or None without a mask."""
-    raw = b"".join(subprocess.run(["ffmpeg", "-v", "error", "-i", str(m), "-vf", "fps=2", "-f", "rawvideo", "-pix_fmt",
-                                   "gray", "-"], capture_output=True, check=False).stdout
-                   for m in (mask if isinstance(mask, list) else [mask]))
+@lru_cache(maxsize=256)
+def _advance(word: str, font_file: str) -> float:
+    """How wide the word is, as a share of the font size, the way libass draws it (0.8.6: the word itself, not an average letter)."""
+    from PIL import ImageFont
+
+    from ..vendor.autoclip import captions as vcaptions
+
+    try:
+        path = str(vcaptions.font_path(font_file))
+        font = ImageFont.truetype(path, 1000)
+        from fontTools.ttLib import TTFont
+
+        with TTFont(path, lazy=True) as table:
+            line = table["OS/2"].usWinAscent + table["OS/2"].usWinDescent or table["hhea"].ascent - table["hhea"].descent
+            return font.getlength(word) / 1000 * table["head"].unitsPerEm / line
+    except Exception:  # noqa: BLE001 - an average letter then
+        return 0.45 * max(1, len(word))
+
+
+def _letters(word: str, wide: float, scale: float, width: int, height: int) -> tuple[int, float]:
+    """(font size, letter spacing) of a big word: as large as the width lets it, spread across the frame."""
+    size = min(round(height * SIZE_RATIO * scale), round(width * 0.9 / wide))
+    # wide letter spacing spreads the word across the frame, so the head hides a gap, not letters
+    return size, min(size * 0.16, max(0.0, (width * 0.9 - wide * size) / max(1, len(word) - 1)))
+
+
+def _persons(masks: list[tuple[Path, float]], at: float) -> np.ndarray | None:
+    """Where the person is while a word shows (share of its time, 0-1, at mask size)."""
     size = MASK_W * MASK_H
-    frames = [np.frombuffer(raw[i:i + size], np.uint8).reshape(MASK_H, MASK_W) for i in range(0, len(raw) - size + 1, size)]
-    if not frames:
-        return None
-    person = np.percentile(np.stack(frames[:60]), 75, axis=0) > 100  # where the person usually is (moves too)
-    left = int(MASK_W * (1 - width_share) / 2)
-    best = None
-    for scale in (1.0, 0.9, 0.8, 0.7, 0.6):
-        half = cap * scale / 2
-        for centre in np.arange(SAFE_TOP + half, 0.5, 0.01):
-            top, bottom = int((centre - half) * MASK_H), int((centre + half) * MASK_H)
-            covered = float(person[top:bottom, left:MASK_W - left].mean())
-            # a little cover is the effect (0.12); more hides the word; smaller words cost a bit
-            score = 2 * max(0.0, covered - 0.12) + 0.35 * (1 - scale) + 0.02 * abs(covered - 0.12)
-            if best is None or score < best[0]:
-                best = (score, float(centre), covered, scale)
-    return best[1], best[2], best[3]
+    for mask, begins in reversed(masks):
+        if begins > at + 0.1:
+            continue
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{max(0.0, at - begins):.3f}", "-t", f"{SHOW_S:.2f}", "-i", str(mask), "-vf", "fps=6",
+                              "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=False).stdout
+        frames = [np.frombuffer(raw[i:i + size], np.uint8).reshape(MASK_H, MASK_W) for i in range(0, len(raw) - size + 1, size)]
+        return (np.stack(frames) > 100).mean(axis=0) if frames else None
+    return None
+
+
+def spot(person: np.ndarray, word: str, wide: float, width: int, height: int, face_top: float | None = None, capitals: tuple[float, float] = (0.49, 0.1)) -> dict:
+    """0.8.6: the place of one word, for the person as they are while it shows and for the size its letters really have: the head may
+    cover the lowest ``TUCK`` of the letters, so the word is always read. ``{"centre", "scale", "cut", "covered"}``: the middle of the
+    line, the size, the line under which the head is in front (shares of the height)."""
+    best, seen = None, set()
+    for scale in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.42):
+        size, gap = _letters(word, wide, scale, width, height)
+        if size in seen:
+            continue
+        seen.add(size)
+        cap, under = capitals[0] * size / height, capitals[1] * size / height
+        half = min(0.47, (wide * size + gap * (len(word) - 1)) / width / 2)
+        left, right = round((0.5 - half) * MASK_W), round((0.5 + half) * MASK_W)
+        for top in np.arange(SAFE_TOP, 0.42, 0.006):
+            bottom, cut = top + cap, top + cap * (1 - TUCK)
+            if face_top and cut > face_top - 0.015:
+                break
+            first, last = round(top * MASK_H), round(bottom * MASK_H)
+            area = person[first:max(first + 1, last), left:right]
+            over = person[first:max(first + 1, round(cut * MASK_H)), left:right]
+            # letters drawn over the hair look stuck on; a little of the head in front of them is the effect
+            score = 3.0 * float(over.mean()) + 0.25 * abs(float(area.mean()) - 0.08) + 0.5 * (1 - scale)
+            if best is None or score < best["score"]:
+                best = {"score": score, "centre": float(top + cap / 2 - under), "scale": scale, "cut": float(cut), "covered": float(area.mean())}
+    if best is None:  # the face reaches the top: a small word at the very top
+        size = _letters(word, wide, 0.42, width, height)[0]
+        cap, under = capitals[0] * size / height, capitals[1] * size / height
+        best = {"score": 9.0, "centre": SAFE_TOP + cap / 2 - under, "scale": 0.42, "cut": SAFE_TOP + cap * (1 - TUCK), "covered": 1.0}
+    return best
+
+
+def _spots(items: list[tuple[float, str]], masks: list[tuple[Path, float]], font_file: str, width: int, height: int, face_top: float | None) -> list[dict]:
+    found = []
+    for at, word in items:
+        person = _persons(masks, at)
+        found.append(spot(person if person is not None else np.zeros((MASK_H, MASK_W)), word, _advance(word, font_file), width, height, face_top, _capitals(font_file)))
+    return found
+
+
+def _tucks(items: list[tuple[float, str]], spots: list[dict], height: int) -> str:
+    """Above each word's own line its letters stay in front of the hair; under it the head is in front of them."""
+    return "".join(f"drawbox=x=0:y=0:w=iw:h={max(0, round(s['cut'] * height))}:color=black:t=fill:enable='between(t,{at - 0.05:.3f},{at + SHOW_S + 0.05:.3f})',"
+                   for (at, _), s in zip(items, spots, strict=True))
 
 
 def write_ass(path: Path, items: list[tuple[float, str]], *, width: int, height: int, font: str = "Anton",
               colour: str = "#FFFFFF", centre_y: float = CENTRE_Y, font_file: str = "Anton-Regular.ttf",
-              scale: float = 1.0) -> Path:
+              scale: float = 1.0, spots: list[dict] | None = None) -> Path:
     """The big words as an .ass file: each rises into place with a fade and settles (a small motion
     graphic), then fades out."""
     import pysubs2
@@ -134,16 +186,12 @@ def write_ass(path: Path, items: list[tuple[float, str]], *, width: int, height:
     style.bold = False
     style.alignment = pysubs2.Alignment.MIDDLE_CENTER
     subs.styles["Behind"] = style
-    per_char = vcaptions.char_width(font_file, True) or 0.5
     x = width // 2
-    y = round(height * centre_y)
     rise = round(height * 0.035)
-    for at, word in items:
-        letters = max(1, len(word))
-        size = min(style.fontsize, round(width * 0.94 / (letters * per_char)))
-        # wide letter spacing spreads the word across the frame, so the head hides a gap, not letters
-        natural = letters * per_char * size
-        spacing = min(size * 0.16, max(0.0, (width * 0.94 - natural) / max(1, letters - 1)))
+    for n, (at, word) in enumerate(items):
+        own = spots[n] if spots else {"centre": centre_y, "scale": scale}
+        y = round(height * own["centre"])
+        size, spacing = _letters(word, _advance(word, font_file), own["scale"], width, height)
         tags = (f"\\move({x},{y + rise},{x},{y},0,280)\\fs{size}\\fsp{spacing:.0f}\\fad(180,240)"
                 f"\\fscx90\\fscy90\\t(0,280,\\fscx100\\fscy100)")
         subs.events.append(pysubs2.SSAEvent(start=pysubs2.make_time(s=at), end=pysubs2.make_time(s=at + SHOW_S),
@@ -221,21 +269,6 @@ def person_mask(video: Path, dest: Path) -> int:
         writer.wait(timeout=600)
         reader.wait(timeout=600)
     return found
-
-
-def _place(video: Path, masks: list[Path], face_top: float | None, colour: str) -> tuple[float, float | None, float, str]:
-    """Where the words go (centre share), how much the person covers there, their size scale, their colour."""
-    cap = SIZE_RATIO * CAP
-    placed = best_centre(masks, cap)
-    scale = 1.0
-    if placed is not None:
-        centre, covered, scale = placed
-    else:
-        centre, covered = (face_top - 0.01 - cap / 2 if face_top else word_centre(masks[0])), None
-    centre = float(max(SAFE_TOP + cap * scale / 2, min(0.5, centre)))
-    if colour == "auto" or not colour:
-        colour = word_colour(video, masks[0], centre)
-    return centre, covered, scale, colour
 
 
 FOCUS_SIGMA = 14
@@ -324,18 +357,6 @@ def pick_focus(words: list, power: dict | None, total_s: float, busy: list[tuple
     return sorted(picked)
 
 
-def _tuck(centre: float, covered: float | None, scale: float, face_top: float | None, height: int) -> str:
-    # When the head reaches up into the words (little headroom), only the bottom of the letters is
-    # tucked behind it: above this line the words stay in front, so they read in full and still feel
-    # "behind" (the editors' look). Never below the forehead: the face always stays clear.
-    if covered is not None and covered <= 0.1:
-        return ""
-    cut = centre + SIZE_RATIO * CAP * scale * (0.5 - TUCK)
-    if face_top:
-        cut = min(cut, face_top - 0.015)
-    return f"drawbox=x=0:y=0:w=iw:h={max(0, round(cut * height))}:color=black:t=fill,"
-
-
 def keyframes(video: Path) -> list[float]:
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries",
                           "frame=pts_time", "-of", "csv=p=0", str(video)], capture_output=True, text=True, check=False).stdout
@@ -402,14 +423,15 @@ def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Pat
         found += person_mask(src, mask)
         cut.append(src)
         masks.append(mask)
-    centre, covered, scale, colour = _place(cut[0], masks, face_top, colour)
-    ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, centre_y=centre,
-                    font_file=font_file, scale=scale)
+    spots = _spots(items, [(mask, a) for mask, (a, _b) in zip(masks, spans, strict=True)], font_file, width, height, face_top)
+    centre = float(np.median([x["centre"] for x in spots])) if spots else CENTRE_Y
+    colour = colour if colour and colour != "auto" else word_colour(cut[0], masks[0], centre)
+    ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, font_file=font_file, spots=spots)
     from ..vendor.autoclip import captions as vcaptions
     from ..vendor.autoclip import ffmpeg as vff
 
     cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass, vcaptions.FONT_DIR)
-    tuck = _tuck(centre, covered, scale, face_top, height)
+    tuck = _tucks(items, spots, height)
     # The Short again: untouched stretches straight from it, the redrawn ones in between (as MPEG-TS,
     # which joins H.264 cleanly), then its sound as it is.
     lines: list[str] = []
@@ -449,7 +471,7 @@ def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Pat
         out.unlink(missing_ok=True)
         return None
     return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3),
-            "covered": round(covered, 3) if covered is not None else None, "scale": scale, "tucked": bool(tuck),
+            "covered": round(max(x["covered"] for x in spots), 3) if spots else None, "spots": [[round(x["centre"], 3), x["scale"]] for x in spots],
             "colour": colour, "redrawn_s": round(sum(b - a for a, b in spans), 2), "focus": focus or []}
 
 
@@ -473,19 +495,20 @@ def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *,
     width, height = info.width or 1080, info.height or 1920
     mask = work / "person_mask.mkv"
     found = person_mask(video, mask)
-    centre, covered, scale, colour = _place(video, [mask], face_top, colour)
-    ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, centre_y=centre,
-                    font_file=font_file, scale=scale)
+    spots = _spots(items, [(mask, 0.0)], font_file, width, height, face_top)
+    centre = float(np.median([x["centre"] for x in spots])) if spots else CENTRE_Y
+    colour = colour if colour and colour != "auto" else word_colour(video, mask, centre)
+    ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, font_file=font_file, spots=spots)
     from ..vendor.autoclip import captions as vcaptions
     from ..vendor.autoclip import ffmpeg as vff
 
     cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass, vcaptions.FONT_DIR)
-    tuck = _tuck(centre, covered, scale, face_top, height)
+    tuck = _tucks(items, spots, height)
     ffmpeg_tools.run(["-i", str(video.resolve()), "-i", str(mask.resolve()), "-filter_complex",
                       _graph(subtitle_name, width, height, tuck, focus=focus, with_words=bool(items)),
                       "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
                       "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart",
                       str(out.resolve())], duration_s=info.duration_s, cwd=cwd)
     return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3),
-            "covered": round(covered, 3) if covered is not None else None, "scale": scale, "tucked": bool(tuck),
+            "covered": round(max(x["covered"] for x in spots), 3) if spots else None, "spots": [[round(x["centre"], 3), x["scale"]] for x in spots],
             "colour": colour}

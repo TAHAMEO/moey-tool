@@ -40,6 +40,14 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
     if (saved) window.dispatchEvent(new CustomEvent(COMPANION_CHANGED));
     return saved;
   }
+  async function flip(on: boolean) {
+    try {
+      await api("/companion/switch", { method: "POST", body: { what: on ? "back" : "off" } });
+      await set({}); // the page reads the settings again
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "That didn't work.");
+    }
+  }
   async function withPart(what: "voice" | "ears", then: () => Promise<unknown>) {
     try {
       if (!speech?.[what].ready) {
@@ -116,6 +124,14 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
         {getting === "ears" && <p role="status" className="mt-2 text-[13px] text-muted">Getting its ears ready. This can take a few minutes…</p>}
       </Row>
       <Row className="space-y-3">
+        <Toggle checked={!s.asleep} disabled={!editable} onChange={(v) => void flip(v)} label="Switched on"
+          description={`Off: no microphone, no voice, no messages. Say “${called}, so jao”, “switch off” or “band ho jao”; to bring it back tap it or write its name.`} />
+        <Field label="Your own word for switching it off" hint="Optional. Several with a comma: “khamosh, good night”">
+          <Input key={`o${s.off_words}`} defaultValue={s.off_words} maxLength={80} disabled={!editable} placeholder="khamosh" className="max-w-xs"
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { if (e.target.value.trim() !== s.off_words) void set({ off_words: e.target.value.trim() }); }} />
+        </Field>
+      </Row>
+      <Row className="space-y-3">
         <Toggle checked={s.call_by_name} disabled={!editable} onChange={(v) => void set({ call_by_name: v })} label="Its name starts a call"
           description="You talk back and forth, like on the phone. Say “bye” or “band karo” to hang up. Off: it answers once, then waits for its name again." />
         <Toggle checked={s.interrupt} disabled={!editable} onChange={(v) => void set({ interrupt: v })} label="Let me cut in while it talks" description="Turn this off if it stops by itself: loud speakers next to the microphone." />
@@ -125,6 +141,8 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
           description="Your birthday, your channel, what you like, tomorrow's exam: said or written, in any chat. Kept on this computer, never passwords or card numbers. If you connected an online AI model, it is told these when you just talk." />
         <Toggle checked={s.remember && s.ask_back} disabled={!editable || !s.remember} onChange={(v) => void set({ ask_back: v })} label="Ask me about it later"
           description="“Yesterday was your exam, how did it go?”" />
+        <Toggle checked={s.left_off} disabled={!editable} onChange={(v) => void set({ left_off: v })} label="Tell me where we left off"
+          description="When you come back it names the video you were on and what is still open. Or ask: “kal kahan chhoda tha?”" />
         <Remembered editable={editable} />
       </Row>
       <Row><Toggle checked={s.talk_while_working} disabled={!editable} onChange={(v) => void set({ talk_while_working: v })} label="Tell me what it is doing"

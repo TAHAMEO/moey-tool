@@ -18,7 +18,7 @@ from ..db.base import utcnow
 from ..db.models import Clip, Job, OutputPackage, Project, Publication, SocialAccount
 from ..ingestion.urls import display_name
 from ..services import app_settings, daily_report
-from . import notes
+from . import leftoff, notes
 
 NAMES = {"chiku": "Chiku", "mishti": "Mishti", "bolt": "Bolt", "momo": "Momo", "sheru": "Sheru", "bhootu": "Bhootu", "chai": "Chai", "panda": "Golu", "mirchi": "Mirchi", "dino": "Dino"}
 #: each character's own voices (English, Hindi) and pitch
@@ -507,6 +507,9 @@ def talk(db: Session, text: str, *, user, meta: dict | None, zone, heard: str = 
             notes.no_question(kept, heard_it)
         notes.save(db, user.id, kept)
         return {"text": heard_it.text, "topic": "heard_sad" if heard_it.mood == "worried" else "notes", "mood": heard_it.mood, "said": last.get("said") or [], "lang": lang}
+    if user is not None and (what := leftoff.asked(text)):  # 0.8.6: "kal hum kahan ruke the?"
+        said, work = leftoff.text(db, user.id, zone=zone, hindi=lang == "hi", female=female, what=what)
+        return {"text": said, "topic": "left_off", "mood": "happy", "said": last.get("said") or [], "lang": lang, "intent": "left_off", "cards": [{"type": "link", "href": f"/videos/{work['id']}", "label": "Open the video"}] if work else []}
     found = smalltalk.reply(text, lang=lang, now=now, name=name(db), person=s.person or person_name(user), female=female, last=last)
     if found and kept is not None:
         if found["topic"] == "sad":
@@ -521,6 +524,8 @@ def talk(db: Session, text: str, *, user, meta: dict | None, zone, heard: str = 
 def brings_up(db: Session, user_id, lang: str, zone) -> str:
     """After a hello: what it remembers and wants to ask about now ("yesterday was your exam, how did it go?"); mostly nothing."""
     s = app_settings.get_section(db, "companion")
+    if s.left_off and (was := leftoff.welcome(db, user_id, zone=zone, hindi=lang == "hi")):
+        return was
     if not (s.remember and s.ask_back):
         return ""
     kept = notes.load(db, user_id)
@@ -585,6 +590,45 @@ def without_name(text: str, names: list[str]) -> str:
     before = re.findall(r"[^\s,.!?।؟،۔:;-]+", text[:len(text) - len(rest)] if rest else text)
     longest = max(len(n.split()) for n in names) + 1  # "Chi ku" is one name in two words
     return rest if any(all(w.lower() in _CALL for w in before[:len(before) - k]) for k in range(1, longest + 1)) else text
+
+
+def switch(db: Session, what: str) -> None:
+    """0.8.6: its own switch. "off": no microphone, voice or messages until it is switched on by hand; "on": it is back, and listens for
+    its name; "quiet" and "aloud": only its voice."""
+    s = app_settings.get_section(db, "companion")
+    patch = {"off": {"asleep": True, "wake_word": False, "listen_again": s.wake_word or s.asleep and s.listen_again}, "on": {"asleep": False, "wake_word": True},
+             "back": {"asleep": False, "wake_word": s.wake_word or s.listen_again}, "quiet": {"voice": False}, "aloud": {"voice": True, "asleep": False}}[what]
+    app_settings.update_section(db, "companion", patch)
+
+
+_SWITCHED = {"off": ("Okay, I'm switching off. I don't hear or say anything now. To bring me back, tap me or write my name.", "ठीक है, मैं बंद हो रहा हूँ। अब न कुछ सुनूँगा, न बोलूँगा। वापस बुलाना हो तो मुझ पर टैप कीजिए या मेरा नाम लिखिए।"),
+             "on": ("I'm on. Say “{name}” and I'll come.", "मैं चालू हूँ। बस “{name}” बोलिए, मैं आ जाऊँगा।"),
+             "quiet": ("Okay, I'll only write.", "ठीक है, अब मैं सिर्फ़ लिखूँगा।"), "aloud": ("I'll speak aloud.", "अब मैं बोलकर जवाब दूँगा।")}
+
+
+def switched(db: Session, user_role: str, text: str, before: str = "") -> dict | None:
+    """0.8.6: "so jao", "mic band karo", "chup raho", "awaaz on karo": done at once, before anything else is read into it."""
+    from ..services import auth
+    from . import controls, smalltalk
+
+    s = app_settings.get_section(db, "companion")
+    what = controls.power(controls.unnamed(text, names(db)), off_words=s.off_words)
+    if not what:
+        return None
+    hindi = smalltalk.language(text, setting=s.language, before=before) == "hi"
+    if not auth.role_at_least(user_role, "admin"):
+        return {"text": "ये बदलने की इजाज़त आपके अकाउंट को नहीं है।" if hindi else "Only an admin can change that.", "intent": "switch"}
+    switch(db, what)
+    return {"text": switch_line(db, what, hindi), "intent": "switch", "power": what, "renamed": True}
+
+
+def switch_line(db: Session, what: str, hindi: bool) -> str:
+    """What it says when it is switched."""
+    line = _SWITCHED["on" if what == "back" else what][hindi].format(name=name(db))
+    if hindi and gender(db) == "female":
+        for man, woman in (("रहा हूँ", "रही हूँ"), ("ूँगा", "ूँगी"), ("ऊँगा", "ऊँगी")):
+            line = line.replace(man, woman)
+    return line
 
 
 def called(user_role: str, text: str, before: str = "") -> dict | None:

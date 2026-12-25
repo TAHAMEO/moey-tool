@@ -17,6 +17,9 @@ from .contracts import BrollPlacement, VisualPlan
 
 log = logging.getLogger(__name__)
 
+#: 0.8.6: a split screen for the whole clip shows at least this share of the faces, or every shot gets its own framing
+HELD = 0.88
+
 
 # ------------------------------------------------------------------ timeline mapping
 def output_spans(keep: list[tuple[float, float]]) -> list[tuple[float, float, float, float]]:
@@ -139,6 +142,8 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
         if layout is not None and keep and vsplit.inset_box(video, keep[0][0], keep[-1][1]) is not None:
             layout, why = None, "a facecam inset over the video (a reaction): kept as one picture"
             out.picture_in_picture = True
+        if layout is not None and getattr(plan, "group_framing", False) and (share := vsplit.held(layout, faces, keep, *src_size)) < HELD:
+            layout, why = None, f"two fixed boxes would show only {share:.0%} of the faces: each shot is framed for the people in it"
         out.layout = layout
         if layout is None and vsplit.picture_in_picture(faces, keep):
             out.picture_in_picture = True

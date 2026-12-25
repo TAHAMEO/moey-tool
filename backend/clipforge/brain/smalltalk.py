@@ -356,11 +356,19 @@ def _close_sound(word: str) -> str:
     return next((w for w in (*_CLOSE, *_AROUND) if len(sound) >= 3 and _sound(w) == sound), word)
 
 
+#: 0.8.6: "stop" the way it is said here, alone or twice: "ruk jao", "bas karo", "ruko ruko"
+_HALT = re.compile(r"(?:(?:ok|okay|acha|achha|accha|chalo|haan|ab|yaar|bhai|please|plz|अच्छा|चलो|अब|यार|भाई|अछा|اچھا|چلو|اب|یار|بھائی) )*"
+                   r"(?:(?:ruk|ruko|rukk?o+|rukiye|ruk ja|ruk jao|ruk jaao|ruk jaiye|bas|bass|bas kar|bas karo|bas kariye|bas kar do|bas kijiye|thehro|thahro|थम जाओ|रुक|रुको|रुकिए|रुक जा|रुक जाओ|रुक जाइए|बस|बस कर|बस करो|बस कीजिए|ठहरो|"
+                   r"رک|رکو|رکیے|رک جا|رک جاؤ|رک جائیں|بس|بس کر|بس کرو|بس کریں|ٹھہرو)(?: (?:ab|yaar|bhai|please|plz|na|अब|यार|भाई|ना|اب|یار|بھائی|نا))*(?: |$))+")
+
+
 def ends_call(text: str) -> bool:
     """"band karo", "bye", "hang up" said during a call, and nothing else ("post band karo" is an order)."""
     words = plain(text).split()
     if not words or len(words) > 10:
         return False
+    if _HALT.fullmatch(" ".join(re.findall(r"[\w\u0900-\u0963\u0966-\u097f\u0610-\u061a\u0620-\u06d3]+", unicodedata.normalize("NFC", (text or "").lower())))):
+        return True
     if _BYES.fullmatch(" ".join(words)) or re.fullmatch(r"((ok|okay|acha|theek hai|chalo) )*(khud\w?|kud\w?|all?ah?) h\w*(f|ph)\w*", keys(text)):  # "khuda hafiz", heard in many ways
         return True
     words = [w if w in _AROUND or w in _CLOSE else _close_sound(w) for w in words]
@@ -429,9 +437,40 @@ _MATH = {"plus": "+", "add": "+", "jama": "+", "jod": "+", "minus": "-", "ghata"
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 
 
+#: "saat aathe", "aath satte": the times tables as they are learnt at school
+_TABLES = {f: n for n, line in {2: "duni dooni doni दूनी دونی", 3: "tiya tiye tigune teeya tiyan तीया तिया तीन_का", 4: "chauk choke chawke chauka चौक चौके چوکے", 5: "panje panja pance पंजे पाँचे پنجے", 6: "chhakke chhake chakke chhak छक्के چھکے", 7: "satte sate saatte सत्ते सातें ستے", 8: "aathe athe atthe अट्ठे आठे آٹھے اٹھے", 9: "nawa naway nau_ke nahe नवाँ नौवें नम्मे نواں", 10: "dahaam daham dahai dahaye दहाम दहाई دہائی"}.items() for f in line.split()}
+
+
+def _desi_sum(low: str) -> str:
+    """"12 aur 15 jod do", "100 mein se 35 nikal do", "pachaas ka aadha", "aath satte": as signs between numbers."""
+    from .controls import _NUMBERS
+
+    more = {11: "gyarah gyaarah ग्यारह گیارہ", 13: "terah तेरह تیرہ", 14: "chaudah चौदह چودہ", 16: "solah सोलह سولہ", 18: "atharah अठारह اٹھارہ", 35: "paintees पैंतीस پینتیس", 70: "sattar सत्तर ستر", 75: "pachhattar पचहत्तर پچھتر", 80: "assi अस्सी اسی", 100: "sau so hundred सौ سو", 200: "do_sau", 500: "paanch_sau", 1000: "hazaar hazar हज़ार ہزار thousand"}
+    names = {**_NUMBERS, **{w: n for n, line in more.items() for w in line.split()}}
+    asked = re.search(r"kitn|कितन|کتن|how (much|many)|what|kya|क्या|کیا", low)
+    if not asked:
+        return low
+    words = re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+(?:[\u0900-\u097f]*)|[\u0900-\u097f]+|[+*/×÷-]", low)
+    line = [str(names[w]) if w in names and not (w in ("do", "दो", "دو", "so", "saath") and i and not words[i - 1].isdigit() and words[i - 1] not in ("aur", "और", "اور", "plus", "minus", "times", "guna")) else w for i, w in enumerate(words)]
+    said = " ".join(line)
+    n = r"(\d+(?:\.\d+)?)"
+    if x := re.search(rf"{n} (?:ka|का|کا|of|half of) (aadh\w*|adh\w*|half|आधा|آدھا)", said) or re.search(rf"(half) of {n}", said):
+        return f"what is {x[1] if x[1] != 'half' else x[2]} / 2"
+    if x := re.search(rf"{n} (?:ka|का|کا) (?:double|dug\w*|do guna|दुगना|दोगुना|دگنا)", said):
+        return f"what is {x[1]} * 2"
+    if (x := re.search(rf"{n} (\S+)", said)) and x[2] in _TABLES and len(words) <= 9:
+        return f"what is {x[1]} * {_TABLES[x[2]]}"
+    if x := re.search(rf"{n} (?:mein |me |में |میں )?(?:se |से |سے ){n} (?:\S+ )?(?:nikal|nikaal|ghata|hata|minus|kam|निकाल|घटा|हटा|कम|نکال|گھٹا|کم|gaye|gaya|गए|گئے)", said) or re.search(rf"(?:take away|subtract) {n} from {n}", said):
+        a, b = (x[2], x[1]) if x[0].startswith(("take", "subtract")) else (x[1], x[2])
+        return f"what is {a} - {b}"
+    if x := re.search(rf"{n} (?:aur|mein|me|me |and|में|और|اور|میں) {n} (?:ko )?(?:\S+ )?(?:jod|jama|mila|plus|add|जोड़|जमा|मिला|جوڑ|جمع|ملا)", said) or re.search(rf"(?:add|sum of) {n} (?:and|to|plus) {n}", said) or re.search(rf"{n} (?:aur|और|اور) {n} (?:kitn|कितन|کتن)", said):
+        return f"what is {x[1]} + {x[2]}"
+    return low
+
+
 def sums(text: str) -> str | None:
     """"What is 12 times 8?" -> "96"; None when it is no sum."""
-    low = re.sub(r"(?<=\d),(?=\d{3})", "", (text or "").lower())
+    low = _desi_sum(re.sub(r"(?<=\d),(?=\d{3})", "", (text or "").lower()))
     parts = re.findall(r"\d+(?:\.\d+)?|[+*/×÷-]|[^\W\d_\u0900-\u097f]+|[\u0900-\u097f]+", low)
     line = [w if re.fullmatch(r"\d+(?:\.\d+)?|[+*/-]", w) else _MATH.get(w, "") for w in parts]
     others = [w for w, k in zip(parts, line, strict=True) if not k]

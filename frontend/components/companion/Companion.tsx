@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowUp, Bell, BellRing, Mic, MicOff, Minus, Pencil, Phone, Volume2, VolumeX } from "lucide-react";
+import { ArrowUp, Bell, BellRing, Ear, EarOff, Mic, MicOff, Minus, Pencil, Phone, Power, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -13,14 +13,15 @@ import { CallCard } from "./CallCard";
 import { audio, chime, Ears, fetchPart, getSpeech, Speaker, wakeSound, type Speech } from "./sound";
 import "./companion.css";
 
-type Settings = { enabled: boolean; character: Who; name: string; voice: boolean; wake_word: boolean; talk_while_working: boolean; call_by_name: boolean; interrupt: boolean };
+type Settings = { enabled: boolean; character: Who; name: string; voice: boolean; wake_word: boolean; talk_while_working: boolean; call_by_name: boolean; interrupt: boolean; asleep: boolean };
 type News = { id: string; kind: "ready" | "done" | "posted" | "problem"; text: string; href: string };
 type Work = { job_id: string; title: string; now: string; next: string; progress: number; queued: boolean };
-type State = { now: string; name: string; settings: Settings; working: Work[]; news: News[]; greeting?: string; tasks?: { who: string; text: string; href?: string | null }[] };
+type State = { now: string; name: string; settings: Settings; working: Work[]; news: News[]; greeting?: string; left_off?: { text: string; href: string }; tasks?: { who: string; text: string; href?: string | null }[] };
 type Words = { text: string; speak: string };
 type CallLines = Record<"hello" | "wait" | "still" | "bye" | "missed" | "screen", Words>;
 type Line = { id: number; from: "you" | "it"; text: string; links?: { href: string; label: string }[] };
 type Listening = "off" | "name" | "talk";
+type PowerWord = "on" | "off" | "back" | "quiet" | "aloud";
 
 const HERE = "Yes?";
 const EDGE = 10, PANEL_W = 348;
@@ -127,8 +128,9 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     tipTimer.current = setTimeout(() => setTip(null), ms);
   }, []);
 
-  const say = useCallback(async (words: string, feeling = "") => {
+  const say = useCallback(async (words: string, feeling = "", last = false) => {
     if (!settings.current?.voice && !inCall.current) return;
+    if (settings.current?.asleep && !last) return; // switched off: not a word, but "I'm switching off"
     speaker.current ??= new Speaker(level, () => Boolean(speech.current?.voice.ready));
     if (ears.current) ears.current.deaf = true;
     setSpeaking(true);
@@ -149,7 +151,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
   const rest = useCallback(() => {
     if (ears.current) { ears.current.patience = 0.85; ears.current.cutIn = null; }
     // The talk is over: listen for the name again, or not at all.
-    if (settings.current?.wake_word) setMode("name");
+    if (settings.current?.wake_word && !settings.current.asleep) setMode("name");
     else { setMode("off"); ears.current?.stop(); }
     if (home.current) setPos(home.current);
   }, [setMode]);
@@ -214,7 +216,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       }
       return api<Message>(`/chat/conversations/${id}/messages`, { body: { text: message, timezone: browserZone(), spoken: spoken || calling, heard: spoken ? spokenLang.current : "" } });
     };
-    let answer = "", aloud = "", feeling = "";
+    let answer = "", aloud = "", feeling = "", power = "";
     try {
       const reply = await post(false).catch((err) => {
         if (err instanceof ApiError && err.status === 404) return post(true); // that chat was deleted
@@ -223,6 +225,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       answer = reply.content;
       aloud = reply.meta?.speak ?? answer;
       feeling = reply.meta?.mood ?? "";
+      power = reply.meta?.power ?? "";
       spokenLang.current = reply.meta?.lang ?? spokenLang.current;
       const links = (reply.meta?.cards ?? []).flatMap((c) => c.type === "link" ? [{ href: c.href, label: c.label }]
         : c.type === "job" && c.project_id ? [{ href: `/videos/${c.project_id}`, label: "Open the video" }] : []).slice(0, 2);
@@ -244,8 +247,9 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     aloud ||= answer;
     // Long lists are for reading; the voice gives the first part.
     const most = calling ? 300 : 420;
-    await say(aloud.length > most ? `${aloud.slice(0, most - 40).replace(/[^.!?।\n]*$/, "")} ${callLines.current?.screen.speak ?? "The rest is on the screen."}` : aloud, feeling);
+    await say(aloud.length > most ? `${aloud.slice(0, most - 40).replace(/[^.!?।\n]*$/, "")} ${callLines.current?.screen.speak ?? "The rest is on the screen."}` : aloud, feeling, power === "off");
     setFeels("");
+    if (power === "off") return sleepNow.current();
     if (inCall.current) {
       const next = pending.current;
       pending.current = "";
@@ -255,6 +259,51 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
   }, [add, keepTalking, say, showFlash, waitForWords]);
   const sendNow = useRef(send);
   sendNow.current = send;
+
+  /** 0.8.6: switched off: no microphone, no voice, nothing on its own. A tap or its written name brings it back. */
+  const fallAsleep = useCallback(() => {
+    if (settings.current) settings.current = { ...settings.current, asleep: true, wake_word: false };
+    setState((s) => (s ? { ...s, settings: { ...s.settings, asleep: true, wake_word: false } } : s));
+    if (inCall.current) void hangUp();
+    if (quietTimer.current) clearTimeout(quietTimer.current);
+    setMode("off");
+    ears.current?.stop();
+    speaker.current?.stop();
+    setSpeaking(false);
+    setTip(null);
+    setOpen(false);
+    openNow.current = false;
+    if (home.current) setPos(home.current);
+  }, [hangUp, setMode]);
+  const sleepNow = useRef(fallAsleep);
+  sleepNow.current = fallAsleep;
+
+  /** On, off or only its voice, said to it or pressed. */
+  const flip = useCallback(async (what: PowerWord, spoken = "") => {
+    if (spoken) add("you", spoken);
+    try {
+      const done = await api<{ text: string; speak: string; settings: Settings }>("/companion/switch", { method: "POST", body: { what, lang: spokenLang.current } });
+      if (what === "off") {
+        speaker.current?.stop();
+        if (spoken) { add("it", done.text); if (inCall.current) setSaid({ you: spoken, it: done.text }); await say(done.speak, "", true); }
+        fallAsleep();
+      } else {
+        settings.current = { ...settings.current!, ...done.settings };
+        setState((s) => (s ? { ...s, settings: { ...s.settings, ...done.settings } } : s));
+        if (what === "quiet") { speaker.current?.stop(); setSpeaking(false); }
+        if (what === "back") showFlash("happy", 2600);
+        else { add("it", done.text); await say(done.speak, "happy"); }
+        if (spoken && !inCall.current) keepTalking();
+        else if (inCall.current) waitForWords();
+      }
+      window.dispatchEvent(new CustomEvent(COMPANION_CHANGED));
+    } catch (err) {
+      add("it", err instanceof ApiError && err.status === 403 ? "Only an admin can change that." : err instanceof Error ? err.message : "That didn't work.");
+      if (what === "back") setOpen(true);
+    }
+  }, [add, fallAsleep, keepTalking, say, showFlash, waitForWords]);
+  const flipNow = useRef(flip);
+  flipNow.current = flip;
 
   /** Called by name: it comes to the middle, says it is there, and listens. */
   const come = useCallback(() => {
@@ -268,6 +317,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
 
   /** Its name was typed: it hops next to where you write (your words and your place in the text stay yours). */
   const hop = useCallback((near?: DOMRect) => {
+    if (settings.current?.asleep) void flipNow.current("back");
     setAway(false);
     store.set("cf-companion-away", "0");
     touched.current = Date.now();
@@ -312,9 +362,13 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     if (silence.current) clearTimeout(silence.current);
     const mine = callId.current;
     try {
-      const got = await (await apiRaw(`/companion/listen?wake=${byName}&before=${spokenLang.current}`, wav, "audio/wav")).json() as { called: boolean; text: string; shown: string; language: string; ends: boolean };
+      const got = await (await apiRaw(`/companion/listen?wake=${byName}&before=${spokenLang.current}`, wav, "audio/wav")).json() as { called: boolean; text: string; shown: string; language: string; ends: boolean; power?: PowerWord | "" };
       if (byName && !got.called) return;
       if (got.language) spokenLang.current = got.language;
+      if (got.power) { // "so jao", "chup raho", "switch off"
+        if (mine === callId.current) void flipNow.current(got.power, got.shown || got.text);
+        return;
+      }
       if (inCall.current) {
         if (mine !== callId.current) return;
         if (got.ends) return void hangUp(callLines.current?.bye);
@@ -324,8 +378,8 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
         else void sendNow.current(words, true, got.shown || words);
         return;
       }
-      if (byName && got.ends) { // "Raja, band ho jao"
-        setOpen(false); setAway(true); store.set("cf-companion-away", "1"); speaker.current?.stop();
+      if (byName && got.ends) { // "Raja, bye": it goes back to waiting for its name
+        setOpen(false); speaker.current?.stop();
         return;
       }
       if (byName && settings.current?.call_by_name) return void startNow.current(got.text, got.shown);
@@ -507,7 +561,8 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     const fresh = next.news.filter((n) => !told.current.has(n.id));
     fresh.forEach((n) => told.current.add(n.id));
     const last = fresh[fresh.length - 1];
-    if (last) {
+    if (last && next.settings.asleep) fresh.forEach((n) => add("it", n.text, [{ href: n.href, label: n.kind === "posted" ? "See the post" : "Open" }])); // to read when it is back
+    else if (last) {
       const words = fresh.length > 1 && fresh.every((n) => n.kind === last.kind) ? `${last.text} And ${fresh.length - 1} more like it.` : last.text;
       fresh.forEach((n) => add("it", n.text, [{ href: n.href, label: n.kind === "posted" ? "See the post" : "Open" }]));
       if (!openNow.current) showTip(words, last.kind, last.href, 14000);
@@ -521,12 +576,18 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     // "Now I'm …, next I'll …": once per step
     const work = next.working.find((w) => !w.queued);
     const at = work ? `${work.job_id}:${work.now}` : "";
-    if (work && at !== step.current && !last && next.settings.talk_while_working) {
+    if (work && at !== step.current && !last && next.settings.talk_while_working && !next.settings.asleep) {
       const words = `I'm ${work.now} for “${work.title}”.${work.next ? ` Next: ${work.next}.` : ""}`;
       if (step.current || !openNow.current) showTip(words, "work", undefined, 7000);
       if (step.current && !busyNow.current && mode.current !== "talk" && !inCall.current) void say(words);
     }
     step.current = at;
+    if (next.left_off) { // once, after a while away: where the two of you stopped
+      add("it", next.left_off.text, [{ href: next.left_off.href, label: "Go on there" }]);
+      showTip(next.left_off.text, undefined, next.left_off.href, 16000);
+      showFlash("happy", 4000);
+      if (!busyNow.current && !inCall.current) void say(next.left_off.text, "happy");
+    }
     return next;
   }, [add, say, showFlash, showTip]);
 
@@ -538,14 +599,14 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       getSpeech().then((x) => { speech.current = x; }).catch(() => undefined);
       // A greeting once per part of the day, not at every page.
       const part = `${new Date().toDateString()}-${Math.floor(new Date().getHours() / 6)}`;
-      if (s.settings.enabled && s.greeting && store.get("cf-companion-greeted") !== part) {
+      if (s.settings.enabled && !s.settings.asleep && !s.left_off && s.greeting && store.get("cf-companion-greeted") !== part) {
         store.set("cf-companion-greeted", part);
         showTip(s.greeting, undefined, undefined, 12000);
         showFlash("happy", 3500);
       }
-      if (s.settings.enabled && s.settings.wake_word && canEdit) void listen("name");
+      if (s.settings.enabled && s.settings.wake_word && !s.settings.asleep && canEdit) void listen("name");
       // Loading the voice and the ears takes seconds the first time: before they are needed, so an answer comes at once.
-      if (s.settings.enabled && canEdit) void getSpeech().then(async (x) => {
+      if (s.settings.enabled && !s.settings.asleep && canEdit) void getSpeech().then(async (x) => {
         if (s.settings.wake_word && x.ears.ready) await api("/companion/speech/ears", { method: "POST" });
         if (s.settings.voice && x.voice.ready) await apiRaw("/companion/speak", JSON.stringify({ text: HERE }), "application/json");
       }).catch(() => undefined);
@@ -576,7 +637,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
   }, []);
 
   // Listening for the name follows its switch (which may be in Settings).
-  const wake = state?.settings.wake_word, on = state?.settings.enabled;
+  const asleep = Boolean(state?.settings.asleep), wake = state?.settings.wake_word && !asleep, on = state?.settings.enabled && !asleep;
   const ready = Boolean(state);
   const firstWake = useRef(true);
   useEffect(() => {
@@ -616,8 +677,13 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     setPos(p);
     store.set("cf-companion-pos", JSON.stringify({ x: p.x / Math.max(1, window.innerWidth - size()), y: p.y / Math.max(1, window.innerHeight - size()) }));
   }
+  async function toggleWake() {
+    if (settings.current?.wake_word) return save({ wake_word: false });
+    if (await listen("name")) { await save({ wake_word: true }); add("it", `I'm listening. Say “${nameNow.current}”.`); }
+  }
   function toggle() {
     touched.current = Date.now();
+    if (asleep && canEdit) void flip("back");
     setTip(null);
     if (!open) { void refresh(true).catch(() => undefined); setTimeout(() => input.current?.focus({ preventScroll: true }), 60); }
     setOpen(!open);
@@ -654,7 +720,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     );
   }
   const late = new Date().getHours() >= 23 || new Date().getHours() < 5;
-  const mood: Mood = speaking ? "talking" : busy ? "thinking" : hears || listening === "talk" ? "listening" : flash ?? (work ? "working" : late && !open && Date.now() - touched.current > 180000 ? "sleepy" : "idle");
+  const mood: Mood = asleep ? "sleepy" : speaking ? "talking" : busy ? "thinking" : hears || listening === "talk" ? "listening" : flash ?? (work ? "working" : late && !open && Date.now() - touched.current > 180000 ? "sleepy" : "idle");
 
   // The panel opens towards the side with room.
   const w = Math.min(PANEL_W, view.w - 2 * EDGE), left = Math.min(Math.max(EDGE, pos.x + SIZE / 2 > view.w / 2 ? pos.x + SIZE - w : pos.x), view.w - w - EDGE);
@@ -676,15 +742,21 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
                 className="h-8 min-w-0 flex-1 rounded-full border border-primary/60 bg-bg px-3 text-[14px] font-semibold outline-none" />
             ) : <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{name}
               {canEdit && <button type="button" onClick={() => setNaming(true)} aria-label="Change its name" title="Give it your own name" className="ml-1 inline-grid size-6 place-items-center rounded-full align-middle text-faint hover:bg-surface-2 hover:text-text"><Pencil className="size-3" /></button>}
-              <span className="ml-2 text-[12px] font-normal text-muted">{speaking ? "talking…" : busy ? "thinking…" : hears ? "hearing you…" : listening === "talk" ? "listening…" : listening === "name" ? `say “${name}”` : work ? `${Math.round(work.progress * 100)}% done` : "online"}</span>
+              <span className="ml-2 text-[12px] font-normal text-muted">{speaking ? "talking…" : busy ? "thinking…" : hears ? "hearing you…" : listening === "talk" ? "listening…" : asleep ? "switched off" : listening === "name" ? `say “${name}”` : work ? `${Math.round(work.progress * 100)}% done` : "online"}</span>
             </span>}
             {canEdit && <>
               <IconButton label={`Call ${name}`} onClick={() => void startCall()}><Phone /></IconButton>
               <IconButton on={alerts} label={alerts ? "Stop notifications on this computer" : "Notify me on this computer"} onClick={() => void toggleAlerts()}>{alerts ? <BellRing /> : <Bell />}</IconButton>
-              <IconButton on={state.settings.voice} label={state.settings.voice ? "Voice on: press to mute" : "Speak aloud"} onClick={() => void toggleVoice()}>{state.settings.voice ? <Volume2 /> : <VolumeX />}</IconButton>
             </>}
             <IconButton label="Send away" onClick={() => { setOpen(false); setAway(true); store.set("cf-companion-away", "1"); speaker.current?.stop(); }}><Minus /></IconButton>
           </header>
+          {canEdit && (
+            <div role="group" aria-label={`${name}'s switches`} className="flex flex-wrap gap-1.5 border-b border-border px-3 py-2">
+              <Chip on={state.settings.wake_word} label={state.settings.wake_word ? `Comes when you say “${name}”` : `Come when I say “${name}”`} onClick={() => void toggleWake()} icon={state.settings.wake_word ? <Ear /> : <EarOff />}>Hears its name</Chip>
+              <Chip on={state.settings.voice} label={state.settings.voice ? "Voice on: press to mute" : "Speak aloud"} onClick={() => void toggleVoice()} icon={state.settings.voice ? <Volume2 /> : <VolumeX />}>Voice</Chip>
+              <Chip label="Switch it off: no microphone, no voice. A tap brings it back" onClick={() => void flip("off")} icon={<Power />}>Switch off</Chip>
+            </div>
+          )}
           <div ref={list} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3 text-[13.5px] leading-relaxed" aria-live="polite">
             {state.greeting && <Bubble>{state.greeting}</Bubble>}
             {!lines.length && !!state.tasks?.length && (
@@ -737,11 +809,11 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
           <Text text={tip.text} />
         </button>
       )}
-      <div role="button" tabIndex={0} aria-expanded={open} aria-label={`${name}, your assistant. Press Enter to talk, arrow keys to move.`} title={open ? undefined : `${name}: click to talk, drag to move`}
+      <div role="button" tabIndex={0} aria-expanded={open} aria-label={asleep ? `${name} is switched off. Press Enter to switch it on.` : `${name}, your assistant. Press Enter to talk, arrow keys to move.`} title={open ? undefined : asleep ? `${name} is switched off: click to switch it on` : `${name}: click to talk, drag to move`}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={keys}
         className={clsx("cf-comp-me fixed z-[46] touch-none select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary", dragging ? "cursor-grabbing" : "cf-comp-glide cursor-grab")}
         style={{ width: SIZE, height: SIZE, left: 0, top: 0, transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }}>
-        <span className={clsx("block", dragging && "cf-comp-held")}><Character who={who} mood={dragging ? "happy" : mood} size={SIZE} level={level} /></span>
+        <span className={clsx("block transition-[filter,opacity] duration-500", dragging && "cf-comp-held", asleep && !dragging && "opacity-60 grayscale")}><Character who={who} mood={dragging ? "happy" : mood} size={SIZE} level={level} /></span>
         {listening !== "off" && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-danger text-white shadow" title={listening === "name" ? `Listening for “${name}”. Only on this computer.` : "Listening"}><Mic className="size-3" /></span>}
       </div>
     </div>
@@ -750,6 +822,11 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
 
 function IconButton({ on, label, onClick, children }: { on?: boolean; label: string; onClick: () => void; children: React.ReactElement }) {
   return <button type="button" onClick={onClick} aria-label={label} title={label} aria-pressed={on} className={clsx("grid size-8 place-items-center rounded-full transition-colors hover:bg-surface-2 [&>svg]:size-4", on ? "text-primary" : "text-muted hover:text-text")}>{children}</button>;
+}
+
+/** 0.8.6: one of its switches, in its own window. */
+function Chip({ on, label, onClick, icon, children }: { on?: boolean; label: string; onClick: () => void; icon: React.ReactElement; children: React.ReactNode }) {
+  return <button type="button" onClick={onClick} aria-label={label} title={label} aria-pressed={on} className={clsx("inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium transition-colors [&>svg]:size-3.5", on ? "border-primary/50 bg-primary-soft text-primary" : "border-border text-muted hover:text-text")}>{icon}{children}</button>;
 }
 
 function Bubble({ mine, children }: { mine?: boolean; children: React.ReactNode }) {

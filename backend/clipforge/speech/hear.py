@@ -105,6 +105,9 @@ def _encoded(model, audio: np.ndarray, least: float = 3.0):
 #: words of everyday talk, so the model expects those and not names of places
 HINTS = {"hi": "{name}, कैसे हो? मैं ठीक हूँ, तुम सुनाओ। कोई जोक सुनाओ, एक और। आज का काम क्या है? क्लिप 2 पोस्ट करो। अच्छा, कॉल बंद करो।",
          "en": "{name}, how are you? I'm fine. Tell me a joke, one more. What time is it? Post clip 2, make 5 Shorts. Okay, bye."}
+#: 0.8.6: and the words of its commands, spelled the way brain/controls.py reads them. Without them "कैप्शन बड़े करो" came out as "कैप्षन बले करो".
+ORDERS = {"hi": " सो जाओ। चुप हो जाओ। कैप्शन बड़े करो, नीचे रखो। म्यूज़िक, मीम, ज़ूम, माइक बंद करो। सेटिंग्स खोलो। हम कहाँ रुके थे? पिछली बार क्या कर रहे थे?",
+          "en": " Go to sleep. Be quiet. Make the captions bigger, put them at the bottom. Turn off the music, the memes, the zoom. Open the settings. Where did we leave off?"}
 
 
 def _quick(audio: np.ndarray, language: str, name: str) -> str | None:
@@ -118,7 +121,7 @@ def _quick(audio: np.ndarray, language: str, name: str) -> str | None:
         return ""
     model = _model("small")
     tokens = Tokenizer(model.hf_tokenizer, model.model.is_multilingual, task="transcribe", language=language)
-    prompt = model.get_prompt(tokens, tokens.encode(" " + HINTS[language].format(name=name)), without_timestamps=True)
+    prompt = model.get_prompt(tokens, tokens.encode(" " + HINTS[language].format(name=name) + ORDERS[language]), without_timestamps=True)
     result = model.model.generate(_encoded(model, audio * min(8.0, 0.7 / peak), LEAST), [prompt], beam_size=2, max_length=min(448, len(prompt) + 24 + int(len(audio) / RATE * 14)),
                                   return_scores=True, return_no_speech_prob=True, suppress_blank=True)[0]
     text = tokens.decode([t for t in result.sequences_ids[0] if t < tokens.eot]).strip()
@@ -242,7 +245,7 @@ def listen(data: bytes, *, names: list[str], need_name: bool, before: str = "") 
     audio = read_wav(data)
     if need_name:
         orders = [order for spotted in _spot(audio, names) if (order := after_name(spotted, names)) is not None]
-        order = min(orders, key=len, default=None)
+        order = max(orders, key=len, default=None)  # 0.8.6: the longer one: "आराम करो" was lost when one of the two heard only the name
         if order is None:
             return {"called": False, "text": "", "language": ""}
         if not order and len(audio) < RATE * 2.6:  # only the name: answer at once
@@ -256,4 +259,6 @@ def listen(data: bytes, *, names: list[str], need_name: bool, before: str = "") 
     if text is None:
         text, language = _write(audio, "small", f"{names[0]}, clip 2, shorts, post, captions.", language)
     rest = after_name(text, names)
+    if need_name and rest is None and len(text.split()) == 1 and len(audio) < RATE * 1.6:
+        rest = ""  # the name alone, spelled some other way this time
     return {"called": rest is not None or need_name, "text": text if rest is None else rest, "language": language}

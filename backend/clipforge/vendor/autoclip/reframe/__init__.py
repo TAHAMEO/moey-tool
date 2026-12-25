@@ -33,7 +33,7 @@ from .croppath import (
 )
 from .faces import FaceDetectionUnavailable, FaceObservation, sample_faces
 from .scenes import Shot, detect_shots
-from .smoothing import SmoothingConfig, smooth_series
+from .smoothing import SmoothingConfig, keep_in_view, smooth_series
 from .speaker import assign_speakers, map_tracks_to_speakers
 from .tracker import FaceTrack, build_tracks
 
@@ -175,7 +175,8 @@ def build_crop_path(
         len(segments),
         ", ".join(s.strategy.value for s in segments),
     )
-    return CropPath(source_width=source_w, source_height=source_h, segments=segments, picture_in_picture=pip)
+    return CropPath(source_width=source_w, source_height=source_h, segments=segments, picture_in_picture=pip,
+                    shots=[(s.start_s, s.end_s) for s in shots])
 
 
 def _picture_in_picture(observations, source_w: int, source_h: int, duration: float) -> bool:
@@ -227,10 +228,15 @@ def _segments_for_shot(
     )
 
     segments: list[CropSegment] = []
+    # CLIPFORGE 0.8.6: a face seen once or twice in nine seconds of writing on a background was no face
+    need = 0.2 * config.sample_fps * shot.duration_s
+    phantom = [t for t in tracks if 0 < len(t.observations_between(shot.start_s, shot.end_s)) < need]
     for assignment in assignments:
         visible = [
-            t for t in tracks if t.observations_between(assignment.start_s, assignment.end_s)
+            t for t in tracks if t not in phantom and t.observations_between(assignment.start_s, assignment.end_s)
         ]
+        if assignment.track in phantom:
+            assignment.track = None
 
         if assignment.track is not None:
             segments.append(
@@ -319,7 +325,9 @@ def _track_segment(
         keyframes = [CropKeyframe(t=start_s, x=x, y=y)]
     else:
         smoothing = config.smoothing or SmoothingConfig()
-        xs = smooth_series([(t, x) for t, x, _ in raw], smoothing)
+        # CLIPFORGE 0.8.6: the face stays inside the window with a little room, however fast it goes
+        room = max(0.03 * crop_w, (crop_w - 1.25 * mean_face_width) / 2)
+        xs = keep_in_view(smooth_series([(t, x) for t, x, _ in raw], smoothing), [(t, x) for t, x, _ in raw], room)
         ys = smooth_series([(t, y) for t, _, y in raw], smoothing)
         keyframes = [CropKeyframe(t=t, x=x, y=y) for (t, x), (_, y) in zip(xs, ys, strict=True)]
         # Anchor the ends so the expression covers the whole segment.

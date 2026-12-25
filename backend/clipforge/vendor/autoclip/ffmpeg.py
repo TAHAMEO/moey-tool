@@ -275,9 +275,11 @@ def relative_filter_workspace(subtitle_path: Path, fonts_dir: Path) -> tuple[Pat
         shutil.copyfile(subtitle_path, staged_subtitles)
 
     staged_fonts = workspace / "fonts"
-    if fonts_dir.exists():
+    from .captions import own_font_dir  # CLIPFORGE 0.8.6: the owner's own fonts lie next to the bundled ones
+
+    for folder in (f for f in (fonts_dir, own_font_dir()) if f.exists()):
         staged_fonts.mkdir(exist_ok=True)
-        for font in fonts_dir.iterdir():
+        for font in folder.iterdir():
             if font.is_file() and font.suffix.lower() in (".ttf", ".otf", ".ttc"):
                 target = staged_fonts / font.name
                 if not target.exists():

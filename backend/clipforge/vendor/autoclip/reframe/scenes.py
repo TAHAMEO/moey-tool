@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+import itertools
 
 log = logging.getLogger(__name__)
 
@@ -19,7 +20,11 @@ DEFAULT_THRESHOLD = 27.0
 
 #: Shots shorter than this are merged into their neighbour. A sub-second shot
 #: isn't worth its own framing decision, and re-framing across one looks frantic.
-MIN_SHOT_S = 0.8
+MIN_SHOT_S = 0.5  # CLIPFORGE 0.8.6: was 0.8; a shot of three quarters of a second was framed for the people of the one before
+#: CLIPFORGE 0.8.6: a cut between two pictures of the same colours (two chairs of one podcast studio) is no change for the
+#: detector above. It is one when the picture itself changes this much from one frame to the next, stays changed, and
+#: changes several times as much as the frames around it.
+PICTURE_CHANGE, PICTURE_TIMES = 13.0, 3.0
 
 
 @dataclass
@@ -56,10 +61,59 @@ def detect_shots(
         log.warning("Scene detection failed (%s); treating the clip as one shot.", exc)
         shots = []
 
+    if end_s is not None:
+        try:
+            shots = _cut_further(shots or [Shot(0.0, end_s - start_s)], picture_cuts(video, start_s, end_s))
+        except Exception as exc:
+            log.warning("Looking for cuts in the picture failed: %s", exc)
+
     if not shots:
         return [Shot(0.0, duration if duration is not None else 0.0)]
 
     return _merge_short_shots(shots, min_shot_s)
+
+
+def picture_cuts(video: Path, start_s: float, end_s: float) -> list[float]:
+    """CLIPFORGE 0.8.6: the cuts between two pictures, clip time, from every frame at 64x36 (about 1 s for a minute of video)."""
+    import subprocess
+
+    import numpy as np
+
+    from clipforge.media import ffmpeg_tools
+
+    fps = ffmpeg_tools.probe(video).fps or 30.0
+    out = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start_s:.3f}", "-t", f"{end_s - start_s:.3f}", "-i", str(video), "-an",
+                          "-vf", f"fps={fps:.5f},scale=64:36:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True, timeout=600, check=True).stdout
+    frames = np.frombuffer(out, np.uint8)
+    frames = frames[: len(frames) // 6912 * 6912].reshape(-1, 6912).astype(np.int16)
+    if len(frames) < 12:
+        return []
+    change = np.abs(np.diff(frames, axis=0)).mean(axis=1)
+    cuts: list[float] = []
+    for k, size in enumerate(change):
+        a, b = max(0, k - 10), k + 11
+        usual = float(np.median(change[a:b]))
+        clear = size >= PICTURE_CHANGE and size >= PICTURE_TIMES * usual
+        calm = size >= PICTURE_CHANGE / 2 and size >= 5 * PICTURE_TIMES * max(usual, 0.2)  # two still pictures
+        if not (clear or calm) or size < change[a:b].max():
+            continue
+        before, after = frames[max(0, k - 3)], frames[min(len(frames) - 1, k + 4)]
+        if np.abs(after - before).mean() > 0.6 * size:  # a flash is over again
+            cuts.append((k + 1) / fps)
+    return cuts
+
+
+def _cut_further(shots: list[Shot], cuts: list[float]) -> list[Shot]:
+    out: list[Shot] = []
+    for shot in shots:
+        edges = [shot.start_s]
+        for t in cuts:
+            if edges[-1] + 0.2 < t < shot.end_s - 0.2:
+                edges.append(t)
+        edges.append(shot.end_s)
+        out += [Shot(a, b) for a, b in itertools.pairwise(edges)]
+    return out
 
 
 def _detect_with_scenedetect(

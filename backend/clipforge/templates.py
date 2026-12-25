@@ -30,7 +30,7 @@ ALLOWED = frozenset({
     "scene_layout", "sound_leads", "screen_focus", "use_licensed_music"})
 #: The owner's own caption look; a chosen template replaces it (that is what choosing one means).
 LOOK_FIELDS = {"caption_animation": "style", "caption_font": "", "caption_text_color": "", "caption_highlight_color": "",
-               "caption_keyword_color": "", "caption_effect": "style", "caption_size": "style", "caption_case": "style"}
+               "caption_keyword_color": "", "caption_effect": "style", "caption_size": "style", "caption_case": "style", "caption_place": "style"}
 #: Media-library tags that mark a video as the lower half of the "stack" layout.
 STACK_TAGS = ("gameplay", "satisfying", "background", "loop")
 #: 0.8.5: the videos drawn for CLIPFORGE that run below the speaker when the owner has none (scripts/make_loops.py)

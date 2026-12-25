@@ -6,20 +6,21 @@ import logging
 import threading
 from collections import OrderedDict
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ...brain import companion, notes, smalltalk
+from ...brain import companion, controls, heard, leftoff, notes, smalltalk
 from ...db.base import get_db, session_scope, utcnow
 from ...db.models import User
 from ...providers import local_ai
 from ...publishing import best_time
 from ...services import app_settings, daily_report
 from ...speech import hear, tts
-from ..deps import Principal, editor, viewer
+from ..deps import Principal, admin, editor, viewer
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["companion"])
@@ -41,7 +42,27 @@ def state(since: datetime | None = None, tz: str | None = None, full: bool = Fal
     if full:
         items = companion.tasks(db, zone)
         out |= {"greeting": companion.greeting(db, zone=zone, person=companion.person_name(db.get(User, principal.id))), "tasks": items}
+        # 0.8.6: where they left off, once, when they come back after a while (a character that is switched off says nothing)
+        if s.enabled and s.left_off and not s.asleep and (was := leftoff.welcomes(db, principal.id, zone=zone)):
+            out["left_off"] = {"text": was["hi" if s.language == "hindi" else "en"], "href": was["href"]}
+            db.commit()
     return out
+
+
+class Switch(BaseModel):
+    what: Literal["on", "off", "back", "quiet", "aloud"]
+    lang: str = Field("", max_length=4)
+
+
+@router.post("/companion/switch")
+def switch(body: Switch, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(admin)) -> dict:
+    """0.8.6: on, off or only its voice, by hand or by word; what it says to that."""
+    companion.switch(db, body.what)
+    s = app_settings.get_section(db, "companion")
+    hindi = {"english": False, "hindi": True}.get(s.language, body.lang == "hi")
+    line = companion.switch_line(db, body.what, hindi)
+    db.commit()
+    return {"text": smalltalk.shown(line, ""), "speak": line, "settings": s.model_dump()}
 
 
 @router.get("/companion/call")
@@ -52,7 +73,10 @@ def call(lang: str = "", hello: bool = False, tz: str | None = None, db: Session
         local_ai.wake(db)
     asks = {"en": "", "hi": ""}
     s = app_settings.get_section(db, "companion")
-    if hello and s.remember and s.ask_back:  # "yesterday was your exam, how did it go?"
+    if hello and s.left_off and (was := leftoff.welcomes(db, principal.id, zone=daily_report.zone_for(db, tz))):  # 0.8.6
+        asks = {"en": was["en"], "hi": was["hi"]}
+        db.commit()
+    elif hello and s.remember and s.ask_back:  # "yesterday was your exam, how did it go?"
         now, kept = utcnow().astimezone(daily_report.zone_for(db, tz)), {}
         for key in asks:
             kept = notes.load(db, principal.id)
@@ -173,10 +197,13 @@ async def listen(request: Request, wake: bool = False, before: str = "", _: Prin
 
     def work() -> dict:
         with session_scope() as db:
-            names = companion.names(db)
+            names, own = companion.names(db), app_settings.get_section(db, "companion").off_words
         said = hear.listen(bytes(data), names=names, need_name=wake, before=before)
-        # "ends": they want it to stop listening; "shown": the words in letters anybody reads
-        return {**said, "ends": smalltalk.ends_call(said["text"]), "shown": smalltalk.shown(said["text"], "")}
+        said["text"] = heard.mend(said["text"])  # 0.8.6: "शेदिल खलो" was "शेड्यूल खोलो"
+        # "power": it is told to switch itself on or off; "ends": the talk is over; "shown": the words in letters anybody reads
+        plain = controls.unnamed(said["text"], names)  # "ruk jao Chiku", "Chiku, bas"
+        power = controls.power(plain, off_words=own) if plain else ""
+        return {**said, "power": power, "ends": smalltalk.ends_call(said["text"]) or bool(plain) and smalltalk.ends_call(plain), "shown": smalltalk.shown(said["text"], "")}
 
     try:
         return await run_in_threadpool(work)

@@ -15,7 +15,9 @@ import { useResource } from "@/lib/hooks";
 import type { Conversation, Guide, Message, TemplateCatalog } from "@/lib/types";
 
 // Extensions too: Windows doesn't map every video type (.mkv, for one) to video/*, so the picker would hide them.
-const MEDIA_ACCEPT = "video/*,audio/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.mp3,.m4a,.wav,.aac,.flac,.ogg";
+const MEDIA_ACCEPT = "video/*,audio/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.mp3,.m4a,.wav,.aac,.flac,.ogg,.png,.jpg,.jpeg,.webp,.ttf,.otf,.woff,.zip";
+// 0.8.6: a photo gets words written on it, a font joins the caption fonts
+const PICTURE = /\.(png|jpe?g|webp)$/i, FONT = /\.(ttf|otf|woff|zip)$/i;
 
 const SUGGESTIONS = [
   { icon: PlayCircle, text: "Create 5 Shorts from this YouTube video: " },
@@ -178,7 +180,8 @@ export default function BrainChatPage() {
         controller.signal);
       if (controller.signal.aborted) return;
       setUpload({ name: file.name, size: file.size, progress: 1, assetId: result.asset_id });
-      if (!text.trim()) setText("Create the best Shorts from this upload");
+      if (!text.trim() && FONT.test(file.name)) setText("Use this font for my captions");
+      else if (!text.trim() && !PICTURE.test(file.name)) setText("Create the best Shorts from this upload");
     } catch (err) {
       if (controller.signal.aborted) return;
       setUpload(null);
@@ -314,7 +317,7 @@ export default function BrainChatPage() {
               </div>
             )}
             <div className="glass-strong flex items-end gap-2 rounded-2xl border p-2 transition-[border-color,box-shadow] focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10">
-              <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach a video or audio file"
+              <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach a video, an audio file, a picture or a font" title="A video or audio file; a photo to write on; or your own font"
                 className="rounded-xl p-2 text-muted transition-colors hover:bg-surface-2 hover:text-text">
                 <Paperclip className="size-[18px]" />
               </button>
@@ -322,7 +325,7 @@ export default function BrainChatPage() {
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
               <textarea ref={inputRef} rows={1} value={text} onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-                placeholder="Paste a link, attach a video, or ask me to change your clips…"
+                placeholder={upload && PICTURE.test(upload.name) ? "What should I write on this picture?" : "Paste a link, attach a video or a photo, or ask me to change your clips…"}
                 aria-label="Message the Brain"
                 className="max-h-[200px] min-h-[40px] flex-1 resize-none bg-transparent px-1 py-2 text-[14px] text-text placeholder:text-faint focus:outline-none" />
               <Button type="submit" size="sm" className="size-9 rounded-xl px-0" aria-label="Send"

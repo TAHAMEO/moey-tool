@@ -19,6 +19,7 @@ from ...config import get_settings
 from ...db.base import get_db
 from ...db.models import LibraryItem, MediaAsset
 from ...security.audit import audit
+from ...services.pictures import readable
 from ...storage import get_storage, looks_like_media, sha256_file
 from ..deps import Principal, client_ip, editor, viewer
 
@@ -29,7 +30,9 @@ KINDS = {"music": {".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg"}, "sfx": {".m
          "lut": {".cube"},
          # 0.8.2: your own memes (pictures, GIFs, short videos) and backgrounds to put behind the speaker
          "meme": {".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm"},
-         "background": {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"}}
+         "background": {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"},
+         # 0.8.6: your own caption fonts (media/own_fonts.py)
+         "font": {".ttf", ".otf", ".woff", ".zip"}}
 PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 
@@ -105,23 +108,19 @@ def _check(kind: str, name: str, rights_confirmed: bool) -> str:
     return ext
 
 
-def _readable_picture(path: Path) -> bool:
-    """A picture Pillow can open, of a size that fits in memory (at most 50 megapixels)."""
-    from PIL import Image
-
-    try:
-        with Image.open(path) as im:
-            if im.format not in ("PNG", "JPEG", "WEBP", "GIF", "MPO") or im.width * im.height > 50_000_000:
-                return False
-            im.load()
-            return True
-    except Exception:  # noqa: BLE001 - whatever is wrong with it, it is not a usable picture
-        return False
-
-
 def _store_item(db: Session, request: Request, principal: Principal, tmp: Path, *, name: str, kind: str, title: str,
                 license_note: str, tags: str, mime: str | None) -> dict:
     ext = Path(name).suffix.lower()
+    if kind == "font":
+        from ...media import own_fonts
+
+        try:
+            items = own_fonts.keep(db, tmp, name, license_note=license_note, tags=[t.strip() for t in tags.split(",") if t.strip()][:20])
+        except own_fonts.FontError as exc:
+            raise HTTPException(400, {"code": "type", "message": str(exc)}) from exc
+        audit(db, "library.add", user_id=principal.id, target_type="library_item", target_id=items[0].id,
+              details={"kind": kind, "fonts": [i.title for i in items], "license_note": license_note[:200]}, ip=client_ip(request))
+        return {"id": str(items[0].id), "kind": kind, "title": ", ".join(i.title for i in items), "key": items[0].meta["key"]}
     if kind == "logo":
         with open(tmp, "rb") as handle:
             if handle.read(8) != b"\x89PNG\r\n\x1a\n":
@@ -132,7 +131,7 @@ def _store_item(db: Session, request: Request, principal: Principal, tmp: Path, 
         if not grading.valid_cube(tmp):
             raise HTTPException(400, {"code": "type", "message": "That isn't a .cube LUT (it needs LUT_3D_SIZE and its table)."})
     elif ext in PICTURES:
-        if not _readable_picture(tmp):
+        if not readable(tmp):
             raise HTTPException(400, {"code": "type", "message": "That picture can't be read. Save it as PNG or JPG and add it again."})
     elif not looks_like_media(tmp):
         raise HTTPException(400, {"code": "type", "message": "That file doesn't look like audio or video."})
@@ -168,6 +167,10 @@ def delete_item(item_id: uuid.UUID, request: Request, db: Session = Depends(get_
             (get_settings().library_dir / "masters" / Path(filename).name).unlink(missing_ok=True)
         get_storage().delete(asset.storage_key)
         db.delete(asset)
+    if item.kind == "font" and (font := (item.meta or {}).get("key")):
+        from ...media import own_fonts
+
+        own_fonts.remove(font)
     db.delete(item)
     audit(db, "library.delete", user_id=principal.id, target_type="library_item", target_id=item_id, ip=client_ip(request))
     return {"ok": True}

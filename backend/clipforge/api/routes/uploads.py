@@ -49,7 +49,7 @@ def start_upload(body: NewUpload, principal: Principal = Depends(editor)) -> dic
 
         if Path(body.filename).suffix.lower() not in ALLOWED_UPLOAD_EXT:
             raise HTTPException(400, {"code": "type",
-                                      "message": "Upload a video or audio file (mp4, mov, webm, mkv, mp3, wav, m4a…)."})
+                                      "message": "Upload a video, an audio file, a picture or a font (mp4, mov, mkv, mp3, wav, jpg, png, ttf, otf…)."})
         limit = get_settings().max_upload_mb * 1024 * 1024
     else:
         limit = LIBRARY_MAX_BYTES

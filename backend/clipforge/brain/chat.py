@@ -1279,16 +1279,35 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         conversation.updated_at = utcnow()
     from ..providers import local_ai
     from ..services import daily_report
-    from . import companion, notes, orders, smalltalk
+    from . import attached, companion, notes, orders, smalltalk
 
     with session_scope() as db:
         before = db.execute(select(Message.meta).where(Message.conversation_id == conversation_id, Message.role == "assistant").order_by(Message.created_at.desc()).limit(1)).scalar() or {}
         lang = smalltalk.language(text, heard=heard, setting=app_settings.get_section(db, "companion").language, before=before.get("lang", ""))
     kept = {"lang": lang, "talk": {"topic": "", "said": (before.get("talk") or {}).get("said") or []}, "asked": "" if spoken else text}
+    if not attachments and len(text) <= 120:  # 0.8.6: its own switch comes before everything else
+        with session_scope() as db:
+            turned = companion.switched(db, user.role, text, lang)
+        if turned:
+            meta = {"intent": turned["intent"], "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "renamed": turned.get("renamed"), "power": turned.get("power"), **kept}
+            return _keep_reply(conversation_id, turned["text"], meta)
+    left_out = 0
+    if attachments or (before.get("picture") or {}).get("asset"):  # 0.8.6: words for a picture, or a font of their own
+        with session_scope() as db:
+            about = attached.answer(db, user, companion.without_name(text, companion.names(db)) or text, attachments or [], before, lang)
+            if about is None and attachments:
+                photos, fonts, videos = attached.sort_out(db, attachments)
+                left_out, attachments = len(photos) + len(fonts), videos
+        if about is not None:
+            meta = {"intent": "picture" if "picture" in about else "attached", "understood_by": "local_parser", "actions": about["actions"], "cards": about["cards"], "memories_used": 0,
+                    **({"picture": about["picture"]} if about.get("picture") else {}), **kept}
+            return _keep_reply(conversation_id, about["text"], meta)
     short = companion.called(user.role, text, lang) if len(text) <= 90 and not attachments else None
     if short:
         meta = {"intent": short["intent"], "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "renamed": short.get("renamed"), **kept}
         return _keep_reply(conversation_id, short["text"], meta)
+    if not attachments and len(text) <= 160 and (thanked := re.match(r"\s*(?:(?:bahut|bohot|thank|many)\s+)*(?:shukriya|thanks|thank you|dhanyava?a?d|शुक्रिया|धन्यवाद|थैंक्स|شکریہ)\b[^?؟]*$", text, re.IGNORECASE)) and "," in text and not orders.read_all(text)[0]:
+        text = thanked[0].split(",")[0]  # "shukriya yaar, tumne to mera kaam aasan kar diya": thanks, not a question about work
     if not attachments:
         with session_scope() as db:  # 0.8.5: a clear order is done at once, with or without a model
             text = companion.without_name(text, companion.names(db)) or text
@@ -1302,7 +1321,7 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
                    "cards": [c for i, c in enumerate(c for r in results for c in r["cards"]) if c not in [c for r in results for c in r["cards"]][:i]]}
             if not complete:
                 did["text"] += " बाक़ी बात समझ नहीं आई, उसे अलग से बोलिए।" if lang == "hi" else " I didn't get the rest; please say it on its own."
-            return _keep_reply(conversation_id, did["text"], {"intent": "order", "understood_by": "local_parser", "actions": did["actions"], "cards": did["cards"], "memories_used": 0, "mood": "happy", "renamed": any(o.kind in ("character", "voice") for o in found) or None, **kept})
+            return _keep_reply(conversation_id, did["text"], {"intent": "order", "understood_by": "local_parser", "actions": did["actions"], "cards": did["cards"], "memories_used": 0, "mood": "happy", "renamed": any(o.kind in ("character", "voice", "set") for o in found) or None, **kept})
     with session_scope() as db:
         text = companion.without_name(text, companion.names(db)) or text
         about_clips = notes.told(text)
@@ -1314,7 +1333,7 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
     if about_clips and not chat and not attachments:  # "yaad rakhna meri audience teenagers hai": the editing memory reads English orders
         text = f"Remember that {about_clips}"
     if chat:
-        meta = {"intent": "talk", "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "mood": chat["mood"],
+        meta = {"intent": chat.get("intent") or "talk", "understood_by": "local_parser", "actions": [], "cards": chat.get("cards") or [], "memories_used": 0, "mood": chat["mood"],
                 "lang": chat["lang"], "talk": {"topic": chat["topic"], "said": chat["said"]}, "asked": kept["asked"]}
         return _keep_reply(conversation_id, chat["text"], meta)
     with session_scope() as db:
@@ -1336,6 +1355,8 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
             if more := companion.brings_up(db, user.id, lang, daily_report.zone_for(db, timezone)):
                 state["reply"] = f"{state['reply']} {more}"
                 meta["talk"]["topic"] = "notes"
+    if left_out:
+        state["reply"] += " तस्वीर या फ़ॉन्ट अलग से भेजिए, वह इस वीडियो में नहीं गई।" if lang == "hi" else " I left the picture or font out of this one; send it on its own."
     return _keep_reply(conversation_id, state["reply"], meta)
 
 

@@ -119,6 +119,26 @@ def _named(t: list[str], names: dict[str, str]) -> tuple[str, str] | None:
     return best[:2] if best else None
 
 
+def _wishes(text: str) -> tuple[list[Order], bool]:
+    """0.8.6: every switch and slider, in any script (brain/controls.py), and whether nothing was left over."""
+    from . import controls
+
+    if found := controls.page(text):
+        return [Order("open", says=found[1:], where=found[0])], True
+    found, complete = controls.wishes(text)
+    orders: list[Order] = []
+    for wish in found:
+        values = {k.removeprefix("clips."): v for k, v in wish.values.items()}
+        look = all(k.startswith(("clips.", "visual.")) for k in wish.values)
+        order = Order("auto", values=values) if set(values) == {"full_auto"} else Order("look" if look else "set", values=values, says=wish.says)
+        if orders and orders[-1].kind == order.kind and order.kind != "auto":
+            orders[-1].values |= order.values
+            orders[-1].says = (f"{orders[-1].says[0]}, {order.says[0]}", f"{orders[-1].says[1]}, {order.says[1]}")
+        else:
+            orders.append(order)
+    return orders, complete
+
+
 def read(text: str, *, custom_templates: list | None = None, custom_styles: list | None = None) -> Order | None:
     """The one clear order in ``text``; None for a question, talk, or anything less clear."""
     if not text or len(text) > 160 or re.search(r"https?://", text) or text.strip().endswith(("?", "؟")) or _ASKS.search(text.lower()):
@@ -211,6 +231,18 @@ def read_all(text: str, *, custom_templates: list | None = None, custom_styles: 
     """Every order in one message ("clip 1 ke memes hata do aur rang garam kar do"), and whether all of it was understood. A part
     without a clip number means the clip named before it."""
     names = {"custom_templates": custom_templates, "custom_styles": custom_styles}
+    refs = _refs(_tokens(text or ""))
+    mine, all_of_it = _wishes(text) if text else ([], False)
+    fits = mine and (refs != [0] or any(o.kind != "look" or o.values.keys() & {"default_count", "length_mode"} for o in mine))
+    for order in mine:
+        order.heard = _tokens(text)
+    if fits and all_of_it:
+        return mine, True
+    found, complete = _by_part(text, names)
+    return (mine, False) if fits and not complete else (found, complete)
+
+
+def _by_part(text: str, names: dict) -> tuple[list[Order], bool]:
     parts = [p for p in _JOIN.split(text or "") if p.strip()]
     whole = read(text, **names)
     heard = _tokens(text)
@@ -273,7 +305,7 @@ def carry_out(db: Session, order: Order, *, user_id: uuid.UUID, role: str, conve
         return out
     en, hi = order.says
     done = ("कर दिया", "कर दी")[0]
-    settings_order = order.kind in ("auto", "voice", "character", "undo_setting", "connect_ai") or order.kind == "look" and not order.clips
+    settings_order = order.kind in ("set", "auto", "voice", "character", "undo_setting", "connect_ai") or order.kind == "look" and not order.clips
     if not auth.role_at_least(role, "admin" if settings_order else "editor") and order.kind != "open":
         return say("Only an admin can change that." if settings_order else "Only an editor can change clips.", "ये बदलने की इजाज़त आपके अकाउंट को नहीं है।")
     if order.kind == "open":
@@ -304,12 +336,12 @@ def carry_out(db: Session, order: Order, *, user_id: uuid.UUID, role: str, conve
         return say("Done: " + "; ".join(d["detail"] for d in result["done"]) if result["done"] else " ".join(result["problems"]), "ठीक है, पिछला बदलाव वापस कर दिया।" if result["done"] else "मेरा कोई बदलाव वापस करने को नहीं है। किसी क्लिप के लिए बोलिए: क्लिप 1 वापस करो।")
     if order.kind == "cancel":
         return _cancel(db, order, out, say)
-    if order.kind == "look" and not order.clips:
-        return _settings(db, order, out, say, user_id)
+    if order.kind == "set" or order.kind == "look" and not order.clips:
+        return _settings(db, order, out, say, user_id, female)
     return _clips(db, order, out, say, user_id, conversation_id, project_id)
 
 
-def _settings(db: Session, order: Order, out: dict, say, user_id: uuid.UUID) -> dict:
+def _settings(db: Session, order: Order, out: dict, say, user_id: uuid.UUID, female: bool = False) -> dict:
     from ..security.audit import audit
 
     before, patches = {}, {}
@@ -318,12 +350,23 @@ def _settings(db: Session, order: Order, out: dict, say, user_id: uuid.UUID) -> 
         patches.setdefault(section or "clips", {})[key] = value
     for section, patch in patches.items():
         old = app_settings.get_section(db, section).model_dump()
+        for key, value in patch.items():  # a little more or less than now
+            if isinstance(value, tuple):
+                _by, step, least, most = value
+                patch[key] = round(min(most, max(least, old[key] + step)), 2)
+        if patch.items() <= old.items() and any(isinstance(v, tuple) for v in order.values.values()):
+            return say("That is as far as it goes already.", "ये पहले से ही आख़िरी हद पर है।")
         before[section] = {k: old.get(k) for k in patch}
         app_settings.update_section(db, section, patch, user_id=user_id)
         for key, value in patch.items():
             audit(db, "ai.settings.update", user_id=user_id, target_type="settings", target_id=section, details={"key": key, "before": before[section][key], "after": value})
         out["cards"].append({"type": "settings_changed", "section": section, "patch": patch, "undo": before[section]})
     out["actions"] = [{"step": "Changed a setting", "detail": order.says[0]}]
+    if order.kind == "set":
+        line = order.says[1]
+        for man, woman in (("ऊँगा", "ऊँगी"), ("ूँगा", "ूँगी"), ("चुनूँगा", "चुनूँगी")):
+            line = line.replace(man, woman) if female else line
+        return say(f"Done: {order.says[0]}.", f"हो गया: {line}।")
     return say(f"Done: {order.says[0]}, from the next video on. For a clip you already have, say “clip 1” with it.", f"हो गया: अगली वीडियो से {order.says[1]}। जो क्लिप बन चुकी है उसके लिए साथ में “क्लिप 1” बोलिए।")
 
 

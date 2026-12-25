@@ -145,7 +145,7 @@ def check_background(value: str) -> str:
 AUTO_FIELDS: dict[str, tuple[str, ...]] = {
     "style": ("edit_style", "template"),
     "captions": ("caption_style", "caption_font", "caption_text_color", "caption_highlight_color", "caption_keyword_color", "caption_effect",
-                 "caption_size", "caption_case"),
+                 "caption_size", "caption_case", "caption_place"),
     "motion": ("caption_animation",),
     "background": ("text_behind", "behind_text_color", "bottom_blur", "bottom_fade", "camera_moves", "focus_blur", "focus_look", "focus_span"),
     "swap": ("background_swap",),
@@ -204,6 +204,8 @@ class ClipSettings(_Section):
     caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning", "glass", "gold", "chrome", "sunset", "ice"] = "style"
     caption_size: Literal["style", "small", "medium", "large"] = "style"
     caption_case: Literal["style", "upper", "sentence"] = "style"
+    #: 0.8.6: where the captions stand; a face is kept clear in every one of them
+    caption_place: Literal["style", "low", "middle", "high"] = "style"
     #: 0.8.4: Hindi captions as people type them ("nahi, yeh mushkil hai") instead of in Devanagari
     caption_script: Literal["spoken", "latin"] = "spoken"
     #: 0.7.20: a light contrast and colour lift on every Short (off: the source's own colours).
@@ -300,8 +302,10 @@ class ClipSettings(_Section):
     @field_validator("caption_font")
     @classmethod
     def _font(cls, value: str) -> str:
-        from ..vendor.autoclip.captions import FONTS
+        from ..vendor.autoclip.captions import FONTS, OWN, load_own_fonts
 
+        if value.startswith(OWN) and value not in load_own_fonts():
+            return ""  # 0.8.6: an own font that was removed: the style's font again, not an error that resets everything
         if value and value not in FONTS:
             raise ValueError(f"caption_font must be one of {', '.join(FONTS)} (or empty for the style's font)")
         return value
@@ -617,6 +621,14 @@ class CompanionSettings(_Section):
     voice_speed: float = Field(1.0, ge=0.7, le=1.4)
     #: Listen for its name while CLIPFORGE is open. What is said is heard on this computer only and not kept.
     wake_word: bool = False
+    #: 0.8.6: switched off by word ("so jao", "switch off") or by its switch: no microphone, no voice and no messages until it is
+    #: called back by hand. ``listen_again``: it was listening for its name before, and does so again when it is switched on.
+    asleep: bool = False
+    listen_again: bool = False
+    #: Your own words that switch it off, besides the built-in ones ("khatam tata, chai break").
+    off_words: str = Field("", max_length=80, pattern=r"^[^\n<>{}]*$")
+    #: Say where you left off when you come back.
+    left_off: bool = True
     #: Tell you by itself when something finishes, fails or needs you.
     talk_while_working: bool = True
 

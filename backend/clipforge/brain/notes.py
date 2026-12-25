@@ -45,7 +45,7 @@ def _key(user_id: uuid.UUID | str) -> str:
 def load(db: Session, user_id: uuid.UUID | str) -> dict:
     row = db.get(AppSetting, _key(user_id))
     kept = copy.deepcopy(row.value) if row is not None and isinstance(row.value, dict) else {}
-    return {"facts": list(kept.get("facts") or []), "pending": kept.get("pending"), "asked": dict(kept.get("asked") or {}), "last_question": kept.get("last_question") or ""}
+    return {"facts": list(kept.get("facts") or []), "pending": kept.get("pending"), "asked": dict(kept.get("asked") or {}), "last_question": kept.get("last_question") or "", "welcomed": kept.get("welcomed") or ""}
 
 
 def save(db: Session, user_id: uuid.UUID | str, notes: dict) -> None:
@@ -87,9 +87,18 @@ _URDU = {"میرا": "mera", "میری": "meri", "میرے": "mere", "مجھے":
          "بیٹا": "beta", "بیٹی": "beti", "سالگرہ": "birthday", "برتھ": "birthday", "کو": "ko", "رہتا": "rehta", "رہتی": "rehti", "یاد": "yaad", "رکھنا": "rakhna", "رکھو": "rakho", "کہ": "ke", "بھول": "bhool", "جاؤ": "jao", "کیا": "kya",
          "کب": "kab", "کہاں": "kahan", "کون": "kaun", "بہت": "bahut", "سب": "sab", "بارے": "baare", "چینل": "channel", "تھا": "tha", "تھی": "thi", "پسندیدہ": "favourite", "تمہیں": "tumhe", "میٹنگ": "meeting", "جا": "ja", "رہا": "raha", "رہی": "rahi",
          "کرکٹ": "cricket", "فٹبال": "football", "موسیقی": "music", "گانے": "songs", "کھانا": "khana", "فلمیں": "films", "سے": "se", "پر": "par", "مارچ": "march", "جنوری": "january", "فروری": "february", "اپریل": "april", "مئی": "may", "جون": "june",
-         "جولائی": "july", "اگست": "august", "ستمبر": "september", "اکتوبر": "october", "نومبر": "november", "دسمبر": "december", "کچھ": "kuch", "دو": "do", "گیا": "gaya", "ہوا": "hua"}
+         "جولائی": "july", "اگست": "august", "ستمبر": "september", "اکتوبر": "october", "نومبر": "november", "دسمبر": "december", "کچھ": "kuch", "دو": "do", "گیا": "gaya", "ہوا": "hua",
+         "ہم": "hum", "نے": "ne", "ہمیں": "hamen", "کرنا": "karna", "کرنی": "karni", "کرنے": "karne", "کر": "kar", "رہے": "rahe", "تھے": "the", "کام": "kaam", "باقی": "baaki", "ویڈیو": "video", "ویڈیوز": "videos", "بنانا": "banana",
+         "بنانی": "banani", "بنانے": "banane", "بنائی": "banayi", "بنایا": "banaya", "پچھلی": "pichli", "پچھلا": "pichla", "پچھلے": "pichle", "بار": "baar", "آخری": "aakhri", "کونسا": "kaunsa", "کونسی": "kaunsi", "کون سا": "kaunsa", "سا": "sa", "سی": "si", "تک": "tak", "رکے": "ruke", "چھوڑا": "chhoda",
+         "چل": "chal", "بتاؤ": "batao", "دلاؤ": "dilao", "دلانا": "dilana", "ادھورا": "adhura", "پہلے": "pehle", "اپلوڈ": "upload", "اپ": "up", "لوڈ": "load", "والی": "wali", "والا": "wala", "والے": "wale", "اور": "aur", "یہ": "ye", "وہ": "wo", "کس": "kis", "پہ": "pe", "کروں": "karoon", "کرو": "karo",
+         "ریکارڈ": "record", "پوڈکاسٹ": "podcast", "گیمنگ": "gaming", "شارٹس": "shorts", "شارٹ": "short", "تھمبنیل": "thumbnail", "تھمب": "thumb", "اگلی": "agli", "اگلا": "agla", "اگلے": "agle", "اسپانسر": "sponsor", "سپانسر": "sponsor", "کہا": "kaha", "بھولنا": "bhoolna", "مت": "mat", "پیر": "monday",
+         "منگل": "tuesday", "بدھ": "wednesday", "جمعرات": "thursday", "جمعہ": "friday", "جمعے": "friday", "ہفتہ": "saturday", "ہفتے": "saturday", "اتوار": "sunday", "ملنا": "milna", "خریدنا": "khareedna", "لینا": "lena", "دینا": "dena", "جانا": "jana", "بھیجنا": "bhejna", "ایک": "ek", "دن": "din", "بات": "baat", "باتیں": "baatein", "لیے": "liye", "لئے": "liye", "آنے": "aane", "آنا": "aana", "موضوع": "topic", "سوچا": "socha", "سوچی": "sochi", "تاریخ": "tareekh", "پیدا": "paida", "ذہن": "zehn", "دماغ": "dimaag",
+         "دھیان": "dhyaan", "خیال": "khayal", "نوٹ": "note", "لو": "lo", "ڈاکٹر": "doctor", "سفر": "safar", "شہر": "shehar", "جگہ": "jagah", "مہینے": "mahine", "ہوتا": "hota", "ہوتی": "hoti", "ہو": "ho", "ہوگا": "hoga", "ہوگی": "hogi", "بھی": "bhi", "تو": "to", "نئے": "naye", "نئی": "nayi", "نیا": "naya",
+         "پیسے": "paise", "کمپنی": "company", "کیمرہ": "camera", "کیمرا": "camera", "ایڈیٹر": "editor", "ایڈٹ": "edit", "گھر": "ghar", "بلی": "billi", "کتا": "kutta", "رنگ": "rang", "دینے": "dene", "خریدنی": "khareedni", "خرید": "khareed", "سیریز": "series", "دفعہ": "baar", "مرتبہ": "baar", "ریویو": "review", "وی": "v", "لاگ": "log", "شوٹنگ": "shooting", "شوٹ": "shoot",
+         "تیرہ": "terah", "چودہ": "chaudah", "پندرہ": "pandrah", "سولہ": "solah", "سترہ": "satrah", "اٹھارہ": "atharah", "انیس": "unnis", "بیس": "bees", "اکیس": "ikkis", "بائیس": "baais", "تئیس": "teis", "چوبیس": "chaubis", "پچیس": "pachchis", "چھبیس": "chhabbis", "ستائیس": "sattais", "اٹھائیس": "atthais", "انتیس": "untis", "تیس": "tees",
+         "دس": "das", "گیارہ": "gyarah", "بارہ": "baarah", "تین": "teen", "چار": "chaar", "پانچ": "paanch", "چھ": "chhe", "سات": "saat", "آٹھ": "aath", "نو": "nau"}
 _SPELL = {w: k for k, line in {
-    "cricket": "kriket krikat krikit", "exam": "egzam egjam eggzam igzam imtihan imtehan imtihaan paper pariksha", "interview": "intarvyu intervyu", "birthday": "janamdin janmdin salgirah saalgirah saalgira salgira bday barthde barthday berthde",
+    "cricket": "kriket krikat krikit", "itwar": "itwaar itvaar etwar etvar", "mangal": "mangalwar mangalwaar mangalvaar mungal", "budh": "budhwar budhwaar budhvaar", "jumerat": "jumeraat jumayraat", "juma": "jumma jummah jumah", "hafta": "haftah", "exam": "egzam egjam eggzam igzam imtihan imtehan imtihaan paper pariksha", "interview": "intarvyu intervyu", "birthday": "janamdin janmdin salgirah saalgirah saalgira salgira bday barthde barthday berthde",
     "singer": "singar gayak", "baare": "bare baray barey", "favourite": "favorite fav fevret feverit fevrit pasandida pasandeeda pasandidaa", "channel": "chainal chenal", "meeting": "miting", "shaadi": "shadi", "football": "futbal futbol", "cooking": "kuking", "gaming": "geming", "doctor": "daktar",
     "bahut": "bohot bohat boht bahot bhot kaafi kafi", "hoon": "hun hu hoo", "hai": "he hy", "mein": "me", "rehta": "rahta", "rehti": "rahti", "march": "maj marj mach marc maarch", "behen": "bhehen bhen bhehan behn bahan bahen behan", "yaad": "yad yaj yaat yaadh yadh", "rakhna": "rakho rakhiye rakh rakhiyega rakhlo", "parso": "parson parsoon",
     "pasand": "pasnd", "achha": "acha accha", "achhi": "achi acchi", "achhe": "ache acche", "kaun": "kon", "kahan": "kaha kidhar", "tumhe": "tumhen tumhein aapko apko", "naam": "nam", "nahi": "nahin nhi", "wedding": "veding", "match": "maich", "trip": "trippe",
@@ -134,7 +143,7 @@ def _tidy(value: str, *, name: bool = False, number: bool = False) -> str:
     return " ".join(w[:1].upper() + w[1:] for w in value.split()) if name else value
 
 
-_ASKS = re.compile(r"\b(kya|kab|kahan|kaun|kaise|kaisa|kaisi|kitn[aei]|kyun|kyu|kis|what|when|where|who|whom|how|why|which)\b", re.IGNORECASE)
+_ASKS = re.compile(r"\b(kya|kab|kahan|kaun\w*|kaise|kaisa|kaisi|kitn[aei]|kyun|kyu|kis|what|when|where|who|whom|how|why|which)\b", re.IGNORECASE)
 _SECRET = re.compile(r"\b(pass ?word|passcode|otp|cvv|pin (code|number)|my pin|mera pin|credit card|debit card|card number|cnic|aadhaar|aadhar)\b|(?:\d[ -]?){9,}", re.IGNORECASE)
 #: orders and talk about the work at hand are not about the person
 _ORDER = re.compile(r"\b(clips?|shorts|reels?|captions?|publish|upload|schedule|render|template|link|post (it|them|kar\w*)|bana ?(do|o)|kar ?do|make|create|edit)\b|https?:", re.IGNORECASE)
@@ -264,7 +273,7 @@ def learn(text: str, today: date, now: datetime) -> dict | None:
             detail = "" if who or detail in _DULL or detail in words else detail
             return _new("event", detail, about=kind if not who else f"{kind}:{_rel(who[1])}", day=day, now=now)
         x = re.search(r"\b(?:main|hum|mujhe) (?:\w+ )?([a-z]{3,20}) (?:ja raha|ja rahi|ja rahe|jaana|jana|jaunga|jaungi|jaoonga|jaoongi|gaya|gayi)\b", low) or re.search(r"\b(?:i|we)(?:'m| am|'ll| will|'re| are)? (?:going|travell?ing|flying|go|went|be going) to ([a-z]{3,20})\b", low)
-        if x and x[1] not in _DULL and x[1] not in words.split() and x[1] not in ("sleep", "bed", "work", "office", "school", "sona", "ghar", "bahar"):
+        if x and x[1] not in _DULL and x[1] not in words.split() and x[1] not in ("sleep", "bed", "work", "office", "school", "sona", "ghar", "bahar", "thak", "bhool", "bhul", "mar", "reh", "rah", "gir", "ban", "pareshan", "pak", "ruk", "phas", "fas", "dar", "chala", "aa", "mil", "tired", "crazy", "mad", "to", "well", "wrong", "live", "through"):
             return _new("event", x[1].title(), about="trip", day=day, now=now)
     if x := m(rf"(?:main |i am |i'm )(?:ek |an? )?((?:\w+ )?(?:{_JOBS}))(?: hoon)?"):
         return _new("work", _tidy(x[1]), now=now)
@@ -298,14 +307,35 @@ _JOBS = "teacher|doctor|student|engineer|designer|driver|developer|programmer|ed
 _NOT_LIKED = {"tum", "tumhari", "tumhara", "aap", "aapki", "aapka", "ye", "yeh", "yah", "wo", "woh", "vah", "is", "iss", "it", "this", "that", "these", "those", "you", "your", "to", "how", "the", "when", "what", "clip", "video", "bahut", "nahi", "isko", "usko", "him", "her", "them", "ab", "bhi", "kuch", "itna"}
 
 
+#: something to be done: "banani hai", "karna hai", "have to", "need to"
+_PLAN = re.compile(r"\b\w{2,}n[aei](?: (?:hai|hain|h|hoga|hogi|padega|padegi|chahiye)\b|$)|\b(?:hogi|hoga|honge|karoonga|karoongi|karunga|karungi|banaunga|banaungi|banaoonga)\b|\b(?:have|need|want|has|got|going|plan\w*|supposed) to\b|\b(?:must|will|should|i'll|we'll|gotta)\b|\bdeadline\b", re.IGNORECASE)
+
+
+def is_plan(value: str) -> bool:
+    return bool(_PLAN.search(plain(value)))
+
+
+#: "note kar lo, …", "dimaag mein rakhna ke …", "keep this in mind: …", "…, ye baat yaad rakhna", "…, note it down"
+_KEEPING = (r"(?:(?:ye |yeh |is |meri |ek )?(?:baat )?(?:ko )?(?:apne )?(?:yaad(?: se)? (?:rakhna|rakho|rakhiye|rakhiyega|kar lo|kar lena|kar lijiye|dilana|dila dena)|(?:yaad se )?note (?:kar lo|karo|kar lena|kar lijiye|kar)|likh (?:lo|lena|ke rakhna|kar rakhna)|(?:dimaa?g|zeh[ae]?n|zehen|dhyaa?n|dhiyan|khayal) (?:mein |main |me )?(?:rakh\w*|kar lo)|bhoo?lna (?:mat|nahi)|mat bhoo?lna|bhool mat jaa?na)"
+            r"|(?:please )?(?:make a (?:mental )?note(?: of (?:this|that))?|note(?: this| that| it)?(?: down)?|take a note|write (?:this|that|it) down|jot (?:this|that|it) down|(?:keep|bear) (?:this |that |it )?in mind|remember(?: this| that)?|don'?t forget(?: this| that)?|save this|for your (?:notes|memory)))")
+_KEEP_FIRST = re.compile(rf"(?:(?:\w+|hey \w+) )?{_KEEPING}(?: na| zara| please| yaar)?(?:\s*[,:.–-]+\s*|\s+)(?:(?:ke|ki|that|ye|yeh) )?(.{{6,200}})", re.IGNORECASE)
+_KEEP_LAST = re.compile(rf"(.{{6,200}}?)(?:\s*[,:.–-]+\s*|\s+){_KEEPING}(?: na| zara| please| yaar| bhai)?\.?", re.IGNORECASE)
+
+
 def told(text: str) -> str | None:
     """"yaad rakhna ke …", "remember that …": the thing itself, or None when it isn't put like that."""
+    from . import leftoff
+
     said = plain(text)
-    if re.search(r"[?؟]\s*$", text) or re.search(r"\b(?:sakte|sakti|sakta) (?:ho|hai|hain)\b", said, re.IGNORECASE):
+    if leftoff.asked(text):
+        return None  # "kal maine kaunsi video banayi thi, yaad dila do": a question
+    if not re.search(r"[?؟]\s*$", text) and (x := _KEEP_FIRST.fullmatch(said) or _KEEP_LAST.fullmatch(said)) and not _ASKS.search(" ".join(x[1].lower().split()[:3])):
+        return x[1].strip(" ,.")
+    if re.search(r"[?؟]\s*$", text) or re.search(r"\b(?:sakte|sakti|sakta) (?:ho|hai|hain)\b", said, re.IGNORECASE) or re.search(r"\bremind me (?:what|where|which|who|when|how|why)\b|\b(?:remember|yaad hai)\b.{0,30}\b(?:what|where|kya|kahan) (?:we|i|hum|maine|main)\b|\byaad (?:dilao|dila do) (?:ke |ki )?(?:\w+ ){0,4}(?:kya|kahan|kaun\w*|kab)\b", said, re.IGNORECASE):
         return None  # "can you remember things?"
     x = re.fullmatch(r"(?:\w+ )?(?:ye |yeh |ye baat |mera |meri )?yaad (?:rakhna|kar lo|rehna chahiye|dilana|dila dena|dilao)(?: na)?(?: (?:ke|ki|ye|yeh))? (.{4,200})", said, re.IGNORECASE) or re.fullmatch(r"(?:please |can you |could you )*remind me (?:to |that |about )?(.{4,200})", said, re.IGNORECASE) or re.fullmatch(r"mujhe (.{4,200}?)(?: ka| ke liye| ki)? yaad (?:dilana|dila dena|dila do)", said, re.IGNORECASE) or re.fullmatch(
-        r"(?:please |can you |could you )*(?:remember|note(?: down)?|don't forget|do not forget|keep in mind)(?: that| this| for me)*:? (.{4,200})", said, re.IGNORECASE) or re.fullmatch(
-        r"(.{4,200}?)(?: ye| yeh| isko| ise)? yaad (?:rakhna|kar lo)", said, re.IGNORECASE) or re.fullmatch(r"(.{4,200}?)(?: ye| yeh)? (?:mat bhoolna|bhoolna mat|note kar lo)", said, re.IGNORECASE)
+        r"(?:please |can you |could you )*(?:remember|note(?: this| that| it)?(?: down)?|write (?:this |that |it )?down|save this|don't forget|do not forget|keep in mind)(?: that| this| for me)*:? (.{4,200})", said, re.IGNORECASE) or re.fullmatch(
+        r"(.{4,200}?)(?: ye| yeh| isko| ise| mujhe)? yaad (?:rakhna|rakho|kar lo|dila dena|dilana|dila do|dila dijiye|dilao)(?: na| yaar| bhai| please)?", said, re.IGNORECASE) or re.fullmatch(r"(.{4,200}?)(?: ye| yeh)? (?:mat bhoolna|bhoolna mat|note kar lo)", said, re.IGNORECASE)
     if x:
         return x[1].strip()
     # "mujhe kal yaad dilana ke bill bharna hai"
@@ -657,7 +687,7 @@ def _recall(notes: dict, text: str, now: datetime, hindi: bool, female: bool) ->
             return Heard(f"आपको {', '.join(out[-6:])} पसंद नहीं।" if hindi else f"You don't like {', '.join(out[-6:])}.", kind="recall")
     planned = full(r"(?:(?:mera|meri|mujhe|main|hum) )*(kal|parso|aaj|\w+) (?:(?:mera|meri|mujhe|ko|ka) )*(?:kya(?: kya)?(?: (?:karna|hai|plan|program|kaam))*|(?:kya )?plan kya)(?: (?:mujhe|hai|mera|tha|na))*|(?:what (?:do i have|have i got|am i doing|is my plan(?: for)?|are my plans(?: for)?)|do i have anything) (?:on |for )?(\w+)")
     if planned and (day := _day(planned[1] or planned[2], today)[0]) and day > today:
-        hits = [f for f in notes["facts"] if f["day"] == day.isoformat() and f["kind"] in ("event", "note") or f["kind"] == "birthday" and _next_birthday(date.fromisoformat(f["day"]), today) == day]
+        hits = [f for f in notes["facts"] if (f["day"] == day.isoformat() or f["kind"] == "note" and not f["day"] and _day(f["value"].lower(), today)[0] == day) and f["kind"] in ("event", "note") or f["kind"] == "birthday" and _next_birthday(date.fromisoformat(f["day"]), today) == day]
         when = _day_words(day, today, hindi)
         if hits:
             return Heard("\n".join(line(f, today, hindi) for f in hits), kind="recall")
@@ -682,6 +712,88 @@ def _recall(notes: dict, text: str, now: datetime, hindi: bool, female: bool) ->
         if hits:
             return Heard("\n".join(line(f, today, hindi) for f in hits[-4:]), kind="recall")
         return Heard("इस बारे में तो मुझे कुछ याद नहीं। बताइए?" if hindi else "I don't have anything about that. Tell me?", kind="recall")
+    return _look_up(notes, text, low, today, hindi)
+
+
+#: "mujhe kya karna tha?", "what did I ask you to remember?"
+_WHAT_PLAN = re.compile(r"\b(?:mujhe|main|maine|mera|meri|hume|hamen|hum|mujhko)\b.*\b(?:kya|kia|kaun\w*|kis)\b.*\b(?:\w{2,}n[aei]|plan|program|yaad|kaha|bola|kaam)\b|\b(?:kya|kia) (?:kya )?(?:\w+n[aei]) (?:tha|thi|the|hai|hain)\b.*|\bwhat (?:did|do|should|must|was|am|were|have|had) (?:i|we)\b.*\b(?:do|make|edit|remember|remind|supposed|plan\w*|have to|need to|tell you|ask you|note|finish|record|buy|upload)\b|"
+                        r"\bwhat (?:is|was|are|were) (?:my|the|our) (?:plans?|reminders?|to ?do\w*|notes?|task)\b|\b(?:kya|kia)\b.*\byaad (?:dila\w*|rakhn\w*|karwa\w*)\b", re.IGNORECASE)
+_ASKING = {"kya", "kia", "kab", "kahan", "kaun", "kaunsa", "kaunsi", "kaunse", "kon", "konsa", "konsi", "kis", "kiska", "kiski", "kiske", "kisne", "kitna", "kitne", "kitni", "kaisa", "kaisi", "what", "what's", "which", "who", "who's", "whose", "when", "where", "how", "much", "many", "did", "do", "does", "was", "were", "are", "tell", "batao", "bata", "know",
+           "sa", "si", "tha", "thi", "the", "thay", "me", "you", "tum", "tumhe", "tumko", "maine", "ne", "said", "say", "kaha", "bola", "bataya", "yaad", "remember", "remind", "remembered", "ka", "karna", "karni", "karne", "banana", "banani", "banane", "make", "video", "videos", "it", "this", "that", "ye", "wo", "supposed", "ask", "asked", "mein", "par", "pe", "hogi", "hoga", "name", "naam", "wali", "wala", "wale", "need", "should", "chahiye", "will", "be"}
+
+
+#: words for one thing, in the three languages: "the pet" finds the note about the billi, "which city" the one about Lahore
+_ALIKE = {w: group for group, line in {
+    "pet": "billi kutta kutte kutti cat dog pet pets tota parrot janwar bird khargosh rabbit puppy", "child": "beti beta bachchi bachcha bachche bacha bachi son daughter child kid kids larka larki",
+    "sponsor": "sponsor sponsors sponsored sponsorship sponser company brand paise paisa paid pay pays paying deal client", "edit": "edit edits editing editor edited",
+    "camera": "camera kemra shoot shoots shooting film filming lens gear", "food": "food khana khane eat eating allergic allergy allergies avoid parhez dish",
+    "topic": "topic series mauzu mauzoo subject theme about idea socha sochi", "travel": "safar trip travel travelling traveling jana jaana jaane jane jaunga shehar sheher shahar city country mulk jagah going go visit shooting tour flight ghoomne ghumne",
+    "born": "birthday born paida salgirah saalgirah janamdin tareekh tarikh date", "colour": "colour color rang colours colors", "meet": "interview baat talk meeting milna milne mulaqat call podcast guest mehmaan mehman",
+    "video": "video videos vlog vlogs clip clips episode review reel short shorts", "buy": "kharidna khareedna kharidne khareedne kharid buy lena leni lene purchase order bazar bazaar market shopping", "phone": "phone mobile iphone number",
+    "money": "paise paisa money rupay rupaye price qeemat fees fee budget kharcha", "work": "job naukri kaam office work", "partner": "biwi shohar wife husband partner", "friend": "dost friend yaar saathi", "home": "ghar home rehta rehti live address",
+    "goal": "goal target maqsad subscribers milestone", "like": "pasand favourite favorite best achha", "day": "kab when din day date tareekh tarikh time waqt", "name": "naam name called bulate bulaate",
+}.items() for w in line.split()}
+#: words that can stand for two things
+_ALSO = {"shoot": {"camera", "video"}, "shooting": {"camera", "travel", "video"}, "brand": {"sponsor", "camera"}, "podcast": {"meet", "video"}, "interview": {"meet", "video"}, "kahan": {"travel", "home"}, "where": {"travel", "home"}, "review": {"video"}, "date": {"born", "day"}}
+
+
+def _alike(words: str) -> set[str]:
+    """The things a sentence is about, whatever word was used for them."""
+    found: set[str] = set()
+    for w in re.findall(r"[^\W_]+", plain(words).lower()):
+        found |= _ALSO.get(w) or ({_ALIKE[w]} if w in _ALIKE else set())
+    return found
+
+
+def _bare(words: str) -> set[str]:
+    from .controls import _snd
+
+    return {_snd(w) for w in re.findall(r"[^\W_]+", plain(words).lower()) if w not in _ASKING and w not in _DULL and w not in _ALL_DAYS and len(w) > 2} - {""}
+
+
+_ALL_DAYS = {w for k in _DAYS for w in k.split()} | {"kal", "aaj", "parso", "today", "tomorrow", "week", "hafte", "agli", "agle", "agla", "next", "pichli", "last"}
+
+
+def _look_up(notes: dict, text: str, low: str, today: date, hindi: bool) -> Heard | None:
+    """0.8.6: any note, asked for in other words: "who is the sponsor?", "mujhe Friday ko kya karna tha?"."""
+    if not (_ASKS.search(low) or text.strip().endswith(("?", "؟"))):
+        return None
+    kept = [f for f in notes["facts"] if f["kind"] in ("note", "event", "relation", "birthday", "favourite", "goal", "like", "dislike")]
+    if not kept:
+        return None
+    mine = bool(re.search(rf"\b(?:{_MY[3:-1]}|mujhe|mujhko|maine|main|mein|apn[aei]|i|me|we|hum|humne|hume)\b", low))
+
+    def told_them(found: list[dict]) -> Heard:
+        return Heard("\n".join(line(f, today, hindi) for f in found[-4:]), kind="recall")
+    wanted = _bare(text)
+    scored = sorted(((len(wanted & _bare(f"{f['value']} {f['about'].replace(':', ' ')}")), i) for i, f in enumerate(kept)), reverse=True)
+    if wanted and scored[0][0] >= max(1, (len(wanted) + 1) // 2) and (kept[scored[0][1]]["kind"] in ("note", "event") or mine):
+        return told_them([kept[scored[0][1]]])
+    if mine and not re.search(r"\b(?:clip \d|setting|settings|autopilot|caption\w*|publish\w*|upload\w*)\b", low):
+        about, asked_day = _alike(text), _day(low, today)[0]
+        points = []
+        for i, f in enumerate(kept):
+            words = f"{f['value']} {f['about'].replace(':', ' ')} {'birthday' if f['kind'] == 'birthday' else ''} {'naam' if f['kind'] == 'relation' else ''}"
+            that_day = bool(asked_day) and (f["day"] == asked_day.isoformat() or _day(f["value"].lower(), today)[0] == asked_day)
+            if asked_day and not that_day and (f["day"] or _day(f["value"].lower(), today)[0]):
+                continue  # another day's plan
+            score = 2 * len(wanted & _bare(words)) + len((about - {"name", "day", "like"}) & _alike(words)) + 0.5 * len(about & {"name", "like"} & _alike(words)) + 2 * that_day
+            points.append((score, i))
+        points.sort(reverse=True)
+        best = [kept[i] for score, i in points if score >= 1 and score == points[0][0]]
+        if 1 <= len(best) <= 3:
+            return told_them(best[::-1])
+    if _WHAT_PLAN.search(low) or re.search(r"\b(?:agli|agla|next)\b", low) and not wanted:
+        past = bool(re.search(r"\b(?:yesterday|pichl[aei]|last)\b", low))
+        day = _day(low, today, past=past)[0]
+        on = [f for f in kept if day and f["day"] == day.isoformat()]
+        if on:
+            return told_them(on)
+        if day and wanted:
+            return None
+        if not day:
+            ahead = [f for f in kept if (not f["day"] or f["day"] >= today.isoformat()) and (f["kind"] == "event" or is_plan(f["value"]) or "yaad" in low or "remember" in low or "remind" in low or "note" in low)]
+            return told_them(ahead) if ahead else None
     return None
 
 
@@ -732,7 +844,7 @@ def hear(notes: dict, text: str, *, now: datetime, hindi: bool, female: bool = F
             return _answer(notes, text, now, hindi, female) or _thanks(notes, fact, now, hindi, female)
         return _thanks(notes, fact, now, hindi, female)
     day, words = _day(said_to_keep, now.date()) if said_to_keep else (None, "")
-    if said_to_keep and (not work or day):
+    if said_to_keep and (not work or day or is_plan(said_to_keep)):
         value = _tidy(re.sub(rf"\s*\b{re.escape(words)}\b(?: ko)?\s*", " ", said_to_keep, count=1, flags=re.IGNORECASE)) if words else _tidy(said_to_keep)
         new = _new("note", value[:1].upper() + value[1:], day=day, now=now)
         _put(notes, new)

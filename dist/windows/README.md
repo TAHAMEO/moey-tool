@@ -1,12 +1,9 @@
 # CLIPFORGE for Windows — installer
 
-`ClipForge-Setup-0.7.50.exe` (latest) installs CLIPFORGE on Windows 10 (1809 or later) and Windows 11 as an
-ordinary Windows app: **no Docker, no Linux, no WSL, no administrator rights, no sign-in**. Download
-it, double-click it and follow the steps — see [docs/WINDOWS.md](../../docs/WINDOWS.md).
+The installers are in [releases](../../releases/README.md); the newest is always the one to use. The older ones that lay here
+(0.6.0 to 0.7.50) were removed in 0.8.6 and are still in the git history. This page keeps the notes of what was changed and
+tested in those versions. How to install: [docs/WINDOWS.md](../../docs/WINDOWS.md).
 
-- SHA-256: see `ClipForge-Setup-0.7.50.exe.sha256`. The previous installers, `ClipForge-Setup-0.7.40.exe`, `ClipForge-Setup-0.7.30.exe`, `ClipForge-Setup-0.7.20.exe`, `ClipForge-Setup-0.7.15.exe`,
-  `ClipForge-Setup-0.7.0.exe` and `ClipForge-Setup-0.6.0.exe`, are kept next to it (installing 0.7.50 over them keeps
-  your videos and settings); older ones remain in the git history.
 - Not code-signed: Windows SmartScreen may show "Windows protected your PC" — choose
   *More info → Run anyway*. Signing it needs a code-signing certificate from the publisher.
 - Rebuild after changing CLIPFORGE: `installer/windows/build.sh` (on Linux with `nsis` and Node.js 22).

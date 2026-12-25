@@ -102,7 +102,8 @@ SCRIPT_FONTS = {
 
 
 #: 0.8.0: a few letters each script's captions can't do without (Hindi; Urdu's own letters included).
-_SCRIPT_LETTERS = {"devanagari": "कखगचटतनपमरलसहािीुेैोौ्ं", "arabic": "ابپتٹجچدڈرڑزسشعغفقکگلمنںوہھےی"}
+_SCRIPT_LETTERS = {"latin": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+                   "devanagari": "कखगचटतनपमरलसहािीुेैोौ्ं", "arabic": "ابپتٹجچدڈرڑزسشعغفقکگلمنںوہھےی"}
 
 
 @functools.lru_cache(maxsize=128)
@@ -114,9 +115,9 @@ def font_covers(font_file: str, script: str) -> bool:
     try:
         from fontTools.ttLib import TTFont
 
-        from ..vendor.autoclip.captions import FONT_DIR
+        from ..vendor.autoclip.captions import font_path
 
-        with TTFont(str(FONT_DIR / font_file), lazy=True) as font:
+        with TTFont(str(font_path(font_file)), lazy=True) as font:
             known = font.getBestCmap()
         return all(ord(ch) in known for ch in letters)
     except Exception:  # noqa: BLE001 - unknown: use the script's own font

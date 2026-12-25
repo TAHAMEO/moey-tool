@@ -100,6 +100,8 @@ class StyleSpec(BaseModel):
     @field_validator("font")
     @classmethod
     def _known_font(cls, value: str | None) -> str | None:
+        if value is not None and value.startswith(vcaptions.OWN) and value not in vcaptions.load_own_fonts():
+            return None  # 0.8.6: an own font that was removed
         if value is not None and value not in vcaptions.FONTS:
             raise ValueError(f"font must be one of {', '.join(vcaptions.FONTS)}")
         return value
