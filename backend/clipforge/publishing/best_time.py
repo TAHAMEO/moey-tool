@@ -131,7 +131,7 @@ def answer(db: Session, platforms: list[str], zone, *, now: datetime | None = No
         first = datetime.fromisoformat(t["next"][0]).astimezone(zone)
         today = (now or utcnow()).astimezone(zone).date()
         day = "today" if first.date() == today else "tomorrow" if first.date() == today + timedelta(days=1) else DAYS[first.weekday()]
-        text = f"**{t['name']}**: next good time is {day} at {clock(first.hour)}."
+        text = f"{t['name']}: next good time is {day} at {clock(first.hour)}."
         if t["top"]:
             text += " Strongest in the week: " + ", ".join(f"{s['day']} {clock(s['hour'])}" for s in t["top"]) + "."
         elif t["basis"] == "yours":
