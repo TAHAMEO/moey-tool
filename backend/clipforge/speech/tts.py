@@ -1,6 +1,7 @@
 """Text to speech on this computer: no key, no cost, nothing sent anywhere (0.8.4).
 
-* English and Hindi: Kokoro-82M (Apache-2.0), one 92 MB model with a female and a male voice for each.
+* English and Hindi: Kokoro-82M (Apache-2.0), one 177 MB model with many voices (0.8.5; the smaller 92 MB one of 0.8.4
+  still works until then).
 * Urdu: two Piper voices (MIT), female and male, 63 MB each.
 
 The models are downloaded the first time a voice is used (checksum verified). They run with ONNX Runtime, which
@@ -45,6 +46,7 @@ class Voice:
     engine: str
     name: str  # Kokoro voice, or the Piper model's key
     espeak: str
+    about: str = ""
 
 
 VOICES: dict[str, Voice] = {v.key: v for v in (
@@ -54,8 +56,20 @@ VOICES: dict[str, Voice] = {v.key: v for v in (
     Voice("hi_male", "Om (Hindi)", "hi", "male", "kokoro", "hm_omega", "hi"),
     Voice("ur_female", "Sana (Urdu)", "ur", "female", "piper", "voice_ur_female", "ur"),
     Voice("ur_male", "Fasih (Urdu)", "ur", "male", "piper", "voice_ur_male", "ur"),
+    # 0.8.5: more of Kokoro's voices for the assistant
+    Voice("en_bella", "Bella (English)", "en", "female", "kokoro", "af_bella", "en-us", "bright and lively"),
+    Voice("en_sarah", "Sarah (English)", "en", "female", "kokoro", "af_sarah", "en-us", "calm"),
+    Voice("en_nova", "Nova (English)", "en", "female", "kokoro", "af_nova", "en-us", "clear"),
+    Voice("en_british_f", "Olivia (British)", "en", "female", "kokoro", "bf_emma", "en-gb-x-rp", "British"),
+    Voice("en_puck", "Leo (English)", "en", "male", "kokoro", "am_puck", "en-us", "playful"),
+    Voice("en_fenrir", "Max (English)", "en", "male", "kokoro", "am_fenrir", "en-us", "deep"),
+    Voice("en_british_m", "George (British)", "en", "male", "kokoro", "bm_george", "en-gb-x-rp", "British"),
+    Voice("hi_beta", "Meera (Hindi)", "hi", "female", "kokoro", "hf_beta", "hi", "soft"),
+    Voice("hi_psi", "Arjun (Hindi)", "hi", "male", "kokoro", "hm_psi", "hi", "deep"),
 )}
-MODELS_OF = {"kokoro": ("voice_kokoro", "voice_kokoro_styles"), "voice_ur_female": ("voice_ur_female", "voice_ur_female_config"),
+#: how somebody sounds in a mood: speed, pitch
+MOODS = {"happy": (1.05, 1.03), "worried": (0.93, 0.98), "thinking": (0.96, 1.0), "sleepy": (0.9, 0.97)}
+MODELS_OF = {"voice_ur_female": ("voice_ur_female", "voice_ur_female_config"),
              "voice_ur_male": ("voice_ur_male", "voice_ur_male_config")}
 _lock = threading.Lock()
 _sessions: dict[str, tuple[object, float]] = {}
@@ -67,12 +81,38 @@ def voice_for(language: str, gender: str = "female") -> Voice:
     return VOICES[f"{language}_{'male' if gender == 'male' else 'female'}"]
 
 
+def _kokoro_model() -> str:
+    """The clearer model, or the smaller one of 0.8.4 while only that is on this computer."""
+    return "voice_kokoro" if models.is_available("voice_kokoro") and not models.is_available("voice_kokoro_hq") else "voice_kokoro_hq"
+
+
 def _files(voice: Voice) -> tuple[str, str]:
-    return MODELS_OF["kokoro" if voice.engine == "kokoro" else voice.name]
+    if voice.engine == "kokoro":
+        return _kokoro_model(), "voice_kokoro_styles"
+    return MODELS_OF[voice.name]
 
 
 def ready(voice: Voice) -> bool:
     return all(models.is_available(k) for k in _files(voice))
+
+
+def clearer_mb() -> int:
+    """How much the clearer model still has to download (0: it is here)."""
+    return 0 if models.is_available("voice_kokoro_hq") else round(models.MODELS["voice_kokoro_hq"].size / 1e6)
+
+
+def get_clearer() -> None:
+    try:
+        models.ensure("voice_kokoro_hq")
+    except models.ModelUnavailable:
+        if not models.is_available("voice_kokoro"):  # else the one that is here goes on speaking
+            raise
+
+
+def script(text: str) -> str:
+    """The language a text is read in, by its letters."""
+    hindi, urdu, latin = (len(re.findall(p, text)) for p in (r"[\u0900-\u097f]", r"[\u0600-\u06ff]", r"[A-Za-z]"))
+    return "hi" if hindi > urdu and hindi * 2 > latin else "ur" if urdu * 2 > latin and urdu else "en"
 
 
 def download_mb(voice: Voice) -> int:
@@ -180,7 +220,7 @@ def sentences(text: str, longest: int = 220) -> list[str]:
 
 
 def _kokoro(sentence: str, voice: Voice, speed: float) -> np.ndarray:
-    session = _session("voice_kokoro")
+    session = _session(_kokoro_model())
     ids = [i for i in map(_vocab().get, _helper.ask(sentence, voice.espeak)) if i is not None][:509]
     if not ids:
         return np.zeros(0, np.float32)
@@ -211,6 +251,30 @@ def _trim(audio: np.ndarray, rate: int) -> np.ndarray:
     return audio[max(0, loud[0] - rate // 50): loud[-1] + rate // 20] if len(loud) else audio[:0]
 
 
+def _pause(sentence: str, usual: float) -> float:
+    """People wait a little longer after a question or a thought than after a plain sentence."""
+    return usual * {"?": 1.35, "؟": 1.35, "…": 1.6, "!": 0.85}.get(sentence[-1:], 1.0)
+
+
+def polish(audio: np.ndarray, rate: int) -> np.ndarray:
+    """A voice for a computer's speakers: no rumble, a little more presence, an even loudness, soft peaks."""
+    n = len(audio)
+    if n < 512:
+        return audio
+    spectrum, hz = np.fft.rfft(audio), np.fft.rfftfreq(n, 1 / rate)
+    shape = 1 / (1 + (75 / np.maximum(hz, 1.0)) ** 4)  # rumble
+    shape *= 1 + 0.26 * np.exp(-((np.log2(np.maximum(hz, 1.0) / 3600)) ** 2) / 0.9)  # +2 dB where words are told apart
+    shape *= 1 - 0.18 * np.exp(-((np.log2(np.maximum(hz, 1.0) / 320)) ** 2) / 0.6)  # less box
+    audio = np.fft.irfft(spectrum * shape, n)
+    loud = np.abs(audio) > 0.02
+    level = float(np.sqrt((audio[loud] ** 2).mean())) if loud.any() else 0.0
+    if level:
+        audio = audio * min(6.0, 0.17 / level)
+    over = np.abs(audio) > 0.7
+    audio[over] = np.sign(audio[over]) * (0.7 + 0.25 * np.tanh((np.abs(audio[over]) - 0.7) / 0.25))
+    return audio.astype(np.float32)
+
+
 def speak(text: str, voice: Voice, *, speed: float = 1.0, pause_s: float = 0.22) -> tuple[np.ndarray, int]:
     """(samples -1..1, sample rate) of the text read aloud."""
     rate, pieces = KOKORO_RATE, []
@@ -222,7 +286,7 @@ def speak(text: str, voice: Voice, *, speed: float = 1.0, pause_s: float = 0.22)
                 audio, rate = _piper(sentence, voice, speed)
             audio = _trim(audio, rate)
             if len(audio):
-                pieces += [audio, np.zeros(int(rate * pause_s), np.float32)]
+                pieces += [audio, np.zeros(int(rate * _pause(sentence, pause_s)), np.float32)]
     except models.ModelUnavailable as exc:
         raise SpeechUnavailable(f"The voice is not on this computer yet and could not be downloaded. Check the internet connection and try again. ({exc})") from exc
     if not pieces:
@@ -230,6 +294,14 @@ def speak(text: str, voice: Voice, *, speed: float = 1.0, pause_s: float = 0.22)
     audio = np.concatenate(pieces[:-1])
     peak = float(np.abs(audio).max()) or 1.0
     return audio * min(3.0, 0.89 / peak), rate
+
+
+def character(text: str, voice: Voice, *, speed: float = 1.0, pitch: float = 1.0, mood: str = "") -> tuple[np.ndarray, int]:
+    """The assistant's voice: a character's own pitch, a little of its mood, and an even, clear sound (0.8.5)."""
+    faster, higher = MOODS.get(mood, (1.0, 1.0))
+    pitch = float(np.clip(pitch * higher, 0.8, 1.3))
+    audio, rate = speak(text, voice, speed=float(np.clip(speed * faster / pitch, 0.6, 1.6)))  # played faster, so read slower
+    return (polish(audio, rate), round(rate * pitch)) if len(audio) else (audio, rate)
 
 
 def wav(audio: np.ndarray, rate: int) -> bytes:

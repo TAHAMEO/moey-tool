@@ -337,6 +337,11 @@ class ModelHub:
             unique.append(cand)
         return unique, skipped
 
+    def available(self) -> bool:
+        """Is any AI model connected and usable right now?"""
+        with session_scope() as db:
+            return bool(self.candidates(db, TaskSpec("chat_reply", quality=1), 500)[0])
+
     # ------------------------------------------------------------- execution
     def complete(self, task: TaskSpec, messages: list[ChatMessage], *, json_schema: dict | None = None) -> HubResult:
         prompt_chars = sum(len(m.content) for m in messages)

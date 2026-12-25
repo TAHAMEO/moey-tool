@@ -2,7 +2,7 @@
 
 import { api, apiRaw } from "@/lib/api";
 
-type Speech = { voice: { ready: boolean; download_mb: number; label: string }; ears: { ready: boolean; download_mb: number }; getting: Record<string, string> };
+type Speech = { voice: { ready: boolean; download_mb: number; label: string; clearer: number }; ears: { ready: boolean; download_mb: number }; getting: Record<string, string>; voices: { key: string; label: string; language: string; about: string }[] };
 export type { Speech };
 
 let context: AudioContext | null = null;
@@ -23,7 +23,11 @@ export function wakeSound() {
 export class Speaker {
   private stopped = 0;
   private source: AudioBufferSourceNode | null = null;
+  private volume: GainNode | null = null;
   constructor(private level: { current: number }, private ready: () => boolean) {}
+
+  /** Quieter while somebody seems to cut in: if it was only its own echo, it goes on. */
+  duck(on: boolean) { if (this.volume) this.volume.gain.setTargetAtTime(on ? 0.12 : 1, audio().currentTime, 0.03); }
 
   stop() {
     this.stopped++;
@@ -33,14 +37,14 @@ export class Speaker {
     window.speechSynthesis?.cancel();
   }
 
-  async say(text: string): Promise<void> {
+  async say(text: string, mood = ""): Promise<void> {
     this.stop();
     const run = this.stopped;
     const plain = text.replace(/\*\*/g, "").replace(/https?:\/\/\S+/g, "").replace(/\n+/g, ". ").trim();
     if (!plain) return;
     if (!this.ready()) return this.browser(plain, run);
     const parts = pieces(plain);
-    const get = (i: number) => (i < parts.length ? apiRaw("/companion/speak", JSON.stringify({ text: parts[i] }), "application/json").catch(() => null) : null);
+    const get = (i: number) => (i < parts.length ? apiRaw("/companion/speak", JSON.stringify({ text: parts[i], mood }), "application/json").catch(() => null) : null);
     let next = get(0);
     for (let i = 0; i < parts.length && run === this.stopped; i++) {
       const answer = await next;
@@ -61,7 +65,9 @@ export class Speaker {
     const source = ctx.createBufferSource(), meter = ctx.createAnalyser();
     meter.fftSize = 512;
     source.buffer = buffer;
-    source.connect(meter).connect(ctx.destination);
+    const volume = ctx.createGain();
+    source.connect(meter).connect(volume).connect(ctx.destination);
+    this.volume = volume;
     this.source = source;
     const wave = new Float32Array(meter.fftSize);
     await new Promise<void>((done) => {
@@ -85,7 +91,7 @@ export class Speaker {
     if (!voices) return Promise.resolve();
     return new Promise((done) => {
       const line = new SpeechSynthesisUtterance(text);
-      line.lang = "en-US";
+      line.lang = /[\u0900-\u097f]/.test(text) ? "hi-IN" : /[\u0600-\u06ff]/.test(text) ? "ur-PK" : "en-US";
       const over = () => { clearTimeout(limit); done(); };
       const limit = setTimeout(over, 3000 + text.length * 110); // some browsers never say it is over
       line.onend = over;
@@ -95,13 +101,32 @@ export class Speaker {
   }
 }
 
-function pieces(text: string): string[] {
+/** Sentences, short ones together; a long first one is cut at its first comma, so the voice starts sooner. */
+export function pieces(text: string): string[] {
   const out: string[] = [];
-  for (const s of text.match(/[^.!?]+[.!?]*\s*/g) ?? [text]) {
-    if (out.length && out[out.length - 1].length + s.length < 90) out[out.length - 1] += s;
+  for (const s of text.match(/[^.!?।؟۔…]+[.!?।؟۔…]*["”’]?\s*/g) ?? [text]) {
+    if (out.length > 1 && out[out.length - 1].length + s.length < 90) out[out.length - 1] += s;
     else out.push(s);
   }
-  return out.map((s) => s.trim()).filter((s) => /\w/.test(s)).slice(0, 14);
+  const comma = out[0]?.length > 64 ? out[0].slice(12).search(/[,;:،]\s/) : -1;
+  if (comma >= 0 && comma < 50) out.splice(0, 1, out[0].slice(0, comma + 13), out[0].slice(comma + 13));
+  return out.map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s)).slice(0, 14);
+}
+
+/** The two short sounds of a call: picked up, hung up. */
+export function chime(up: boolean) {
+  const ctx = audio();
+  if (ctx.state !== "running") return;
+  (up ? [523, 784] : [659, 440]).forEach((hz, i) => {
+    const tone = ctx.createOscillator(), soft = ctx.createGain(), at = ctx.currentTime + i * 0.13;
+    tone.frequency.value = hz;
+    soft.gain.setValueAtTime(0, at);
+    soft.gain.linearRampToValueAtTime(0.09, at + 0.02);
+    soft.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
+    tone.connect(soft).connect(ctx.destination);
+    tone.start(at);
+    tone.stop(at + 0.3);
+  });
 }
 
 const RATE = 16000;
@@ -136,6 +161,10 @@ export class Ears {
   private floor = 0.004;
   private talking = false;
   deaf = false; // while the character itself speaks
+  /** In a call: how long a silence ends a sentence, and what happens when somebody cuts in while the character speaks. */
+  patience = 0.85;
+  cutIn: { maybe: (on: boolean) => void; yes: () => void } | null = null;
+  private doubt = { since: 0, voiced: 0 };
   constructor(private heard: (wav: Blob) => void, private speaking: (on: boolean) => void) {}
 
   get open() { return Boolean(this.stream); }
@@ -168,17 +197,53 @@ export class Ears {
     this.reset();
   }
 
+  /** The call's mute: the microphone itself sends silence. */
+  mute(on: boolean) { this.stream?.getTracks().forEach((t) => { t.enabled = !on; }); this.reset(); }
+
   private reset() {
-    this.before = []; this.speech = []; this.loud = this.quiet = 0;
+    this.before = []; this.speech = []; this.loud = this.quiet = 0; this.doubt = { since: 0, voiced: 0 };
     if (this.talking) this.speaking(false);
     this.talking = false;
   }
 
+  /** The character is speaking. A voice clearly over the room makes it go quiet for a moment; its own echo goes quiet
+   *  with it, a person doesn't: then it stops and listens. */
+  private overIt(block: Float32Array, rms: number, seconds: number) {
+    const loud = rms > Math.max(0.028, this.floor * 6);
+    this.before.push(block);
+    while (this.before.length * seconds > 1.1) this.before.shift();
+    if (!this.doubt.since) {
+      this.loud = loud ? this.loud + seconds : Math.max(0, this.loud - seconds);
+      if (this.loud < 0.16) return;
+      this.doubt = { since: seconds, voiced: 0 };
+      this.loud = 0;
+      this.cutIn?.maybe(true);
+      return;
+    }
+    this.doubt.since += seconds;
+    if (this.doubt.since > 0.2 && loud) this.doubt.voiced += seconds; // the first moment is still its own sound dying away
+    if (this.doubt.voiced >= 0.16) {
+      const said = this.before;
+      this.doubt = { since: 0, voiced: 0 };
+      this.deaf = false;
+      this.cutIn?.yes();
+      this.talking = true;
+      this.speech = said;
+      this.before = [];
+      this.quiet = 0;
+      this.speaking(true);
+    } else if (this.doubt.since > 0.65) {
+      this.doubt = { since: 0, voiced: 0 };
+      this.cutIn?.maybe(false);
+    }
+  }
+
   private take(block: Float32Array, rate: number) {
-    if (this.deaf) return this.reset();
+    if (this.deaf && !this.cutIn) return this.reset();
     let sum = 0;
     for (const v of block) sum += v * v;
     const rms = Math.sqrt(sum / block.length), seconds = block.length / rate;
+    if (this.deaf) return this.overIt(block, rms, seconds);
     const isVoice = rms > Math.max(0.01, this.floor * 3.2);
     if (!isVoice) this.floor = Math.min(0.05, this.floor * 0.97 + rms * 0.03);
     if (!this.talking) {
@@ -196,11 +261,11 @@ export class Ears {
     this.speech.push(block);
     this.quiet = isVoice ? 0 : this.quiet + seconds;
     const length = this.speech.length * seconds;
-    if (this.quiet < 0.85 && length < 20) return;
+    if (this.quiet < this.patience && length < 20) return;
     if (length >= 20) this.floor = Math.min(0.05, Math.max(this.floor, rms)); // a constant noise, not somebody talking
     const said = this.speech, voiced = length - this.quiet;
     this.reset();
-    if (voiced > 0.4) this.heard(toWav(said, rate));
+    if (voiced > (this.patience < 0.8 ? 0.25 : 0.4)) this.heard(toWav(said, rate));
   }
 }
 

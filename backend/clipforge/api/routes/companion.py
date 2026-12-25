@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ...brain import companion
+from ...brain import companion, smalltalk
 from ...db.base import get_db, session_scope, utcnow
 from ...db.models import User
 from ...publishing import best_time
@@ -43,22 +43,27 @@ def state(since: datetime | None = None, tz: str | None = None, full: bool = Fal
     return out
 
 
-def _voices(gender: str) -> list[tts.Voice]:
-    return [tts.voice_for("en", gender)]
+@router.get("/companion/call")
+def call(lang: str = "", db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """What it says when a call begins, waits and ends (0.8.5)."""
+    person = companion.person_name(db.get(User, principal.id))
+    return {"en": companion.call_lines(db, "en", person), "hi": companion.call_lines(db, "hi", person), "first": lang if lang == "hi" else "en"}
 
 
 @router.get("/companion/speech")
 def speech(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     """What is on this computer already, and how much a first download is."""
-    voice = _voices(companion.gender(db))[0]
-    return {"voice": {"ready": tts.ready(voice), "download_mb": tts.download_mb(voice), "label": voice.label},
-            "ears": {"ready": all(hear.ready(n) for n in hear.SIZES_MB), "download_mb": hear.download_mb()}, "getting": dict(_getting)}
+    voice = companion.voice(app_settings.get_section(db, "companion"), "en")[0]
+    return {"voice": {"ready": tts.ready(voice), "download_mb": tts.download_mb(voice), "label": voice.label, "clearer": tts.clearer_mb()},
+            "ears": {"ready": all(hear.ready(n) for n in hear.SIZES_MB), "download_mb": hear.download_mb()}, "getting": dict(_getting),
+            "voices": [{"key": v.key, "label": v.label, "language": v.language, "about": v.about} for v in tts.VOICES.values() if v.language != "ur"]}
 
 
-def _fetch(what: str, gender: str) -> None:
+def _fetch(what: str) -> None:
     try:
         if what == "voice":
-            tts.speak("Hello!", _voices(gender)[0])
+            tts.get_clearer()
+            tts.speak("Hello!", tts.VOICES["en_female"])
         else:
             hear.prepare()
         _getting.pop(what, None)
@@ -68,32 +73,38 @@ def _fetch(what: str, gender: str) -> None:
 
 
 @router.post("/companion/speech/{what}")
-def get_ready(what: str, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
+def get_ready(what: str, _: Principal = Depends(editor)) -> dict:
     """Download (once) and load the voice or the ears, in the background."""
     if what not in ("voice", "ears"):
         raise HTTPException(404, {"code": "not_found", "message": "Unknown part."})
-    gender = companion.gender(db)
     with _lock:
         if _getting.get(what) != "running":
             _getting[what] = "running"
-            threading.Thread(target=_fetch, args=(what, gender), name=f"speech-{what}", daemon=True).start()
+            threading.Thread(target=_fetch, args=(what,), name=f"speech-{what}", daemon=True).start()
     return {"getting": dict(_getting)}
 
 
 class Say(BaseModel):
     text: str = Field(min_length=1, max_length=1200)
+    #: 0.8.5: how it feels about it (tts.MOODS); a voice to try before choosing it
+    mood: str = Field("", max_length=12)
+    voice: str = Field("", max_length=24)
+    character: str = Field("", max_length=12)
 
 
 @router.post("/companion/speak")
 def speak(body: Say, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> Response:
     s = app_settings.get_section(db, "companion")
-    voice = tts.voice_for("en", companion.gender(db))
+    if body.character in companion.VOICE_OF:
+        s = s.model_copy(update={"character": body.character, "voice_gender": "character", "voice_en": "", "voice_hi": ""})
+    lang = tts.script(body.text)
+    voice, pitch = (tts.VOICES[body.voice], 1.0) if body.voice in tts.VOICES else companion.voice(s, lang)
     db.rollback()  # nothing is held while the voice is being made
-    key = (voice.key, s.voice_speed, body.text)
+    key = (voice.key, pitch, s.voice_speed, body.mood, body.text)
     sound = _spoken.get(key)
     if sound is None:
         try:
-            audio, rate = tts.speak(tts.for_english(body.text), voice, speed=s.voice_speed)
+            audio, rate = tts.character(tts.for_english(body.text) if voice.language == "en" else body.text, voice, speed=s.voice_speed, pitch=pitch, mood=body.mood)
         except tts.SpeechUnavailable as exc:
             raise HTTPException(503, {"code": "voice_unavailable", "message": str(exc)}) from exc
         if not len(audio):
@@ -101,13 +112,13 @@ def speak(body: Say, db: Session = Depends(get_db, scope="function"), _: Princip
         sound = tts.wav(audio, rate)
         with _lock:
             _spoken[key] = sound
-            while len(_spoken) > 24:
+            while len(_spoken) > 60:
                 _spoken.popitem(last=False)
     return Response(sound, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/companion/listen")
-async def listen(request: Request, wake: bool = False, _: Principal = Depends(editor)) -> dict:
+async def listen(request: Request, wake: bool = False, before: str = "", _: Principal = Depends(editor)) -> dict:
     """What was said (a WAV body). With ``wake`` only something said to the character by name is written down."""
     data = bytearray()
     async for part in request.stream():
@@ -118,7 +129,9 @@ async def listen(request: Request, wake: bool = False, _: Principal = Depends(ed
     def work() -> dict:
         with session_scope() as db:
             names = companion.names(db)
-        return hear.listen(bytes(data), names=names, need_name=wake)
+        said = hear.listen(bytes(data), names=names, need_name=wake, before=before)
+        # "ends": they want it to stop listening; "shown": the words in letters anybody reads
+        return {**said, "ends": smalltalk.ends_call(said["text"]), "shown": smalltalk.shown(said["text"], "")}
 
     try:
         return await run_in_threadpool(work)

@@ -594,12 +594,23 @@ class CompanionSettings(_Section):
 
     #: Show the character on every page (it can be dragged anywhere, and sent away for now).
     enabled: bool = True
-    character: Literal["chiku", "mishti"] = "chiku"
+    character: Literal["chiku", "mishti", "bolt", "momo", "sheru", "bhootu", "chai", "panda", "mirchi", "dino"] = "chiku"
     #: What you call it. Empty: Chiku or Mishti.
     name: str = Field("", max_length=24, pattern=r"^[^\n<>{}]*$")
     #: Speak answers aloud with a voice on this computer (downloaded the first time).
     voice: bool = False
     voice_gender: Literal["character", "female", "male"] = "character"
+    #: 0.8.5: one exact voice for English and for Hindi (speech/tts.py VOICES); empty: the character's own.
+    voice_en: str = Field("", max_length=24, pattern=r"^[a-z_]*$")
+    voice_hi: str = Field("", max_length=24, pattern=r"^[a-z_]*$")
+    #: The language it answers in: the one you use, or always one.
+    language: Literal["same", "english", "hindi"] = "same"
+    #: What it calls you ("my name is Ali").
+    person: str = Field("", max_length=24, pattern=r"^[^\n<>{}]*$")
+    #: Its name starts a call: you talk back and forth until you say bye. Off: it answers once and waits for its name again.
+    call_by_name: bool = True
+    #: In a call you can cut in while it speaks.
+    interrupt: bool = True
     voice_speed: float = Field(1.0, ge=0.7, le=1.4)
     #: Listen for its name while CLIPFORGE is open. What is said is heard on this computer only and not kept.
     wake_word: bool = False

@@ -74,6 +74,12 @@ MODELS: dict[str, ModelSpec] = {
         "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb", 92361271,
         "Kokoro-82M text to speech (English and Hindi voices)", "Apache-2.0",
     ),
+    "voice_kokoro_hq": ModelSpec(
+        "voice_kokoro_hq", "kokoro-v1.0.fp16.onnx",
+        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.fp16.onnx",
+        "c1610a859f3bdea01107e73e50100685af38fff88f5cd8e5c56df109ec880204", 177464787,
+        "Kokoro-82M text to speech, the clearer model (0.8.5)", "Apache-2.0",
+    ),
     "voice_kokoro_styles": ModelSpec(
         "voice_kokoro_styles", "voices-v1.0.bin",
         "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",

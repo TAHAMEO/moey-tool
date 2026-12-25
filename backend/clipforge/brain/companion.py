@@ -19,7 +19,12 @@ from ..db.models import Clip, Job, OutputPackage, Project, Publication, SocialAc
 from ..ingestion.urls import display_name
 from ..services import app_settings, daily_report
 
-NAMES = {"chiku": "Chiku", "mishti": "Mishti"}
+NAMES = {"chiku": "Chiku", "mishti": "Mishti", "bolt": "Bolt", "momo": "Momo", "sheru": "Sheru", "bhootu": "Bhootu", "chai": "Chai", "panda": "Golu", "mirchi": "Mirchi", "dino": "Dino"}
+#: each character's own voices (English, Hindi) and pitch
+VOICE_OF = {"chiku": ("en_puck", "hi_male", 1.07), "mishti": ("en_female", "hi_female", 1.04), "bolt": ("en_british_m", "hi_psi", 0.97), "momo": ("en_bella", "hi_beta", 1.1),
+            "sheru": ("en_fenrir", "hi_psi", 0.93), "bhootu": ("en_puck", "hi_male", 1.17), "chai": ("en_british_f", "hi_beta", 1.0), "panda": ("en_male", "hi_psi", 1.0),
+            "mirchi": ("en_sarah", "hi_female", 1.13), "dino": ("en_male", "hi_male", 1.12)}
+FEMALE = {"mishti", "momo", "chai", "mirchi"}
 
 
 def name(db: Session) -> str:
@@ -57,7 +62,22 @@ def new_name(text: str) -> str | None:
 
 def gender(db: Session) -> str:
     s = app_settings.get_section(db, "companion")
-    return s.voice_gender if s.voice_gender != "character" else "female" if s.character == "mishti" else "male"
+    return s.voice_gender if s.voice_gender != "character" else "female" if s.character in FEMALE else "male"
+
+
+def voice(s, lang: str):
+    """(voice, pitch) for the language, from the settings: a chosen voice, else the gender's, else the character's own."""
+    from ..speech import tts
+
+    chosen = tts.VOICES.get(s.voice_hi if lang == "hi" else s.voice_en) if lang != "ur" else None
+    if chosen is not None and chosen.language == lang:
+        return chosen, 1.0
+    english, desi, pitch = VOICE_OF[s.character]
+    if s.voice_gender != "character":
+        return tts.voice_for(lang, s.voice_gender), 1.0
+    if lang == "ur":
+        return tts.voice_for("ur", "female" if s.character in FEMALE else "male"), pitch
+    return tts.VOICES[desi if lang == "hi" else english], pitch
 
 
 def part_of_day(hour: int) -> str:
@@ -80,6 +100,19 @@ STEPS: tuple[tuple[str, str, str], ...] = (
     ("upload", "uploading the video", "waiting for the platform to confirm"),
     ("publish", "posting your Shorts", "waiting for the platform to confirm"),
 )
+
+
+#: the same steps for a Hindi answer: what it is doing (male | female), what comes next
+STEPS_HI = {"access": ("वीडियो चेक कर {रहा|रही} हूँ", "डाउनलोड"), "download": ("वीडियो डाउनलोड कर {रहा|रही} हूँ", "हर शब्द सुनना"), "fetching": ("वीडियो ला {रहा|रही} हूँ", "हर शब्द सुनना"),
+            "preparing": ("वीडियो तैयार कर {रहा|रही} हूँ", "हर शब्द सुनना"), "transcrib": ("हर शब्द सुनकर लिख {रहा|रही} हूँ", "सबसे अच्छे पल चुनना"),
+            "analy": ("वीडियो को ध्यान से देख {रहा|रही} हूँ", "सबसे अच्छे पल चुनना"), "highlight": ("सबसे अच्छे पल चुन {रहा|रही} हूँ", "एडिटिंग"),
+            "render": ("शॉर्ट्स एडिट कर {रहा|रही} हूँ", "क्वालिटी चेक"), "quality": ("बने हुए शॉर्ट्स चेक कर {रहा|रही} हूँ", "आपको दिखाना"), "live": ("लाइव देख {रहा|रही} हूँ", "अच्छे पल काटना"),
+            "upload": ("वीडियो अपलोड कर {रहा|रही} हूँ", ""), "publish": ("आपके शॉर्ट्स पोस्ट कर {रहा|रही} हूँ", "")}
+
+
+def step_hindi(now: str) -> tuple[str, str]:
+    key = next((k for k, words, _ in STEPS if words == now), "")
+    return STEPS_HI.get(key, ("काम कर {रहा|रही} हूँ", ""))
 
 
 def step_words(label: str) -> tuple[str, str]:
@@ -369,6 +402,110 @@ def answer(db: Session, text: str, *, raw: str = "", intent: str, zone, person: 
         if known:
             return {"text": known}
     return None
+
+
+def hindi_work(items: list[dict]) -> str:
+    if not items:
+        return "अभी कोई काम नहीं चल रहा, मैं फ़्री हूँ।"
+    lines = []
+    for w in items:
+        doing, then = step_hindi(w["now"])
+        done = f", {round(w['progress'] * 100)} percent हो गया" if w["progress"] >= 0.01 else ""
+        lines.append(f"“{w['title']}”: अपनी बारी का इंतज़ार है।" if w["queued"] else f"“{w['title']}”: {doing}{done}।" + (f" उसके बाद {then}।" if then else ""))
+    return "\n".join(lines)
+
+
+#: today's list and "what are you doing", asked in Hindi
+_KAAM = re.compile(r"\b(aaj|aj|mere|mera|kya)\b.{0,14}\b(kaam|kam|tasks?|to ?do)\b|(आज|मेरे|मेरा|क्या).{0,14}(काम|टास्क)|(آج|میرے).{0,14}(کام|ٹاسک)", re.IGNORECASE)
+_KARRAHE = re.compile(r"\bkya (kar|ker|kr) (raha|rahe|rahi|rha|rhe|rhi)\b|क्या कर रह|کیا کر رہ", re.IGNORECASE)
+
+
+def hindi(db: Session, text: str, raw: str, intent: str, zone, person: str, now: datetime | None) -> str | None:
+    """The same everyday answers in Hindi (0.8.5), for whoever talks Hindi, Urdu or Hinglish."""
+    short, said = len(text or "") < 90, f"{raw} {text}"
+    items = working_on(db)
+    busy = [w for w in items if not w["queued"]]
+
+    def working() -> str:
+        return hindi_work(items)
+
+    def list_of_tasks() -> str:
+        found = tasks(db, zone, now)
+        yours = [t["text"] for t in found if t["who"] == "you"]
+        parts = [f"आपके लिए {len(yours)} काम {'है' if len(yours) == 1 else 'हैं'}:\n" + "\n".join(f"• {t}" for t in yours)] if yours else []
+        if items or not yours:
+            parts.append(working() if items else "लिस्ट ख़ाली है। कोई वीडियो भेजिए, मैं शॉर्ट्स बना {दूँगा|दूँगी}।")
+        return "\n\n".join(parts)
+
+    if len(raw or text) < 90 and _LONG.search(raw or text) and intent not in ("publish", "schedule"):
+        from ..jobs import eta
+
+        if not busy:
+            return "अभी कुछ चल नहीं रहा। वीडियो शुरू होते ही मैं अंदाज़ा बता {दूँगा|दूँगी}।"
+        job = db.get(Job, uuid.UUID(busy[0]["job_id"]))
+        left = eta.estimate(db, job) if job is not None else None
+        if left and left.get("remaining_s"):
+            return f"“{busy[0]['title']}” में क़रीब {max(1, round(left['remaining_s'] / 60))} मिनट और लगेंगे। हो जाएगा तो बता {{दूँगा|दूँगी}}।"
+        return working()
+    if short and _WHO.search(said):
+        return f"मैं {name(db)} हूँ, आपकी वीडियो असिस्टेंट। लंबी वीडियो दीजिए, मैं उससे शॉर्ट्स बना {{दूँगा|दूँगी}}, सब पर नज़र {{रखूँगा|रखूँगी}}, और तैयार होते ही बता {{दूँगा|दूँगी}}।".replace("आपकी वीडियो असिस्टेंट", "{आपका|आपकी} वीडियो असिस्टेंट")
+    if short and _DOING.search(text) or len(raw) < 60 and _KARRAHE.search(raw):
+        return working()
+    if short and _TASKS.search(text) or len(raw) < 60 and _KAAM.search(raw) and intent in ("today", "chat", "question", "status"):
+        return list_of_tasks()
+    if short and _THANKS.search(text) and intent in ("chat", "greeting"):
+        return "अरे, शुक्रिया कैसा! बताइए, अब क्या बनाएँ?"
+    if short and _BYE.search(text):
+        return "ठीक है, फिर मिलते हैं! काम मैं देखता रहूँगा।" if gender(db) != "female" else "ठीक है, फिर मिलते हैं! काम मैं देखती रहूँगी।"
+    if intent == "greeting":
+        hour = (now or utcnow()).astimezone(zone).hour
+        line = f"{'सुप्रभात' if 5 <= hour < 12 else 'नमस्ते'}{f', {person}' if person else ''}! मैं {name(db)} हूँ।"
+        yours = sum(t["who"] == "you" for t in tasks(db, zone, now))
+        if busy:
+            line += f" अभी “{busy[0]['title']}” पर {step_hindi(busy[0]['now'])[0]}."
+        return line + (f" {yours} काम आपका इंतज़ार कर {'रहा है' if yours == 1 else 'रहे हैं'}, सुनाऊँ?" if yours else " बताइए, क्या करें?")
+    if text == "what can you do?" and not ability(raw, asked=True) or intent == "help":
+        return ("मैं लंबी वीडियो से सबसे अच्छे पल चुनकर शॉर्ट्स {बनाता|बनाती} हूँ, कैप्शन, ज़ूम और म्यूज़िक {लगाता|लगाती} हूँ, और यूट्यूब इंस्टाग्राम पर पोस्ट {करता|करती} हूँ। "
+                "तैयार होने पर व्हाट्सऐप पर भी बता {सकता|सकती} हूँ। और हाँ, गपशप भी!")
+    return None
+
+
+def talk(db: Session, text: str, *, user, meta: dict | None, zone, heard: str = "", now: datetime | None = None) -> dict | None:
+    """0.8.5: ordinary talk, answered at once and without a model. ``meta``: what the last answer kept."""
+    from . import smalltalk
+
+    s = app_settings.get_section(db, "companion")
+    lang = smalltalk.language(text, heard=heard, setting=s.language, before=(meta or {}).get("lang", ""))
+    female = gender(db) == "female"
+    found = smalltalk.reply(text, lang=lang, now=(now or utcnow()).astimezone(zone), name=name(db), person=s.person or person_name(user), female=female, last=(meta or {}).get("talk"))
+    return {**found, "lang": lang} if found else None
+
+
+_CALL_LINES = {
+    "hello": (("Hey{p}! I'm here. What's up?", "Hi{p}! Good to hear you. How are you?", "Hello{p}! Tell me."), ("जी{p}, बोलिए! कैसे हैं आप?", "हाँ जी{p}, मैं आ {गया|गई}! क्या हाल है?", "अरे{p}! बोलिए, सुन {रहा|रही} हूँ।")),
+    "wait": (("Hmm, one second.", "Let me see."), ("हम्म, एक सेकंड।", "{देखता|देखती} हूँ, एक मिनट।")),
+    "still": (("Are you still there?",), ("आप हैं ना? मैं सुन {रहा|रही} हूँ।",)),
+    "bye": (("Okay, bye! Call my name whenever you need me.", "Talk soon! I'll keep an eye on things."), ("ठीक है, बाय! जब भी ज़रूरत हो, मेरा नाम ले लीजिएगा।", "चलिए, फिर बात करते हैं! मैं यहीं हूँ।")),
+    "missed": (("I couldn't hear that well. Once more?",), ("ठीक से सुनाई नहीं दिया, एक बार फिर बोलिए?",)),
+    "screen": (("The rest is on the screen.",), ("बाक़ी स्क्रीन पर लिखा है।",)),
+}
+
+
+def call_lines(db: Session, lang: str, person: str = "") -> dict[str, dict[str, str]]:
+    """What it says around a call (0.8.5): ``{"hello": {"text": as shown, "speak": as read}, …}``."""
+    import random
+
+    from . import smalltalk
+
+    s = app_settings.get_section(db, "companion")
+    lang = {"english": "en", "hindi": "hi"}.get(s.language, "hi" if lang == "hi" else "en")
+    female, who = gender(db) == "female", s.person or person
+    out = {}
+    for key, both in _CALL_LINES.items():
+        options = both[lang == "hi"]
+        line = smalltalk.voiced(random.choice(options), female).replace("{p}", f" {who}" if who else "")
+        out[key] = {"speak": line, "text": smalltalk.shown(line, "")}
+    return out
 
 
 def person_name(user) -> str:

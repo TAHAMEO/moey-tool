@@ -37,6 +37,9 @@ class NewMessage(BaseModel):
     template: str | None = Field(None, max_length=80)
     #: The browser's IANA time zone, so "tomorrow at 6pm" means the owner's 6pm.
     timezone: str | None = Field(None, max_length=64)
+    #: 0.8.5: said in a call with the assistant, and the language that was heard
+    spoken: bool = False
+    heard: str = Field("", max_length=8)
 
     @field_validator("timezone")
     @classmethod
@@ -103,7 +106,7 @@ def send_message(conversation_id: uuid.UUID, body: NewMessage, db: Session = Dep
     db.commit()  # the Brain opens its own transactions
     try:
         return handle_message(conversation_id, principal.user, body.text, [str(a) for a in body.attachments],
-                              timezone=body.timezone, template=body.template)
+                              timezone=body.timezone, template=body.template, spoken=body.spoken, heard=body.heard)
     except LookupError as exc:
         raise HTTPException(404, {"code": "not_found", "message": str(exc)}) from exc
 

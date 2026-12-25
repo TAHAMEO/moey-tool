@@ -15,8 +15,16 @@ import type { AllSettings } from "@/lib/types";
 import { Advanced, Row, SettingsSection, type SectionProps } from "./shared";
 
 const WHO = [
-  { value: "chiku", label: "Chiku", about: "A little golden fruit, always up for work" },
-  { value: "mishti", label: "Mishti", about: "A sweet with a flower, calm and cheerful" },
+  { value: "chiku", label: "Chiku", about: "Golden fruit, always up for work", female: false },
+  { value: "mishti", label: "Mishti", about: "A sweet with a flower, calm", female: true },
+  { value: "bolt", label: "Bolt", about: "Little robot, very exact", female: false },
+  { value: "momo", label: "Momo", about: "A cat with opinions", female: true },
+  { value: "sheru", label: "Sheru", about: "Small lion, deep voice", female: false },
+  { value: "bhootu", label: "Bhootu", about: "A ghost nobody fears", female: false },
+  { value: "chai", label: "Chai", about: "A hot cutting chai", female: true },
+  { value: "panda", label: "Golu", about: "A panda who takes it easy", female: false },
+  { value: "mirchi", label: "Mirchi", about: "Red chilli, quick tongue", female: true },
+  { value: "dino", label: "Dino", about: "A dinosaur, cheerful", female: false },
 ] as const;
 
 /** 0.8.4: the character on the screen: who it is, its name, its voice and when it listens. */
@@ -45,10 +53,13 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
       setGetting(null);
     }
   }
-  async function hear() {
+  const own = WHO.find((w) => w.value === s.character) ?? WHO[0];
+  const called = s.name || own.label;
+  async function hear(hindi = s.language === "hindi") {
     await audio().resume();
     await withPart("voice", async () => {
-      const answer = await apiRaw("/companion/speak", JSON.stringify({ text: "Hi! Your Shorts are ready. Shall I post them at six?" }), "application/json");
+      const text = hindi ? "नमस्ते! आपके तीन शॉर्ट्स तैयार हैं। शाम छह बजे पोस्ट कर दूँ?" : "Hi! Your Shorts are ready. Shall I post them at six?";
+      const answer = await apiRaw("/companion/speak", JSON.stringify({ text, mood: "happy" }), "application/json");
       const source = audio().createBufferSource();
       source.buffer = await audio().decodeAudioData(await answer.arrayBuffer());
       source.connect(audio().destination);
@@ -58,21 +69,25 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
   const size = (what: "voice" | "ears") => speech && !speech[what].ready ? ` Downloads ${speech[what].download_mb} MB once.` : "";
 
   return (
-    <SettingsSection id="assistant" title="Your assistant" description="It lives on every page. Drag it anywhere, click it to talk. It answers in English and understands English, Hindi, Urdu and Hinglish.">
+    <SettingsSection id="assistant" title="Your assistant" description="It lives on every page. Drag it anywhere, click it to talk. Talk or write in English, Hindi, Urdu or Hinglish; it answers the same way.">
       <Row className="space-y-4">
-        <div role="radiogroup" aria-label="Character" className="grid gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label="Character" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {WHO.map((w) => (
             <button key={w.value} type="button" role="radio" aria-checked={s.character === w.value} disabled={!editable} onClick={() => void set({ character: w.value })}
-              className={clsx("flex items-center gap-4 rounded-2xl border p-3 text-left transition-colors disabled:opacity-60", s.character === w.value ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
-              <Character who={w.value} size={92} mood={s.character === w.value ? "happy" : "idle"} still={s.character !== w.value} />
-              <span><span className="block text-[15px] font-semibold">{w.label}</span><span className="mt-0.5 block text-[13px] text-muted">{w.about}</span></span>
+              className={clsx("flex flex-col items-center rounded-2xl border px-2 pb-3 pt-2 text-center transition-colors disabled:opacity-60", s.character === w.value ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
+              <Character who={w.value} size={84} mood={s.character === w.value ? "happy" : "idle"} still={s.character !== w.value} />
+              <span className="mt-1 block text-[14px] font-semibold">{w.label}</span><span className="mt-0.5 block text-[12px] leading-snug text-muted">{w.about}</span>
             </button>
           ))}
         </div>
-        <Field label="What do you call it?" hint="Any name you like. Write it anywhere, or say it, and it comes to you">
-          <Input data-name="it" key={s.name + s.character} defaultValue={s.name} maxLength={24} disabled={!editable} placeholder={s.character === "mishti" ? "Mishti" : "Chiku"} className="max-w-xs"
+        <div className="grid gap-4 sm:grid-cols-2"><Field label="What do you call it?" hint="Any name you like. Write it anywhere, or say it, and it comes to you">
+          <Input data-name="it" key={s.name + s.character} defaultValue={s.name} maxLength={24} disabled={!editable} placeholder={own.label} className="max-w-xs"
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { if (e.target.value.trim() !== s.name) void set({ name: e.target.value.trim() }); }} />
         </Field>
+        <Field label="What does it call you?" hint="Or tell it: “my name is Ali”">
+          <Input data-name="it" key={`p${s.person}`} defaultValue={s.person} maxLength={24} disabled={!editable} className="max-w-xs"
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { if (e.target.value.trim() !== s.person) void set({ person: e.target.value.trim() }); }} />
+        </Field></div>
       </Row>
       <Row><Toggle checked={s.enabled} disabled={!editable} onChange={(v) => void set({ enabled: v })} label="Show it on the screen" description="Off: Brain Chat still works the same way." /></Row>
       <Row className="space-y-3">
@@ -80,18 +95,30 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
           label="Speak aloud" description={`A voice made on this computer, free and offline.${size("voice")}`} />
         {getting === "voice" && <p role="status" className="text-[13px] text-muted">Getting the voice…</p>}
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Voice" className="w-52"><Select value={s.voice_gender} disabled={!editable} onChange={(v) => void set({ voice_gender: v as typeof s.voice_gender })}
-            options={[{ value: "character", label: s.character === "mishti" ? "Mishti's (female)" : "Chiku's (male)" }, { value: "female", label: "Female" }, { value: "male", label: "Male" }]} /></Field>
+          <Field label="It answers in" className="w-52"><Select value={s.language} disabled={!editable} onChange={(v) => void set({ language: v as typeof s.language })}
+            options={[{ value: "same", label: "The language I use" }, { value: "english", label: "Always English" }, { value: "hindi", label: "Always Hindi" }]} /></Field>
+          {([["voice_en", "en", "English voice"], ["voice_hi", "hi", "Hindi voice"]] as const).map(([key, lang, label]) => (
+            <Field key={key} label={label} className="w-52"><Select value={s[key] || (s.voice_gender === "character" ? "" : s.voice_gender)} disabled={!editable}
+              onChange={(v) => void set(v === "" || v === "female" || v === "male" ? { [key]: "", voice_gender: v || "character" } : { [key]: v }).then((ok) => { if (ok && speech?.voice.ready) void hear(lang === "hi"); })}
+              options={[{ value: "", label: `${own.label}'s own` }, ...(s.voice_gender === "character" ? [] : [{ value: s.voice_gender, label: s.voice_gender === "female" ? "Female" : "Male" }]),
+                ...(speech?.voices ?? []).filter((x) => x.language === lang).map((x) => ({ value: x.key, label: x.about ? `${x.label.split(" (")[0]}, ${x.about}` : x.label.split(" (")[0] }))]} /></Field>
+          ))}
           <Field label="Speed" className="w-36"><Select value={String(s.voice_speed)} disabled={!editable} onChange={(v) => void set({ voice_speed: Number(v) })}
             options={[["0.85", "Slower"], ["1", "Normal"], ["1.15", "Faster"], ["1.3", "Fast"]].map(([value, label]) => ({ value, label }))} /></Field>
           <Button variant="secondary" icon={<Play className="size-4" />} loading={getting === "voice"} disabled={!editable} onClick={() => void hear()}>Listen</Button>
+          {!!speech?.voice.ready && speech.voice.clearer > 0 && <Button variant="ghost" loading={getting === "voice"} disabled={!editable} onClick={() => { setGetting("voice"); void fetchPart("voice", setSpeech).catch((err) => toast("error", err instanceof Error ? err.message : "That didn't work.")).finally(() => setGetting(null)); }}>Get the clearer voice ({speech.voice.clearer} MB)</Button>}
         </div>
       </Row>
       <Row>
         <Toggle checked={s.wake_word} disabled={!editable || Boolean(getting)} onChange={(v) => void (v ? withPart("ears", () => set({ wake_word: true })) : set({ wake_word: false }))}
-          label={`Come when I say “${s.name || (s.character === "mishti" ? "Mishti" : "Chiku")}”`}
+          label={`Come when I say “${called}”`}
           description={`While CLIPFORGE is open, the microphone waits for the name; a red mark shows it. What you say is worked out on this computer and not kept.${size("ears")}`} />
         {getting === "ears" && <p role="status" className="mt-2 text-[13px] text-muted">Getting its ears ready. This can take a few minutes…</p>}
+      </Row>
+      <Row className="space-y-3">
+        <Toggle checked={s.call_by_name} disabled={!editable} onChange={(v) => void set({ call_by_name: v })} label="Its name starts a call"
+          description="You talk back and forth, like on the phone. Say “bye” or “band karo” to hang up. Off: it answers once, then waits for its name again." />
+        <Toggle checked={s.interrupt} disabled={!editable} onChange={(v) => void set({ interrupt: v })} label="Let me cut in while it talks" description="Turn this off if it stops by itself: loud speakers next to the microphone." />
       </Row>
       <Row><Toggle checked={s.talk_while_working} disabled={!editable} onChange={(v) => void set({ talk_while_working: v })} label="Tell me what it is doing"
         description="It says which step it is on and what comes next, and when something is ready, posted or didn't work." /></Row>

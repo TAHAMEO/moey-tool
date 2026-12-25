@@ -25,6 +25,8 @@ from .tts import SpeechUnavailable
 
 log = logging.getLogger(__name__)
 RATE = 16000
+MARGIN = 300  # hundredths of a second of quiet after what was said
+LEAST = 8.0
 MAX_S = 30.0
 IDLE_S = 900
 _lock = threading.Lock()
@@ -91,12 +93,91 @@ def read_wav(data: bytes) -> np.ndarray:
     return audio
 
 
-def _write(audio: np.ndarray, model: str, prompt: str) -> tuple[str, str]:
+def _encoded(model, audio: np.ndarray, least: float = 3.0):
+    """The sound as the model sees it, with a second of quiet after it instead of the usual padding to 30 s: what was said
+    in two seconds is then worked out about four times as fast."""
+    features = model.feature_extractor(audio)[:, :-1]
+    frames = int(min(3000, max(least * 100, len(audio) / RATE * 100 + MARGIN)) // 2 * 2)
+    features = np.pad(features, ((0, 0), (0, max(0, frames - features.shape[1]))), constant_values=features.min())[:, :frames]
+    return model.encode(features)
+
+
+#: words of everyday talk, so the model expects those and not names of places
+HINTS = {"hi": "{name}, कैसे हो? मैं ठीक हूँ, तुम सुनाओ। कोई जोक सुनाओ, एक और। आज का काम क्या है? क्लिप 2 पोस्ट करो। अच्छा, कॉल बंद करो।",
+         "en": "{name}, how are you? I'm fine. Tell me a joke, one more. What time is it? Post clip 2, make 5 Shorts. Okay, bye."}
+
+
+def _quick(audio: np.ndarray, language: str, name: str) -> str | None:
+    """A sentence of a talk, written down fast. None: not sure of it, take the careful way."""
+    from faster_whisper.tokenizer import Tokenizer
+
+    if len(audio) > RATE * 14:
+        return None
+    peak = float(np.abs(audio).max()) if len(audio) else 0.0
+    if len(audio) < RATE * 0.25 or peak < 0.01:
+        return ""
+    model = _model("small")
+    tokens = Tokenizer(model.hf_tokenizer, model.model.is_multilingual, task="transcribe", language=language)
+    prompt = model.get_prompt(tokens, tokens.encode(" " + HINTS[language].format(name=name)), without_timestamps=True)
+    result = model.model.generate(_encoded(model, audio * min(8.0, 0.7 / peak), LEAST), [prompt], beam_size=2, max_length=min(448, len(prompt) + 24 + int(len(audio) / RATE * 14)),
+                                  return_scores=True, return_no_speech_prob=True, suppress_blank=True)[0]
+    text = tokens.decode([t for t in result.sequences_ids[0] if t < tokens.eot]).strip()
+    words = text.split()
+    if result.no_speech_prob > 0.6 and result.scores[0] < -0.8 or re.search(r"\[|♪|\(", text):
+        return ""
+    half = len(words) // 2
+    if len(words) >= 4 and len(words) % 2 == 0 and words[:half] == words[half:]:  # said once, written twice
+        words, text = words[:half], " ".join(words[:half])
+    if result.scores[0] < -1.1 or len(words) > 6 and len(set(words)) < len(words) / 3:
+        return None
+    return text
+
+
+def _spot(audio: np.ndarray, names: list[str]) -> list[str]:
+    """What the small model hears, once as English and once as Hindi: a name alone is often clear in only one of them."""
+    from faster_whisper.tokenizer import Tokenizer
+
+    peak = float(np.abs(audio).max()) if len(audio) else 0.0
+    if len(audio) < RATE * 0.25 or peak < 0.01:
+        return []
+    model = _model("base")
+    sound = _encoded(model, audio[: RATE * 12] * min(8.0, 0.7 / peak))
+    heard = []
+    for language in ("en", "hi"):
+        tokens = Tokenizer(model.hf_tokenizer, model.model.is_multilingual, task="transcribe", language=language)
+        prompt = model.get_prompt(tokens, tokens.encode(" " + ", ".join(names) + "."), without_timestamps=True)
+        got = model.model.generate(sound, [prompt], beam_size=1, max_length=len(prompt) + 40, return_no_speech_prob=True, return_scores=True)[0]
+        if not (got.no_speech_prob > 0.6 and got.scores[0] < -0.8):
+            heard.append(tokens.decode([t for t in got.sequences_ids[0] if t < tokens.eot]).strip())
+    return heard
+
+
+def language_of(audio: np.ndarray, before: str = "") -> str:
+    """"en" or "hi", from the small model: it takes a moment and saves the large one from guessing among a hundred
+    languages, which is where short answers ("haan", "theek hai") went wrong. Urdu is written down as Hindi: spoken
+    they are one language, and the Brain reads both. ``before``: the language of the talk so far, which a short word follows."""
+    peak = float(np.abs(audio).max()) if len(audio) else 0.0
+    if peak < 0.01:
+        return before or "en"
+    model = _model("base")
+    odds = {token[2:-2]: p for token, p in model.model.detect_language(_encoded(model, audio * min(8.0, 0.7 / peak), least=6))[0]}
+    desi, english = odds.get("hi", 0) + odds.get("ur", 0) + 0.5 * (odds.get("pa", 0) + odds.get("sd", 0) + odds.get("ne", 0)), odds.get("en", 0)
+    if desi + english < 0.3:
+        return before or ("hi" if desi > english else "en")  # it sounds like neither: a word or two
+    lean = 3.0 if len(audio) < RATE * 2.2 else 1.5
+    if before == "hi":
+        desi *= lean
+    elif before == "en":
+        english *= lean
+    return "hi" if desi > english else "en"
+
+
+def _write(audio: np.ndarray, model: str, prompt: str, language: str | None = None) -> tuple[str, str]:
     peak = float(np.abs(audio).max()) if len(audio) else 0.0
     if len(audio) < RATE * 0.25 or peak < 0.01:
         return "", ""
     audio = audio * min(8.0, 0.7 / peak)
-    segments, info = _model(model).transcribe(audio, beam_size=1 if model == "base" else 3, condition_on_previous_text=False,
+    segments, info = _model(model).transcribe(audio, language=language, beam_size=1 if model == "base" else 3, condition_on_previous_text=False,
                                               # not five tries at noise: that takes seconds, and a retry invents words
                                               temperature=[0.0] if model == "base" else [0.0, 0.4], max_new_tokens=40 if model == "base" else 160,
                                               without_timestamps=True, initial_prompt=prompt, no_speech_threshold=0.6)
@@ -156,16 +237,23 @@ def after_name(text: str, names: list[str]) -> str | None:
     return None
 
 
-def listen(data: bytes, *, names: list[str], need_name: bool) -> dict:
+def listen(data: bytes, *, names: list[str], need_name: bool, before: str = "") -> dict:
     """What was said. With ``need_name`` (always listening) nothing is written down unless the name was called."""
     audio = read_wav(data)
     if need_name:
-        spotted, _ = _write(audio, "base", ", ".join(names) + ".")
-        order = after_name(spotted, names)
+        orders = [order for spotted in _spot(audio, names) if (order := after_name(spotted, names)) is not None]
+        order = min(orders, key=len, default=None)
         if order is None:
             return {"called": False, "text": "", "language": ""}
         if not order and len(audio) < RATE * 2.6:  # only the name: answer at once
             return {"called": True, "text": "", "language": ""}
-    text, language = _write(audio, "small", f"{names[0]}, clip 2, shorts, post, captions.")
+    language = language_of(audio, before)
+    try:
+        text = _quick(audio, language, names[0])
+    except (RuntimeError, ValueError) as exc:  # the careful way works with every version of the library
+        log.info("quick hearing: %s", exc)
+        text = None
+    if text is None:
+        text, language = _write(audio, "small", f"{names[0]}, clip 2, shorts, post, captions.", language)
     rest = after_name(text, names)
     return {"called": rest is not None or need_name, "text": text if rest is None else rest, "language": language}
