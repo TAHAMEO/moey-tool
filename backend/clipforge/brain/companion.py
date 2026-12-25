@@ -551,19 +551,25 @@ def without_name(text: str, names: list[str]) -> str:
     return rest if any(all(w.lower() in _CALL for w in before[:len(before) - k]) for k in range(1, longest + 1)) else text
 
 
-def called(user_role: str, text: str) -> dict | None:
+def called(user_role: str, text: str, before: str = "") -> dict | None:
     """0.8.5: what needs no understanding: a new name for it, or only its name."""
     from ..db.base import session_scope
     from ..services import auth
+    from . import smalltalk
 
     with session_scope() as db:
         said = without_name(text, names(db))
+        hindi = smalltalk.language(said, setting=app_settings.get_section(db, "companion").language, before=before) == "hi"
+        female = gender(db) == "female"
         given = new_name(said)
         if given:
             if not auth.role_at_least(user_role, "admin"):
                 return {"text": "Only an admin of this CLIPFORGE can change my name.", "intent": "rename"}
             app_settings.update_section(db, "companion", {"name": given})
+            if hindi:
+                line = f"बहुत प्यारा नाम है! अब से मैं {given} हूँ। बस “{given}” बोलिए या लिखिए, मैं {'आ जाऊँगी' if female else 'आ जाऊँगा'}।"
+                return {"text": line, "intent": "rename", "renamed": given}
             return {"text": f"I like it! I'm {given} now. Write or say “{given}” and I'll come.", "intent": "rename", "renamed": given}
         if text and not said:
-            return {"text": "Yes? I'm here. What shall we do?", "intent": "called"}
+            return {"text": "जी, बोलिए! क्या करें?" if hindi else "Yes? I'm here. What shall we do?", "intent": "called"}
     return None

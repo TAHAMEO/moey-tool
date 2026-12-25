@@ -1257,7 +1257,7 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         before = db.execute(select(Message.meta).where(Message.conversation_id == conversation_id, Message.role == "assistant").order_by(Message.created_at.desc()).limit(1)).scalar() or {}
         lang = smalltalk.language(text, heard=heard, setting=app_settings.get_section(db, "companion").language, before=before.get("lang", ""))
     kept = {"lang": lang, "talk": {"topic": "", "said": (before.get("talk") or {}).get("said") or []}, "asked": "" if spoken else text}
-    short = companion.called(user.role, text) if len(text) <= 90 and not attachments else None
+    short = companion.called(user.role, text, lang) if len(text) <= 90 and not attachments else None
     if short:
         meta = {"intent": short["intent"], "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "renamed": short.get("renamed"), **kept}
         return _keep_reply(conversation_id, short["text"], meta)

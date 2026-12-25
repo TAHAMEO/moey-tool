@@ -329,7 +329,7 @@ def _one_off(a: str, b: str) -> bool:
 
 _SOUNDS: dict[str, str] = {}
 #: English words that only sound like one of the list ("take" is not "thak")
-_OTHER_WORDS = frozenset("bool file them there their mean keys stopped take store tick dust soon quote seek thick peer theme team fear death hall tank".split())
+_OTHER_WORDS = frozenset(["bool", "file", "them", "there", "their", "mean", "keys", "stopped", "take", "store", "tick", "dust", "soon", "quote", "seek", "thick", "peer", "theme", "team", "fear", "death", "hall", "tank"])
 
 
 def keys(text: str) -> str:

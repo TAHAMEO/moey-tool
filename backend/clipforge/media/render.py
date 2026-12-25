@@ -1200,11 +1200,11 @@ def add_headline(ass_path: Path, panel: dict, seconds: float, *, width: int, hei
     if len(lines) > 3:
         lines = [*lines[:2], " ".join(lines[2:])]
         lines[2] = lines[2] if len(lines[2]) <= limit + 4 else lines[2][:limit].rsplit(" ", 1)[0] + "…"
-    per_char = (vcaptions.char_width(file, False) or 0.58) / vcaptions.win_scale(file) * 1.06
+    widest = max(vcaptions.line_width(line, file) for line in lines) * 1.03  # of the font size
     band_top, band_bottom = 0.095 * height, panel["y"] * height - 0.012 * height
-    bar = 0.032 * height if look == "question" else 0.0  # the card's coloured top
-    size = min(height * 0.05, width * (0.83 if look == "question" else 0.84) / (max(len(line) for line in lines) * per_char),
-               (band_bottom - band_top - bar) / (len(lines) * 1.08 + (0.7 if look == "question" else 0.3)))
+    bar = 0.026 * height if look == "question" else 0.0  # the card's coloured top
+    size = min(height * 0.05, width * (0.83 if look == "question" else 0.84) / widest,
+               (band_bottom - band_top - bar) / (len(lines) * 1.08 + (0.5 if look == "question" else 0.3)))
     style = pysubs2.SSAStyle()
     style.fontname, style.fontsize, style.bold = family, round(size), False
     style.primarycolor = vcaptions.hex_to_ass(panel["title_color"])
@@ -1227,8 +1227,8 @@ def add_headline(ass_path: Path, panel: dict, seconds: float, *, width: int, hei
     before = len(subs.events)
     end = pysubs2.make_time(s=seconds)
     if look == "question":
-        tall = bar + (len(lines) * 1.08 + 0.7) * size
-        wide = min(width * 0.94, max(width * 0.56, max(len(line) for line in lines) * per_char * size + size * 1.3))
+        tall = bar + (len(lines) * 1.08 + 0.5) * size
+        wide = min(width * 0.94, max(width * 0.56, widest * size + size * 1.3))
         x0, x1, y0 = (width - wide) / 2, (width + wide) / 2, (band_top + band_bottom - tall) / 2
         r = 0.028 * width
         subs.styles["HeadlineCard"] = pysubs2.SSAStyle(fontname=family, fontsize=20, outline=0, shadow=0, alignment=pysubs2.Alignment.TOP_LEFT)

@@ -1315,6 +1315,16 @@ def _rounded(w: int, h: int, r: int) -> str:
             f"l {r} {h} b {k} {h} 0 {h - k} 0 {h - r} l 0 {r} b 0 {k} {k} 0 {r} 0")
 
 
+def line_width(text: str, font_file: str) -> float:
+    """CLIPFORGE 0.8.5: the drawn width of a line as a share of its ASS font size, measured on the font."""
+    try:
+        from PIL import ImageFont
+
+        return max(0.5, ImageFont.truetype(str(FONT_DIR / font_file), 200).getlength(text) / 200 / win_scale(font_file))
+    except (OSError, ValueError):
+        return max(0.5, len(text) * 0.58)
+
+
 def _text_width(text: str, style: CaptionStyle, size: float) -> float:
     """The drawn width of a line in pixels at an ASS font size."""
     try:
