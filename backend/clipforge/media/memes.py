@@ -138,6 +138,17 @@ def _own_for(word: str, following: str, own: list[OwnMeme]) -> OwnMeme | None:
     return None
 
 
+def tag_spots(tag: str, words: list) -> list[float]:
+    """0.8.5: when a word or a few words are said, in any spelling: "paisa" also where the captions have पैसा."""
+    from ..brain.smalltalk import keys
+
+    wanted = keys(tag).split()
+    if not wanted or len("".join(wanted)) < 2:
+        return []
+    said = [keys(w.text) for w in words]
+    return [round(float(words[i].start), 3) for i in range(len(words) - len(wanted) + 1) if said[i:i + len(wanted)] == wanted]
+
+
 def plan(words: list, total_s: float, *, level: str = "on", kinds: list[str] | None = None, language: str = "en",
          own: list[OwnMeme] | None = None, busy: list[tuple[float, float]] | None = None, salt: str = "") -> list[Meme]:
     """Which words get a meme and which one: the clearest moments first, a new kind every time."""

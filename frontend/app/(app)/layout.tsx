@@ -29,7 +29,7 @@ const MORE = [
   { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
   { href: "/today", label: "What happened today", icon: ListChecks },
   { href: "/autopilot", label: "Full automation", icon: Rocket },
-  { href: "/connections", label: "AI Connections", icon: Bot },
+  { href: "/connections", label: "Connections", icon: Bot },
   { href: "/skills", label: "Skills", icon: Wand2 },
   { href: "/learning", label: "Learning Center", icon: GraduationCap },
   { href: "/appearance", label: "Customize theme", icon: Palette },

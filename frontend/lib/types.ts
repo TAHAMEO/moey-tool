@@ -379,13 +379,15 @@ export type EditStyle = {
   effect?: string; size?: "small" | "medium" | "large"; case?: "upper" | "sentence";
   punch_in?: boolean; motion?: "off" | "subtle" | "normal" | "strong"; pacing?: boolean; progress_bar?: boolean;
   transition?: "none" | "flash" | "dip" | "blur"; transition_sound?: boolean; box_color?: string;
-  sfx?: "none" | "soft" | "full"; icons?: boolean; text_behind?: boolean; bottom_blur?: boolean; bottom_fade?: boolean;
+  sfx?: "none" | "soft" | "full"; icons?: boolean; text_behind?: boolean; bottom_blur?: boolean; bottom_fade?: boolean; look?: string; camera?: "drift" | "still";
 };
 /** 0.8.0: a ready-made template: layout, captions, colours, pacing and sound in one choice (backend/clipforge/templates.py). */
 export type Template = {
   key?: string; builtin?: boolean; id?: string; name: string; description?: string; category: string; best_for?: string;
-  layout: "auto" | "fill" | "fit" | "split" | "headline" | "stack"; background?: string; title?: "box" | "plain"; title_color?: string;
+  layout: "auto" | "fill" | "fit" | "split" | "headline" | "stack" | "card" | "title" | "explain"; background?: string; title?: "box" | "plain" | "question" | "post"; second?: "" | "run" | "pendulum" | "arcs"; title_color?: string;
   title_box?: string; length?: string; style: EditStyle; settings?: Record<string, unknown>;
+  /** 0.8.5: everything it decides, in words */
+  parts?: { what: string; how: string }[];
 };
 export type TemplateCatalog = { current: string; templates: Template[] };
 
@@ -556,7 +558,7 @@ export type FolderListing = {
   folders: { name: string; path: string; videos: number }[]; watched: WatchFolderInfo[];
 };
 
-/** Local AI on this PC (AI Connections → Local AI). */
+/** Local AI on this PC (Connections → Local AI). */
 export type LocalAIServer = {
   kind: "ollama" | "lmstudio" | "jan" | "llamacpp";
   label: string;

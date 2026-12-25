@@ -304,7 +304,7 @@ def select_node(state: VideoState, config) -> VideoState:
         told = {"found": f"Found “{req.focus}” in the picture.",
                 "missing": f"I looked for “{req.focus}” and didn't see it; the liveliest parts were used instead.",
                 "blind": f"Nobody speaks in this video, so finding “{req.focus}” needs an AI model that can see pictures "
-                         "(AI Connections). The liveliest parts were used instead."}.get(stats.get("wanted"))
+                         "(Connections). The liveliest parts were used instead."}.get(stats.get("wanted"))
         if told:
             ctx.event(told, stage="select")
             if stats["wanted"] != "found":

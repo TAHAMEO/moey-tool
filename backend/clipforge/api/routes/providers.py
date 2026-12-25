@@ -1,4 +1,4 @@
-"""AI Connections: add, test, configure and remove model providers."""
+"""Connections: add, test, configure and remove model providers."""
 
 from __future__ import annotations
 

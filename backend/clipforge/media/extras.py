@@ -109,6 +109,24 @@ def before_captions(plan, path, video: Path, words: list, work: Path, *, has_vid
             share = room(float(b["start"]), float(b["end"])) if faces and (plan.scene_layout == "share" or n % 2) else 0.0
             if share:
                 b.update(share=share, shift=share_shift(faces, float(b["start"]), float(b["end"]), share))
+    if plan.panel and plan.panel.get("explain") and words:
+        # 0.8.5: the upper part is animation from the first to the last frame, the speaker underneath
+        plan.broll, plan.scenes = [], "off"
+        try:
+            found = scenes.plan(words, total, mode="full", power=plan.caption_power, palette=plan.scene_palette, salt=round(plan.clip_start), calm=plan.scenes_calm)
+            for s in found:
+                s.share = plan.panel["y"]
+            drawn = scenes.draw(found, work / "scenes", width=width, height=height, fps=plan.fps, cancelled=cancelled)
+            for d in drawn:
+                d.update(shift=0.0, stays=True)
+            plan.broll = drawn
+            plan.scenes_used = [{"at": d["start"], "kind": d["scene"], "text": d["query"], "layout": "beside"} for d in drawn]
+        except Exception as exc:
+            if cancelled is not None and cancelled():
+                raise
+            log.warning("The pictures above the speaker failed: %s", exc)
+        if len(plan.broll) < 1:  # nothing to show above: the speaker as a card under the headline's place
+            plan.notes.append("the pictures above the speaker could not be drawn")
     if plan.scenes_auto and not simple:  # a split screen, a template's panel, a text card: the picture is already designed
         plan.scenes = "off"
     if plan.scenes in ("mix", "busy", "full") and words and (has_video or plan.scenes == "full"):

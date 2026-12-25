@@ -101,22 +101,25 @@ def plan_icons(words: list, total_s: float, *, busy: list[tuple[float, float]] |
 
 
 def overlay_parts(icons: list[Icon], indices: list[int], current: str, *, out_w: int, out_h: int,
-                  tops: list[float]) -> tuple[list[str], str]:
+                  tops: list[float], places: list[tuple[float, float] | None] | None = None) -> tuple[list[str], str]:
     """FFmpeg filtergraph parts drawing each icon above the caption line (``tops``: the caption
     line's top for each icon, pixels): it pops in (grows past its size and settles) with a fade,
-    holds, and fades out."""
+    holds, and fades out. ``places``: its middle, in shares of the picture, where a face is in the way."""
     size = round(out_h * SIZE_RATIO / 2) * 2
     parts: list[str] = []
     for n, (icon, index, top) in enumerate(zip(icons, indices, tops, strict=True)):
         t0, t1 = icon.at, icon.at + SHOW_S
         bottom = max(round(out_h * 0.14) + size, round(top - out_h * 0.012))
+        x, place = "(W-w)/2", (places or [None] * len(icons))[n]
+        if place is not None:
+            x, bottom = f"max(12\\,{round(place[0] * out_w)}-w/2)", round(place[1] * out_h + size / 2)
         # pops in: 55 % -> 112 % -> 100 % of its size in a quarter second, sitting on the caption line
         grow = (f"{size}*(0.55+0.57*min(1\\,max(0\\,(t-{t0:.3f})/0.16))"
                 f"-0.12*min(1\\,max(0\\,(t-{t0 + 0.16:.3f})/0.1)))")
         parts.append(f"[{index}:v]format=rgba,fade=t=in:st=0:d=0.12:alpha=1,"
                      f"fade=t=out:st={SHOW_S - 0.22:.2f}:d=0.22:alpha=1,setpts=PTS-STARTPTS+{t0:.3f}/TB,"
                      f"scale=w='{grow}':h=-1:eval=frame[ic{n}]")
-        parts.append(f"{current}[ic{n}]overlay=x=(W-w)/2:y={bottom}-h:eof_action=pass:"
+        parts.append(f"{current}[ic{n}]overlay=x={x}:y={bottom}-h:eof_action=pass:"
                      f"enable='between(t,{t0:.3f},{t1:.3f})'[io{n}]")
         current = f"[io{n}]"
     return parts, current

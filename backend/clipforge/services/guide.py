@@ -249,7 +249,7 @@ def _extras(db: Session) -> list[dict[str, Any]]:
     return [
         _step("ai", "Turn on AI (optional)", f"AI is on: {ai.name}." if ai else
               "Better titles, smarter picks and answers in Brain Chat. Local AI is free and runs on this PC.",
-              done=ai is not None, action=None if ai else {"label": "Open AI Connections", "href": "/connections"}),
+              done=ai is not None, action=None if ai else {"label": "Open Connections", "href": "/connections"}),
         _step("rate", f"Rate {RATE_GOAL} clips with 👍 or 👎 (optional)",
               (f"{min(rated, RATE_GOAL)} of {RATE_GOAL} rated. " if rated < RATE_GOAL else f"{rated} clips rated. ")
               + "Press 👍 or 👎 under each clip in My Videos. CLIPFORGE learns what you like.",

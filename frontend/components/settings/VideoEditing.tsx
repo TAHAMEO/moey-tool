@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { DescribeStyle } from "@/components/templates/AddTemplate";
 import { CaptionLook } from "@/components/templates/CaptionLook";
 import { Check, Download, Sparkles, Trash2, Upload, Volume2, Wand2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -8,6 +9,7 @@ import { useToast } from "@/components/toast";
 import { Button, ErrorState, Field, Input, Select, Skeleton, Toggle } from "@/components/ui";
 import { useResource } from "@/lib/hooks";
 import type { ClipSettings, EditStyle, StyleCatalog } from "@/lib/types";
+import { OwnSounds } from "./OwnSounds";
 import { Advanced, Chips, NumberField, Row, SettingsSection, type SectionProps } from "./shared";
 
 /** Settings > Video editing (0.7.20): the editing style, the captions, the cuts and the picture & sound. */
@@ -75,6 +77,7 @@ export function StyleSection({ settings, save, editable }: SectionProps) {
   const c = settings.clips;
   const { data: catalog, error, reload } = useResource<StyleCatalog>("/settings/styles");
   const file = useRef<HTMLInputElement>(null);
+  const [describing, setDescribing] = useState(false);
   const current = c.edit_style ?? "auto";
   const custom = c.custom_styles ?? [];
 
@@ -143,7 +146,14 @@ export function StyleSection({ settings, save, editable }: SectionProps) {
               <Button size="sm" variant="secondary" icon={<Upload className="size-3.5" />} disabled={!editable} onClick={() => file.current?.click()}>
                 Add style
               </Button>
+              <Button size="sm" icon={<Sparkles className="size-3.5" />} disabled={!editable} onClick={() => setDescribing(true)}>Describe a style</Button>
               <Button size="sm" variant="ghost" icon={<Download className="size-3.5" />} onClick={downloadTemplate}>Download a style file to edit</Button>
+              {describing && <DescribeStyle onClose={() => setDescribing(false)} onMade={async (s, found) => {
+                const { id: _id, ...clean } = s;
+                const ok = await save("clips", { custom_styles: [...custom.filter((x) => x.name !== clean.name), clean] });
+                if (ok) { toast("success", `Style “${clean.name}” added: ${found.join(", ")}.`); reload(); }
+                return Boolean(ok);
+              }} />}
               <p className="text-[12px] text-muted">A style is a small .json file: name, font, colours, effect, zooms and pacing. Edit the example and add it back.</p>
             </div>
           </>
@@ -653,7 +663,7 @@ export function SoundSection({ settings, save, editable }: SectionProps) {
         {level !== "off" && (
           <NumberField label="Sound effects volume" value={c.sfx_volume_db ?? -16} min={-30} max={-6} step={1} suffix="dB" disabled={!editable} onCommit={(v) => set({ sfx_volume_db: v })} />
         )}
-        <p className="text-[12px] text-muted">Your own sounds: add them in Settings → Media library as “Sound effect”, named or tagged whoosh, pop, ding, impact, riser, click or drop. They replace the built-in ones.</p>
+        <OwnSounds sounds={data?.sounds ?? []} editable={editable} />
       </Row>
       <Row className="space-y-4">
         <Toggle checked={c.voice_cleanup ?? true} disabled={!editable} onChange={(v) => set({ voice_cleanup: v })}

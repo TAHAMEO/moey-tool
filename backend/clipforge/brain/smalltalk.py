@@ -278,10 +278,10 @@ _CLOSE = {w: k for k, line in {
     "end": "hang hangup end stop cut close finish disconnect off band bandh khatam kat kaat kaato rakho rakh बंद बन्द ऑफ ऑफ़ खत्म ख़त्म काट काटो कट एंड रखो रख بند آف ختم کاٹ کاٹو",
     "call": "call phone fon calling kol कोल कौल काल कॉल फोन फ़ोन کال فون", "listening": "listening talking",
     "do": "karo kardo kar kr kro krdo do karna kijiye karein ho hoja hojao jao ja jaao up turn switch raha rahi hun hoon hu rakhta rakhti deta deti go करो कर कीजिए करदो करें दो हो जाओ जा رہا کرو کر دو کردو ہو جاؤ जाता जाती रहा रही हूँ हूं रखता रखती",
-    "bye": "bye goodbye alvida tata बाय अलविदा بائے الوداع"}.items() for w in line.split()}
+    "bye": "hangup hangups hangouts hangout bye goodbye alvida tata बाय अलविदा بائے الوداع"}.items() for w in line.split()}
 _BYES = re.compile(r"(good ?(bye|night)|see you( later| soon| tomorrow)?|talk (to )?(later|soon)|that s all|that is all|go (to sleep|away)|later)( bye)*|"
-                   r"(baad mein|baad me|phir|kal|milte|baat)( (baat|karte|karenge|karein|milte|milenge|mein|hain|hun|kal|hoti))*|(allah|khuda|khudaa) ha+fi[sz]|so (jao|ja)|chup (ho )?(jao|ja|raho)|jao|"
-                   r"(बाद में|कल|मिलते|बात)( (बात|करते|करेंगे|मिलते|मिलेंगे|हैं|होती))*|(खुदा|ख़ुदा|अल्लाह) (हाफिज|हाफ़िज़)|सो जाओ|चुप (हो जाओ|रहो)|जाओ|(خدا|اللہ) حافظ|جاؤ")
+                   r"(baad mein|baad me|phir|kal|milte|baat)( (baat|karte|karenge|karein|milte|milenge|mein|hain|hun|kal|hoti))*|(allah|khuda|khudaa|kuda) h\w{3,6}|so (jao|ja)|chup (ho )?(jao|ja|raho)|jao|"
+                   r"(बाद में|कल|मिलते|बात)( (बात|करते|करेंगे|मिलते|मिलेंगे|हैं|होती))*|(खुदा|ख़ुदा|कुदा|अल्लाह) ह\S{2,6}|सो जाओ|चुप (हो जाओ|रहो)|जाओ|(خدا|اللہ) حافظ|جاؤ")
 
 def plain(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s\u0900-\u097f\u0600-\u06ff]|_|।|۔|،|؟", " ", unicodedata.normalize("NFC", text or "").casefold()).split())
@@ -349,7 +349,7 @@ def ends_call(text: str) -> bool:
     words = plain(text).split()
     if not words or len(words) > 10:
         return False
-    if _BYES.fullmatch(" ".join(words)):
+    if _BYES.fullmatch(" ".join(words)) or re.fullmatch(r"((ok|okay|acha|theek hai|chalo) )*(khud\w?|kud\w?|all?ah?) h\w*(f|ph)\w*", keys(text)):  # "khuda hafiz", heard in many ways
         return True
     words = [w if w in _AROUND or w in _CLOSE else _close_sound(w) for w in words]
     left = [w for w in words if w not in _AROUND]
@@ -445,7 +445,7 @@ def sums(text: str) -> str | None:
 _DAYS = ("सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार")
 _MONTHS = ("जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर")
 _CLOCK = re.compile(r"(what|whats)( s| is)? (the )?time( is it)?( now)?|what time is it( now)?|(tell me )?the time")
-_CLOCK_DESI = re.compile(r"((abhi|samay|kya|aaj|kitna|baje|hai|hua|raha|hue|ho|batao|bolo) )*(kitna baje|samay kya|kya samay|samay batao)( (hai|hain|hua|raha|rahe|ho|abhi|hue))*")
+_CLOCK_DESI = re.compile(r"(abhi )?(kya|kitna) (samay|v\w{1,4}t|w\w{1,4}t) (h\w{1,4}|raha)( h\w{1,3}| raha hai)?|((abhi|samay|kya|aaj|kitna|baje|hai|hua|raha|hue|ho|batao|bolo) )*(kitna baje|samay kya|kya samay|samay batao)( (hai|hain|hua|raha|rahe|ho|abhi|hue))*")
 _DATE = re.compile(r"what (day|date) is (it|today)( today)?|(what( s| is) )?(today s|the) date( today)?|what( s| is) today")
 _DATE_DESI = re.compile(r"(aaj )?(kya|kaun|kon ?sa|kaunsa) ?(sa )?(tareekh|din)( hai)?( aaj)?|aaj (ki |ka )?(tareekh|din) ?(kya|kaun ?sa|batao)?( hai)?|aaj (kaun ?sa|kya|kaun sa) (din|tareekh)( hai)?")
 
@@ -500,8 +500,8 @@ _HEARD = {
 }
 _UNCLEAR = {"en": ("Sorry, I didn't get that. Can you say it another way?", "Hmm, that one went past me. Once more?"),
             "hi": ("माफ़ कीजिए, ये समझ नहीं आया। ज़रा दूसरे तरीक़े से बोलिए?", "हम्म, ये मेरे ऊपर से निकल गया। एक बार फिर?")}
-_MORE_AI = {"en": "I know jokes, stories, riddles, the time and your videos by heart. To talk about anything at all, turn on “Local AI on this PC” in AI Connections. It's free.",
-            "hi": "जोक, कहानी, पहेली, टाइम और आपके वीडियो के काम मुझे आते हैं। हर बात पर बातचीत के लिए AI Connections में “Local AI on this PC” चालू कर दीजिए, वो फ़्री है।"}
+_MORE_AI = {"en": "I know jokes, stories, riddles, the time and your videos by heart. To talk about anything at all, turn on “Local AI on this PC” in Connections. It's free.",
+            "hi": "जोक, कहानी, पहेली, टाइम और आपके वीडियो के काम मुझे आते हैं। हर बात पर बातचीत के लिए Connections में “Local AI on this PC” चालू कर दीजिए, वो फ़्री है।"}
 
 
 def unclear(lang: str, last: dict | None) -> dict:

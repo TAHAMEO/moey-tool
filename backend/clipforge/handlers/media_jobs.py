@@ -643,7 +643,7 @@ def _render_job(ctx: JobContext) -> dict:
                 library["watermark_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
         visual_cfg = app_settings.get_section(db, "visual")
         visual_request = dict(project.request.get("visual") or {})
-        if template and template[1].layout in ("split", "headline", "stack", "fill", "fit"):
+        if template and template[1].layout in ("split", "headline", "stack", "fill", "fit", "card", "title", "explain"):
             visual_request["split"] = template[1].layout == "split"
         broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
         stack_library = _broll_library(db) if template and template[1].layout == "stack" else []
@@ -819,6 +819,8 @@ def _render_job(ctx: JobContext) -> dict:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
         if panel and aspect == "9:16" and paths["has_video"]:
             render.set_panel(plan, dict(panel))
+        elif template and aspect == "9:16" and paths["has_video"] and (top := render.title_for(template[1], hook)):
+            render.set_title(plan, top)
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         plan.caption_face_aware = clips_cfg.caption_face_aware
         plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
@@ -852,7 +854,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.behind_color = clips_cfg.behind_text_color
         plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
         _extras_onto(plan, clips_cfg, spec, text=clip_text or "", decided=decided, own_memes=own_memes, background_path=background_path)
-        plan.sfx_library = sfx_mod.library_sounds(sfx_items)
+        plan.sfx_library, plan.sfx_said = sfx_mod.library_sounds(sfx_items), sfx_items
         plan.color_boost = clips_cfg.color_boost
         plan.sound_leads, plan.picture = clips_cfg.sound_leads, seen.to_dict() if seen else {}
         plan.screen_focus = clips_cfg.screen_focus and (seen is None or seen.kind in ("screen", "mixed"))

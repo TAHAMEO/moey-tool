@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8">
+<!-- 0.8.5: the drawn people of the template previews (scripts/make_template_previews.py). Drawn here; nobody real. -->
+<style>html,body{margin:0;background:#000}svg{display:block}</style>
+<div id="stage"></div>
+<script>
+const P={
+  a:{skin:'#C98B63',skinL:'#E2AC86',skinD:'#9A6040',hair:'#2A1B16',hairL:'#4A332A',shirt:'#2F5D8C',shirtL:'#4B7FB3',shirtD:'#1C3C5E',iris:'#4A2C17',lip:'#A6564A',beard:true},
+  b:{skin:'#E0B08E',skinL:'#F4CFB4',skinD:'#B67F5D',hair:'#7A2E4D',hairL:'#A34870',shirt:'#E8B04A',shirtL:'#F6CB78',shirtD:'#B67F22',iris:'#3B4A2B',lip:'#C24E5C',scarf:true},
+};
+function person(id,x,y,s,t,amp,look){
+  const c=P[id],bob=Math.sin(t*2.1+(id==='b'?1:0))*3,tilt=Math.sin(t*1.3+(id==='b'?2:0))*2.2+amp*1.5;
+  const blink=((t+(id==='b'?1.4:0))%3.1)<0.13?0.08:1, open=4+amp*30, brow=-amp*7, ex=look*5, hand=Math.sin(t*3.2)*18*(0.3+amp);
+  const g=n=>`${n}-${id}`;
+  return `<defs>
+  <linearGradient id="${g('sk')}" x1="0" x2="1" y1="0" y2=".6"><stop offset="0" stop-color="${c.skinL}"/><stop offset=".55" stop-color="${c.skin}"/><stop offset="1" stop-color="${c.skinD}"/></linearGradient>
+  <linearGradient id="${g('sh')}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${c.shirtL}"/><stop offset=".5" stop-color="${c.shirt}"/><stop offset="1" stop-color="${c.shirtD}"/></linearGradient>
+  <linearGradient id="${g('hr')}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${c.hairL}"/><stop offset="1" stop-color="${c.hair}"/></linearGradient>
+  <filter id="${g('bl')}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter></defs>
+  <g transform="translate(${x} ${y+bob}) scale(${s})">
+   <path d="M-250 560 C-250 330 -215 262 -110 232 L110 232 C215 262 250 330 250 560 Z" fill="url(#${g('sh')})"/>
+   <path d="M-168 560 C-172 440 -176 400 -186 360" stroke="${c.shirtD}" stroke-width="6" fill="none" opacity=".6"/><path d="M168 560 C172 440 176 400 186 360" stroke="${c.shirtD}" stroke-width="6" fill="none" opacity=".6"/>
+   <g transform="rotate(${tilt} 0 170)">
+    ${c.scarf?`<path d="M-150 20 C-165 -150 -90 -215 0 -215 C90 -215 165 -150 150 20 C158 130 175 220 130 262 C60 300 -60 300 -130 262 C-175 220 -158 130 -150 20Z" fill="url(#${g('hr')})"/><path d="M-120 236 C-40 280 70 270 128 200" stroke="${c.hairL}" stroke-width="7" fill="none" opacity=".6"/>`:''}
+    <path d="M-58 90 L-62 236 C-30 274 30 274 62 236 L58 90 Z" fill="${c.skinD}"/>
+    ${c.scarf?`<path d="M-128 180 C-70 214 70 214 128 180 C150 240 120 290 0 296 C-120 290 -150 240 -128 180Z" fill="url(#${g('hr')})"/>`:`<path d="M-88 222 L-52 214 L0 268 L52 214 L88 222 L40 318 L0 276 L-40 318Z" fill="${c.shirtL}"/>
+    <ellipse cx="-117" cy="-6" rx="17" ry="30" fill="${c.skin}"/><ellipse cx="117" cy="-6" rx="17" ry="30" fill="${c.skinD}"/>`}
+    <path d="M-112 -50 C-116 -150 -60 -178 0 -178 C60 -178 116 -150 112 -50 C112 20 100 74 62 116 C36 142 -36 142 -62 116 C-100 74 -112 20 -112 -50Z" fill="url(#${g('sk')})"/>
+    <ellipse cx="-58" cy="42" rx="30" ry="20" fill="#E0705A" opacity=".2" filter="url(#${g('bl')})"/><ellipse cx="60" cy="42" rx="30" ry="20" fill="#E0705A" opacity=".2" filter="url(#${g('bl')})"/>
+    ${c.beard?`<path d="M-108 0 C-104 60 -90 98 -62 122 C-36 146 36 146 62 122 C90 98 104 60 108 0 C100 34 84 44 62 46 C40 38 20 40 0 44 C-20 40 -40 38 -62 46 C-84 44 -100 34 -108 0Z" fill="${c.hair}" opacity=".88"/>
+    <path d="M-122 -40 C-134 -150 -96 -222 -4 -224 C96 -226 136 -160 121 -40 C113 -84 106 -112 86 -130 C40 -112 -40 -112 -80 -140 C-102 -112 -114 -84 -122 -40Z" fill="url(#${g('hr')})"/><path d="M-60 -190 C-20 -210 40 -206 76 -176" stroke="${c.hairL}" stroke-width="8" fill="none" opacity=".7" stroke-linecap="round"/>`
+    :`<path d="M-116 -40 C-116 -140 -70 -186 0 -186 C70 -186 116 -140 116 -40 C104 -110 66 -146 0 -146 C-66 -146 -104 -110 -116 -40Z" fill="${c.hair}"/>`}
+    ${[-46,46].map(X=>`<g transform="translate(${X} -28)"><ellipse rx="25" ry="${15*blink}" fill="#FBF7F2"/>${blink>.5?`<circle cx="${ex}" cy="1" r="11.5" fill="${c.iris}"/><circle cx="${ex}" cy="1" r="5.5" fill="#120A06"/><circle cx="${ex+4}" cy="-4" r="3.2" fill="#fff"/>`:''}<path d="M-27 ${-2*blink} C-16 ${-19*blink} 16 ${-19*blink} 27 ${-2*blink}" stroke="#20120C" stroke-width="5.5" fill="none" stroke-linecap="round"/></g>
+     <path d="M${X-29} ${-62+brow+(X<0?4:-2)} C${X-10} ${-74+brow} ${X+12} ${-74+brow} ${X+29} ${-62+brow+(X<0?-2:4)}" stroke="${c.scarf?'#4A2A22':c.hair}" stroke-width="${c.scarf?7:11}" fill="none" stroke-linecap="round"/>`).join('')}
+    <path d="M6 -24 C10 4 18 18 18 26 C14 36 -12 36 -16 27" stroke="${c.skinD}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M-10 -20 C-8 0 -8 12 -4 22" stroke="${c.skinL}" stroke-width="7" fill="none" stroke-linecap="round" opacity=".7"/>
+    <g transform="translate(0 74)"><path d="M-36 0 C-18 -10 18 -10 36 0 C24 ${open} -24 ${open} -36 0Z" fill="#4A1518"/>${amp>.12?`<path d="M-27 -3 C-12 -8 12 -8 27 -3 L23 5 C10 8 -10 8 -23 5Z" fill="#fff"/>`:''}<path d="M-38 0 C-20 -13 -7 -12 0 -8 C7 -12 20 -13 38 0 C18 -6 -18 -6 -38 0Z" fill="${c.lip}"/><path d="M-36 0 C-24 ${open} 24 ${open} 36 0 C24 ${open+13} -24 ${open+13} -36 0Z" fill="${c.lip}"/></g>
+   </g>
+   ${id==='a'?`<g transform="translate(${-190+hand*.3} ${400-hand-amp*30}) rotate(${-18+hand*.5})"><path d="M-40 190 L-34 40 L40 40 L52 190Z" fill="${c.shirt}"/><path d="M-36 46 C-44 0 -40 -32 -22 -40 L-20 -92 C-18 -106 0 -106 2 -92 L6 -44 L12 -100 C14 -114 32 -112 32 -98 L32 -40 L42 -78 C48 -90 62 -84 60 -70 C56 -20 52 20 40 46Z" fill="url(#${g('sk')})"/></g>`:''}
+  </g>`;
+}
+const room=`<defs><linearGradient id="wall" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#38405E"/><stop offset="1" stop-color="#1B2036"/></linearGradient><radialGradient id="lamp"><stop offset="0" stop-color="#FFD9A0" stop-opacity=".75"/><stop offset="1" stop-color="#FFD9A0" stop-opacity="0"/></radialGradient><radialGradient id="cool"><stop offset="0" stop-color="#6E8BFF" stop-opacity=".45"/><stop offset="1" stop-color="#6E8BFF" stop-opacity="0"/></radialGradient></defs>
+<rect width="1920" height="1080" fill="url(#wall)"/><circle cx="1560" cy="250" r="520" fill="url(#lamp)"/><circle cx="260" cy="420" r="560" fill="url(#cool)"/>
+<g opacity=".95"><rect x="1270" y="330" width="470" height="16" rx="4" fill="#8A6242"/><rect x="1270" y="600" width="470" height="16" rx="4" fill="#8A6242"/>${['#D9644A','#E8B04A','#4F8F7B','#7A6BC4','#D98BA5','#3E6FA8'].map((q,i)=>`<rect x="${1290+i*38}" y="${222+i%3*12}" width="32" height="${108-i%3*12}" rx="3" fill="${q}"/>`).join('')}<circle cx="1640" cy="292" r="38" fill="#C9754B"/><path d="M1640 262 C1600 180 1580 200 1574 170 M1640 262 C1640 170 1650 160 1640 140 M1640 262 C1690 190 1700 200 1712 172" stroke="#5FA872" stroke-width="15" fill="none" stroke-linecap="round"/><rect x="1300" y="484" width="120" height="116" rx="8" fill="#26304F"/><circle cx="1360" cy="542" r="34" fill="#E8B04A"/><rect x="1470" y="520" width="210" height="80" rx="8" fill="#4F8F7B"/></g>
+<rect x="170" y="190" width="300" height="380" rx="8" fill="#E9E2D3"/><rect x="190" y="210" width="260" height="340" fill="#2F5D8C"/><circle cx="320" cy="340" r="70" fill="#F2B84B"/><path d="M190 470 C260 400 330 470 450 410 L450 550 L190 550Z" fill="#D9644A"/>`;
+window.frame=(t,amp,who,duo)=>{const cam=1; document.getElementById('stage').innerHTML=`<svg width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">${room}${duo?person('a',560,520,1.12,t,who==='a'?amp:0,1.2)+person('b',1360,520,1.12,t,who==='b'?amp:0,-1.2):person('a',960,470,1.3,t,amp,Math.sin(t*.9)*.7)}<rect y="1020" width="1920" height="60" fill="#5B3E2B"/>${duo?[840,1080].map(x=>`<g><rect x="${x-3}" y="860" width="6" height="170" fill="#777"/><rect x="${x-26}" y="770" width="52" height="104" rx="26" fill="#23252E"/><path d="M${x-26} 812h52M${x-26} 830h52" stroke="#555A6B" stroke-width="4"/></g>`).join(''):''}</svg>`};
+</script>

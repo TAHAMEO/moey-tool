@@ -1,7 +1,7 @@
 """Local AI on this PC: find a model server, connect it, download models.
 
 CLIPFORGE talks to a model server running on the same computer — Ollama (recommended; free, for
-Windows, macOS and Linux), LM Studio, Jan or a llama.cpp server — through the AI Connections it
+Windows, macOS and Linux), LM Studio, Jan or a llama.cpp server — through the Connections it
 already has, so the Brain can chat, improve clips and control CLIPFORGE with no API key, no cost
 and nothing leaving the PC.
 

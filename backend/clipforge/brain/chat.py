@@ -1133,7 +1133,7 @@ def _reply_learning(state: ChatState) -> str:
     return "\n".join(lines)
 
 
-LOCAL_AI_HINT = ("Turn on local AI for anything I can't do without it: AI Connections → Local AI on this PC "
+LOCAL_AI_HINT = ("Turn on local AI for anything I can't do without it: Connections → Local AI on this PC "
                  "(free; runs on your computer with Ollama, nothing leaves your PC).")
 
 
@@ -1180,7 +1180,7 @@ def _reply_conversation(state: ChatState) -> str:
         return ("Sure — which video? Paste a YouTube video or livestream link, an Instagram Reel or video post link, a Google Drive "
                 "file link, or a direct link to a media file you have rights to. You can also upload a file.")
     if intent == "connect":
-        return "You can connect AI models in AI Connections and YouTube/Instagram/Google Drive in Settings → Connections. I'll walk you through any step that needs your login."
+        return "You can connect AI models in Connections and YouTube/Instagram/Google Drive in Settings → Connections. I'll walk you through any step that needs your login."
     if f.get("unclear"):
         return f["unclear"]["text"]
     if f.get("no_model"):
