@@ -213,3 +213,11 @@ def test_a_chat_timeout_does_not_switch_the_local_ai_off(monkeypatch):
     assert limits[0] == 40
     assert limits[1] >= 60
     assert failed == [1]  # only the job in the background counts
+
+
+def test_a_model_changes_only_what_was_asked():
+    def steps():
+        return assistant.Plan(steps=[{"action": "clip_look", "clip": 1, "look": {"sound_effects": "off", "color_look": "cinematic"}}, {"action": "edit_clip", "clip": 1, "caption_style": "clean_lower"}])
+    kept = assistant._only_asked(steps(), "clip 1 is too noisy, sort it out").steps
+    assert [(s.action, s.look) for s in kept] == [("clip_look", {"sound_effects": "off"})]
+    assert len(assistant._only_asked(steps(), "clip 1: new colours and captions").steps) == 2

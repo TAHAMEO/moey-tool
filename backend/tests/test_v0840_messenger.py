@@ -57,7 +57,7 @@ def test_whatsapp_from_number_to_two_way_talk(owner_client, fake):  # noqa: F811
     fake.answer_on_phone("Chiku, kya tum whatsapp par message bhej sakte ho?", utcnow().isoformat())
     service.tick("whatsapp")
     service.tick("whatsapp")
-    assert len(fake.sent) == 2 and _texts(fake)[1].startswith("Yes. I can write to you on WhatsApp")
+    assert len(fake.sent) == 2 and _texts(fake)[1].startswith("Haan!") and "WhatsApp" in _texts(fake)[1]  # asked in Hinglish, answered in Hinglish (0.8.5)
     # news, once
     _ready_project()
     service.tick("whatsapp")

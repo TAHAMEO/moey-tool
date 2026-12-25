@@ -346,6 +346,33 @@ def _skills_prompt(text: str) -> list:
     return blocks
 
 
+#: what must be in the order before a small model may change these: they alter the whole look of a clip
+_ASKED = {
+    "color_look": re.compile(r"colou?r|rang|bright|dark|dull|warm|cool|cold|cinematic|vintage|moody|vivid|black and white|film|look|style|mood|रंग|رنگ", re.IGNORECASE),
+    "template": re.compile(r"template|look|style|format|design|टेम्पलेट|ٹیمپلیٹ", re.IGNORECASE),
+    "edit_style": re.compile(r"style|look|design|स्टाइल|اسٹائل", re.IGNORECASE),
+    "caption_style": re.compile(r"caption|subtitle|text|font|words|style|कैप्शन|کیپشن", re.IGNORECASE),
+}
+
+
+def _only_asked(plan: Plan, text: str) -> Plan:
+    """A model asked to calm the sound also recoloured the clip (tried with a 4B one): such extras are left out."""
+    kept = []
+    for step in plan.steps:
+        if step.action == "clip_look" and step.look:
+            step.look = {k: v for k, v in step.look.items() if k not in _ASKED or _ASKED[k].search(text)}
+            if not step.look:
+                continue
+        if step.action == "edit_clip" and step.caption_style and not _ASKED["caption_style"].search(text):
+            step.caption_style = None
+            step.burn_captions = None
+            if not (step.trim_start_s or step.trim_end_s):
+                continue
+        kept.append(step)
+    plan.steps = kept
+    return plan
+
+
 def make_plan(text: str, *, conversation_id: str | None, memories: list[dict], turns: list[dict]) -> dict:
     """The plan for one request: from the model when one is available, else from the local parser."""
     from ..providers import local_ai
@@ -357,7 +384,7 @@ def make_plan(text: str, *, conversation_id: str | None, memories: list[dict], t
         local_ai.auto_connect(db)  # a running Ollama is connected by itself the first time
     try:
         plan, via = model_plan(text, facts, memories=memories, turns=turns, project_id=(facts["project"] or {}).get("id"))
-        return {"plan": plan, "facts": facts, "via": via}
+        return {"plan": _only_asked(plan, text), "facts": facts, "via": via}
     except NoProviderAvailable as exc:
         log.info("Assistant without a model: %s", exc)
     plan = local_plan(text, facts)

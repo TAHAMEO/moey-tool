@@ -405,6 +405,8 @@ Once a model is connected, the card also sets how it works:
   clips are made; anything about posting, sources, AI services or automation waits for your OK.
 - **What it did lately**: each answer, how long it took, and whether it ran out of time.
 
+For talking in Hindi, Urdu or Hinglish take **gemma3:4b** (3.3 GB): the 3B models make up words in Hindi.
+
 LM Studio, Jan and a llama.cpp server are found too (*Use it*). On the Windows app a running
 Ollama that already has a model is connected automatically the first time CLIPFORGE needs AI —
 choosing clips, writing titles and chapters, Brain Chat, a talk or a call with the assistant — with no restart.

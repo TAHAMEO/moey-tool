@@ -27,7 +27,7 @@ def _set(words: str) -> frozenset[str]:
 
 #: one key -> its other spellings (Roman, Devanagari, Urdu)
 _WORDS = {
-    "kaise": "kaise kese kaisa kaisi kesa kesi कैसे कैसा कैसी کیسے کیسا کیسی", "ho": "ho hou हो ہو", "hai": "hai h hain hen है हैं ہے ہیں",
+    "kaise": "kase kesay kese kaise kese kaisa kaisi kesa kesi कैसे कैसा कैसी کیسے کیسا کیسی", "ho": "ho hou हो ہو", "hai": "hai h hain hen है हैं ہے ہیں",
     "tum": "tum tm tu aap ap तुम तू आप تم تو آپ", "tumhara": "tumhara tumhari tumhare tumara tera teri tere aapka aapki aapke apka apki तुम्हारा तुम्हारी तुम्हारे तेरा तेरी तेरे आपका आपकी आपके تمہارا تمہاری تمہارے تیرا تیری آپ آپکا",
     "tumhe": "tumhe tumhen tumhein tujhe aapko apko tumko तुम्हें तुम्हे तुझे आपको तुमको تمہیں تجھے", "main": "main mein mai मैं मै میں", "mera": "mera meri mere मेरा मेरी मेरे میرا میری میرے",
     "mujhe": "mujhe mjhe mujhko mujhse mujh muje मुझे मुझको मुझसे مجھے مجھ مجھکو", "kya": "kya kia kiya kyaa क्या کیا", "kaun": "kaun kon koun कौन کون",

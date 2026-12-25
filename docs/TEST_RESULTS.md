@@ -4,6 +4,27 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Auto on different videos, orders to the assistant, Ollama, memory, templates (2026-12-25, 0.8.5)
+
+Whole backend suite, slow media tests included: **1102 passed, 1 failed, 6 skipped**. The one failure expected an English answer to
+a question in Hinglish; the assistant now answers in Hinglish, and the test was changed to say so. After that run a few small changes to
+the assistant were made; the test files they touch were run again and pass, the whole suite was not.
+
+- **Auto on 12 kinds of video** through the running app: 12 of 12 Shorts, every quality check passed, all looked at, 11 different
+  looks: a video call got the two-speaker style, serious talks documentary and typewriter, a kitchen film paper stickers, a screen
+  recording a minimal one, a game no jokes and a cool look. The *Auto* switch on *Video editing* was pressed in a browser.
+- **Orders without a model**: 26 in four spellings are read, 19 sentences that are no orders are left alone; on real clips: memes off
+  and warm colours, another look, a template, "calmer", one more clip.
+- **A real Ollama on a processor without a graphics card** (4 cores): connecting by word; open talk in 9 to 13 seconds; an unusual
+  order in 45 to 57 seconds. `qwen2.5:3b` answered Hindi in made-up words, `gemma3:4b` in sentences: the assistant now prefers the
+  second for Hindi and says so when only the first is there. While a video is being made answers can run out of time; it says that.
+- **Calls** with recorded voices in English, Hindi and Urdu: seven rounds over the version, with memory over "two days".
+- **Templates**: all 64 previews were made anew and looked at. Own template from words, from a video and from a file; own sound in a Short.
+- **Found by this and fixed**: a slow chat switched the local model off for videos too; a chat could wait 15 minutes for it; quiet
+  styles had bright pink cards; a small model recoloured a clip when asked only about its sound.
+
+Not tested: a real Windows PC, a graphics card, real accounts and phones, a real microphone in a room, larger Ollama models.
+
 ## Assistant, voices, the picture follows who talks, new captions (2026-12-25, 0.8.4)
 
 Whole backend suite, slow media tests included: **928 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
