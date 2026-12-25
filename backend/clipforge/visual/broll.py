@@ -36,6 +36,8 @@ class LibraryClip:
     tags: list[str] = field(default_factory=list)
     path: str = ""
     duration: float = 0.0
+    word: str = ""             # 0.8.3: found for exactly this word: only used on a line that says it
+    credit: dict = field(default_factory=dict)  # where a found picture comes from and its licence
 
     @property
     def text(self) -> str:
@@ -51,6 +53,16 @@ class StockSource(Protocol):
 
 def _stems(text: str) -> set[str]:
     return {t[:6] for t in tu.content_words(text)}
+
+
+def _word_at(words: list[dict], s: tu.Sentence, clip: LibraryClip) -> float | None:
+    """When the line says what the clip shows (output seconds)."""
+    if clip.word:
+        want = clip.word.lower()
+        return next((float(w["start"]) for w in words if s.start - 0.01 <= w["start"] < s.end
+                     and w["text"].strip().strip(".,!?;:\"'()।؟۔").lower().removesuffix("'s").removesuffix("’s") == want), None)
+    stems = _stems(clip.title) or _stems(clip.text)
+    return next((float(w["start"]) for w in words if s.start - 0.01 <= w["start"] < s.end and _stems(w["text"]) & stems), None)
 
 
 def eligible(sentences: list[tu.Sentence], duration: float, role_at) -> list[tu.Sentence]:
@@ -81,6 +93,10 @@ def plan(words: list[dict], duration: float, library: list[LibraryClip], *, role
         for i, s in enumerate(lines):
             words_in_line = _stems(s.text)
             for j, clip in enumerate(library):
+                if clip.word:  # a picture of a thing: the line names it, or it has no place there
+                    if _word_at(words, s, clip) is not None:
+                        scores.append((0.99, s, clip))
+                    continue
                 overlap = len(words_in_line & _stems(clip.text))
                 scores.append((float(min(1.0, sims[i, j] + 0.15 * min(overlap, 2))), s, clip))
     scores.sort(key=lambda x: x[0], reverse=True)
@@ -91,7 +107,10 @@ def plan(words: list[dict], duration: float, library: list[LibraryClip], *, role
     for score, s, clip in scores:
         if score < min_match or id(s) in used_lines or clip.id in used_clips:
             continue
-        start = round(s.start + 0.25, 3)
+        # 0.8.3: on the word, not at the start of the sentence: seen a moment before it is heard
+        said = _word_at(words, s, clip)
+        start = round(max(s.start + 0.05, said - 0.15), 3) if said is not None and s.end - said >= 1.4 else round(
+            max(s.start + 0.05, s.end - 2.2), 3) if said is not None else round(s.start + 0.25, 3)
         length = min(s.end - 0.1, start + 3.5) - start
         if clip.duration:
             length = min(length, clip.duration - 0.1)
@@ -102,7 +121,7 @@ def plan(words: list[dict], duration: float, library: list[LibraryClip], *, role
             continue
         concept = (tu.keywords(s.text, top_k=1) or [""])[0]
         placements.append(BrollPlacement(start=start, end=end, library_item_id=clip.id, title=clip.title,
-                                         path=clip.path, concept=concept, match=round(score, 3),
+                                         path=clip.path, concept=clip.word or concept, credit=clip.credit, match=round(score, 3),
                                          reason=f"supports “{s.text[:60]}” ({score:.2f} match with “{clip.title}”)"))
         used_lines.add(id(s))
         used_clips.add(clip.id)

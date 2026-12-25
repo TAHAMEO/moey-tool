@@ -195,6 +195,7 @@ class Settings(BaseSettings):
     #: Zernio: one sign-in that connects YouTube, Instagram, TikTok and Facebook (platforms/zernio.py).
     zernio_site_base: str = "https://zernio.com"
     zernio_api_base: str = "https://api.zernio.com/v2"
+    telegram_api_base: str = "https://api.telegram.org"
     tiktok_auth_base: str = "https://www.tiktok.com"
     tiktok_api_base: str = "https://open.tiktokapis.com"
     facebook_auth_base: str = "https://www.facebook.com"

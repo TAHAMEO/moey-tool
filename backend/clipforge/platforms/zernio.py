@@ -47,6 +47,8 @@ PLATFORMS = ("youtube", "instagram", "tiktok", "facebook")
 LETTERS = {"youtube": "y", "instagram": "i", "tiktok": "t", "facebook": "f"}
 PREFIX = "zernio:"
 SCOPES = "posts:read posts:write accounts:read accounts:write"
+#: 0.8.4: only asked for when the owner connects WhatsApp (messenger/whatsapp.py)
+MESSAGES = "messaging:read messaging:write"
 CALLBACK = "/api/connections/zernio/callback"
 NEXT = "/api/connections/zernio/next"
 CLIENT_PURPOSE = "oauth-app:zernio"
@@ -159,22 +161,23 @@ def account(db: Session) -> SocialAccount | None:
                       .order_by(SocialAccount.connected_at)).scalars().first()
 
 
-def _client_id(db: Session, redirect: str) -> str:
+def _client_id(db: Session, redirect: str, scopes: str = SCOPES) -> str:
     """CLIPFORGE's public client at Zernio, registered by itself the first time (no key, no secret)."""
     saved = apps._saved(db, CLIENT_PURPOSE) or {}
     # For 127.0.0.1 the port may differ from the registered one; anything else must match exactly.
     base = f"http://127.0.0.1{CALLBACK}" if redirect.startswith("http://127.0.0.1") else redirect
-    if saved.get("client_id") and saved.get("redirect") == base and saved.get("site") == _site() and not _client_doubtful(db):
+    if saved.get("client_id") and saved.get("redirect") == base and saved.get("site") == _site() \
+            and set(scopes.split()) <= set(saved.get("scopes", SCOPES).split()) and not _client_doubtful(db):
         return saved["client_id"]
     response = request(PLATFORM, "POST", f"{_site()}/api/oauth/register", timeout=30, max_attempts=3, json={
         "client_name": "CLIPFORGE", "redirect_uris": [base], "token_endpoint_auth_method": "none",
-        "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "scope": SCOPES})
+        "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "scope": scopes})
     body = _json(response)
     if response.status_code not in (200, 201) or not body.get("client_id"):
         raise PlatformError(PLATFORM, f"Zernio didn't accept CLIPFORGE's registration ({_oauth_message(body, response)}).",
                             status=response.status_code, reason="register")
     _forget_client(db)
-    store_secret(db, CLIENT_PURPOSE, {"client_id": body["client_id"], "redirect": base, "site": _site(),
+    store_secret(db, CLIENT_PURPOSE, {"client_id": body["client_id"], "redirect": base, "site": _site(), "scopes": scopes,
                                       "registration_access_token": body.get("registration_access_token")}, hint="public client")
     return body["client_id"]
 
@@ -204,18 +207,22 @@ def _oauth_message(body: dict, response: httpx.Response) -> str:
     return str(body.get("error_description") or body.get("error") or f"error {response.status_code}")[:200]
 
 
-def start(db: Session, user_id: uuid.UUID, *, origin: str | None, platforms: list[str]) -> str:
+def start(db: Session, user_id: uuid.UUID, *, origin: str | None, platforms: list[str], messages: bool = False) -> str:
     """Zernio's consent page. The platforms to connect afterwards travel in the state."""
     _browser, returns_to, code = landing(origin)
     redirect = returns_to + CALLBACK
-    client_id = _client_id(db, redirect)
+    row = account(db)
+    # Signing in again keeps a permission that is in use.
+    messages = messages or (row is not None and set(MESSAGES.split()) <= set(row.scopes or []))
+    scopes = f"{SCOPES} {MESSAGES}" if messages else SCOPES
+    client_id = _client_id(db, redirect, scopes)
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    state = f"zernio.{secrets.token_urlsafe(24)}.{code}.{encode(platforms) or '-'}"
+    state = f"zernio.{secrets.token_urlsafe(24)}.{code}.{encode(platforms) or '-'}{'w' if messages else ''}"
     db.add(OAuthState(state=state, provider=PLATFORM, user_id=user_id, code_verifier=verifier,
                       redirect_uri=f"{redirect}#{client_id}"))  # the registration may be a newer one by then
     return f"{_site()}/oauth/authorize?" + urlencode({
-        "response_type": "code", "client_id": client_id, "redirect_uri": redirect, "scope": SCOPES, "state": state,
+        "response_type": "code", "client_id": client_id, "redirect_uri": redirect, "scope": scopes, "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
 
 
@@ -237,13 +244,14 @@ def finish(db: Session, state: str, code: str, issuer: str, user_id: uuid.UUID) 
     redirect, _, client_id = row.redirect_uri.partition("#")
     tokens = _token({"grant_type": "authorization_code", "code": code, "redirect_uri": redirect,
                      "client_id": client_id, "code_verifier": row.code_verifier or ""})
-    missing = set(SCOPES.split()) - set(str(tokens.get("scope") or SCOPES).split())
+    asked = f"{SCOPES} {MESSAGES}" if state.endswith("w") else SCOPES
+    missing = set(asked.split()) - set(str(tokens.get("scope") or asked).split())
     if missing:
         raise PlatformError(PLATFORM, "Zernio was not allowed everything CLIPFORGE needs (posting and accounts). Sign in again "
                             "and leave all the boxes ticked.", reason="scope")
     tokens["client_id"] = client_id
     return social.save_account(db, platform=PLATFORM, external_id="main", display_name="Zernio", tokens=tokens,
-                               scopes=str(tokens.get("scope") or SCOPES).split(),
+                               scopes=str(tokens.get("scope") or asked).split(),
                                meta={"sign_in_ends": tokens["refresh_expires_at"], "profile_id": None})
 
 

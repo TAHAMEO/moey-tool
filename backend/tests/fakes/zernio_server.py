@@ -51,6 +51,12 @@ class FakeZernio:
         self.leg: dict = {}  # laid over the destination of every post read
         self.post_error: tuple[int, str, str] | None = None
         self.counter = 0
+        self.scope = "posts:read posts:write accounts:read accounts:write"
+        self.session: dict | None = None  # the phone on WhatsApp's test number
+        self.chat: list[dict] = []
+        self.sent: dict[str, dict] = {}
+        self.invitations = 0
+        self.window_closed = False
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -158,7 +164,7 @@ class FakeZernio:
         self.access = {access}
         self.refresh = self.new("refresh-")
         handler.send(200, {"access_token": access, "refresh_token": self.refresh, "token_type": "Bearer", "expires_in": 3600,
-                           "scope": "posts:read posts:write accounts:read accounts:write"})
+                           "scope": self.scope})
 
     def oauth(self, handler, what: str, raw: bytes) -> None:
         if what == "register":
@@ -177,6 +183,8 @@ class FakeZernio:
             digest = base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"].encode()).digest()).decode().rstrip("=")
             if asked is None or asked["code_challenge"] != digest or asked["redirect_uri"] != form["redirect_uri"]:
                 return handler.send(400, {"error": "invalid_grant", "error_description": "bad code"})
+            assert set(asked["scope"].split()) <= set(self.clients[asked["client_id"]]["scope"].split())
+            self.scope = asked["scope"]
             return self.tokens(handler)
         self.refresh_calls += 1
         if self.refuse_refresh or form.get("refresh_token") != self.refresh:
@@ -232,11 +240,52 @@ class FakeZernio:
                 return handler.fail(400, "upload_incomplete")
             item["done"] = True
             return handler.send(200, {"url": f"https://media.test/{path[2]}", "status": "ready"})
+        if path[:1] in (["channels"], ["conversations"], ["messages"]):
+            return self.whatsapp_api(handler, method, path, query, body)
         if path == ["posts", "validations"]:
             return handler.send(200, {"valid": True, "issues": [], "destinations": []})
         if path[0] == "posts":
             return self.post_api(handler, method, path, query, body)
         return handler.fail(404, "not_found")
+
+    # ------------------------------------------------------------- WhatsApp's test number
+    def answer_on_phone(self, text: str, at: str) -> None:
+        """The owner writes on the phone."""
+        self.session.update(status="active", activatedAt=self.session["activatedAt"] or at)
+        self.chat.append({"id": self.new("wamid"), "conversationId": "conv1", "direction": "incoming", "message": text, "createdAt": at, "sentVia": None})
+
+    def whatsapp_api(self, handler, method: str, path: list[str], query: dict, body: dict) -> None:
+        if "messaging:write" not in self.scope.split():
+            return handler.fail(403, "insufficient_scope", "This token may not send messages")
+        if path[0] == "channels":
+            if method == "POST":
+                assert set(body) == {"phone"}
+                if self.session and self.session["phoneE164"] != body["phone"]:
+                    return handler.fail(400, "session_exists", "Another phone is connected")
+                self.session = self.session or {"id": "s1", "phoneE164": body["phone"], "status": "pending", "expiresAt": "2030-01-01T00:00:00Z", "activatedAt": None, "createdAt": "2026-01-01T00:00:00Z"}
+                self.invitations += 1
+                return handler.send(201, {"session": self.session, "sandboxNumber": "+15550001111"})
+            if method == "DELETE":
+                self.session = None
+                return handler.send(200, {"id": path[-1], "deleted": True})
+            return handler.send(200, {"data": [self.session] if self.session else [], "sandboxNumber": "+15550001111"})
+        if path == ["conversations"]:
+            rows = [{"id": "other", "participantId": "447700900000", "platform": "whatsapp"}]
+            if self.chat:
+                rows.append({"id": "conv1", "participantId": self.session["phoneE164"].lstrip("+"), "platform": "whatsapp"})
+            return handler.send(200, {"data": rows, "pagination": {"nextCursor": None, "hasMore": False}})
+        if path[0] == "conversations":
+            assert path[1] == "conv1", "somebody else's conversation was read"
+            return handler.send(200, {"data": self.chat[::-1][: int(query["limit"])], "pagination": {}})
+        key = handler.headers.get("Idempotency-Key")
+        if not key:
+            return handler.fail(400, "idempotency_key_required")
+        if self.window_closed:
+            return handler.fail(400, "platform_api_error", "(#131047) Re-engagement message: more than 24 hours have passed")
+        if key not in self.sent:
+            self.sent[key] = body
+            self.chat.append({"id": self.new("wamid"), "conversationId": "conv1", "direction": "outgoing", "message": body.get("message"), "createdAt": "2030-01-01T00:00:00Z", "sentVia": "api"})
+        return handler.send(200, {"conversationId": "conv1", "messageId": "m1"})
 
     def view(self, key: str) -> dict:
         c = self.connections[key]

@@ -79,6 +79,59 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.8.5
+
+- **A template is the whole edit**: the screen, a headline, a second video, captions, cuts, camera, what appears on the screen,
+  colour, sound and length. Click a template to read all of it in words. Its picture is a real edit made by CLIPFORGE (of a
+  drawn speaker), with sound.
+- **Sixteen "Viral now" templates**, 64 in all: Green-screen explainer, Double screen, Satisfying split, Question card, Post
+  video (white and dark), Colour card, Wait for it, Top ranking, Video essay, Faceless facts, Fast cuts, One take, Phone
+  cinema, Cozy diary, Hot take. They are our own recipes for formats that several published trend reports name; no template
+  file of another app was copied.
+- **New screens**: a rounded card on a coloured page, a headline that stays on top, moving pictures above the speaker. A
+  built-in game or pattern plays below the speaker when you have no video of your own for it.
+- **Add your own** (*Templates → Add your own*): describe it in English, Hindi or Urdu; give a finished Short, whose layout,
+  colours and pace are measured (the video is then thrown away); or open a template file. The editor opens with the result
+  and what was understood, and nothing is saved before you press Save. Files of other apps (CapCut and so on) don't open:
+  save a video made with them and give that.
+- **Your own sounds** (*Video editing → Animations and sound*): instead of a built-in sound, or when you say a word.
+- **Describe a style** (*Video editing → Style and captions*): a caption style from a sentence.
+- **Auto varies**: each clip gets a look that suits it and that the last clips didn't have; *Another look* gives a different one.
+
+## What's new in 0.8.4
+
+- **Seven new ways for words to move**: *Stack* (words build up around one huge word), *Sticker* (cut-out words, a little
+  crooked), *Wave*, *Decode* (letters scramble and lock into the word), *Focus* (only the spoken word is sharp), *Bubble*
+  (a round speech bubble) and *Glass* (a clear rounded pane).
+- **Four letter fills**: gold, chrome, sunset, ice. A spoken or key word in a colour of its own keeps that colour.
+- **Twelve new templates**, 48 in all: Clear glass, Stacked punch, Paper sticker, Speech bubble, Letter wave, Code breaker,
+  Soft focus, Gold letters, Chrome, Sunset, Ice cold, Yellow classic.
+- **Template, motion and effect cards show the captions themselves**, drawn by the renderer that makes your Shorts; they move
+  under the pointer. After changing a look, run `scripts/make_caption_previews.py` (names or prefixes make only those).
+- **Hinglish captions**: Hindi speech written the way people type it, for all videos or one clip.
+- **Two people**: the picture follows who is talking, see [Visual editing](VISUAL.md#split-screen).
+
+## What's new in 0.8.3
+
+- **The edit looks at the picture, not only at the words**: a speaker, a still picture (a slide behind a talk), a screen
+  recording, or scenery each get their own plan. The style is chosen from the words of *this clip* and its picture; a
+  serious subject gets calm captions and nothing playful, also in Hindi, Urdu and Roman Urdu.
+- **Scenes above the speaker**: the picture slides down, the drawing comes in above it, and the speaker keeps talking in
+  view. Only where the face and the captions stay clear. New drawings: a percentage ring, rolling years, two numbers
+  against each other, a place on a globe.
+- **Screens and slides**: the whole screen first, then a close view of the part that changes, and the camera follows it.
+- **Two people in a video call** each get half of the picture (split-screen is now on by default).
+- **Colour per shot**: every camera gets its own correction, the same camera always the same one. A dark stage stays
+  dark, a face against the light is lifted, black-and-white is left alone.
+- **J-cuts**: at a jump the next sentence is heard a moment before it is seen, only over silence.
+- **Free B-roll photos** without a key, see [Visual editing](VISUAL.md#free-photos-083).
+- **Quiet videos** (a game, a walk, a craft) keep their quiet parts.
+- **Videos where nobody speaks** are now cut too: by movement, new shots, people in view and louder sound. Before, they
+  stopped with "No speech was recognised". They get no captions and no hook text.
+- **The language really spoken**: a video clearly in Hindi, Urdu, Italian… gets its captions in that language even when Settings
+  say English. Before, its speech was written as English nonsense. Naming a language in the request always wins.
+- **A video's own black bars** are left out, so the picture is larger.
+
 ## What's new in 0.8.2
 
 - **Memes** (*Video editing → Memes*): stickers, funny alerts (phone message, error box, achievement, breaking news),

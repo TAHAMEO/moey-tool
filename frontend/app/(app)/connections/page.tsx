@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { Bot, ChevronDown, Cpu, KeyRound, Plus, RefreshCw, Trash2, Wallet } from "lucide-react";
 import { useState } from "react";
+import { ConnectionHub } from "@/components/ConnectionHub";
 import { LocalAICard } from "@/components/LocalAICard";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
@@ -44,10 +45,14 @@ export default function ConnectionsPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <PageHeader
-        title="AI Connections"
-        description="Connect the AI services you want CLIPFORGE to use. Each task is routed automatically to the best available model — local models first, paid ones only when they add value and stay within budget."
-        action={can("admin") && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add connection</Button>}
+        title="Connections"
+        description="Everything CLIPFORGE works with, in one place."
+        action={can("admin") && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add an AI model</Button>}
       />
+
+      <ConnectionHub providers={data} onChanged={reload} />
+
+      <SectionHeader title="AI models" description="Each task goes to the best model you connected: the ones on this computer first, paid ones only within your budget." />
 
       {!usage && usageError && (
         <ErrorState compact className="mb-8" title="Couldn't load what you've spent" message={usageError} onRetry={reloadUsage} />
@@ -63,7 +68,7 @@ export default function ConnectionsPage() {
         </div>
       )}
 
-      <LocalAICard onChanged={reload} />
+      <div id="local-ai" className="scroll-mt-20"><LocalAICard onChanged={reload} /></div>
 
       <SectionHeader title="Your connections" description="Keys are encrypted on the server and never shown again — only the last four characters." />
       {!data && error && <ErrorState title="Couldn't load your connections" message={error} onRetry={reload} />}

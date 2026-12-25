@@ -30,6 +30,7 @@ from ...media.caption_styles import CaptionStyleName
 from ...publishing import by_hand, schedule
 from ...security.audit import audit
 from ...services import app_settings, auth
+from ...speech.narration import ClipSpeech
 from ...storage import get_storage
 from ..deps import Principal, client_ip, editor, viewer
 
@@ -42,6 +43,8 @@ class ClipAdjust(BaseModel):
     """0.7.40: one clip's own editing, over the project's (Adjust on the clip). None = as the project."""
     model_config = {"extra": "forbid"}
     edit_style: str | None = Field(None, max_length=80)
+    #: 0.8.5: Auto chooses this clip's look again, and not the one it has
+    another_look: bool | None = None
     #: 0.8.0: a ready-made template for this clip ("none": without the project's template)
     template: str | None = Field(None, max_length=80)
     camera_moves: Literal["auto", "podcast", "still"] | None = None
@@ -62,10 +65,14 @@ class ClipAdjust(BaseModel):
     reactions: Literal["auto", "on", "off"] | None = None
     reaction_look: Literal["auto", "shock", "dramatic", "manga", "glitch", "blackout", "alarm"] | None = None
     memes: Literal["auto", "on", "more", "off"] | None = None
-    animated_scenes: Literal["auto", "mix", "full", "off"] | None = None
+    animated_scenes: Literal["auto", "mix", "busy", "full", "off"] | None = None
+    scene_layout: Literal["auto", "share", "full"] | None = None
     decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] | None = None
     frame: Literal["auto", "off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] | None = None
     background_swap: str | None = Field(None, max_length=80)
+    # 0.8.4: a voice-over or a dub on this clip, and Hindi captions in Latin letters
+    speech: ClipSpeech | None = None
+    caption_script: Literal["spoken", "latin"] | None = None
 
     @field_validator("background_swap")
     @classmethod
@@ -259,7 +266,7 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     try:
         job = clip_edits.edit_clip(db, clip, start_s=body.start_s, end_s=body.end_s, title=body.title,
                                    caption_style=body.caption_style, burn_captions=body.burn_captions,
-                                   adjust=body.adjust.model_dump() if body.adjust else None, pieces=body.pieces,
+                                   adjust=body.adjust.model_dump(exclude_unset=True) if body.adjust else None, pieces=body.pieces,
                                    rerender=body.rerender, user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc

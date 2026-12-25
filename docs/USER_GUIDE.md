@@ -278,11 +278,23 @@ them, with a reminder about rights.
 
 ## Templates
 
-*Templates* has 36 ready-made looks. A template sets the layout, captions, font, colours, pacing and sound together.
+*Templates* has 48 ready-made looks; each card shows its captions, moving under the pointer. A template sets the layout, captions, font, colours, pacing and sound together.
 Click one and every new Short uses it; *Auto* chooses the best one for each clip. For one video, choose it under the
 message box in Brain Chat; for one clip, under *Adjust*. The copy button makes your own version, the download button
 saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
 "Gameplay stack" needs a second video: add one to the media library with the tag `gameplay`.
+
+## Another voice and dubbing (0.8.4)
+
+*My Videos* → a clip → **Voice & dubbing**:
+
+- **Dub it** says what was said in another language (English, Hindi, Urdu), each part when the speaker said it. It needs an AI
+  model for the translation (*AI Connections*; a free one on your PC works, a small one makes more mistakes).
+- **Voice-over** speaks your own text over the clip; an AI model can write a first version.
+- Choose a woman's or a man's voice, the speed, and whether the original sound stays quietly underneath or goes away.
+
+The captions follow the new voice. It is a new voice, not a copy of the speaker's, and the lips do not follow it: say in the
+post that the clip is dubbed. The voices run on your PC and are downloaded once.
 
 ## Memes, reactions, animation, backgrounds (0.8.2)
 
@@ -292,11 +304,78 @@ funny styles use memes, calm ones don't, and a sad story never gets a joke by it
 - **Memes** tab — how many, which kinds, English or Roman Urdu/Hindi jokes, sounds on or off. *Add a meme* takes your
   own picture, GIF or short video; it pops in when a word from its tags is said. Below it: moves to the eyes, zooms on
   strong words, and how a shocked moment looks.
-- **Animations and sound** tab → *Animated scenes* — between the speaker, or the whole Short.
+- **Animations and sound** tab → *Animated scenes* — up to 4 in a Short, many, or the whole Short; above the speaker or
+  over the whole picture (0.8.3).
 - **Picture** tab → *New background* and *Decoration*. A new background works best with one person and good light, and
   takes noticeably longer to render: every frame is cut out.
 
 Use only memes and backgrounds you may use: famous meme pictures and film clips can get a Short muted or removed.
+
+## Your assistant (0.8.4, calls in 0.8.5)
+
+A small character lives on every page. Drag it anywhere; it stays where you put it.
+
+- **Talk to it**: click it and type or press the microphone, in English, Hindi, Urdu or Hinglish. It answers in your
+  language (or always in English or Hindi, as you set it), aloud if you like. With *Listen for its name* on, say its name and then what you want; after its answer you can go on
+  without the name.
+- **Call it (0.8.5)**: say its name, or press the phone button. Then just talk: it listens, answers, and listens again. You can
+  cut in while it talks. "Band karo", "bye", "khuda hafiz" or "hang up" ends the call. Typing and voice messages work as before.
+- **Small talk** (how are you, jokes, stories, riddles, the time, sums) works without anything connected. To talk about
+  anything at all it needs an AI model: *Connections → Local AI on this PC* is free.
+- **It remembers (0.8.5)**: tell it "mera birthday 5 march ko hai", "mujhe cricket pasand hai", "kal mera exam hai", "meri behen ka
+  naam Sara hai" or "my channel is about travel", written or said, in any chat. It asks on ("who is your favourite player?"),
+  and after the exam it asks how it went. "Yaad rakhna kal doodh lana hai" comes back the next day when you greet or call it (it is
+  no alarm: it does not ring by itself). "Mere baare mein kya yaad hai?" reads it out, "mera birthday bhool jao" deletes one,
+  "sab bhool jao" everything. A name heard wrongly: "nahi, Babar Azam".
+  The list is in *Settings → Assistant and phone*: read, add, delete, or switch it off. It stays on your PC, separately for each
+  user; passwords, codes and card numbers are not kept. A connected AI model is told these notes when you just talk with it.
+- **It does things in the app (0.8.5)**, at once and without an AI model, in English, Hindi, Urdu or Hinglish:
+
+  | Say | What happens |
+  |---|---|
+  | "sab kuch auto kar do", "set everything to auto" | Auto looks after the whole edit |
+  | "memes band karo", "turn off sound effects and zoom" | for the videos to come |
+  | "clip 1 ke memes hata do aur rang garam kar do" | that clip is made again |
+  | "kitchen clip 1 par breaking news template lagao" | the clip of the video with that name |
+  | "clip 1 ka look badlo", "undo clip 1" | another look, or the one before |
+  | "isi video se 2 aur shorts banao" | more clips from the same video |
+  | "video cancel karo", "sab roko", "phir se shuru" | stops, pauses or goes on |
+  | "settings kholo", "panda ban jao", "wapas karo" | opens a page, changes the character, takes back its last change of a setting |
+  | "ollama connect karo" | connects the free AI on this PC |
+
+  Longer or unusual orders go to a connected AI model. Deleting a clip or a video stays yours, by hand; posting, sources and money ask first.
+- **Any name**: write one in the settings, or tell it: "tumhara naam Sheru hai".
+- **It works while you do something else**: it says what it is going to do, keeps a list of the running work and tells you
+  when a Short is ready.
+- **Its name, look and voice** are in *Settings → Assistant and phone*. Listening happens on your PC; no sound is sent out.
+- Your browser asks for the microphone the first time. The name is only heard while CLIPFORGE is open in a browser tab.
+
+### A scene, asked for in words
+
+“Make 2 Shorts of the car scene”, “car wala scene nikalo”. In a video where people talk, CLIPFORGE looks for what is said about it. In
+a video without speech, a connected AI model that can see pictures looks through it (up to 16 parts, three small pictures
+each).
+
+### All connections in one place (0.8.5)
+
+*Connections* lists YouTube, Instagram, TikTok, Facebook, WhatsApp, Telegram, the AI model and the Claude app, each with its state
+and one button. *Connect all accounts* does the four accounts in one go; *Check all* asks every connected one whether it works.
+
+### Messages on your phone
+
+*Settings → Assistant and phone*:
+
+- **Telegram**: make a bot with @BotFather (it gives you a key), paste the key, scan the QR code, press Start. Free.
+- **WhatsApp**: through Zernio's official WhatsApp connection: type your number, a message arrives, answer it once. WhatsApp
+  lets a business write freely only for 24 hours after your last message, so answer now and then.
+- Linking your own WhatsApp by scanning a WhatsApp Web code is not offered: tools that do this are against WhatsApp's terms and
+  can get your number blocked.
+
+### The best time to post
+
+*Schedule* shows the best next times for YouTube, Instagram, TikTok and Facebook. They start from published studies of
+millions of posts; once your own posts have enough numbers, your own best hours win. Neither YouTube nor Instagram
+publishes a best hour, so treat them as a good start. Switch it off in *Settings → Publishing*.
 
 ## AI Connections
 
@@ -326,9 +405,11 @@ Once a model is connected, the card also sets how it works:
   clips are made; anything about posting, sources, AI services or automation waits for your OK.
 - **What it did lately**: each answer, how long it took, and whether it ran out of time.
 
+For talking in Hindi, Urdu or Hinglish take **gemma3:4b** (3.3 GB): the 3B models make up words in Hindi.
+
 LM Studio, Jan and a llama.cpp server are found too (*Use it*). On the Windows app a running
 Ollama that already has a model is connected automatically the first time CLIPFORGE needs AI —
-choosing clips, writing titles and chapters, or Brain Chat — with no restart.
+choosing clips, writing titles and chapters, Brain Chat, a talk or a call with the assistant — with no restart.
 Docker installs: start the optional server with `docker compose --profile local-ai up -d`
 (`CLIPFORGE_OLLAMA_URL` points elsewhere if you run Ollama yourself).
 

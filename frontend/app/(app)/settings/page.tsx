@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useState } from "react";
 import { AccountsSection } from "@/components/settings/AccountsSection";
+import { AssistantSection, PhoneSection } from "@/components/settings/AssistantSection";
 import { AutomationSection, UISection } from "@/components/settings/AutomationSection";
 import { ClaudeSection } from "@/components/settings/ClaudeSection";
 import { BrandSection } from "@/components/settings/ClipsSection";
@@ -24,6 +25,7 @@ import type { AllSettings } from "@/lib/types";
 /** 0.8.0: four tabs, one at a time; each section keeps its rarely-changed settings under "Advanced settings". */
 const TABS: SettingsTab[] = [
   { value: "posting", label: "Publishing", sections: ["publishing", "connections", "brand"] },
+  { value: "assistant", label: "Assistant and phone", sections: ["assistant", "phone"] },
   { value: "media", label: "Videos and media", sections: ["sources", "library", "live"] },
   { value: "safety", label: "Safety and data", sections: ["automation", "security", "data"] },
   { value: "devices", label: "Other PCs and apps", sections: ["share", "claude", "advanced"] },
@@ -57,6 +59,7 @@ export default function SettingsPage() {
       <SectionTabs tabs={TABS} value={tab} onChange={setTab} />
       <div className="space-y-10">
         {tab === "posting" && <><PublishingSection {...props} /><AccountsSection /><BrandSection {...props} /></>}
+        {tab === "assistant" && <><AssistantSection {...props} /><PhoneSection {...props} /></>}
         {tab === "media" && <><SourcesSection {...props} /><LibrarySection /><LiveSection /></>}
         {tab === "safety" && <><AutomationSection {...props} reload={reload} />{!me?.local && <SecuritySection />}<DataSection /></>}
         {tab === "devices" && (

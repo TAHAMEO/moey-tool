@@ -7,14 +7,16 @@ and frame rate, resolution and encoder quality are not among them."""
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from .styles import StyleSpec, slug
 
-Layout = Literal["auto", "fill", "fit", "split", "headline", "stack"]
-Category = Literal["podcast", "education", "business", "story", "motivation", "entertainment", "news", "minimal", "meme", "animated", "mine"]
+#: "card": the picture as a rounded card on a page; "title": full screen with the headline staying on top (0.8.5)
+Layout = Literal["auto", "fill", "fit", "split", "headline", "stack", "card", "title", "explain"]
+Category = Literal["podcast", "education", "business", "story", "motivation", "entertainment", "news", "minimal", "meme", "animated", "viral", "mine"]
 
 #: ClipSettings a template may set. Picture and sound quality are the owner's, never a template's.
 ALLOWED = frozenset({
@@ -23,12 +25,22 @@ ALLOWED = frozenset({
     "color_look_strength", "explainer_cards", "focus_blur", "focus_look", "focus_span", "progress_bar", "burn_captions",
     # 0.8.2
     "eye_focus", "word_zoom", "reactions", "reaction_look", "memes", "meme_kinds", "meme_sounds", "animated_scenes", "scene_palette",
-    "decoration", "frame", "background_swap"})
+    "decoration", "frame", "background_swap",
+    # 0.8.5
+    "scene_layout", "sound_leads", "screen_focus", "use_licensed_music"})
 #: The owner's own caption look; a chosen template replaces it (that is what choosing one means).
 LOOK_FIELDS = {"caption_animation": "style", "caption_font": "", "caption_text_color": "", "caption_highlight_color": "",
                "caption_keyword_color": "", "caption_effect": "style", "caption_size": "style", "caption_case": "style"}
 #: Media-library tags that mark a video as the lower half of the "stack" layout.
 STACK_TAGS = ("gameplay", "satisfying", "background", "loop")
+#: 0.8.5: the videos drawn for CLIPFORGE that run below the speaker when the owner has none (scripts/make_loops.py)
+LOOPS = {"run": "Ball run on a neon road", "pendulum": "Pendulum wave", "arcs": "Bouncing arcs"}
+
+
+def loop_file(name: str = "") -> Path:
+    return Path(__file__).parent / "assets" / "loops" / f"{name if name in LOOPS else 'run'}.mp4"
+
+
 _HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 
 
@@ -39,12 +51,14 @@ class Template(BaseModel):
     category: Category = "mine"
     best_for: str = Field("", max_length=160)
     layout: Layout = "auto"
-    #: "blur" (the picture itself, blurred) or a colour behind the panel ("headline" layout)
+    #: "blur" (the picture itself, blurred), a colour, or two colours with a comma ("headline" and "card" layouts)
     background: str = "blur"
     #: the headline: words in a box, or plain words
-    title: Literal["box", "plain"] = "box"
+    title: Literal["box", "plain", "question", "post"] = "box"
     title_color: str = "#111111"
     title_box: str = "#FFFFFF"
+    #: 0.8.5 ("stack"): the video below when the media library has none: a key of LOOPS
+    second: Literal["", "run", "pendulum", "arcs"] = ""
     #: how long the clips are when the request does not say
     length: Literal["", "auto", "20", "30", "45", "60"] = ""
     style: StyleSpec
@@ -53,9 +67,10 @@ class Template(BaseModel):
     @field_validator("background")
     @classmethod
     def _background(cls, value: str) -> str:
-        if value != "blur" and not _HEX.fullmatch(value):
-            raise ValueError('background is "blur" or a colour like #101820')
-        return value
+        colours = value.replace(" ", "").split(",")
+        if value != "blur" and not (len(colours) <= 2 and all(_HEX.fullmatch(c) for c in colours)):
+            raise ValueError('background is "blur", a colour like #101820 or two like #101820,#4A2FBD')
+        return ",".join(colours)
 
     @field_validator("title_color", "title_box")
     @classmethod
@@ -85,6 +100,80 @@ def _t(id: str, name: str, category: Category, description: str, best_for: str, 
 _YELLOW, _GREEN, _RED, _WHITE, _BLACK = "#FFE500", "#3CF07A", "#FF3B30", "#FFFFFF", "#111111"
 
 BUILTIN: tuple[Template, ...] = (
+    # ---------------------------------------------------------------- 0.8.5: the formats that travel now, each a whole edit (docs/STYLE_GUIDE.md)
+    _t("green_explainer", "Picture explains, you talk", "viral",
+       "The upper part changes to a new animated picture every few seconds, you stay underneath and explain it.",
+       "News, facts, how things work", {"caption_style": "word_box", "font": "montserrat", "highlight_color": "#7C3AED", "keyword_color": _YELLOW,
+       "motion": "off", "sfx": "soft"}, layout="explain", settings={"explainer_cards": "off", "text_behind": "off", "keyword_icons": "off", "animations": "off"}, length="30"),
+    _t("double_screen", "Double screen", "viral",
+       "You on top, a ball run below that keeps the eyes busy, single words in the middle.",
+       "Stories, opinions, Reddit-style clips", {"caption_style": "word_pop", "font": "montserrat", "highlight_color": _YELLOW, "keyword_color": _GREEN,
+       "motion": "off", "pacing": True, "sfx": "soft"}, layout="stack", second="run", length="30"),
+    _t("satisfying_split", "Satisfying split", "viral",
+       "You on top, a calm pendulum wave below.", "Advice, calm stories, study talk",
+       {"caption_style": "lyrics", "font": "outfit", "case": "sentence", "highlight_color": _WHITE, "keyword_color": "#8BE9FD", "effect": "shadow",
+        "motion": "off", "sfx": "none"}, layout="stack", second="pendulum", length="45"),
+    _t("question_card", "Question card", "viral",
+       "The question stays on a card at the top until the end, you answer it full screen.",
+       "Q&A, advice, replies to your viewers", {"caption_style": "bold_pop", "font": "poppins", "highlight_color": "#FF5CA8", "keyword_color": _YELLOW,
+       "motion": "subtle", "sfx": "soft"}, layout="title", title="question", title_color=_BLACK, title_box="#8B3DFF",
+       settings={"text_behind": "off", "keyword_icons": "on"}, length="45"),
+    _t("post_video", "Post with a video", "viral",
+       "White page, your line written like a post, the video as a round card under it.",
+       "Opinions, quotes, funny moments", {"caption_style": "word_pop", "font": "inter", "case": "sentence", "text_color": _BLACK, "highlight_color": "#1D6FFF",
+       "keyword_color": "#1D6FFF", "motion": "off", "sfx": "none"}, layout="card", background="#FFFFFF", title="post", title_color="#0F1419", length="30"),
+    _t("post_video_dark", "Post with a video, dark", "viral",
+       "The same on black: your line on top, the video as a round card.",
+       "Opinions, sport, tech", {"caption_style": "word_pop", "font": "inter", "case": "sentence", "highlight_color": _YELLOW, "motion": "off", "sfx": "soft"},
+       layout="card", background="#000000", title="post", title_color=_WHITE, length="30"),
+    _t("colour_card", "Colour card", "viral",
+       "The video as a round card on two colours that flow into each other, a big headline above.",
+       "Podcast moments, brands, tips", {"caption_style": "bold_pop", "font": "gabarito", "highlight_color": _YELLOW, "keyword_color": _WHITE,
+       "motion": "off", "sfx": "soft", "progress_bar": True}, layout="card", background="#FF4D8D,#5B2BE0", title="plain", title_color=_WHITE, length="30"),
+    _t("wait_for_it", "Wait for it", "viral",
+       "The promise stays on top until the end, a bar shows how close the ending is, the camera creeps in.",
+       "Reveals, stories with an ending, before and after", {"caption_style": "bold_pop", "font": "poppins", "highlight_color": _YELLOW, "keyword_color": _RED,
+       "motion": "subtle", "camera": "drift", "sfx": "full", "progress_bar": True, "bottom_fade": True}, layout="title", title="box",
+       title_color=_BLACK, title_box=_WHITE, settings={"progress_bar": True, "reactions": "on", "text_behind": "off"}, length="30"),
+    _t("top_ranking", "Ranking", "viral",
+       "A yellow title that stays, a badge for each place, a sound and a zoom on every number.",
+       "Top 3, top 5, best and worst", {"caption_style": "bold_pop", "font": "anton", "highlight_color": _YELLOW, "keyword_color": _GREEN, "motion": "normal",
+       "pacing": True, "icons": True, "sfx": "full", "transition": "flash", "progress_bar": True}, layout="title", title="plain", title_color=_YELLOW,
+       settings={"animations": "more", "progress_bar": True, "word_zoom": "on", "text_behind": "off"}, length="45"),
+    _t("video_essay", "Video essay", "viral",
+       "Paper-coloured charts and maps cut in while you talk, one clean typeface, film colours.",
+       "History, money, politics, science", {"caption_style": "clean_lower", "font": "roboto", "case": "sentence", "motion": "off", "camera": "drift",
+       "look": "film", "sfx": "soft"}, settings={"animated_scenes": "busy", "scene_layout": "full", "scene_palette": "paper", "explainer_cards": "off"}, length="60"),
+    _t("faceless_facts", "Faceless facts", "viral",
+       "No face needed: dark animated scenes, big numbers and icons for the whole Short.",
+       "Fact channels, voice-over, audio", {"caption_style": "one_word", "font": "bebas", "highlight_color": _WHITE, "keyword_color": _YELLOW, "effect": "shadow",
+       "motion": "off", "sfx": "full"}, settings={"animated_scenes": "full", "scene_palette": "midnight", "animations": "off", "keyword_icons": "off",
+       "text_behind": "off", "focus_blur": "off"}, length="30"),
+    _t("fast_cuts", "Fast cuts", "viral",
+       "Every pause goes, the picture moves every second or two, white flashes, hard sounds.",
+       "Hustle, sport, hype, quick tips", {"caption_style": "one_word", "font": "anton", "size": "large", "highlight_color": _WHITE, "keyword_color": _YELLOW,
+       "effect": "shadow", "motion": "strong", "pacing": True, "punch_in": True, "sfx": "full", "transition": "flash", "look": "vivid"},
+       settings={"min_silence_to_cut_s": 0.3, "word_zoom": "on", "remove_silences": True, "remove_filler_words": True, "explainer_cards": "off"}, length="20"),
+    _t("one_take", "One take", "viral",
+       "One camera, no zooms, no effects, small plain words: it looks filmed and posted.",
+       "Honest talk, confessions, advice", {"caption_style": "word_pop", "font": "tiktok_sans", "size": "small", "case": "sentence", "highlight_color": _WHITE,
+       "keyword_color": _WHITE, "effect": "shadow", "motion": "off", "camera": "still", "punch_in": False, "sfx": "none", "transition": "none"},
+       settings={"animations": "off", "keyword_icons": "off", "explainer_cards": "off", "text_behind": "off", "focus_blur": "off", "camera_moves": "still",
+                 "animated_scenes": "off", "memes": "off", "word_zoom": "off", "eye_focus": "off", "reactions": "off", "progress_bar": False}, length="45"),
+    _t("phone_cinema", "Phone cinema", "viral",
+       "Film colours, black bars, dust in the light, a slow camera: a phone video like a film.",
+       "Travel, craft, places, portraits", {"caption_style": "smooth", "font": "instrument_serif", "case": "sentence", "effect": "shadow", "highlight_color": _WHITE,
+       "keyword_color": "#F5C451", "look": "cinematic", "motion": "off", "camera": "drift", "sfx": "none"},
+       settings={"frame": "cinema", "decoration": "dust", "color_look_strength": 0.8, "explainer_cards": "off", "keyword_icons": "off"}, length="45"),
+    _t("cozy_diary", "Cozy diary", "viral",
+       "Warm light leaks, an instant-photo edge and handwriting.",
+       "Day in the life, food, home, study", {"caption_style": "signature", "font": "caveat_brush", "size": "large", "case": "sentence", "highlight_color": "#FFD9A0", "effect": "shadow",
+       "look": "warm", "motion": "subtle", "camera": "drift", "sfx": "none"}, settings={"decoration": "light_leak", "frame": "photo", "explainer_cards": "off"}, length="30"),
+    _t("hot_take", "Hot take", "viral",
+       "The opinion in a red bar on top, zooms to the eyes, an alarm on the wildest line.",
+       "Strong opinions, rants, debates", {"caption_style": "bold_pop", "font": "archivo", "highlight_color": _WHITE, "keyword_color": _RED, "motion": "normal",
+       "pacing": True, "sfx": "full"}, layout="title", title="box", title_color=_WHITE, title_box="#E11D2E",
+       settings={"reactions": "on", "reaction_look": "alarm", "eye_focus": "on", "word_zoom": "on", "text_behind": "off"}, length="30"),
     # ---------------------------------------------------------------- podcast / interview
     _t("podcast_split", "Podcast split", "podcast", "Both people on screen, one above the other, captions on the line between them.",
        "Interviews and two-person podcasts", {"caption_style": "bold_pop", "font": "montserrat", "highlight_color": _YELLOW,
@@ -147,9 +236,9 @@ BUILTIN: tuple[Template, ...] = (
        length="30"),
     # ---------------------------------------------------------------- entertainment
     _t("gameplay_stack", "Gameplay below", "entertainment",
-       "You on top, a second video looping below. Add one to the media library as B-roll with the tag “gameplay”.",
+       "You on top, a second video looping below: your own (B-roll with the tag “gameplay”) or bouncing arcs.",
        "Stories, opinions, Reddit-style clips", {"caption_style": "word_pop", "font": "luckiest", "highlight_color": _YELLOW,
-       "keyword_color": _RED, "motion": "off", "sfx": "soft"}, layout="stack", length="45"),
+       "keyword_color": _RED, "motion": "off", "sfx": "soft"}, layout="stack", second="arcs", length="45"),
     _t("comic_react", "Comic reaction", "entertainment", "Comic lettering, bounces and full sound effects.",
        "Funny moments and reactions", {"caption_style": "bounce", "font": "bangers", "size": "large", "highlight_color": _YELLOW, "keyword_color": _RED,
        "motion": "strong", "pacing": True, "sfx": "full", "transition": "flash", "look": "vivid"}, length="20"),
@@ -208,6 +297,43 @@ BUILTIN: tuple[Template, ...] = (
        "Nostalgia, music, gaming", {"caption_style": "typewriter", "font": "vt323", "size": "large", "highlight_color": _GREEN,
        "keyword_color": "#F472B6", "effect": "shadow", "look": "vintage", "motion": "subtle", "sfx": "full"},
        settings={"decoration": "vhs", "frame": "camcorder", "reactions": "on", "reaction_look": "glitch"}, length="30"),
+    # ---------------------------------------------------------------- 0.8.4: the new caption looks
+    _t("glass_talk", "Clear glass", "minimal", "Words on a rounded pane of glass, the spoken one in yellow.",
+       "Tech, design and calm advice", {"caption_style": "glass", "font": "jakarta", "highlight_color": _YELLOW, "motion": "subtle",
+       "camera": "drift", "sfx": "none"}, length="45"),
+    _t("stacked_punch", "Stacked punch", "business", "Words build up line by line around one huge word.",
+       "Strong opinions and business advice", {"caption_style": "stack", "font": "montserrat", "highlight_color": _YELLOW,
+       "motion": "normal", "pacing": True, "sfx": "soft"}, length="30"),
+    _t("paper_sticker", "Paper sticker", "entertainment", "Cut-out words stuck on a little crooked.",
+       "Vlogs, food, lifestyle", {"caption_style": "sticker", "font": "gabarito", "highlight_color": "#FF3B6B", "motion": "normal",
+       "sfx": "full", "look": "vivid"}, length="30"),
+    _t("chat_bubble", "Speech bubble", "podcast", "Every line in a round blue bubble, like a message.",
+       "Conversations, dating, Q&A", {"caption_style": "bubble", "font": "figtree", "highlight_color": "#2F7BFF", "motion": "subtle",
+       "sfx": "soft"}, length="45"),
+    _t("wave_fun", "Letter wave", "entertainment", "A wave runs through every spoken word.",
+       "Music, kids, happy topics", {"caption_style": "wave", "font": "lilita", "highlight_color": "#38E1FF", "keyword_color": "#FF8AD8",
+       "motion": "normal", "sfx": "soft", "look": "vivid"}, length="30"),
+    _t("code_breaker", "Code breaker", "education", "Letters scramble like a code and lock into the word.",
+       "AI, coding, hacking, crypto", {"caption_style": "decode", "font": "space_grotesk", "highlight_color": _GREEN, "keyword_color": "#38E1FF",
+       "motion": "subtle", "look": "cool", "sfx": "soft"}, length="45"),
+    _t("soft_focus", "Soft focus", "story", "Only the spoken word is sharp, the rest waits out of focus.",
+       "Emotional and quiet stories", {"caption_style": "focus", "font": "manrope", "highlight_color": _WHITE, "keyword_color": "#FFD166",
+       "motion": "off", "camera": "drift", "look": "cinematic", "sfx": "none"}, length="60"),
+    _t("gold_letters", "Gold letters", "motivation", "Heavy capitals filled with gold.",
+       "Success, luxury, big wins", {"caption_style": "signature", "font": "anton", "highlight_color": _WHITE, "effect": "gold",
+       "motion": "normal", "sfx": "full", "look": "moody"}, length="30"),
+    _t("chrome_drive", "Chrome", "motivation", "Shiny metal letters, fast cuts, cold colours.",
+       "Cars, gym, sport", {"caption_style": "bounce", "font": "kanit", "highlight_color": "#FF3B30", "effect": "chrome",
+       "motion": "strong", "pacing": True, "sfx": "full", "transition": "flash", "look": "cool"}, length="20"),
+    _t("sunset_vibe", "Sunset", "story", "Pink to orange letters on warm pictures.",
+       "Travel, summer, romance", {"caption_style": "word_pop", "font": "outfit", "case": "sentence", "highlight_color": _WHITE,
+       "effect": "sunset", "motion": "subtle", "look": "warm", "camera": "drift", "sfx": "soft"}, length="30"),
+    _t("ice_cold", "Ice cold", "entertainment", "Frozen blue capitals, one big word at a time.",
+       "Gaming, winter, cold facts", {"caption_style": "one_word", "font": "bebas", "highlight_color": _WHITE, "effect": "ice",
+       "motion": "normal", "sfx": "full", "look": "cool"}, length="20"),
+    _t("yellow_classic", "Yellow classic", "business", "Plain, big and yellow on black: the look everybody can read.",
+       "Any topic, any age", {"caption_style": "bold_pop", "font": "montserrat", "text_color": _YELLOW, "highlight_color": _WHITE,
+       "keyword_color": _YELLOW, "effect": "shadow", "motion": "subtle", "sfx": "soft"}, length="45"),
     # ---------------------------------------------------------------- news / minimal
     _t("breaking_news", "News headline", "news", "A red headline bar, the picture on black, clean captions.",
        "News, sport and commentary", {"caption_style": "clean_lower", "font": "barlow", "motion": "off", "sfx": "none"}, layout="headline",
@@ -254,28 +380,86 @@ _STORY = re.compile(r"\b(when i was|one day|i remember|my (mother|father|mom|dad
 _DRIVE = re.compile(r"\b(discipline|dream|never give up|hard work|success|believe|pain|fear|winner|champion)\b", re.IGNORECASE)
 
 
-def auto_pick(text: str, *, speakers: int = 1) -> tuple[str, str]:
-    """(template id, why) for one clip."""
+def auto_pick(text: str, *, speakers: int = 1, recent: list[str] | None = None, avoid: str | None = None, scene=None) -> tuple[str, str]:
+    """(template id, why) for one clip. 0.8.5: several templates suit each kind; the last clips' ones step back."""
+    from . import director
+
+    found = {"list": len(_LIST.findall(text)), "money": len(_MONEY.findall(text)),
+             "story": len(_STORY.findall(text)), "motivation": len(_DRIVE.findall(text))}
+    kind = max(found, key=lambda k: found[k])
     if speakers >= 2:
-        return "podcast_split", "two people talking"
-    found = {"list_countdown": len(_LIST.findall(text)), "bold_money": len(_MONEY.findall(text)),
-             "storytime": len(_STORY.findall(text)), "motivation_dark": len(_DRIVE.findall(text))}
-    key = max(found, key=lambda k: found[k])
-    if found[key] >= 2:
-        return key, {"list_countdown": "a list of points", "bold_money": "money and business", "storytime": "a personal story",
-                     "motivation_dark": "a motivating speech"}[key]
-    return "hook_teach", "one person explaining"
+        kind, why = "conversation", "two people talking"
+    elif found[kind] >= 2:
+        why = {"list": "a list of points", "money": "money and business", "story": "a personal story", "motivation": "a motivating speech"}[kind]
+    else:
+        kind, why = "talk", "one person explaining"
+    scene = scene or director.Scene(kind, why)
+    scene.kind, scene.why = kind, why
+    pick = director.choose(scene, recent=recent, avoid=avoid, only=set(PRESETS), table=director.TEMPLATES)
+    return pick.key, why + (f"; {'; '.join(pick.because)}" if pick.because else "")
 
 
-def resolve(choice: str | None, custom: list[dict] | None = None, *, text: str = "", speakers: int = 1) -> tuple[str, Template, str] | None:
+def resolve(choice: str | None, custom: list[dict] | None = None, *, text: str = "", speakers: int = 1, recent: list[str] | None = None,
+            kept: str | None = None, avoid: str | None = None, scene=None) -> tuple[str, Template, str] | None:
     """(key, template, why), or None when no template is chosen (or it was deleted)."""
     if not choice or choice == "none":
         return None
     templates = all_templates(custom)
     if choice == "auto":
-        key, why = auto_pick(text, speakers=speakers)
+        if kept in PRESETS and kept != avoid:
+            return kept, templates[kept], "Auto: the look this clip already has"
+        key, why = auto_pick(text, speakers=speakers, recent=recent, avoid=avoid, scene=scene)
         return key, templates[key], f"Auto: {why}"
     return (choice, templates[choice], "chosen") if choice in templates else None
+
+
+_PACE = {"off": "The camera holds still", "subtle": "Gentle zooms", "normal": "Zooms on strong words", "strong": "Strong zooms, always moving"}
+_SCREEN = {"auto": "Full screen, on the speaker", "fill": "Full screen, on the speaker", "fit": "The whole picture, nothing cut off",
+           "split": "Two speakers, one above the other", "headline": "Headline, video, words under it", "stack": "You on top, a second video below",
+           "card": "Video as a round card on a page", "title": "Full screen, headline stays on top", "explain": "Moving pictures above, you underneath"}
+_TITLES = {"box": "in a box", "plain": "plain words", "question": "a question card", "post": "written like a post"}
+
+
+def parts(t: Template) -> list[dict]:
+    """0.8.5: everything this template decides, in words: [{what, how}], for the page that shows it."""
+    s, x = t.style, t.settings
+    out = [{"what": "Screen", "how": _SCREEN[t.layout]}]
+    if t.layout in ("headline", "card", "title"):
+        out.append({"what": "Headline", "how": f"Written from the clip, {_TITLES[t.title]}"})
+    if t.layout == "stack":
+        out.append({"what": "Second video", "how": f"Yours from the media library, or “{LOOPS[t.second or 'run']}”"})
+    names = {"word_pop": "one word pops in after the other", "one_word": "one huge word at a time", "bold_pop": "heavy words, the spoken one grows"}
+    from .media.caption_styles import STYLE_NAMES
+    from .vendor.autoclip.captions import FONTS
+
+    font = FONTS[s.font][0] if s.font else ""
+    out.append({"what": "Captions", "how": ", ".join(v for v in (names.get(s.caption_style or "") or STYLE_NAMES.get(s.caption_style or "signature", ""), font) if v)})
+    cuts = ["pauses go"] if x.get("remove_silences", True) else ["pauses stay"]
+    cuts += ["something changes every few seconds"] if s.pacing else []
+    cuts += {"flash": ["white flashes"], "dip": ["dips to black"], "blur": ["soft blurs"]}.get(s.transition or "", [])
+    out.append({"what": "Cuts", "how": ", ".join(cuts).capitalize()})
+    camera = "A slow push in" if s.camera == "drift" or x.get("camera_moves") == "podcast" else _PACE.get(s.motion or "", "Decided for each clip")
+    camera += ", moves to the eyes" if x.get("eye_focus") == "on" else ""
+    out.append({"what": "Camera", "how": camera})
+    drawn = []
+    scenes = x.get("animated_scenes", "auto")
+    drawn += {"full": ["the whole Short is animation"], "busy": ["a new animated scene every few seconds"], "mix": ["animated scenes where they explain something"]}.get(scenes, [])
+    drawn += ["an animated picture for every thought"] if t.layout == "explain" else []
+    drawn += ["icons"] if s.icons or x.get("keyword_icons") == "on" else []
+    drawn += ["counters, ticks and badges"] if x.get("animations") == "more" else []
+    drawn += ["big words behind you"] if s.text_behind or x.get("text_behind") == "on" else []
+    drawn += ["memes"] if x.get("memes") in ("on", "more") else []
+    drawn += ["effects on shocking lines"] if x.get("reactions") == "on" else []
+    drawn += [{"film": "film scratches", "dust": "dust in the light", "light_leak": "light leaks", "vhs": "tape lines"}[x["decoration"]]] if x.get("decoration") in ("film", "dust", "light_leak", "vhs") else []
+    drawn += [{"rounded": "round corners", "photo": "instant-photo edge", "neon": "neon frame", "film_strip": "film holes", "camcorder": "camcorder display", "cinema": "cinema bars"}[x["frame"]]] if x.get("frame") not in (None, "auto", "off") else []
+    drawn += ["another background"] if x.get("background_swap", "off") != "off" else []
+    drawn += ["a progress bar"] if s.progress_bar and x.get("progress_bar", True) else []
+    out.append({"what": "On screen", "how": (", ".join(drawn) or "Nothing extra").capitalize()})
+    colours = {"bw": "Black and white", "cinematic": "Cinema colours", "film": "Film colours", "warm": "Warm", "cool": "Cool", "moody": "Dark and moody", "vivid": "Strong colours", "vintage": "Old tape"}
+    out.append({"what": "Colour", "how": colours.get(s.look or "", "Corrected, natural")})
+    out.append({"what": "Sound", "how": {"full": "Sound effects on cuts, zooms and jokes", "soft": "Soft whooshes and pops"}.get(s.sfx or "none", "Only the voice")})
+    out.append({"what": "Length", "how": f"About {t.length} seconds" if t.length.isdigit() else "As long as the moment"})
+    return out
 
 
 def settings_over(t: Template) -> dict[str, Any]:

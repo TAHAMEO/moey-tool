@@ -143,6 +143,13 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
         if layout is None and vsplit.picture_in_picture(faces, keep):
             out.picture_in_picture = True
             out.notes.append("reaction layout (a facecam over a video): the frame is kept whole as one picture")
+        if layout is not None and getattr(cfg, "split_follow", False):
+            from . import speakers
+
+            try:
+                out.notes.append(speakers.follow(video, layout, keep, src_size, words))
+            except Exception as exc:  # noqa: BLE001 - both people simply stay on screen
+                log.warning("Following the speaker failed: %s", exc)
         out.notes.append(f"split-screen: {why}" if layout else f"no split-screen: {why}")
 
     # Motion and pacing

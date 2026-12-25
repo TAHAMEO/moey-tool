@@ -67,6 +67,49 @@ MODELS: dict[str, ModelSpec] = {
         "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf", 4126810,
         "YAMNet audio events (laughter, applause, music) for highlight scoring",
     ),
+    # 0.8.4: spoken voices (speech/tts.py), downloaded the first time one is used
+    "voice_kokoro": ModelSpec(
+        "voice_kokoro", "kokoro-v1.0.int8.onnx",
+        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx",
+        "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb", 92361271,
+        "Kokoro-82M text to speech (English and Hindi voices)", "Apache-2.0",
+    ),
+    "voice_kokoro_hq": ModelSpec(
+        "voice_kokoro_hq", "kokoro-v1.0.fp16.onnx",
+        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.fp16.onnx",
+        "c1610a859f3bdea01107e73e50100685af38fff88f5cd8e5c56df109ec880204", 177464787,
+        "Kokoro-82M text to speech, the clearer model (0.8.5)", "Apache-2.0",
+    ),
+    "voice_kokoro_styles": ModelSpec(
+        "voice_kokoro_styles", "voices-v1.0.bin",
+        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+        "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d", 28214398,
+        "Kokoro-82M voices", "Apache-2.0",
+    ),
+    "voice_ur_female": ModelSpec(
+        "voice_ur_female", "ur_PK-aegis_female-medium.onnx",
+        "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ur/ur_PK/aegis_female/medium/ur_PK-aegis_female-medium.onnx",
+        "3ec306035cfd0bbc22342fee5890450708a16dd231809522731678aa583c961f", 63515589,
+        "Piper text to speech: Urdu, female", "MIT",
+    ),
+    "voice_ur_female_config": ModelSpec(
+        "voice_ur_female_config", "ur_PK-aegis_female-medium.onnx.json",
+        "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ur/ur_PK/aegis_female/medium/ur_PK-aegis_female-medium.onnx.json",
+        "a8385c217a7e276acf5234bf01dbd0adb007a57c32ffbcc57d2db7eac3979bb6", 5236,
+        "Piper Urdu female voice settings", "MIT",
+    ),
+    "voice_ur_male": ModelSpec(
+        "voice_ur_male", "ur_PK-fasih-medium.onnx",
+        "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx",
+        "dd90575d8729222b1a90b3fc7137118588f7e3c89c41e4b88dfc8e4194313522", 64832023,
+        "Piper text to speech: Urdu, male", "MIT",
+    ),
+    "voice_ur_male_config": ModelSpec(
+        "voice_ur_male_config", "ur_PK-fasih-medium.onnx.json",
+        "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx.json",
+        "05709bd87f1b619e4d359a7d731246d09686dc11c3adce23b09ea9faa4fd4a62", 3237,
+        "Piper Urdu male voice settings", "MIT",
+    ),
 }
 
 _lock = threading.Lock()
@@ -78,7 +121,7 @@ class ModelUnavailable(RuntimeError):
 
 def model_path(key: str) -> Path:
     spec = MODELS[key]
-    return get_settings().models_dir / "mediapipe" / spec.filename
+    return get_settings().models_dir / ("speech" if key.startswith("voice_") else "mediapipe") / spec.filename
 
 
 def _verify(path: Path, spec: ModelSpec) -> bool:

@@ -186,23 +186,57 @@ def _drift(inputs: MotionInputs, effects: list[MotionEffect], taken: list[tuple[
     """0.7.40 ("podcast" camera): the camera is never quite still. Every stretch of a shot left without
     an effect (3 s or more) drifts slowly in on the speaker, about half the hook's push, eased; it
     resets on the next cut, like a podcast camera operator easing in during an answer."""
+    # 0.8.3: the video's own cuts count too, and a long answer changes between wide and close
     dur = inputs.duration
+    cuts = sorted({*cuts, *(round(c, 3) for c in inputs.existing_changes if 0 < c < dur)})
     points = sorted({0.0, dur, *cuts, *(t for a, b in taken for t in (a, b))})
     added = 0
     scale = round(1 + (push - 1) * 0.7, 4)
-    for a, b in itertools.pairwise(points):
-        a, b = a + 0.05, b - 0.02
+    for start, stop in itertools.pairwise(points):
         # a drift may run right up to the cut that ends the one before (the cut is the change)
-        if b - a < 3.0 or any(x < b and a < y for x, y in taken):
+        if stop - start < 3.07 or any(x < stop - 0.02 and start + 0.05 < y for x, y in taken):
             continue
-        release = _release(b, cuts, dur, b - a)
-        effects.append(MotionEffect(kind="push_in", start=round(a, 3), end=round(b, 3), scale=scale,
-                                    attack_s=round(max(0.0, b - a - release), 3), release_s=release,
-                                    focus_y=round(focus(a, b), 3),
-                                    reason=f"camera: slow drift in on the speaker over {b - a:.1f}s"))
-        taken.append((a, b))
-        added += 1
+        edges = [start, *_framings(inputs.words, start, stop), stop]
+        for n, (a, b) in enumerate(itertools.pairwise(edges)):
+            close = n % 2 == 1
+            a, b = a + (0.05 if n == 0 else 0.0), b - (0.02 if n == len(edges) - 2 else 0.0)
+            release = 0.0 if close or n < len(edges) - 2 else _release(b, cuts, dur, b - a)
+            effects.append(MotionEffect(
+                kind="pace_punch" if close else "push_in", start=round(a, 3), end=round(b, 3), scale=CLOSER if close else scale,
+                attack_s=0.0 if close else round(max(0.0, b - a - release), 3), release_s=release, focus_y=round(focus(a, b), 3),
+                reason=(f"camera: a closer framing for this sentence ({b - a:.1f}s), the shot runs {stop - start:.0f}s" if close
+                        else f"camera: slow drift in on the speaker over {b - a:.1f}s")))
+            added += 1
+        taken.append((start + 0.05, stop - 0.02))
     return added
+
+
+#: How much closer the second framing of a long shot is: less than this reads as a mistake, not as a cut.
+CLOSER = 1.12
+
+
+def _framings(words: list[dict], start: float, stop: float, *, hold: float = 7.0, least: float = 3.5) -> list[float]:
+    """Where a long shot of somebody talking changes its framing: at the end of a sentence (or the longest
+    breath) about every ``hold`` seconds. None where nobody talks: there the picture is the subject."""
+    said = [w for w in words if start <= w["start"] and w["end"] <= stop]
+    if stop - start < hold + least or len(said) < 0.8 * (stop - start):
+        return []
+    out: list[float] = []
+    at = start
+    while stop - at >= hold + least:
+        best = None
+        for w, nxt in itertools.pairwise(said):
+            if not at + least <= nxt["start"] <= min(at + hold + least, stop - least):
+                continue
+            ends = w["text"].rstrip().endswith((".", "!", "?", "।", "؟", "۔"))
+            worth = (2.0 if ends else 0.0) + min(1.0, 2 * (nxt["start"] - w["end"])) - abs(nxt["start"] - at - hold) / hold
+            if best is None or worth > best[0]:
+                best = (worth, nxt["start"] - min(0.04, max(0.0, nxt["start"] - w["end"])))
+        if best is None:
+            break
+        at = round(best[1], 3)
+        out.append(at)
+    return out
 
 
 def _changes(inputs: MotionInputs, effects: list[MotionEffect], cuts: list[float]) -> list[float]:

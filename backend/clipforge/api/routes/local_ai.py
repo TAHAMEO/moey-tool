@@ -1,4 +1,4 @@
-"""Local AI on this PC (AI Connections → Local AI): find Ollama / LM Studio, connect, download models."""
+"""Local AI on this PC (Connections → Local AI): find Ollama / LM Studio, connect, download models."""
 
 from __future__ import annotations
 

@@ -57,7 +57,7 @@ def test_visual_editing_from_settings_to_rendered_clip(owner_client, talk, monke
         assert motion and all(m["reason"] for m in motion)
         assert motion[0]["kind"] == "push_in" and motion[0]["start"] == 0.0  # the hook
         assert "pacing" in decisions["visual"] and decisions["visual"]["pacing"]["longest_static_after_s"] > 0
-        placed = decisions["broll"]
+        placed = [b for b in decisions["broll"] if b.get("kind") != "scene"]  # 0.8.3: drawn scenes may stand beside it
         print("MOTION", [(m["kind"], m["start"], m["end"], m["reason"]) for m in motion])
         print("BROLL", placed, decisions["visual"]["notes"])
         if placed:

@@ -2,7 +2,7 @@
 
 Discovery (``/models``) returns ids but rarely capabilities or prices, so the
 router infers them from model-family naming conventions. Every inferred value
-can be overridden per model in *AI Connections → Advanced*.
+can be overridden per model in *Connections → Advanced*.
 
 Prices are USD per million tokens. ``price_source`` records where a number
 came from; reference prices are published list prices as of the stated date

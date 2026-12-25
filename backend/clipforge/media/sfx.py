@@ -74,6 +74,29 @@ class Effect:
     path: str | None   # the owner's own sound, when one fits
 
 
+#: a tag: this sound belongs to its words only, also when its name is an effect's ("Paisa ding")
+WHEN_SAID = "when said"
+
+
+def said_sounds(items: list[tuple[str, str, list[str]]], words: list) -> list[tuple[float, str]]:
+    """0.8.5: the owner's sounds that play when one of their tags is said ("paisa", "no way"): (when, "own:<path>").
+    A sound named after an effect replaces that effect instead (:func:`library_sounds`). Each at most twice a clip."""
+    from .memes import tag_spots
+
+    found: list[tuple[float, str]] = []
+    for path, title, tags in items:
+        tags = list(tags or [])
+        if WHEN_SAID not in tags and any(n in f"{title} {' '.join(tags)}".lower() for n in NAMES):
+            continue
+        spots = sorted({at for tag in tags if tag != WHEN_SAID for at in tag_spots(tag, words)})
+        last, used = -99.0, 0
+        for at in spots:
+            if at - last >= 6.0 and used < 2:
+                found.append((at, f"own:{path}"))
+                last, used = at, used + 1
+    return sorted(found)
+
+
 def plan_effects(*, level: str, total_s: float, transitions: list[float], hook: bool,
                  rehooks: list[float], emphasis: list[float], library: dict[str, str] | None = None,
                  numbers: list[float] | None = None, answers: list[float] | None = None,
@@ -100,7 +123,9 @@ def plan_effects(*, level: str, total_s: float, transitions: list[float], hook: 
         return own or (str(bundled) if bundled else None)
 
     for at, name in sorted(extra or []) if level != "none" else []:
-        if 0 <= at < total_s - 0.3 and name in NAMES and all(abs(at - e.at) >= MEME_SPACING_S for e in chosen):
+        if name.startswith("own:") and 0 <= at < total_s - 0.3 and all(abs(at - e.at) >= MEME_SPACING_S for e in chosen):
+            chosen.append(Effect(at=round(at, 3), name="own", path=name[4:]))
+        elif 0 <= at < total_s - 0.3 and name in NAMES and all(abs(at - e.at) >= MEME_SPACING_S for e in chosen):
             chosen.append(Effect(at=round(at, 3), name=name, path=file_of(name)))
     placed = len(chosen)
     for at, moment, _ in sorted(moments, key=lambda m: (m[2], m[0])):
@@ -146,6 +171,8 @@ def library_sounds(items: list[tuple[str, str, list[str]]]) -> dict[str, str]:
     newest item whose title or tags name an effect."""
     found: dict[str, str] = {}
     for path, title, tags in items:
+        if WHEN_SAID in (tags or []):
+            continue
         words = f"{title} {' '.join(tags or [])}".lower()
         for name in NAMES:
             if name in words and name not in found:

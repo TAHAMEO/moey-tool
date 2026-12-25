@@ -4,6 +4,70 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Auto on different videos, orders to the assistant, Ollama, memory, templates (2026-12-25, 0.8.5)
+
+Whole backend suite, slow media tests included: **1102 passed, 1 failed, 6 skipped**. The one failure expected an English answer to
+a question in Hinglish; the assistant now answers in Hinglish, and the test was changed to say so. After that run a few small changes to
+the assistant were made; the test files they touch were run again and pass, the whole suite was not.
+
+- **Auto on 12 kinds of video** through the running app: 12 of 12 Shorts, every quality check passed, all looked at, 11 different
+  looks: a video call got the two-speaker style, serious talks documentary and typewriter, a kitchen film paper stickers, a screen
+  recording a minimal one, a game no jokes and a cool look. The *Auto* switch on *Video editing* was pressed in a browser.
+- **Orders without a model**: 24 in four spellings are read, 19 sentences that are no orders are left alone; on real clips: memes off
+  and warm colours, another look, a template, "calmer", one more clip.
+- **A real Ollama on a processor without a graphics card** (4 cores): connecting by word; open talk in 9 to 13 seconds; an unusual
+  order in 45 to 57 seconds. `qwen2.5:3b` answered Hindi in made-up words, `gemma3:4b` in sentences: the assistant now prefers the
+  second for Hindi and says so when only the first is there. While a video is being made answers can run out of time; it says that.
+- **Calls** with recorded voices in English, Hindi and Urdu: seven rounds over the version, with memory over "two days".
+- **Templates**: all 64 previews were made anew and looked at. Own template from words, from a video and from a file; own sound in a Short.
+- **Found by this and fixed**: a slow chat switched the local model off for videos too; a chat could wait 15 minutes for it; quiet
+  styles had bright pink cards; a small model recoloured a clip when asked only about its sound.
+
+Not tested: a real Windows PC, a graphics card, real accounts and phones, a real microphone in a room, larger Ollama models.
+
+## Assistant, voices, the picture follows who talks, new captions (2026-12-25, 0.8.4)
+
+Whole backend suite, slow media tests included: **928 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
+
+- **The same 12 videos as in 0.8.3** through the running app, everything on Auto: 12 of 12 Shorts, every quality check passed,
+  all looked at. The video call changed most: longest stretch without a larger change 29.5 to 5.0 s, changes per minute 2 to 18.
+  The other ten that were measured have the same numbers as in 0.8.3; the Hindi one was looked at, not measured.
+- **Eight orders to the assistant**, without an AI model: English 8, Hinglish 8, Hindi 8 (0.8.3: 8, 1, 0).
+- **Voice-over** in Urdu on a video without speech, **Hinglish captions** on a Hindi talk, two new templates on made clips: all
+  through the running app. The voice was checked by letting a speech model write down what it hears.
+- **Dubbing** without an AI model stops with the reason and what to connect. The translation itself was tested with prepared answers.
+- **WhatsApp and Telegram** against stand-in servers: number, first message, two-way talk, 24 hours, too large a video.
+- **Voices on Windows**: the separate voice program with a real Windows Python under Wine, also from a folder named in Hindi letters.
+- **Crash checks**: 433 broken requests (one server error found and fixed, none in the second run); the worker killed in the
+  middle of a Short: picked up again by itself and finished.
+- **Browser**: every new page and setting, computer and phone width, no errors, nothing wider than the screen.
+- **Faults found by this and fixed before release**: "I would love to" drew a heart; the "boxed" captions never had their band;
+  Inter came out thin on computers without it; "padhaee" for "padhai"; a description ending its sentence twice.
+
+Not tested: a real Windows PC, a graphics card, real accounts and phones, a real AI model for translation and for finding
+scenes, a microphone in a noisy room, how the voices sound to a person.
+
+## Twelve kinds of video, compared with 0.8.2 (2026-12-23, 0.8.3)
+
+Whole backend suite, slow media tests included: **828 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
+
+- **The same 12 videos through 0.8.2 and 0.8.3** with the same request, everything on Auto: a talk on a dark stage, a video
+  call, a screen recording, old black-and-white film, Hindi, Italian, gameplay, a science film, a film made of pictures, a
+  tour without speech, an advert, an interview. 0.8.2 made 11 Shorts, 0.8.3 all 12. All were looked at.
+- **Longest stretch without a larger change in the picture**: screen recording 45 to 9 s, interview 22 to 5 s, gardening film 16 to
+  11 s. **Longer than before**: the video call (25 to 30 s: split-screen, no camera moves), gameplay (now 70 s long instead of 5).
+- **Language**: 0.8.2 wrote Hindi in broken Latin letters and turned part of the Italian into English; both now come in their own language.
+- **Memory**: FFmpeg's peak on the same edit 3247 to 726 MB, the picture identical (SSIM 1.0), the time the same.
+- **Running copy in a browser**: every new setting changed and saved, phone width.
+- **Crash checks**: 150 broken values for the new settings (no server error); the worker killed in the middle of a Short:
+  picked up again by itself after 3 minutes and finished.
+- **Faults found by this and fixed before release**: a dark stage lifted to grey by one mistaken face; a number that took its
+  words from the next sentence; small talk drawn as a list; Urdu and Greek letters inside Hindi captions; the slow camera move that ran
+  across the video's own cuts, too slow to be seen.
+
+Not tested: a real Windows PC, a graphics card, real accounts, very long videos, Wikimedia Commons and Openverse live. Some
+Hindi words are still heard wrong.
+
 ## Memes, reactions, animated scenes, new backgrounds (2026-12-22, 0.8.2)
 
 Whole backend suite, slow media tests included: **780 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.

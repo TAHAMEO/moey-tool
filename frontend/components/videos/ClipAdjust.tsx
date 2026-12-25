@@ -34,7 +34,7 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
       const adjust = Object.fromEntries(Object.entries({
         edit_style: null, template: null, camera_moves: null, focus_blur: null, text_behind: null, animations: null, keyword_icons: null,
         explainer_cards: null, sound_effects: null, transitions: null, bottom_blur: null, bottom_fade: null, focus_look: null,
-        color_look: null, eye_focus: null, word_zoom: null, reactions: null, reaction_look: null, memes: null, animated_scenes: null,
+        color_look: null, eye_focus: null, word_zoom: null, reactions: null, reaction_look: null, memes: null, animated_scenes: null, scene_layout: null,
         decoration: null, frame: null, background_swap: null, ...adj,
       }).map(([k, v]) => [k, v ?? null]));
       // the bounds only when they were changed: sending them turns a clip cut by its words back into a plain one
@@ -86,7 +86,9 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
         {pick("eye_focus", "Move to the eyes", ONOFF)}
         {pick("word_zoom", "Zoom on strong words", ONOFF)}
         {pick("animated_scenes", "Animated scenes", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
-          { value: "mix", label: "Between the speaker" }, { value: "full", label: "The whole Short" }, { value: "off", label: "Off" }])}
+          { value: "mix", label: "Up to 4" }, { value: "busy", label: "Many" }, { value: "full", label: "The whole Short" }, { value: "off", label: "Off" }])}
+        {pick("scene_layout", "Place of the scenes", [{ value: "", label: "As the project" }, { value: "auto", label: "Both in turn" },
+          { value: "share", label: "Above the speaker" }, { value: "full", label: "Over the whole picture" }])}
         {pick("background_swap", "New background", [{ value: "", label: "As the project" }, { value: "off", label: "Own background" }, ...BACKGROUNDS,
           ...(library ?? []).filter((i) => i.kind === "background").map((i) => ({ value: `custom:${i.id}`, label: i.title }))])}
         {pick("decoration", "In the air", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" }, ...AIR, { value: "off", label: "Nothing" }])}

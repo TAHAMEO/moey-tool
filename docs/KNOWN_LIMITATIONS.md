@@ -154,6 +154,35 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   enlarged after cropping. *Motion effects* with *Pacing* add about 30 % to the render time.
   *Clean up the voice* reduces steady noise (hiss, hum, air conditioning), not music or other voices.
 
+- **0.8.4 speaker split-screen** reads mouths, not voices: a hand before the mouth, a laugh or chewing can be taken for
+  talking, and people facing away are not followed. Two people must be visible in at least 60 % of the clip.
+- **0.8.4 dubbing** is a new voice, without voice cloning or lip-sync, in English, Hindi and Urdu. The translation is as good as
+  the connected AI model; a much longer translation is spoken faster, and what still doesn't fit is reported on the clip.
+- **0.8.4 Hinglish** follows common spelling rules and a word list; rare names can come out differently from how you type them.
+- **0.8.4 looking at the clip**, and finding a named scene in a video without speech, need a connected model that accepts
+  pictures. Without one the clip is only measured and the liveliest parts are used; the project says so. Tested with recorded
+  answers, not with a live model.
+- **Assistant** (0.8.5): it hears its name only while CLIPFORGE is open in a tab, and noise can hide it. Calls were tested with
+  computer voices played into the browser, not in a real room. Short words are sometimes misheard; it then asks again. Without
+  an AI model it knows small talk and CLIPFORGE's own tasks, nothing more.
+- **0.8.5 orders to the assistant**: clear orders are understood without a model; a sentence it cannot read goes to the connected
+  model, and a small one (3 billion parameters) can misread long orders. On a PC without a graphics card an answer in open talk takes
+  many seconds, longer while a video is being made; orders stay immediate. The assistant deletes nothing.
+- **0.8.5 memory of the assistant**: without an AI model it understands clear sentences about birthdays, dates, family, likes, home,
+  work, channel and goals, and "remember …"; other things said in passing are not noticed. In a call a name can be written down
+  the way it was heard. Reminders are mentioned when you talk to it, they do not ring.
+- **0.8.5 templates**: files of CapCut and other apps can't be opened. A template measured from a video gets its layout, caption
+  colours, pace and colours; the font is not recognised, and a caption box can be missed. Your own font files can't be added yet.
+- **0.8.4 WhatsApp and Telegram** were tested against recorded answers, not with a real phone. WhatsApp: 24 hours after your
+  last message, 50 messages a day, videos up to 16 MB on the free connection.
+- **Not built: eye contact correction** (moving the eyes in a video so they look at the camera).
+- **0.8.3 decides by rules.** The kind of picture (speaker, screen, scenery, still) comes from two looks a second; an
+  unusual video can be read wrong, and *Editing style* then has to be chosen by hand. Scene texts are words that were said:
+  a misheard word is drawn as it was heard.
+- **0.8.3 language check**: Hindi and Urdu sound alike to the recogniser, so what Settings say is kept between those two. A
+  video that switches languages keeps the language in Settings. Name the language in the request to be sure.
+- **0.8.3 videos without speech** are cut by movement, shots and loudness, not by meaning: check the clip before you post it.
+- **0.8.3 free photos** were tested live only with NASA; Wikimedia Commons and Openverse with recorded answers.
 - **0.7.20 styles and on-screen text have limits.** *Auto* picks a style from simple signals (speech
   speed and energy, words about money or tech, a funny moment); it can pick a calmer or livelier style
   than you would, and you can always choose one yourself. On-screen text is found when it stays put
@@ -210,8 +239,8 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   A Perfect 30 clip that cannot reach the target inside its topic is delivered with a visible warning.
   Changing an editorial clip's start/end by hand turns it into a plain clip. No motion graphics,
   colour correction, dialogue enhancement or self-evaluation yet (roadmap Stages 4–5).
-- **Visual editing** (all off by default): B-roll only from your own media library (no stock search,
-  nothing generated); split-screen boxes are static (no following a person who moves) and there is no
+- **Visual editing** (off by default, except split-screen): B-roll from your own media library, Pexels (your key) or free photo
+  collections (photos, not videos; the free search can pick a wrong picture); split-screen boxes are static (no following a person who moves) and there is no
   active-speaker highlight; no beat-synced cuts; motion needs an FFmpeg that evaluates `scale` per
   frame (checked at run time; skipped otherwise — verified with FFmpeg 6.1 on Linux and the Windows app's FFmpeg 6.0
   on Windows Server 2022/2025).
@@ -239,7 +268,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Scores are heuristics**: the 10 "potential" scores rank moments within a video; they are not
   view predictions.
 - **Music, B-roll and logos** come only from the owner's own library (rights confirmed). There is
-  no stock media library.
+  no stock music library.
 - **Live ingest**: SRT only (RTMP isn't offered because FFmpeg's RTMP listener does not check
   stream keys), 4 concurrent sessions per main worker, OBS or another SRT-capable encoder. On
   Windows, WSL forwards TCP but not UDP to `localhost`, so SRT ingest from the same PC needs WSL's

@@ -112,6 +112,8 @@ class Meme:
     move: str = "pop"
     sound: str = ""
     eyes: list[Eyes] = field(default_factory=list)
+    #: a headline stays above this height (0.8.5); 0: none
+    top: float = 0.0
 
 
 @dataclass
@@ -136,6 +138,17 @@ def _own_for(word: str, following: str, own: list[OwnMeme]) -> OwnMeme | None:
             if len(tag) >= 2 and (tag == word or (" " in tag and following.startswith(tag))):
                 return m
     return None
+
+
+def tag_spots(tag: str, words: list) -> list[float]:
+    """0.8.5: when a word or a few words are said, in any spelling: "paisa" also where the captions have पैसा."""
+    from ..brain.smalltalk import keys
+
+    wanted = keys(tag).split()
+    if not wanted or len("".join(wanted)) < 2:
+        return []
+    said = [keys(w.text) for w in words]
+    return [round(float(words[i].start), 3) for i in range(len(words) - len(wanted) + 1) if said[i:i + len(wanted)] == wanted]
 
 
 def plan(words: list, total_s: float, *, level: str = "on", kinds: list[str] | None = None, language: str = "en",
@@ -231,10 +244,11 @@ def _face(eyes: list[Eyes], faces: list[tuple[float, float, float, float]], a: f
     return (0.5, min(t for t, _ in near), max(bt for _, bt in near)) if near else None
 
 
-def _corner(head: tuple[float, float, float] | None, size_x: float, size_y: float, caption_top: float, seed: int) -> tuple[float, float]:
+def _corner(head: tuple[float, float, float] | None, size_x: float, size_y: float, caption_top: float, seed: int, top: float = 0.0) -> tuple[float, float]:
     """The centre for a sticker: a corner clear of the face, above the captions, inside the safe zone."""
     lowest = max(0.2, caption_top - size_y / 2 - 0.01)
-    spots = [(x, y) for y in (0.13 + size_y / 2, min(lowest, 0.30), lowest) for x in (0.04 + size_x / 2, 0.96 - size_x / 2)]
+    first = max(0.13, top + 0.01) + size_y / 2  # under a headline that stays (0.8.5)
+    spots = [(x, y) for y in (first, max(first, min(lowest, 0.30)), max(first, lowest) if top else lowest) for x in (0.04 + size_x / 2, 0.96 - size_x / 2)]
     if head is None:
         return spots[seed % 2]
 
@@ -281,7 +295,7 @@ def _draw_one(m: Meme, out: OutMap, path: Path, fps: float, caption_top: float, 
     if m.kind == "alert":
         card = sprites.alert_card(*m.card, Path(m.picture), round(min(w * 0.84, h * 0.5)))
         _p, sw, sh = sprites.alert(path, card, seconds=m.seconds, fps=fps)
-        top = round(h * 0.10)
+        top = round(h * max(0.10, m.top + 0.01 if m.top else 0.0))
         if head and head[1] * h < top + sh and caption_top * h - sh > head[2] * h:
             top = round(max(head[2] * h, caption_top * h - sh - h * 0.02))  # no headroom: under the chin
         return Overlay(str(path), m.at, m.seconds, f"{(w - sw) // 2}", f"{top}")
@@ -310,7 +324,7 @@ def _draw_one(m: Meme, out: OutMap, path: Path, fps: float, caption_top: float, 
         side = _moving(m, path, size, fps)
     else:
         _p, side = sprites.sticker(path, Path(m.picture), size=size, seconds=m.seconds, fps=fps, move=m.move, frame=own and not _cut_out(m.picture))
-    cx, cy = _corner(head, size / w, size / h, caption_top, seed)
+    cx, cy = _corner(head, size / w, size / h, caption_top, seed, m.top)
     return Overlay(str(path), m.at, m.seconds, f"{cx * w - side / 2:.0f}", f"{cy * h - side / 2:.0f}")
 
 

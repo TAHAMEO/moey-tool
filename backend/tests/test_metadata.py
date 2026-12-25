@@ -20,3 +20,9 @@ def test_youtube_forbidden_characters_are_replaced():
     assert "<" not in copy.youtube_title and ">" not in copy.youtube_title
     assert "<" not in copy.youtube_description and ">" not in copy.youtube_description
     assert copy.youtube_title.endswith("#shorts") and len(copy.youtube_title) <= 100
+
+
+def test_descriptions_end_their_sentences_once():
+    hindi = local_copy("जैसी विशाल देश में हिंदी बोली जाती है।", "जैसी विशाल देश में हिंदी बोली जाती है।")
+    assert hindi.youtube_description.startswith("जैसी विशाल देश में हिंदी बोली जाती है।\n\n#shorts") and "।." not in hindi.youtube_description
+    assert local_copy("Why does this work? Nobody knows the answer yet.", "Why does this work?").instagram_caption.startswith("Why does this work?\n\nNobody")

@@ -155,6 +155,7 @@ export default function BrainChatPage() {
       const reply = await api<Message>(`/chat/conversations/${conversationId}/messages`,
         { body: { text: content, attachments, timezone: browserZone(), template: template || null } });
       setMessages((m) => [...m, reply]);
+      if (reply.meta?.renamed) window.dispatchEvent(new CustomEvent("cf-companion-changed"));
       loadConversations().catch(() => undefined);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Message failed");

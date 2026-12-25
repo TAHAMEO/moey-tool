@@ -75,7 +75,9 @@ def wants_edit(text: str) -> bool:
         r"|improve|better|feedback|review|weak(est)?|what('?s| is) wrong)\b", lower)
     reference = clip_refs(text) or re.search(
         r"\b(the|this|that|these|those|my)\s+(clips?|shorts?|reels?)\b|\b(it|them)\b", lower)
-    return bool(signal and reference)
+    # "make clip 1 calmer": a clip that exists is named by its number; no new video is meant
+    numbered = clip_refs(text) and not re.search(r"https?://|\b(publish|post|upload|schedule)", lower) and re.search(r"\b(make|change|adjust|fix|feel|look)\b", lower)
+    return bool(signal and reference or numbered)
 
 
 #: Every platform CLIPFORGE can publish to.
@@ -114,6 +116,22 @@ FORCE_TOGGLE_RE = re.compile(rf"\b(turn|switch|set)\s+(on|off)\s+{_FORCE_NAME}|\
                              rf"|\b(enable|disable|activate|deactivate)\s+{_FORCE_NAME}")
 #: "don't force it", "no need to force", "without forcing", "not forced", "stop force publishing".
 FORCE_NEGATED_RE = re.compile(r"\b(don'?t|do not|doesn'?t|never|stop|no need( to)?|not|without|no)\b[^.!?]{0,20}\bforc")
+
+
+#: 0.8.4: a scene named by what is seen: "the car scene", "the part where a dog jumps", "a short showing the sunset"
+_SCENE_RE = (
+    re.compile(r"\b(?:of|from|with|find|only|just)\s+(?:the\s+|an?\s+)?((?:[\w'-]+\s+){0,3}[\w'-]+)\s+(?:scenes?|parts?|moments?|bits?)\b", re.IGNORECASE),
+    re.compile(r"\b(?:scenes?|parts?|moments?|bits?)\s+(?:where|when|with|showing)\s+(?:the\s+|an?\s+)?([\w\s'-]{2,60}?)(?=[.,;!?]|$|\s+(?:and|from|in this|then|as)\b)", re.IGNORECASE),
+    re.compile(r"\b(?:showing|that shows?)\s+(?:the\s+|an?\s+)?([\w\s'-]{2,60}?)(?=[.,;!?]|$|\s+(?:and|from|in this|then)\b)", re.IGNORECASE))
+_NO_SCENE = re.compile(r"^(the|an?)$|\b(best|good|great|top|strong\w*|funn\w+|viral|interesting|exciting|highlights?|all|every|main|important|key|first|last|other|another|some|any|"
+                       r"this|that|it|he|she|they|talks?|says?|said|speaks?|clips?|shorts?|video|\d+)\b", re.IGNORECASE)
+
+
+def scene_named(text: str) -> str | None:
+    for pattern in _SCENE_RE:
+        if (m := pattern.search(text)) and not _NO_SCENE.search(m.group(1)):
+            return m.group(1).strip()
+    return None
 
 
 @dataclass
@@ -223,7 +241,7 @@ def _seconds(value: str, unit: str) -> float:
 
 
 def _count(text: str) -> int | None:
-    match = COUNT_RE.search(text)
+    match = COUNT_RE.search(URL_RE.sub(" ; ", text))  # 0.8.4: "…/aBcDeFgHi12 make 3 shorts" is 3, not the link's 12
     if not match:
         return None
     raw = match.group(1).lower()
@@ -355,12 +373,14 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     # "this upload" / "the uploaded video" name the file sent, they don't ask to publish it.
     verbs = re.sub(r"\b(this|the|that|my|an?|your)\s+(upload|uploaded( \w+)?)\b|\buploaded\b", " ", lower)
     publish = bool(re.search(r"\b(publish|post|upload|share it|go live with|schedule)\b", verbs)) and not re.search(r"\b(don'?t|do not|never|without)\s+(publish|post|upload)", lower)
-    low, high = _durations(text)
+    plain = URL_RE.sub(" ; ", text)  # numbers and words inside a link are not part of the request
+    low, high = _durations(plain)
     focus = None
-    if m := FOCUS_RE.search(text):
+    if m := FOCUS_RE.search(plain):
         candidate = m.group(1).strip()
         if not re.search(r"(youtube|instagram|http|www\.)", candidate, re.IGNORECASE) and len(candidate.split()) <= 8:
             focus = candidate
+    focus = focus or scene_named(plain)
     caption_style = None
     for style, pattern in STYLE_PATTERNS:
         if re.search(pattern, lower) and re.search(r"caption|subtitle", lower):
@@ -430,6 +450,8 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     # ("can you publish clip 2?" is a polite order, so it still publishes.)
     polite = re.match(r"^(please\s+)?(can|could|would|will)\s+you\b", lower)
     question = not polite and (text.rstrip().endswith("?")
+                               # half a spoken question: "... best time to post on YouTube"
+                               or re.search(r"^\W*(?:\w+\s+){0,3}times?\s+to\s+(post|publish|upload)\b", lower)
                                or re.match(r"^(what|when|why|how|which|who|should|is|are|does|do)\b", lower))
     if publish and not question and re.search(r"\b(clips?|shorts?|reels?|it|them|these|those|videos?|all|best|top|#\d)\b",
                                               lower):

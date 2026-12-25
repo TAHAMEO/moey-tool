@@ -39,7 +39,7 @@ DEFAULTS = ("default_count", "min_seconds", "max_seconds", "caption_style", "rem
 
 class Step(BaseModel):
     action: Literal["edit_clip", "set_title", "rerender", "change_default", "control", "set_setting", "read_settings",
-                    "undo_settings", "create_skill"]
+                    "undo_settings", "create_skill", "clip_look", "another_look", "undo_clip", "more_clips", "open_page"]
     clip: int | None = Field(None, ge=0, le=50, description="clip number; 0 = every clip")
     trim_start_s: float | None = Field(None, ge=-60, le=120, description="seconds cut from the start (negative: start earlier)")
     trim_end_s: float | None = Field(None, ge=-60, le=120, description="seconds cut from the end (negative: end later)")
@@ -59,6 +59,12 @@ class Step(BaseModel):
     instructions: str | None = Field(None, max_length=1500)
     keywords: list[str] | None = Field(None, max_length=15)
     tasks: list[Literal["select", "edit", "copy", "strategy"]] | None = None
+
+
+    #: 0.8.5: clip_look: one clip's own editing; more_clips: how many; open_page: which
+    look: dict[str, str] | None = None
+    count: int | None = Field(None, ge=1, le=10)
+    page: str | None = Field(None, max_length=30)
 
 
 class Plan(BaseModel):
@@ -95,6 +101,10 @@ kinetic. Leave out what does not change.
 - {"action": "rerender", "clip": N} — render clip N again as it is.
 - {"action": "change_default", "setting": NAME, "value": V} — suggest a default for future videos (the owner confirms). \
 NAME is one of default_count, min_seconds, max_seconds, caption_style, remove_silences, punch_in_zoom, burn_captions.
+- {"action": "clip_look", "clip": N, "look": {KEY: VALUE}} — change how clip N is edited (0 = every clip). KEY: template (breaking_news, meme_classic, podcast_split, documentary, ..., none), \
+memes (off, on, more), color_look (none, cinematic, warm, cool, moody, vivid, bw, vintage), animations (off, auto, more), sound_effects (off, auto, soft, full), transitions (off, auto), camera_moves (still, auto), word_zoom (off, on), keyword_icons (off, on).
+- {"action": "another_look", "clip": N} — Auto chooses a different look for clip N. {"action": "undo_clip", "clip": N} — clip N as it was before the last change.
+- {"action": "more_clips", "count": N} — make N more clips from this video. {"action": "open_page", "page": "settings"|"templates"|"schedule"|"videos"|"editing"|"connections"} — take the owner there.
 - {"action": "control", "control": "pause"|"resume"|"hold_publishing"|"resume_publishing"} — pause or resume all work, or only publishing.
 - {"action": "set_setting", "section": SECTION, "key": KEY, "value": V} — change ANY setting listed under "Settings" below (use the exact section and key, and a value of the listed type). Prefer this over change_default.
 - {"action": "read_settings", "section": SECTION} — when the setting you need is in a section that is not listed below: you will be asked again with that section listed. Use only this step in that case.
@@ -103,7 +113,9 @@ NAME is one of default_count, min_seconds, max_seconds, caption_style, remove_si
 
 Rules: only make changes the owner asked for (or that their goal clearly needs — say which and why in "reply"). For advice, look at the clip data: scores go from 0 to 1 and the lowest \
 ones are the clip's weak points (hook = first 3 seconds, completeness, emotion, clarity, novelty, ...). Good Shorts \
-are 20-45 seconds with a strong first line. Never mention clips that are not listed. If there is no project, help \
+are 20-45 seconds with a strong first line. Never mention clips that are not listed. \
+When the owner speaks about one clip that exists, use clip_look, edit_clip or set_title for it, not a setting; trim only when they ask for another length. \
+Example: "clip 2 is too noisy" → {"action": "clip_look", "clip": 2, "look": {"sound_effects": "off", "memes": "off"}}: only the keys the wish is about, nothing else changes. If there is no project, help \
 the owner start one (paste a YouTube or Instagram link, or attach a video). """ + GUARD_INSTRUCTION
 
 
@@ -284,7 +296,9 @@ def settings_context(text: str, *, extra: list[str] | None = None) -> str:
     the rest, for the model."""
     from ..services import settings_catalog
 
-    sections = list(dict.fromkeys([*(extra or []), *settings_catalog.relevant_sections(text)]))[:4]
+    # An order about one clip needs no list of settings: on a PC without a graphics card reading it takes a minute.
+    about_a_clip = bool(clip_refs(text)) and not extra
+    sections = [] if about_a_clip else list(dict.fromkeys([*(extra or []), *settings_catalog.relevant_sections(text)]))[:4]
     with session_scope() as db:
         listed = settings_catalog.describe(db, sections) if sections else ""
     return ("Settings (section.key = current value (type) — what it does):\n" + (listed or "(none matched)")
@@ -301,7 +315,8 @@ def model_plan(text: str, facts: dict, *, memories: list[dict], turns: list[dict
             + f"Owner's request: {text}")
     house_rules = _skills_prompt(text)
     plan, result = hub.complete_json(
-        TaskSpec("assistant", quality=1, temperature=0.2, max_tokens=1200, timeout_s=180,
+        TaskSpec("assistant", quality=1, temperature=0.2, max_tokens=700, timeout_s=120, max_providers=1, waiting=True, repair_json=False,
+                 prefer_models=("qwen3.5:9b", "qwen2.5:7b", "gemma3:4b"),  # the 3B models describe the change instead of making it
                  project_id=uuid.UUID(project_id) if project_id else None),
         [ChatMessage("system", SYSTEM + "".join(house_rules)), ChatMessage("user", user)], Plan)
     from .. import skills
@@ -331,17 +346,45 @@ def _skills_prompt(text: str) -> list:
     return blocks
 
 
+#: what must be in the order before a small model may change these: they alter the whole look of a clip
+_ASKED = {
+    "color_look": re.compile(r"colou?r|rang|bright|dark|dull|warm|cool|cold|cinematic|vintage|moody|vivid|black and white|film|look|style|mood|रंग|رنگ", re.IGNORECASE),
+    "template": re.compile(r"template|look|style|format|design|टेम्पलेट|ٹیمپلیٹ", re.IGNORECASE),
+    "edit_style": re.compile(r"style|look|design|स्टाइल|اسٹائل", re.IGNORECASE),
+    "caption_style": re.compile(r"caption|subtitle|text|font|words|style|कैप्शन|کیپشن", re.IGNORECASE),
+}
+
+
+def _only_asked(plan: Plan, text: str) -> Plan:
+    """A model asked to calm the sound also recoloured the clip (tried with a 4B one): such extras are left out."""
+    kept = []
+    for step in plan.steps:
+        if step.action == "clip_look" and step.look:
+            step.look = {k: v for k, v in step.look.items() if k not in _ASKED or _ASKED[k].search(text)}
+            if not step.look:
+                continue
+        if step.action == "edit_clip" and step.caption_style and not _ASKED["caption_style"].search(text):
+            step.caption_style = None
+            step.burn_captions = None
+            if not (step.trim_start_s or step.trim_end_s):
+                continue
+        kept.append(step)
+    plan.steps = kept
+    return plan
+
+
 def make_plan(text: str, *, conversation_id: str | None, memories: list[dict], turns: list[dict]) -> dict:
     """The plan for one request: from the model when one is available, else from the local parser."""
     from ..providers import local_ai
+    from . import orders
 
     with session_scope() as db:
-        project = focus_project(db, conversation_id)
+        project = orders._which_video(db, orders.Order("edit", heard=orders._tokens(text)), conversation_id)  # a video may be named in it
         facts = project_facts(db, project)
         local_ai.auto_connect(db)  # a running Ollama is connected by itself the first time
     try:
         plan, via = model_plan(text, facts, memories=memories, turns=turns, project_id=(facts["project"] or {}).get("id"))
-        return {"plan": plan, "facts": facts, "via": via}
+        return {"plan": _only_asked(plan, text), "facts": facts, "via": via}
     except NoProviderAvailable as exc:
         log.info("Assistant without a model: %s", exc)
     plan = local_plan(text, facts)
@@ -427,6 +470,9 @@ def execute(plan: Plan, facts: dict, *, user_id: str, role: str, from_model: boo
                 cards.append({"type": "settings_suggestion", "section": "clips", "patch": {step.setting: value}})
                 done.append({"step": "Suggested a default", "detail": f"{step.setting.replace('_', ' ')} → {value}"})
                 continue
+            if step.action in ("clip_look", "another_look", "undo_clip", "more_clips", "open_page"):
+                _order_step(step, facts, user, role, done, problems, cards)
+                continue
             if not auth.role_at_least(role, "editor"):
                 raise PermissionError("Only an editor can change clips.")
             if not project_id:
@@ -452,6 +498,40 @@ def execute(plan: Plan, facts: dict, *, user_id: str, role: str, from_model: boo
     if any("re-render" in d["detail"] for d in done) and project_id:
         cards.append({"type": "link", "href": f"/videos/{project_id}", "label": "Open the project"})
     return {"done": done, "problems": problems, "cards": cards}
+
+
+def _order_step(step: Step, facts: dict, user: uuid.UUID, role: str, done: list, problems: list, cards: list) -> None:
+    """0.8.5: the steps that orders.py carries out, asked for by a model: checked against what a clip can have."""
+    from ..services import settings_catalog
+    from . import orders
+
+    kind = {"clip_look": "look", "another_look": "another_look", "undo_clip": "undo", "more_clips": "more_clips", "open_page": "open"}[step.action]
+    refs = [step.clip] if step.clip is not None else [] if kind in ("more_clips", "open") or len(facts.get("clips") or []) == 1 else [0]
+    values: dict[str, Any] = {}
+    if kind == "look":
+        for key, value in (step.look or {}).items():
+            if key not in orders._CLIP_OWN:
+                problems.append(f"There is no “{key}” for one clip.")
+                continue
+            values[key] = settings_catalog.coerce("clips", key, value) if key not in ("template", "edit_style") else str(value).lower().replace(" ", "_")
+        if not values:
+            return
+        refs = refs or [1]
+    where = ("", "", "")
+    if kind == "open":
+        found = next(((en, hi, href) for word, href, en, hi in orders._PAGES if (step.page or "").lower().rstrip("s") in (word.rstrip("s"), en.lower().rstrip("s"))), None)
+        if not found:
+            return
+        where = found
+    says = where[:2] if kind == "open" else (", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in values.items()),) * 2
+    with session_scope() as db:
+        out = orders.carry_out(db, orders.Order(kind, refs, values, says, step.count or 1, where[2]), user_id=user, role=role,
+                               conversation_id=None, hindi=False, project_id=(facts.get("project") or {}).get("id"))
+    if out["actions"]:
+        done += out["actions"]
+    elif kind != "open":
+        problems.append(out["text"])
+    cards += out["cards"]
 
 
 def _setting_value(setting: str, value):

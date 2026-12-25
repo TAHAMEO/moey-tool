@@ -1,7 +1,7 @@
 """Local AI on this PC: find a model server, connect it, download models.
 
 CLIPFORGE talks to a model server running on the same computer — Ollama (recommended; free, for
-Windows, macOS and Linux), LM Studio, Jan or a llama.cpp server — through the AI Connections it
+Windows, macOS and Linux), LM Studio, Jan or a llama.cpp server — through the Connections it
 already has, so the Brain can chat, improve clips and control CLIPFORGE with no API key, no cost
 and nothing leaving the PC.
 
@@ -46,6 +46,8 @@ RECOMMENDED: tuple[dict[str, Any], ...] = (
              "free memory (a PC with 16 GB); slower without a graphics card."},
     {"name": "qwen2.5:7b", "label": "Qwen 2.5 7B", "download_gb": 4.7, "memory_gb": 8, "role": "editor_fallback",
      "note": "Good editing decisions with less memory (about 8 GB free)."},
+    {"name": "gemma3:4b", "label": "Gemma 3 4B", "download_gb": 3.3, "memory_gb": 6, "role": "chat",
+     "note": "For talking with the assistant in Hindi, Urdu or Hinglish: the small models below make up words there."},
     {"name": "qwen2.5:3b", "label": "Qwen 2.5 3B", "download_gb": 1.9, "memory_gb": 4, "role": "chat",
      "note": "Quick on most PCs and good at following instructions; weaker editorial judgement."},
     {"name": "llama3.2:3b", "label": "Llama 3.2 3B", "download_gb": 2.0, "memory_gb": 4, "role": "chat",
@@ -215,6 +217,13 @@ def chat_model_ready(db: Session) -> bool:
     return False
 
 
+def has_other_model(db: Session, names: frozenset[str]) -> bool:
+    """Is a chat model connected that is not one of ``names``?"""
+    return any(m.enabled and m.capabilities.get("chat", True) and m.model_id not in names
+               for conn in db.execute(select(ProviderConnection).where(ProviderConnection.enabled.is_(True))).scalars()
+               if conn.status not in ("error", "invalid_credentials") for m in conn.models)
+
+
 _last_auto = [0.0]
 _auto_lock = threading.Lock()
 
@@ -237,6 +246,27 @@ def auto_connect(db: Session, *, every_s: float = 60.0) -> bool:
     log.info("Connected the local Ollama server (%d model(s)): %s", len(found["models"]),
              (report or {}).get("error") or "ok")
     return bool(report and report.get("ok"))
+
+
+def wake(db: Session) -> bool:
+    """A call begins: have the connected Ollama load its model now, in the background, so that the first answer does not wait for it."""
+    auto_connect(db)
+    for conn in db.execute(select(ProviderConnection).where(ProviderConnection.enabled.is_(True), ProviderConnection.provider_type == "ollama")).scalars():
+        model = next((m.model_id for m in conn.models if m.enabled and m.capabilities.get("chat", True)), None)
+        if not model or conn.status in ("error", "invalid_credentials"):
+            continue
+        url = (conn.base_url or "").rstrip("/").removesuffix("/v1") + "/api/chat"
+
+        def load(url: str = url, model: str = model) -> None:
+            try:
+                with _client(httpx.Timeout(120.0, connect=2.0)) as client:
+                    client.post(url, json={"model": model, "messages": [], "keep_alive": get_settings().ollama_keep_alive or "10m"})
+            except httpx.HTTPError:
+                log.debug("The local model could not be loaded ahead", exc_info=True)
+
+        threading.Thread(target=load, name="wake-local-model", daemon=True).start()
+        return True
+    return False
 
 
 def pull(name: str, *, on_progress: Callable[[int, int, str], None] | None = None,

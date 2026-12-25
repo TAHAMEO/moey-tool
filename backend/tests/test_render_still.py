@@ -100,7 +100,9 @@ def test_the_still_does_not_make_ffmpeg_hold_the_whole_short(tmp_path):
     src = tmp_path / "src.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=24",
                     "-c:v", "libx264", "-preset", "ultrafast", str(src)], check=True, timeout=120)
-    plan = render.plan_edits(0.0, 24.0, [(5.0, 6.0), (10.0, 11.0), (15.0, 16.0)], [], remove_silences=True, aspect="9:16",
+    # somebody talks (0.8.3: a clip where nobody does keeps its quiet parts)
+    words = [{"text": f"word{n}", "start": t, "end": t + 0.4} for n, t in enumerate(x / 2 for x in range(48)) if not any(a <= t < b for a, b in ((5, 6), (10, 11), (15, 16)))]
+    plan = render.plan_edits(0.0, 24.0, [(5.0, 6.0), (10.0, 11.0), (15.0, 16.0)], words, remove_silences=True, aspect="9:16",
                              burn_captions=False, punch_in=False)
     assert len(plan.keep) > 2  # cuts, and
     plan.progress_bar = True  # a second picture laid over the video: there the frames piled up

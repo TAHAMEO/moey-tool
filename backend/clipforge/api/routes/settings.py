@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import shutil
 from datetime import UTC, datetime
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -51,6 +53,13 @@ def editing_styles(db: Session = Depends(get_db, scope="function"), _: Principal
     }
 
 
+@router.get("/settings/auto")
+def what_auto_means(_: Principal = Depends(viewer)) -> dict:
+    """0.8.5: for each section of Video editing, the settings that Auto takes over, with the value that means Auto."""
+    auto = app_settings.auto_values()
+    return {name: {k: auto[k] for k in names} for name, names in app_settings.AUTO_FIELDS.items()}
+
+
 @router.get("/settings/templates")
 def ready_templates(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     """0.8.0: the ready-made templates (built-in and the owner's) and which one new clips use."""
@@ -58,8 +67,59 @@ def ready_templates(db: Session = Depends(get_db, scope="function"), _: Principa
 
     clips = app_settings.get_section(db, "clips")
     return {"current": clips.template,
-            "templates": [{"key": key, "builtin": not key.startswith("custom:"), **t.model_dump(exclude_none=True)}
+            "templates": [{"key": key, "builtin": not key.startswith("custom:"), "parts": templates.parts(t), **t.model_dump(exclude_none=True)}
                           for key, t in templates.all_templates(clips.custom_templates).items()]}
+
+
+class Describe(BaseModel):
+    text: str = Field(..., min_length=3, max_length=600)
+    name: str = Field("", max_length=60)
+    #: "template" (the whole edit) or "style" (captions and movement)
+    make: Literal["template", "style"] = "template"
+
+
+@router.post("/settings/templates/describe")
+def template_from_words(body: Describe, _: Principal = Depends(admin)) -> dict:
+    """0.8.5: a draft from a description ("big yellow words, comic font, fast"), for the owner to look at. Nothing is saved."""
+    from ... import look_maker
+
+    draft, found = look_maker.from_words(body.text, template=body.make == "template", name=body.name)
+    if not found:
+        raise HTTPException(422, {"code": "not_understood", "message": "I couldn't find a look in that. Name colours, a font (comic, handwriting, serif), "
+                                                                       "how the words move, or the pace: “big yellow words, comic font, fast”."})
+    return {"draft": draft, "found": found}
+
+
+class FromUpload(BaseModel):
+    upload_id: str = Field(..., max_length=80)
+    name: str = Field("", max_length=60)
+
+
+@router.post("/settings/templates/from-upload")
+def template_from_file(body: FromUpload, principal: Principal = Depends(admin)) -> dict:
+    """0.8.5: a draft from a template file, a style file or a finished Short (measured, then thrown away). Nothing is saved."""
+    from ... import look_maker
+    from ...services import chunked_uploads as cu
+    from .uploads import http_error
+
+    try:
+        session, data = cu.take(body.upload_id, str(principal.id))
+    except cu.UploadError as exc:
+        raise http_error(exc) from exc
+    try:
+        if Path(session.filename).suffix.lower() in (".mp4", ".mov", ".webm", ".mkv", ".m4v"):
+            draft, found = look_maker.from_video(data, name=body.name)
+        elif Path(session.filename).suffix.lower() in (".wav", ".mp3", ".m4a", ".jpg", ".jpeg", ".png", ".gif", ".zip", ".mogrt", ".aep"):
+            raise ValueError("A template comes from a finished Short (MP4, MOV, WebM) or a CLIPFORGE template file. This is another kind of file.")
+        elif data.stat().st_size > 400_000:
+            raise ValueError("That file is too large for a template. Choose a template file, or a finished Short as MP4.")
+        else:
+            draft, found = look_maker.from_file(data.read_bytes().decode("utf-8", "replace"), filename=session.filename)
+    except ValueError as exc:
+        raise HTTPException(422, {"code": "not_a_template", "message": str(exc)}) from exc
+    finally:
+        shutil.rmtree(data.parent, ignore_errors=True)
+    return {"draft": draft, "found": found}
 
 
 @router.get("/settings/styles/fonts/{file}")

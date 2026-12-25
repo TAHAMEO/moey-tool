@@ -202,6 +202,10 @@ class Worker:
             self._when_database_answers(seed_schedules)
         beat = threading.Thread(target=self._heartbeat_loop, name="heartbeat", daemon=True)
         beat.start()
+        if "default" in self.queues and idle_exit_s is None and max_jobs is None:  # 0.8.4: WhatsApp and Telegram
+            from ..messenger import service as messenger
+
+            threading.Thread(target=messenger.run, args=(self._stop,), name="messenger", daemon=True).start()
         parallel = self.parallel_types()
         slots = get_settings().worker_parallel_jobs if parallel else 0
         # 0.7.60: on a strong PC several Shorts render at once (each FFmpeg filter graph runs largely

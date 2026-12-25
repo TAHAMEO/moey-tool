@@ -19,6 +19,7 @@ Pipeline for one clip and aspect ratio:
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import logging
 import math
 import re
@@ -107,6 +108,8 @@ class EditPlan:
     sfx_level: str = "none"
     sfx_db: float = -16.0
     sfx_library: dict = field(default_factory=dict)
+    #: 0.8.5: every own sound (path, title, tags): the ones whose tags are said play there
+    sfx_said: list = field(default_factory=list)
     #: The effects the render placed (filled by build_filtergraph), for the clip's details.
     sfx_used: list = field(default_factory=list)
     #: 0.7.20: big key words behind the speaker (media/behind_text.py), and a soft blur that rises
@@ -208,7 +211,20 @@ class EditPlan:
     #: 0.8.2 animated scenes (media/scenes.py): "off", "mix" (between the speaker) or "full" (all animation).
     scenes: str = "off"
     scene_palette: str = "auto"
+    #: 0.8.3: "full", "share" (above the speaker) or "auto" (both in turn)
+    scene_layout: str = "auto"
+    scenes_calm: bool = False
+    #: 0.8.3 colour per shot (media/grading.py Shot list, clip time): one grade does not fit a cut to another camera.
+    grade_shots: list = field(default_factory=list)
+    #: 0.8.3 the sound of the next moment starts a little before its picture (see sound_leads)
+    sound_leads: bool = False
+    leads_used: int = 0
+    screen_focus: bool = False  # follow what changes on a screen recording (media/screen_focus.py)
+    scenes_auto: bool = False  # the edit plan asked for the scenes, not the owner
+    picture: dict = field(default_factory=dict)
     scenes_used: list = field(default_factory=list)
+    #: 0.8.5: the "title" layout's headline over the full-screen picture (title_for)
+    top_title: dict | None = None
     #: 0.8.2 decoration (media/decoration.py) and a new background (media/background.py; "custom:<id>"
     #: uses background_path).
     decoration: str = "off"
@@ -216,6 +232,11 @@ class EditPlan:
     background_swap: str = "off"
     background_path: str | None = None
     background_used: dict = field(default_factory=dict)
+    #: 0.8.4 another voice (speech/narration.py): its sound as long as the edit, what happens to the clip's own
+    #: sound ("mute", "under" or "duck": down only while the voice speaks), and its words on the edit's time.
+    voice_track: str | None = None
+    voice_original: str = "under"
+    spoken_words: list = field(default_factory=list)
     removed_silence_s: float = 0.0
     notes: list[str] = field(default_factory=list)
 
@@ -288,6 +309,10 @@ def _hesitation_cuts(words: list[dict], clip_start: float, clip_end: float, *, m
     return cuts
 
 
+#: Under this share of speech a clip is about its picture, and its quiet parts are not "pauses" (0.8.3).
+QUIET_SHARE = 0.25
+
+
 def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, float]], words: list[dict], *,
                remove_silences: bool = True, min_silence_s: float = 0.7, keep_pad_s: float = 0.15,
                remove_fillers: bool = True, remove_hesitations: bool = False, wav: Path | None = None,
@@ -308,6 +333,14 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
         cuts: list[tuple[float, float, str]] = []
+        if remove_silences and clip_end - clip_start >= 8:
+            # 0.8.3: a clip where hardly anybody speaks (a game, a walk, a craft) is about its picture: cutting its
+            # "pauses" left 5 seconds of 70
+            heard = sum(max(0.0, min(b, clip_end) - max(a, clip_start)) for a, b in speech)
+            if heard < QUIET_SHARE * (clip_end - clip_start):
+                remove_silences = False
+                notes.append(f"speech in only {heard / (clip_end - clip_start):.0%} of the clip: it is about the picture, so its "
+                             "quiet parts stay")
         pauses = list(silences) if remove_silences else []
         if remove_silences and wav is not None:  # 0.7.15: also the pauses the 0.5 s grid misses
             pauses += cutpoints.fine_pauses(wav, clip_start, clip_end, min_s=min_silence_s)
@@ -478,6 +511,8 @@ def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word
 
 #: Captions keep clear of this much of the bottom (the platforms' name, caption and buttons) …
 CAPTION_SAFE_BOTTOM = 0.20
+#: (0.8.3: down to here when the face leaves no other place)
+CAPTION_LOWEST = 0.18
 #: … and of the top (the platforms' search and camera icons).
 CAPTION_SAFE_TOP = 0.12
 
@@ -510,6 +545,12 @@ def caption_placement(plan: EditPlan, path: CropPath, default_margin: float,
         candidates = [b + 0.005 + block for _, b in obstacles] + [t - 0.005 for t, _ in obstacles]
         options = sorted((abs(c - default_bottom), c) for c in candidates if free(c))
         if not options:
+            # 0.8.3: a face that fills the picture leaves no free place: the lowest one covers the chin or the
+            # collar, where the usual one was on the lips
+            lowest = 1 - CAPTION_LOWEST
+            if lowest - block > default_bottom - block + 0.01 and any(t < default_bottom - block * 0.5 < b for t, b in obstacles):
+                place.moved += 1
+                return round(1 - lowest, 4)
             return None
         place.moved += 1
         return round(1 - options[0][1], 4)
@@ -561,9 +602,14 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
                         segments=[CropSegment(0.0, duration, out_w, out_h, fit=False)])
     src_ratio = (info.width or 1) / (info.height or 1)
     if split_layout(plan) is not None:
-        # Split-screen crops each person itself; one plain segment only splits the pieces.
+        # Split-screen crops each person itself; the plain segments only split the pieces (0.8.4: one for
+        # each view, so the picture can go to the person who talks).
+        fps = info.fps or plan.fps
+        cuts = sorted({min(duration, max(0.0, round((v["start"] - plan.clip_start) * fps) / fps))
+                       for v in split_layout(plan).get("views") or []} | {0.0, duration})
+        cuts = [c for i, c in enumerate(cuts) if i in (0, len(cuts) - 1) or c - cuts[i - 1] > 0.2]
         return CropPath(source_width=info.width, source_height=info.height,
-                        segments=[CropSegment(0.0, duration, info.width, info.height)])
+                        segments=[CropSegment(a, b, info.width, info.height) for a, b in itertools.pairwise(cuts)])
     aw, ah = (9, 16) if plan.aspect == "9:16" else (1, 1) if plan.aspect == "1:1" else (16, 9)
     if abs(src_ratio - out_w / out_h) < 0.02:
         # Already the right shape (a phone video for a Short). 0.7.15: the source's own subtitles
@@ -604,6 +650,15 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
             plan.picture_in_picture = True
             plan.notes.append("reaction layout (a facecam over a video): the frame is kept whole as one picture")
     _protect_offscreen_content(mezzanine, path, plan)
+    if plan.screen_focus and plan.aspect in ("9:16", "1:1") and not plan.panel:
+        from . import screen_focus
+
+        try:
+            close = screen_focus.apply(mezzanine, path, plan)
+            if close:
+                plan.notes.append(f"screen: the camera goes to where things happen ({close} close view(s))")
+        except Exception as exc:  # noqa: BLE001 - the whole screen is shown instead
+            log.warning("Following the screen failed: %s", exc)
     if plan.close_framing and plan.aspect == "9:16":
         frame_closer(path, plan)
     if plan.hide_source_subtitles and plan.burn_captions:
@@ -690,6 +745,19 @@ def _hide_source_subtitles(mezzanine: Path, path: CropPath, plan: EditPlan) -> N
                           f"{changed} shot(s) framed above them so only CLIPFORGE's captions show")
 
 
+def _people_on_screen(mezzanine: Path, plan: EditPlan) -> bool:
+    """0.8.5: somebody is seen in most of the clip. Two people sitting still before a plain wall, with moving mouths and
+    hands, looked like changing words on a card, and their picture was replaced by a waveform."""
+    from ..visual import split
+
+    try:
+        looks = split.sample_faces(mezzanine, [(plan.clip_start, plan.clip_end)], fps=0.5, max_samples=8)
+    except Exception as exc:  # noqa: BLE001 - without the check it stays what the card check said
+        log.warning("Looking for people failed (%s)", exc)
+        return False
+    return bool(looks) and sum(any(f["area"] > 0.008 for f in s["faces"]) for s in looks) >= 0.6 * len(looks)
+
+
 def _skip_captions_on_text_card(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
     """0.7.15: a video whose picture is the spoken words (an audio interview published as a text
     card, no person in it) already shows every word; CLIPFORGE's captions only repeated it."""
@@ -702,6 +770,8 @@ def _skip_captions_on_text_card(mezzanine: Path, path: CropPath, plan: EditPlan)
         card = source_subtitles.detect_text_card(mezzanine, plan.clip_start, plan.clip_end)
     except Exception as exc:  # noqa: BLE001 - a detection problem must never block a render
         log.warning("Text card detection failed (%s)", exc)
+        return
+    if card and _people_on_screen(mezzanine, plan):
         return
     if card and plan.text_card_audiogram and plan.aspect == "9:16":
         # 0.7.60: the cards shrunk into a Short were small grey words on black. The sound is the content:
@@ -779,7 +849,7 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
         if seg.fit or seg.strategy != Strategy.GENERAL or seg.duration_s < 0.5:
             continue
         times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.25, 0.5, 0.75)]
-        outside_share = []
+        outside_share, columns, lit, grays = [], [], [], []
         for t in times:
             frames = list(ffmpeg_tools.sample_frames(mezzanine, fps=1, width=640, start_s=t, end_s=t + 0.9))
             if not frames:
@@ -792,12 +862,58 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
             total = edges.sum()
             if total < 500:  # flat frame: nothing to protect
                 continue
+            grays.append(gray)
+            lit.append(np.percentile(gray, 98, axis=1))
+            columns.append(edges.sum(axis=0) / total)
             inside = edges[:, max(0, x0):min(edges.shape[1], x1)].sum()
             outside_share.append(1 - inside / total)
         if outside_share and float(np.median(outside_share)) >= threshold:
             seg.fit, seg.width, seg.height = True, path.source_width, path.source_height
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
+            # scenery (a game, a walk): the part where nearly everything is, a little of the edge may go
+            loose = (plan.picture or {}).get("kind") == "scenery"
+            if loose and len(grays) > 1:  # where things move, not where the most lines are (a timer beside a game)
+                moved = [np.abs(a.astype(np.int16) - b).mean(axis=0) for a, b in itertools.pairwise(grays)]
+                columns = moved if max(m.max() for m in moved) > 6 else columns
+            x, seg.width = _tight_window(columns, path, edge=0.10 if loose else 0.012) or (0, path.source_width)
+            top, seg.height = _without_bars(lit, path.source_height)
+            seg.keyframes = [CropKeyframe(t=seg.start_s, x=float(x), y=float(top))]
             plan.notes.append(f"kept full frame for a {seg.duration_s:.1f}s shot with text/graphics outside the crop")
+
+
+def _without_bars(lit: list, height: int) -> tuple[int, int]:
+    """0.8.3: (top, height) of the picture without the black bars the video itself has above and below."""
+    import numpy as np
+
+    rows = np.flatnonzero(np.max(lit, axis=0) > 24) if lit else []
+    if len(rows) < 2:
+        return 0, height
+    n = len(lit[0])
+    top, bottom = rows[0] / n, (rows[-1] + 1) / n
+    if top + 1 - bottom < 0.04 or bottom - top < 0.4:
+        return 0, height
+    first = round(top * height / 2) * 2
+    return first, min(height - first, round((bottom - top) * height / 2) * 2)
+
+
+def _tight_window(columns: list, path: CropPath, edge: float = 0.012) -> tuple[int, int] | None:
+    """0.8.3: (x, width) of the narrowest window that holds nearly all the detail of a shot that is kept whole,
+    or None when that is (almost) the whole picture. A screen in a dark hall was a third of the frame between
+    two blurred bars; without the empty walls beside it, it is shown a good deal larger. Never narrower than 4:5."""
+    import numpy as np
+
+    if not columns:
+        return None
+    detail = np.max(columns, axis=0)
+    share = np.cumsum(detail) / detail.sum()
+    n = len(detail)
+    x0, x1 = int(np.searchsorted(share, edge)) / n, (int(np.searchsorted(share, 1 - edge)) + 1) / n
+    x0, x1 = max(0.0, x0 - 0.02), min(1.0, x1 + 0.02)
+    width = max((x1 - x0) * path.source_width, path.source_height * 0.8)
+    if width > 0.88 * path.source_width:
+        return None
+    x = min(max(0.0, (x0 + x1) / 2 * path.source_width - width / 2), path.source_width - width)
+    return round(x), round(width / 2) * 2
 
 
 def _pieces(plan: EditPlan, path: CropPath) -> list[tuple[float, float, CropSegment]]:
@@ -852,6 +968,46 @@ def output_length(plan: EditPlan, path: CropPath) -> float:
     return sum(piece_frames(_pieces(plan, path), plan.fps)) / plan.fps
 
 
+LEAD_S = 0.16
+
+
+def sound_leads(plan: EditPlan, pieces: list, frames: list[int], words: list[dict]) -> dict[int, int]:
+    """0.8.3: {piece: frames} that start on the picture of the piece before (a J-cut), so a jump to another
+    moment is heard an instant before it is seen and feels like one thought. Only where the clip jumps over
+    content, nothing is said in the source right after the cut (no lips without a voice), and there is no
+    transition effect on it."""
+    out: dict[int, int] = {}
+    count = round(LEAD_S * plan.fps)
+    if not plan.sound_leads or plan.transition in TRANSITIONS or split_layout(plan) is not None or plan.grade_lut:
+        return out
+    for n in range(1, len(pieces)):
+        end, start = pieces[n - 1][1], pieces[n][0]
+        if not (start - end >= TRANSITION_MIN_SKIP_S or start < end - 0.05) or frames[n] < 6 * count or frames[n - 1] < 3 * count:
+            continue
+        a = plan.clip_start + end
+        if any(w["start"] < a + LEAD_S + 0.05 and w["end"] > a + 0.03 for w in words):
+            continue
+        out[n] = count
+    return out
+
+
+def piece_grade(plan: EditPlan, pa: float, pb: float, fps: float) -> str | None:
+    """0.8.3: the colour filters of one piece: the correction of the shot it is from (or of each shot in it, for
+    just as long as that shot is on screen), then the look they all share."""
+    from . import grading
+
+    here = [s for s in plan.grade_shots if s["filters"] and min(pb, s["end"]) - max(pa, s["start"]) > 0.02]
+    inside = [s for s in plan.grade_shots if min(pb, s["end"]) - max(pa, s["start"]) > 0.02]
+    chains = []
+    if here and len({tuple(s["filters"]) for s in inside}) == 1:
+        chains = [",".join(here[0]["filters"])]
+    else:
+        half = 0.5 / max(1.0, fps)  # a cut lies between two pictures
+        chains = [grading.windowed(s["filters"], (s["start"] - pa - half) if s["start"] > pa else -1.0,
+                                   (s["end"] - pa - half - 1e-4) if s["end"] < pb else 1e5) for s in here]
+    return ",".join([*chains, *([plan.grade_chain] if plan.grade_chain else [])]) or None
+
+
 def punch_flags(plan: EditPlan, pieces: list[tuple[float, float, CropSegment]]) -> list[bool]:
     """Which pieces get the jump-cut punch-in (``JUMP_PUNCH_IN``).
 
@@ -887,13 +1043,21 @@ def split_layout(plan: EditPlan) -> dict | None:
 #: and the captions the one below, both inside the platforms' safe zone.
 HEADLINE_PANEL = {"y": 0.235, "h": 0.49}
 STACK_PANEL = {"y": 0.0, "h": 0.5}
+#: 0.8.5 "explain": pictures that explain above, the speaker underneath for the whole clip
+EXPLAIN_PANEL = {"y": 0.42, "h": 0.58, "explain": True, "background": "#000000"}
+#: 0.8.5 "card": the picture as a rounded card on a page, like a post with a video in it
+CARD_PANEL = {"y": 0.26, "h": 0.46, "inset": 0.045, "radius": 0.045}
+#: 0.8.5 "title": the whole screen, with the headline staying at the top
+TITLE_BAND = 0.25
 
 
 def panel_for(template, title: str | None, library: list) -> dict | None:
     """The panel of a template's layout, or None for full-screen layouts. "stack" needs a second video
-    from the media library (tag "gameplay", "satisfying", "background" or "loop"); without one the
-    clip gets the headline layout instead of an empty half."""
-    if template.layout not in ("headline", "stack"):
+    from the media library (tag "gameplay", "satisfying", "background" or "loop"); 0.8.5: without one,
+    the template's own loop (assets/loops), drawn for CLIPFORGE."""
+    if template.layout == "explain":
+        return dict(EXPLAIN_PANEL)
+    if template.layout not in ("headline", "stack", "card"):
         return None
     if template.layout == "stack":
         from ..templates import STACK_TAGS
@@ -901,10 +1065,22 @@ def panel_for(template, title: str | None, library: list) -> dict | None:
         second = next((c for c in library if {t.lower() for t in c.tags} & set(STACK_TAGS) and Path(c.path).exists()), None)
         if second is not None:
             return {**STACK_PANEL, "background": "blur", "second": second.path, "second_title": second.title}
-    note = ("no video tagged “gameplay” in the media library: the headline layout was used instead"
-            if template.layout == "stack" else "")
-    return {**HEADLINE_PANEL, "background": template.background, "title": (title or "").strip(), "title_style": template.title,
-            "title_color": template.title_color, "title_box": template.title_box, "note": note}
+        from ..templates import loop_file
+
+        own = loop_file(template.second)
+        return {**STACK_PANEL, "background": "blur", "second": str(own), "second_title": f"CLIPFORGE loop “{own.stem}”"}
+    return {**(CARD_PANEL if template.layout == "card" else HEADLINE_PANEL), "background": template.background, **title_of(template, title)}
+
+
+def title_of(template, title: str | None) -> dict:
+    return {"title": (title or "").strip(), "title_style": template.title, "title_color": template.title_color, "title_box": template.title_box}
+
+
+def title_for(template, title: str | None) -> dict | None:
+    """0.8.5: the headline that stays over a full-screen picture ("title" layout)."""
+    if template.layout != "title" or not (title or "").strip():
+        return None
+    return {"y": TITLE_BAND, "h": 1.0 - TITLE_BAND, **title_of(template, title)}
 
 
 def set_panel(plan: EditPlan, panel: dict) -> None:
@@ -914,6 +1090,11 @@ def set_panel(plan: EditPlan, panel: dict) -> None:
     plan.panel = panel
     if panel.get("title"):
         plan.hook_text = None  # the headline already says it
+
+
+def set_title(plan: EditPlan, title: dict) -> None:
+    """The headline over a full-screen picture; the opening words on the screen would say the same twice."""
+    plan.top_title, plan.hook_text = title, None
 
 
 def _fit_place(plan: EditPlan, width: int, height: int) -> tuple[float, float]:
@@ -950,6 +1131,29 @@ def apply_panel(path: CropPath, plan: EditPlan) -> None:
         seg.keyframes, seg.width, seg.height, seg.fit, seg.zoom = keys, width, height, True, 0.0
 
 
+def page_picture(panel: dict, width: int, height: int, path: Path) -> Path | None:
+    """0.8.5: the page around a panel, as a picture with a hole for the video: one colour or two that flow into
+    each other, and the hole's round corners. None when a plain page without round corners is enough."""
+    colours = str(panel.get("background") or "blur").split(",")
+    if colours == ["blur"] or len(colours) == 1 and not panel.get("radius"):
+        return None
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    a, b = (np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], float) for c in (colours[0], colours[-1]))
+    y, x = np.mgrid[0:height, 0:width] / np.array([height, width])[:, None, None]
+    k = np.clip(y * 0.8 + x * 0.2, 0, 1)[..., None]
+    noise = np.random.default_rng(1).normal(0, 0.8, (height, width, 1)) if len(colours) > 1 else 0  # no bands in the flow
+    page = Image.fromarray(np.clip(a * (1 - k) + b * k + noise, 0, 255).astype(np.uint8)).convert("RGBA")
+    s, side = 2, float(panel.get("inset") or 0.0) * width
+    hole = Image.new("L", (width * s, height * s), 255)
+    ImageDraw.Draw(hole).rounded_rectangle([side * s, panel["y"] * height * s, (width - side) * s - 1, (panel["y"] + panel["h"]) * height * s - 1],
+                                           radius=float(panel.get("radius") or 0.0) * width * s, fill=0)
+    page.putalpha(hole.resize((width, height), Image.LANCZOS))
+    page.save(path)
+    return path
+
+
 def second_video_chain(parts: list[str], current: str, plan: EditPlan, index: int, out_w: int, out_h: int, total: float,
                        fps: str) -> str:
     """The looping second video under the panel."""
@@ -960,12 +1164,40 @@ def second_video_chain(parts: list[str], current: str, plan: EditPlan, index: in
     return "[stacked]"
 
 
-def add_headline(ass_path: Path, panel: dict, seconds: float, *, width: int, height: int, font: str = "") -> Path:
-    """The template's headline: up to three lines in the band above the picture, for the whole clip."""
+def dark_on_light(words: str, page: str | None) -> bool:
+    def light(c: str) -> float:
+        return sum(int(c[i:i + 2], 16) * k for i, k in ((1, 0.3), (3, 0.59), (5, 0.11)))
+
+    return bool(page and page.startswith("#") and light(page.split(",")[-1]) > 170 and light(words) < 110)
+
+
+def mark_place(near: list, a: float, b: float, bottom: float, tall: float, *, title: bool) -> tuple[float, float] | None:
+    """0.8.5: where an icon or a mark goes when the face is right above the captions, so that it never lands on the
+    chin: beside the forehead, at the left edge (shares of the picture). None: above the captions, as usual.
+    ``near``: :func:`obstacle_spans`; ``bottom``: where it would end; ``tall``: its height."""
+    hit = [f for f in near if f[0] < b and f[1] > a and f[3] > bottom - tall + 0.012 and f[2] < bottom]
+    return (0.13, 0.33 if title else 0.2) if hit else None
+
+
+def _round_box(x0: float, y0: float, x1: float, y1: float, r: float, upper: bool = True, lower: bool = True) -> str:
+    """A rounded rectangle as an ASS drawing."""
+    k, a, b = 0.45 * r, r if upper else 0, r if lower else 0
+    ka, kb = (k if upper else 0), (k if lower else 0)
+    p = [("m", x0 + a, y0), ("l", x1 - a, y0), ("b", x1 - ka, y0, x1, y0 + ka, x1, y0 + a), ("l", x1, y1 - b), ("b", x1, y1 - kb, x1 - kb, y1, x1 - b, y1),
+         ("l", x0 + b, y1), ("b", x0 + kb, y1, x0, y1 - kb, x0, y1 - b), ("l", x0, y0 + a), ("b", x0, y0 + ka, x0 + ka, y0, x0 + a, y0)]
+    return " ".join(" ".join([q[0], *(str(round(v)) for v in q[1:])]) for q in p)
+
+
+def add_headline(ass_path: Path, panel: dict, seconds: float, *, width: int, height: int, font: str = "",
+                 away: list[tuple[float, float]] | None = None) -> Path:
+    """The template's headline: up to three lines in the band above the picture, for the whole clip.
+    "box" words in a box, "plain" words, 0.8.5 "question" a card with a coloured top like a question to the viewer,
+    "post" like the words of a post: to the left, not in capitals. ``away``: when something else fills the whole screen."""
     import pysubs2
 
     from .speech import font_for
 
+    look = panel.get("title_style")
     text = " ".join(str(panel["title"]).split())
     subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path.exists() else pysubs2.SSAFile()
     subs.info["PlayResX"], subs.info["PlayResY"] = str(width), str(height)
@@ -983,33 +1215,133 @@ def add_headline(ass_path: Path, panel: dict, seconds: float, *, width: int, hei
     if len(lines) > 3:
         lines = [*lines[:2], " ".join(lines[2:])]
         lines[2] = lines[2] if len(lines[2]) <= limit + 4 else lines[2][:limit].rsplit(" ", 1)[0] + "…"
-    per_char = (vcaptions.char_width(file, False) or 0.58) / vcaptions.win_scale(file) * 1.06
+    widest = max(vcaptions.line_width(line, file) for line in lines) * 1.03  # of the font size
     band_top, band_bottom = 0.095 * height, panel["y"] * height - 0.012 * height
-    size = min(height * 0.05, width * 0.84 / (max(len(line) for line in lines) * per_char),
-               (band_bottom - band_top) / (len(lines) * 1.08 + 0.3))
+    bar = 0.026 * height if look == "question" else 0.0  # the card's coloured top
+    size = min(height * 0.05, width * (0.83 if look == "question" else 0.84) / widest,
+               (band_bottom - band_top - bar) / (len(lines) * 1.08 + (0.5 if look == "question" else 0.3)))
     style = pysubs2.SSAStyle()
     style.fontname, style.fontsize, style.bold = family, round(size), False
     style.primarycolor = vcaptions.hex_to_ass(panel["title_color"])
-    boxed = panel.get("title_style") == "box"
+    boxed = look == "box"
     style.borderstyle = 3 if boxed else 1
     style.outlinecolor = vcaptions.hex_to_ass(panel["title_box"])
     style.outline, style.shadow = (round(size * 0.24, 1) if boxed else 0), 0
-    style.alignment = pysubs2.Alignment.MIDDLE_CENTER
+    if look == "plain" and panel["h"] + panel["y"] >= 0.999:  # plain words over a picture need an edge of their own
+        style.outline, style.outlinecolor = round(size * 0.07, 1), pysubs2.Color(0, 0, 0, 40)
+    style.alignment = pysubs2.Alignment.MIDDLE_LEFT if look == "post" else pysubs2.Alignment.MIDDLE_CENTER
     if family == "Noto Naskh Arabic":
         style.encoding = -1
+        if look == "post":
+            style.alignment = pysubs2.Alignment.MIDDLE_RIGHT
     subs.styles["Headline"] = style
-    y = round((band_top + band_bottom) / 2)
-    subs.events.append(pysubs2.SSAEvent(start=0, end=pysubs2.make_time(s=seconds), style="Headline", layer=9,
-                                        text=f"{{\\pos({width // 2},{y})}}" + r"\N".join(lines)))
+    x, y = width // 2, round((band_top + band_bottom) / 2)
+    if look == "post":
+        x = round(width * (0.94 if family == "Noto Naskh Arabic" else 0.06))
+        y = round(band_bottom - len(lines) * size * 0.62)
+    before = len(subs.events)
+    end = pysubs2.make_time(s=seconds)
+    if look == "question":
+        tall = bar + (len(lines) * 1.08 + 0.5) * size
+        wide = min(width * 0.94, max(width * 0.56, widest * size + size * 1.3))
+        x0, x1, y0 = (width - wide) / 2, (width + wide) / 2, (band_top + band_bottom - tall) / 2
+        r = 0.028 * width
+        subs.styles["HeadlineCard"] = pysubs2.SSAStyle(fontname=family, fontsize=20, outline=0, shadow=0, alignment=pysubs2.Alignment.TOP_LEFT)
+
+        def colour(value: str) -> str:
+            c = vcaptions.hex_to_ass(value)
+            return f"\\1c&H{c.b:02X}{c.g:02X}{c.r:02X}&"
+
+        subs.events.append(pysubs2.SSAEvent(start=0, end=end, style="HeadlineCard", layer=7, text=f"{{\\pos(0,0){colour('#FFFFFF')}\\p1}}{_round_box(x0, y0, x1, y0 + tall, r)}"))
+        subs.events.append(pysubs2.SSAEvent(start=0, end=end, style="HeadlineCard", layer=8, text=f"{{\\pos(0,0){colour(panel['title_box'])}\\p1}}{_round_box(x0, y0, x1, y0 + bar, r, lower=False)}"))
+        for k in range(3):  # three dots, as on a window
+            cx, cy, d = x0 + r * (1.1 + k * 0.95), y0 + bar / 2, 0.009 * width
+            subs.events.append(pysubs2.SSAEvent(start=0, end=end, style="HeadlineCard", layer=9, text=f"{{\\pos(0,0)\\1a&H50&{colour('#FFFFFF')}\\p1}}{_round_box(cx - d, cy - d, cx + d, cy + d, d)}"))
+        y = round(y0 + bar + (tall - bar) / 2)
+    subs.events.append(pysubs2.SSAEvent(start=0, end=end, style="Headline", layer=9,
+                                        text=f"{{\\pos({x},{y})}}" + r"\N".join(lines)))
+    if away:
+        shown, at = [], 0.0
+        for a, b in sorted(away):
+            if a - at > 0.4:
+                shown.append((at, a))
+            at = max(at, b)
+        if seconds - at > 0.4:
+            shown.append((at, seconds))
+        parts, subs.events[before:] = subs.events[before:], []
+        for a, b in shown:
+            for e in parts:
+                copy = e.copy()
+                copy.start, copy.end = pysubs2.make_time(s=a), pysubs2.make_time(s=b)
+                subs.events.append(copy)
     subs.save(str(ass_path), encoding="utf-8")
     return ass_path
 
 
-def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int, fps: str | float = FPS) -> list[str]:
+#: 0.8.4: the upper person's share of the height when they are the larger one.
+LEAD_SHARE = 0.62
+
+
+def split_view(plan: EditPlan, start_s: float, end_s: float) -> dict:
+    """What a two-person clip shows during these seconds of the edit window."""
+    middle = plan.clip_start + (start_s + end_s) / 2
+    views = (split_layout(plan) or {}).get("views") or []
+    return next((v for v in views if v["start"] <= middle < v["end"]), {"kind": "half", "person": None})
+
+
+def view_spans(plan: EditPlan, path: CropPath) -> list[tuple[float, float, float, float]]:
+    """Like :func:`obstacle_spans` while the picture follows who talks: the face when one person fills the frame
+    (speakers.person_box puts the eyes at 38 % of the height)."""
+    spans, done = [], 0.0
+    pieces = _pieces(plan, path)
+    for (pa, pb, _seg), count in zip(pieces, piece_frames(pieces, plan.fps), strict=True):
+        if split_view(plan, pa, pb)["kind"] in ("full", "close"):
+            spans.append((done, done + count / plan.fps, 0.2, 0.62))
+        done += count / plan.fps
+    return spans
+
+
+def split_caption_placement(plan: EditPlan, path: CropPath, usual: float):
+    """0.8.4: captions on the seam while both people show, in their usual place while one fills the frame."""
+    spans, done = [], 0.0
+    pieces = _pieces(plan, path)
+    for (pa, pb, _seg), count in zip(pieces, piece_frames(pieces, plan.fps), strict=True):
+        kind = split_view(plan, pa, pb)["kind"]
+        spans.append((done, done + count / plan.fps, {"half": 0.47, "lead": 1 - LEAD_SHARE - 0.03}.get(kind, usual)))
+        done += count / plan.fps
+
+    def place(start: float, end: float, _block: float) -> float | None:
+        middle = (start + end) / 2
+        return next((margin for a, b, margin in spans if a <= middle < b), None)
+
+    place.moved = 0
+    place.breaks = [a for a, _b, _m in spans[1:]]
+    return place
+
+
+def _reshaped(box: dict, aspect: float) -> dict:
+    """The same middle of a crop box in another shape, never larger than the box."""
+    w, h = (box["w"], box["w"] / aspect) if box["w"] / box["h"] < aspect else (box["h"] * aspect, box["h"])
+    w, h = int(w) // 2 * 2, int(h) // 2 * 2
+    # the eyes sit at 42 % of the half: keep them there
+    return {"w": w, "h": h, "x": box["x"] + (box["w"] - w) // 2, "y": box["y"] + round((box["h"] - h) * 0.42)}
+
+
+def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int, fps: str | float = FPS,
+                      view: dict | None = None) -> list[str]:
     """Two people, one above the other: each half is a face-safe crop of the source frame, with a
-    thin divider between them."""
+    thin divider between them. 0.8.4: or one of them alone (``view``)."""
+    kind = (view or {}).get("kind", "half")
+    if kind in ("full", "close") and layout.get(kind):
+        box = layout[kind][view.get("person") or 0]
+        sharpen = upscale_sharpen(out_h / box["h"])
+        return [(f"{trim},crop={box['w']}:{box['h']}:{box['x']}:{box['y']},{sharpen + ',' if sharpen else ''}"
+                 f"scale={out_w}:{out_h}:flags=lanczos,setsar=1,format=yuv420p,fps={fps}[v{n}]")]
     half = out_h // 2
     top, bottom = layout["top"], layout["bottom"]
+    if kind == "lead":
+        half = round(out_h * LEAD_SHARE / 2) * 2
+        top, bottom = _reshaped(top, out_w / half), _reshaped(bottom, out_w / (out_h - half))
     return [
         f"{trim},split=2[sa{n}][sb{n}]",
         f"[sa{n}]crop={top['w']}:{top['h']}:{top['x']}:{top['y']},scale={out_w}:{half}:flags=lanczos,setsar=1[st{n}]",
@@ -1149,15 +1481,47 @@ def transition_chain(parts: list[str], current: str, times: list[float], kind: s
     return "[vtr]"
 
 
+#: 0.8.3: how long B-roll takes to come in and leave.
+BROLL_IN_S, SHARE_IN_S = 0.24, 0.34
+
+
+def _slide(a: float, b: float, d: float) -> str:
+    """0 -> 1 -> 0 between ``a`` and ``b``: eased (cubic) in and out over ``d`` seconds."""
+    return f"(1-pow(1-clip((t-{a:.3f})/{d:.3f}\\,0\\,1)\\,3))*(1-pow(clip((t-{b - d * 0.8:.3f})/{d * 0.8:.3f}\\,0\\,1)\\,3))"
+
+
+def share_chain(parts: list[str], current: str, raw: dict, index: int, n: int, out_w: int, out_h: int, *, fps: str | float) -> str:
+    """0.8.3: a scene above the speaker. The picture slides down (never over its own face), the scene comes in
+    from the top edge, and both go back: nothing is cut away, so the speaker keeps talking in view."""
+    a, b = float(raw["start"]), float(raw["end"])
+    rows, shift, p = round(out_h * raw["share"] / 2) * 2, round(out_h * raw.get("shift", 0.0)), "1" if raw.get("stays") else _slide(a, b, SHARE_IN_S)
+    window = f"enable='between(t,{a:.3f},{b:.3f})'"
+    if shift > 1:
+        parts.append(f"{current}split=2[sa{n}][sb{n}]")
+        parts.append(f"[sb{n}]trim=start={max(0.0, a - 0.05):.3f}:end={b + 0.05:.3f}[sm{n}]")
+        parts.append(f"[sa{n}][sm{n}]overlay=x=0:y='{shift}*{p}':eof_action=pass:{window}[sd{n}]")
+        current = f"[sd{n}]"
+    parts.append(f"[{index}:v]scale={out_w}:{rows}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{rows},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
+    parts.append(f"{current}[br{n}]overlay=x=0:y='{rows}*({p}-1)':eof_action=pass:{window}[bo{n}]")
+    return f"[bo{n}]"
+
+
 def broll_chain(parts: list[str], current: str, placements: list[dict], indices: list[int], out_w: int,
                 out_h: int, *, fps: str | float = FPS) -> str:
     """B-roll cutaways over the edit (the dialogue audio is untouched): each library clip is
     scaled to cover the frame, retimed to its slot and shown only during it."""
     for n, (raw, index) in enumerate(zip(placements, indices, strict=True)):
         a, b = float(raw["start"]), float(raw["end"])
+        if raw.get("share"):
+            current = share_chain(parts, current, raw, index, n, out_w, out_h, fps=fps)
+            continue
         parts.append(f"[{index}:v]scale={out_w}:{out_h}:force_original_aspect_ratio=increase:flags=lanczos,"
                      f"crop={out_w}:{out_h},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
-        parts.append(f"{current}[br{n}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bo{n}]")
+        # 0.8.3: a found or library picture pushes in from the side (every second one from the other side) and
+        # is cut away on the voice; a scene draws its own way in
+        side = 0 if raw.get("scene") or b - a < 1.0 else (1 if n % 2 == 0 else -1)
+        x = f"'{side * out_w}*pow(1-clip((t-{a:.3f})/{BROLL_IN_S}\\,0\\,1)\\,3)'" if side else "0"
+        parts.append(f"{current}[br{n}]overlay={x}:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[bo{n}]")
         current = f"[bo{n}]"
     return current
 
@@ -1180,9 +1544,9 @@ def _smooth_crop(plan: EditPlan, segment: CropSegment, path: CropPath, interpola
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
-                      source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None,
+                      source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None, page_index: int | None = None, sound_index: int | None = None, voice_index: int | None = None,
                       sfx_inputs: dict[str, int] | None = None, icons: list | None = None,
-                      cards: list | None = None, extras=None) -> tuple[str, str]:
+                      cards: list | None = None, extras=None, leads: dict[int, dict] | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it).
@@ -1206,69 +1570,88 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     parts: list[str] = []
     vlabels, alabels = [], []
     total = sum(frames) / plan.fps
+    leads = leads or {}
+
+    def picture(k: int | str, index: int, pa: float, pb: float, seg: CropSegment, punch: bool, first: int, last: int,
+                grade: str | None) -> None:
+        """The picture of one piece as ``[vx{k}]``: its frames ``first`` up to ``last``."""
+        # The piece's clock starts at its cut point, NOT at its first picture (0.7.15): the first
+        # picture after a cut is up to one frame later, and "PTS-STARTPTS" pulled the picture
+        # that much ahead of the sound at every cut (measured: 18-29 ms on average, 54 ms worst).
+        trim = (f"[{index}:v]setpts=PTS" if piece_inputs
+                else f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-{pa:.4f}/TB")
+        if split_layout(plan) is not None:  # the layout replaces single-subject framing
+            parts.extend(split_piece_chain(f"{trim},{rate}", k, split_layout(plan), out_w, out_h, fps, split_view(plan, pa, pb)))
+        elif seg.fit:
+            # The whole frame — or, for "auto" framing of square and close-up shots, a wider
+            # window of it — over a blurred fill.
+            window = ""
+            if seg.width < path.source_width or seg.height < path.source_height:
+                piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
+                                        keyframes=seg.keyframes, strategy=seg.strategy)
+                window = f",{segment_crop_filter(piece_seg, relative=True)}"
+            box_h = round(plan.panel["h"] * out_h / 2) * 2 if plan.panel else out_h
+            box_y = round(plan.panel["y"] * out_h / 2) * 2 if plan.panel else 0
+            fit_sharpen = upscale_sharpen(min(out_w / max(1, seg.width), box_h / max(1, seg.height)))
+            fit_sharpen = f"{fit_sharpen}," if plan.sharpen_upscale and fit_sharpen else ""
+            parts.append(f"{trim},{rate}{window}{',' + grade if grade else ''}[s{k}]")
+            solid = plan.panel["background"].split(",")[0] if plan.panel and plan.panel["background"] != "blur" else None
+            if solid:
+                # a plain page: the picture padded onto the colour (one input, nothing to blur)
+                parts.append(f"[s{k}]null[ff{k}]")
+            else:
+                parts.extend([
+                    f"[s{k}]split=2[fb{k}][ff{k}]",
+                    f"[fb{k}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{k}]"])
+            shrink = f"{fit_sharpen}scale={out_w}:{box_h}:force_original_aspect_ratio=decrease:flags=lanczos"
+            place_y = f"{box_y}+({box_h}-h)/2" if plan.panel else "(H-h)/2"
+            parts.extend([
+                f"[ff{k}]{shrink},pad={out_w}:{out_h}:(ow-iw)/2:{box_y}+({box_h}-ih)/2:color=0x{solid[1:]},setsar=1,format=yuv420p[v{k}]",
+            ] if solid else [
+                f"[ff{k}]{shrink}[fg{k}]",
+                f"[bg{k}][fg{k}]overlay=(W-w)/2:{place_y},setsar=1,format=yuv420p[v{k}]",
+            ])
+        else:
+            piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
+                                    keyframes=seg.keyframes, strategy=seg.strategy, zoom=seg.zoom)
+            chain = [_smooth_crop(plan, piece_seg, path, interpolate) or segment_crop_filter(piece_seg, relative=True)]
+            chain = [rate, *chain] if not interpolate else [*chain, rate]
+            if punch:
+                chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
+            if grade:
+                # 0.7.50: the colour grade on the cropped picture, before it is enlarged (a third of
+                # the pixels of the 1080x1920 frame: the same look, far less work)
+                chain.append(grade)
+            sharpen = upscale_sharpen(out_h * (JUMP_PUNCH_IN if punch else 1.0) / max(1, seg.height))
+            if plan.sharpen_upscale and sharpen:
+                chain.append(sharpen)
+            chain += [f"scale={out_w}:{out_h}:flags=lanczos", *([COLOR_BOOST] if plan.color_boost else []), "setsar=1",
+                      "format=yuv420p"]
+            parts.append(f"{trim},{','.join(chain)}[v{k}]")
+        # Exactly ``frames[n]`` frames: a piece that comes up a frame short repeats its last
+        # frame (never the next piece's), a longer one is cut.
+        parts.append(f"[v{k}]tpad=stop_mode=clone:stop=3,trim={f'start_frame={first}:' if first else ''}end_frame={last},"
+                     f"setpts=PTS-STARTPTS[vx{k}]")
+
     for n, (pa, pb, seg) in enumerate(pieces):
         exact = frames[n] / plan.fps
         if has_video:
-            # The piece's clock starts at its cut point, NOT at its first picture (0.7.15): the first
-            # picture after a cut is up to one frame later, and "PTS-STARTPTS" pulled the picture
-            # that much ahead of the sound at every cut (measured: 18-29 ms on average, 54 ms worst).
-            trim = (f"[{n}:v]setpts=PTS" if piece_inputs
-                    else f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-{pa:.4f}/TB")
-            if split_layout(plan) is not None:  # the layout replaces single-subject framing
-                parts += split_piece_chain(f"{trim},{rate}", n, split_layout(plan), out_w, out_h, fps)
-            elif seg.fit:
-                # The whole frame — or, for "auto" framing of square and close-up shots, a wider
-                # window of it — over a blurred fill.
-                window = ""
-                if seg.width < path.source_width or seg.height < path.source_height:
-                    piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
-                                            keyframes=seg.keyframes, strategy=seg.strategy)
-                    window = f",{segment_crop_filter(piece_seg, relative=True)}"
-                box_h = round(plan.panel["h"] * out_h / 2) * 2 if plan.panel else out_h
-                box_y = round(plan.panel["y"] * out_h / 2) * 2 if plan.panel else 0
-                fit_sharpen = upscale_sharpen(min(out_w / max(1, seg.width), box_h / max(1, seg.height)))
-                fit_sharpen = f"{fit_sharpen}," if plan.sharpen_upscale and fit_sharpen else ""
-                parts.append(f"{trim},{rate}{window}{',' + plan.grade_chain if plan.grade_chain else ''}[s{n}]")
-                solid = plan.panel["background"] if plan.panel and plan.panel["background"] != "blur" else None
-                if solid:
-                    # a plain page: the picture padded onto the colour (one input, nothing to blur)
-                    parts += [f"[s{n}]null[ff{n}]"]
-                else:
-                    parts += [
-                        f"[s{n}]split=2[fb{n}][ff{n}]",
-                        f"[fb{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{n}]"]
-                shrink = f"{fit_sharpen}scale={out_w}:{box_h}:force_original_aspect_ratio=decrease:flags=lanczos"
-                place_y = f"{box_y}+({box_h}-h)/2" if plan.panel else "(H-h)/2"
-                parts += [
-                    f"[ff{n}]{shrink},pad={out_w}:{out_h}:(ow-iw)/2:{box_y}+({box_h}-ih)/2:color=0x{solid[1:]},setsar=1,format=yuv420p[v{n}]",
-                ] if solid else [
-                    f"[ff{n}]{shrink}[fg{n}]",
-                    f"[bg{n}][fg{n}]overlay=(W-w)/2:{place_y},setsar=1,format=yuv420p[v{n}]",
-                ]
-            else:
-                piece_seg = CropSegment(start_s=pa, end_s=pb, width=seg.width, height=seg.height,
-                                        keyframes=seg.keyframes, strategy=seg.strategy, zoom=seg.zoom)
-                chain = [_smooth_crop(plan, piece_seg, path, interpolate) or segment_crop_filter(piece_seg, relative=True)]
-                chain = [rate, *chain] if not interpolate else [*chain, rate]
-                if punched[n]:
-                    chain.append(f"crop=iw/{JUMP_PUNCH_IN}:ih/{JUMP_PUNCH_IN}:(iw-ow)/2:(ih-oh)/2")
-                if plan.grade_chain:
-                    # 0.7.50: the colour grade on the cropped picture, before it is enlarged (a third of
-                    # the pixels of the 1080x1920 frame: the same look, far less work)
-                    chain.append(plan.grade_chain)
-                sharpen = upscale_sharpen(out_h * (JUMP_PUNCH_IN if punched[n] else 1.0) / max(1, seg.height))
-                if plan.sharpen_upscale and sharpen:
-                    chain.append(sharpen)
-                chain += [f"scale={out_w}:{out_h}:flags=lanczos", *([COLOR_BOOST] if plan.color_boost else []), "setsar=1",
-                          "format=yuv420p"]
-                parts.append(f"{trim},{','.join(chain)}[v{n}]")
-            # Exactly ``frames[n]`` frames: a piece that comes up a frame short repeats its last
-            # frame (never the next piece's), a longer one is cut.
-            parts.append(f"[v{n}]tpad=stop_mode=clone:stop=3,trim=end_frame={frames[n]},setpts=PTS-STARTPTS[vx{n}]")
-            vlabels.append(f"[vx{n}]")
+            lead = leads.get(n)
+            picture(n, n, pa, pb, seg, punched[n], lead["frames"] if lead else 0, frames[n],
+                    piece_grade(plan, pa, pb, plan.fps))
+            if lead:
+                # 0.8.3 J-cut: this piece's sound starts over the last picture of the piece before it
+                _a, end, before = pieces[n - 1]
+                picture(f"l{n}", lead["index"], end, end + lead["frames"] / plan.fps, before, punched[n - 1], 0, lead["frames"],
+                        piece_grade(plan, max(_a, end - 0.1), end, plan.fps))
+                parts.append(f"[vxl{n}][vx{n}]concat=n=2:v=1:a=0[vj{n}]")
+            vlabels.append(f"[vj{n}]" if lead else f"[vx{n}]")
         if has_audio:
             fade = min(0.012, exact / 4)
-            source = (f"[{n}:a]atrim=end={exact:.6f}" if piece_inputs
+            if split_layout(plan) is not None and (split_layout(plan).get("views")):
+                fade = min(0.003, fade)  # the voice runs on through a change of view
+            source = (f"[{sound_index}:a]atrim=start={pa:.4f}:end={pa + exact:.6f}" if sound_index is not None
+                      else f"[{n}:a]atrim=end={exact:.6f}" if piece_inputs
                       else f"[0:a]atrim=start={pa:.4f}:end={pa + exact:.6f}")
             # Same length as the picture: each input runs 0.25 s past the piece, so the trim always
             # lands; the joint concat pads a piece the source ends in with silence. (``apad`` here
@@ -1302,6 +1685,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     current = "[vcat]"
     if second_index is not None:
         current = second_video_chain(parts, current, plan, second_index, out_w, out_h, total, fps)
+    if page_index is not None:
+        parts.append(f"{current}[{page_index}:v]overlay=0:0:eof_action=repeat:format=auto,format=yuv420p[paged]")
+        current = "[paged]"
     if has_video:
         for n, (za, zb) in enumerate(plan.zoom_windows):
             za, zb = max(0.0, za), min(total, zb)
@@ -1354,8 +1740,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         from . import icons as icon_mod
 
         out_w_, out_h_ = RATIOS[plan.aspect]
-        icon_parts, current = icon_mod.overlay_parts([i for i, _, _ in icons], [x for _, x, _ in icons], current,
-                                                     out_w=out_w_, out_h=out_h_, tops=[t for _, _, t in icons])
+        icon_parts, current = icon_mod.overlay_parts([i for i, *_ in icons], [x[1] for x in icons], current,
+                                                     out_w=out_w_, out_h=out_h_, tops=[x[2] for x in icons], places=[x[3] for x in icons])
         parts += icon_parts
     current = extras_mod.overlay_chain(parts, current, extras)
     if watermark_index is not None:
@@ -1374,6 +1760,17 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     audio_out = ""
     if has_audio:
         speech = "[acat]"
+        if voice_index is not None:
+            # 0.8.4: the other voice; the clip's own sound off, low all through (a dub), or down while it speaks
+            parts.append(f"[{voice_index}:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:{total:.3f}[nv]")
+            if plan.voice_original == "duck":
+                parts += ["[nv]asplit=2[nv1][nv2]", f"{speech}volume=-4dB[own]",
+                          "[own][nv1]sidechaincompress=threshold=0.02:ratio=9:attack=30:release=500[ownd]",
+                          "[nv2][ownd]amix=inputs=2:normalize=0:duration=first[dub]"]
+            else:
+                parts += [f"{speech}volume={'0' if plan.voice_original == 'mute' else '-20dB'}[own]",
+                          "[nv][own]amix=inputs=2:normalize=0:duration=first[dub]"]
+            speech = "[dub]"
         if music_index is not None:
             parts.append(f"{speech}asplit=2[sp1][sp2]")
             parts.append(f"[{music_index}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={plan.music_db}dB,"
@@ -1679,7 +2076,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         prepared = 0.4
         source, shift = extras_mod.swap_background(plan, mezzanine, workspace, cancelled=cancelled,
                                                    on_progress=lambda f: report(PROGRESS_PREPARED + f * (0.4 - PROGRESS_PREPARED)))
-    out_words = remap_words(words, plan.keep)
+    out_words = ([Word(text=w["text"], start=w["start"], end=w["end"]) for w in plan.spoken_words] if plan.spoken_words
+                 else remap_words(words, plan.keep))
     if plan.sfx_level in ("soft", "full"):
         plan.sfx_moments = sound_moments(out_words, plan.caption_power)
     cap_words = ([w for w in out_words if _norm_word(w.text) not in HESITATIONS]
@@ -1687,6 +2085,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     simple = split_layout(plan) is None and not plan.panel and not plan.source_shows_words
     extras = extras_mod.before_captions(plan, path, mezzanine, cap_words, workspace, has_video=has_video, simple=simple,
                                         total=output_length(plan, path), width=out_w, height=out_h, cancelled=cancelled)
+    if plan.sfx_said and cap_words:
+        from . import sfx as own_sfx
+
+        extras.sounds += own_sfx.said_sounds(plan.sfx_said, cap_words)
     all_scenes = plan.scenes == "full" and bool(plan.scenes_used)
     subtitle_name = None
     cwd = None
@@ -1696,13 +2098,16 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         style = caption_style_for(plan, " ".join(w.text for w in cap_words))
         if split_layout(plan) is not None:
             # Split-screen: captions sit on the divider, never on either person's face.
+            usual_margin = style.margin_v_ratio
             style = dataclasses.replace(style, margin_v_ratio=0.47)
         elif plan.panel:
             # a template's panel: on the seam above the second video, or in the band under the picture
-            style = dataclasses.replace(style, margin_v_ratio=0.47 if plan.panel.get("second") else CAPTION_SAFE_BOTTOM)
+            style = dataclasses.replace(style, margin_v_ratio=0.47 if plan.panel.get("second") else 0.545 if plan.panel.get("explain") else CAPTION_SAFE_BOTTOM)
         elif not has_video and not all_scenes:
             # 0.7.60: an audiogram: the words are the picture, a little below the middle and larger
             style = dataclasses.replace(style, margin_v_ratio=0.36, size_ratio=style.size_ratio * 1.25)
+        if plan.panel and not plan.panel.get("second") and dark_on_light(style.primary, plan.panel.get("background")):
+            style = dataclasses.replace(style, outline=plan.panel["background"].split(",")[-1], shadow=0.0)  # dark words on a light page need no dark edge
         emphasis = None
         # 0.8.0: every animation that colours key words gets them (rise, smooth, bounce, typewriter and
         # hollow never did, so their key-word colour was never seen)
@@ -1717,6 +2122,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                                max_chars=vcaptions.line_chars(style, width=out_w, height=out_h)):
                 power_words += [group.words[i].text.strip(".,!?;:\"'") for i in emphasis([w.text for w in group.words])]
         placement = None
+        if split_layout(plan) is not None and split_layout(plan).get("views"):
+            placement = split_caption_placement(plan, path, usual_margin)
         if has_video and split_layout(plan) is None and not plan.panel and plan.caption_face_aware and not all_scenes:
             from . import source_subtitles
 
@@ -1751,9 +2158,12 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                     accent=plan.caption_accent or "#FFE500", y_ratio=overlay.get("y", 0.42),
                                     fade_in_ms=120, font=str(plan.caption_look.get("font") or ""),
                                     avoid=faces_during(overlay["start"], overlay["start"] + overlay["seconds"]))
-    if plan.panel and plan.panel.get("title"):
-        ass_path = add_headline(ass_path or workspace / "captions.ass", plan.panel, output_length(plan, path) + 1.0,
-                                width=out_w, height=out_h, font=str(plan.caption_look.get("font") or ""))
+    if not plan.panel and split_layout(plan) is not None:
+        plan.top_title = None
+    if headline := plan.panel if plan.panel and plan.panel.get("title") else plan.top_title:
+        ass_path = add_headline(ass_path or workspace / "captions.ass", headline, output_length(plan, path) + 1.0,
+                                width=out_w, height=out_h, font=str(plan.caption_look.get("font") or ""),
+                                away=[(float(b["start"]), float(b["end"])) for b in plan.broll if not plan.panel])
     if any(r.look == "blackout" for r in extras.reactions):
         ass_path = extras_mod.blackout_words(ass_path or workspace / "captions.ass", extras.reactions, width=out_w, height=out_h,
                                              font=vcaptions.FONTS.get(str(plan.caption_look.get("font") or ""), ("Anton",))[0])
@@ -1767,6 +2177,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         top = caption_top_during(meme_subs, m.at, m.at + m.seconds, out_h) if meme_subs is not None else None
         return (top if top is not None else out_h * 0.72) / out_h
 
+    headline = plan.top_title or (plan.panel if plan.panel and plan.panel.get("title") else None)
+    for m in extras.memes:
+        m.top = float(headline["y"]) if headline else 0.0  # nothing lands on the headline
     extras_mod.after_captions(plan, extras, mezzanine, workspace, work_dir / "decoration", caption_top=meme_floor, faces=faces,
                               simple=simple, has_video=has_video, width=out_w, height=out_h)
     card_plan: list = []
@@ -1798,32 +2211,41 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             import pysubs2
 
             subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path is not None and ass_path.exists() else None
+            near = [] if plan.panel else view_spans(plan, path) if split_layout(plan) is not None else obstacle_spans(plan, path)
             for icon in chosen:
                 top = caption_top_during(subs, icon.at, icon.at + icon_mod.SHOW_S, out_h) if subs else None
-                icon_plan.append((icon, top if top is not None else out_h * 0.66))
-            plan.icons_used = [{"at": i.at, "concept": i.concept} for i, _ in icon_plan]
+                top = top if top is not None else out_h * 0.66
+                icon_plan.append((icon, top, mark_place(near, icon.at, icon.at + icon_mod.SHOW_S, top / out_h, 0.12, title=bool(plan.top_title))))
+            plan.icons_used = [{"at": i.at, "concept": i.concept} for i, *_ in icon_plan]
     if has_video and plan.animations in ("auto", "more") and out_words and not plan.source_shows_words:
         from . import animations as anim_mod
 
         busy = [(0.0, plan.hook_text_s if plan.hook_text else 0.0)]
         busy += [(float(o.get("start", 0.0)), float(o.get("start", 0.0)) + float(o.get("seconds", 1.5))) for o in plan.overlays]
         busy += extras.busy
-        busy += [(i.at, i.at + 1.4) for i, _ in icon_plan] + [(c.at - 0.3, c.at + 2.3) for c in card_plan]
+        busy += [(i.at, i.at + 1.4) for i, *_ in icon_plan] + [(c.at - 0.3, c.at + 2.3) for c in card_plan]
         chosen_anims = anim_mod.plan(cap_words if plan.burn_captions else out_words, output_length(plan, path),
                                      level=plan.animations, kinds=plan.animation_kinds or None, busy=busy,
                                      power=plan.caption_power)
+        # 0.8.3: a burst is a ring around a word: with the face right above the captions it was drawn on the chin
+        near = [] if not chosen_anims else view_spans(plan, path) if split_layout(plan) is not None else obstacle_spans(plan, path)
+        chosen_anims = [a for a in chosen_anims if a.kind != "burst" or not any(
+            f[0] < a.at + anim_mod.SHOW_S and f[1] > a.at and f[3] > 0.56 for f in near)]
         if chosen_anims:
             import pysubs2
 
             ass_path = ass_path or workspace / "captions.ass"
             subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path.exists() else None
-            bottoms = []
+            bottoms, centres = [], []
             for a in chosen_anims:
                 top = caption_top_during(subs, a.at, a.at + anim_mod.SHOW_S, out_h) if subs else None
                 bottoms.append((top if top is not None else out_h * 0.66) - out_h * 0.015)
+                spot = mark_place(near, a.at, a.at + anim_mod.SHOW_S, bottoms[-1] / out_h, 0.10, title=bool(plan.top_title)) if not plan.panel else None
+                centres.append((out_w // 2, round(out_h * 0.15)) if spot and a.kind == "counter" and not plan.top_title  # a wide number: over the head
+                               else (round(spot[0] * out_w), round(spot[1] * out_h)) if spot and a.kind != "counter" else None)
             anim_mod.add_to_ass(ass_path, chosen_anims, width=out_w, height=out_h, bottoms=bottoms,
                                 accent=plan.caption_accent or "#FFE500",
-                                font=str(plan.caption_look.get("font") or "") or "Anton")
+                                font=str(plan.caption_look.get("font") or "") or "Anton", centres=centres)
             plan.animations_used = [{"at": a.at, "kind": a.kind, "word": a.word} for a in chosen_anims]
     if ass_path is not None:
         cwd, subtitle_name, _fonts = vff.relative_filter_workspace(ass_path, vcaptions.FONT_DIR)
@@ -1836,23 +2258,46 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
     piece_inputs = (0 < len(pieces) <= min(MAX_PIECE_INPUTS, machine.profile().piece_input_limit)
                     and len(pieces) * (len(str(source)) + 60) <= PIECE_INPUT_CHARS)
+    # 0.8.3: the sound comes from an input of its own. Read together, FFmpeg went on through the pieces for
+    # their sound and kept every enlarged picture it met on the way: 5.2 GB for a 32 s Short at 60 fps, and the
+    # same graph with the sound apart stays flat and is about a third faster.
+    apart = bool(piece_inputs and has_video and has_audio and len(pieces) > 1)
+    sound_index = None
+    at = ["-itsoffset", f"{max(0.0, shift - plan.clip_start):.4f}"] if shift else ["-ss", f"{plan.clip_start:.4f}"]
+    whole = [*at, "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}", "-i", str(source)]
     if piece_inputs:
         inputs = []
         for pa, pb, _seg in pieces:
             # Two decoding threads per piece: only one piece decodes at a time, and each extra
             # thread holds frames of its own (40 cuts: 2.9 GB -> 1.9 GB, same speed).
             inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pa - shift:.4f}", "-t", f"{pb - pa + 0.25:.4f}",
-                       "-i", str(source)]
+                       *(["-an"] if apart else []), "-i", str(source)]
         next_index = len(pieces)
     else:
         # (the copy with a new background starts at the first kept picture: its clock is moved there)
-        at = ["-itsoffset", f"{max(0.0, shift - plan.clip_start):.4f}"] if shift else ["-ss", f"{plan.clip_start:.4f}"]
-        inputs = [*at, "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}", "-i", str(source)]
+        inputs = whole
         next_index = 1
+    if apart:
+        inputs += ["-vn", *whole]
+        sound_index = next_index
+        next_index += 1
+    leads: dict[int, dict] = {}
+    if piece_inputs and has_video:
+        for n, count in sound_leads(plan, pieces, piece_frames(pieces, plan.fps), words).items():
+            inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pieces[n - 1][1] - shift:.4f}", "-t", f"{count / plan.fps + 0.25:.4f}",
+                       "-an", "-i", str(source)]
+            leads[n] = {"index": next_index, "frames": count}
+            next_index += 1
+        plan.leads_used = len(leads)
     second_index = None
     if plan.panel and plan.panel.get("second") and has_video:
         inputs += ["-stream_loop", "-1", "-t", f"{output_length(plan, path) + 0.5:.3f}", "-i", plan.panel["second"]]
         second_index = next_index
+        next_index += 1
+    page_index = None
+    if plan.panel and has_video and (page := page_picture(plan.panel, out_w, out_h, workspace / "page.png")):
+        inputs += ["-i", str(page)]
+        page_index = next_index
         next_index += 1
     watermark_index = music_index = None
     if plan.watermark and Path(plan.watermark).exists():
@@ -1863,13 +2308,18 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         inputs += ["-stream_loop", "-1", "-i", plan.music]
         music_index = next_index
         next_index += 1
+    voice_index = None
+    if plan.voice_track and Path(plan.voice_track).exists() and has_audio:
+        inputs += ["-i", plan.voice_track]
+        voice_index = next_index
+        next_index += 1
     card_indices: list[int] = []
     for card in card_plan:
         inputs += ["-loop", "1", "-framerate", _rate(plan.fps), "-t", "2.0", "-i", card.path]
         card_indices.append(next_index)
         next_index += 1
     icon_indices: list[int] = []
-    for icon, _top in icon_plan:
+    for icon, *_where in icon_plan:
         inputs += ["-loop", "1", "-framerate", _rate(plan.fps), "-t", "1.6", "-i", icon.path]
         icon_indices.append(next_index)
         next_index += 1
@@ -1877,7 +2327,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if has_audio and (plan.sfx_level != "none" or plan.transition_sound):
         from . import sfx as sfx_mod
 
-        for sound in sorted(set(plan.sfx_library.values()) | set(sfx_mod.bundled_paths(extras.sounds))):
+        for sound in sorted({name[4:] for _at, name in extras.sounds if name.startswith("own:")} | set(plan.sfx_library.values()) | set(sfx_mod.bundled_paths(extras.sounds))):
             if Path(sound).exists():
                 inputs += ["-i", sound]
                 sfx_inputs[sound] = next_index
@@ -1899,9 +2349,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
                                            music_index=music_index, still_at=still_at if want_still else None,
                                            broll_indices=broll_indices, source_fps=source_fps,
-                                           piece_inputs=piece_inputs, second_index=second_index, sfx_inputs=sfx_inputs,
-                                           icons=[(i, idx, top) for (i, top), idx in zip(icon_plan, icon_indices, strict=True)],
-                                           cards=list(zip(card_plan, card_indices, strict=True)), extras=extras)
+                                           piece_inputs=piece_inputs, second_index=second_index, page_index=page_index, sound_index=sound_index, voice_index=voice_index, sfx_inputs=sfx_inputs,
+                                           icons=[(i, idx, top, place) for (i, top, place), idx in zip(icon_plan, icon_indices, strict=True)],
+                                           cards=list(zip(card_plan, card_indices, strict=True)), extras=extras, leads=leads)
     length = output_length(plan, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
@@ -2008,16 +2458,20 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "animations": plan.animations_used,
         "explainer_cards": plan.cards_used,
         "color": plan.grade_reasons,
+        "color_shots": len({tuple(x["filters"]) for x in plan.grade_shots}),
+        "sound_leads": plan.leads_used,
+        "picture": plan.picture,
         **extras_mod.report(plan),
         "text_behind": plan.behind_used,
         "focus_blur": (plan.behind_used or {}).get("focus") if isinstance(plan.behind_used, dict) else None,
         "transition": plan.transition,
         "edit_style_reason": next((n.removeprefix("editing style: ") for n in plan.notes if n.startswith("editing style: ")), ""),
         "motion": plan.motion,
-        "layout": split_layout(plan) or ({"kind": "stack" if plan.panel.get("second") else "headline",
+        "layout": split_layout(plan) or ({"kind": "stack" if plan.panel.get("second") else "explain" if plan.panel.get("explain") else "headline",
                                           **{k: v for k, v in plan.panel.items() if k != "second"}} if plan.panel else None),
         "broll": [{k: v for k, v in b.items() if k != "path"} for b in plan.broll],
         "music": bool(music_index is not None),
+        "voice": bool(voice_index is not None),
         "watermark": bool(watermark_index is not None),
         "loudness_target": plan.loudness_lufs,
         "encoder": encoder.label if encoder else ("Processor (x264, best quality)" if plan.render_quality == "best"

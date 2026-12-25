@@ -57,6 +57,7 @@ class When:
     every_minutes: int | None = None
     assumed_time: bool = False  # a date without a clock time: 09:00 was assumed
     phrase: str = ""
+    best: bool = False  # "at the best time": each platform's next good time (best_time.py) instead of ``at``
 
     def to_dict(self) -> dict:
         return {"at": self.at.isoformat(), "every_minutes": self.every_minutes, "assumed_time": self.assumed_time,
@@ -199,6 +200,17 @@ def parse(text: str, *, now: datetime, zone: ZoneInfo | str) -> When | None:
         day += timedelta(days=7)  # "on Friday at 9" said on Friday at 10 → next Friday
     at = datetime.combine(day, clock_time, zone).astimezone(UTC)
     return When(at=at, every_minutes=every, assumed_time=assumed, phrase=_join(phrases))
+
+
+_TIME_HINT = re.compile(r"\b(o'?clock|later|tomorow|tommorow|tomorro|tmrw|next (week|month|day|morning|evening)|this week|weekend|morning|afternoon|evening|night"
+                        r"|noon|a\.?m|p\.?m|schedule\w*\s+(for|at|on))\b|\b\d{1,2}\s*(am|pm)\b|\bat\s+\d{1,2}\b")
+_GREETING = re.compile(r"\bgood\s+(morning|afternoon|evening|night)\b")
+
+
+def names_a_time(text: str) -> bool:
+    """0.8.4: words of a time that :func:`parse` could not read ("later", "next week"): publishing asks instead of
+    posting at once."""
+    return bool(_TIME_HINT.search(_GREETING.sub(" ", _URL.sub(" ", (text or "").lower()))))
 
 
 def _join(phrases: list[str]) -> str:

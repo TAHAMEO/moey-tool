@@ -62,13 +62,13 @@ export type Card =
   | { type: "settings_suggestion"; section: string; patch: Record<string, unknown>; reason?: string }
   | { type: "settings_changed"; section: string; patch: Record<string, unknown>; undo: Record<string, unknown> }
   | { type: "memory_matches"; items: { id: string; memory: string }[] }
-  | { type: "link"; href: string; label: string };
+  | { type: "link"; href: string; label: string; go?: boolean };
 
 export type Message = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  meta: { intent?: string; actions?: { step: string; detail: string }[]; cards?: Card[]; attachments?: string[] };
+  meta: { intent?: string; actions?: { step: string; detail: string }[]; cards?: Card[]; attachments?: string[]; renamed?: string | boolean | null; speak?: string; mood?: string; lang?: string };
   created_at?: string;
 };
 
@@ -216,8 +216,8 @@ export type Chapter = {
   keywords: string[]; method: string;
 };
 export type VisualSettings = {
-  motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto";
-  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean; broll_stock?: boolean;
+  motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto"; split_follow?: boolean;
+  broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean; broll_stock?: boolean; broll_free?: boolean;
 };
 export type EditorialSettings = {
   default_mode: "standard" | "perfect30" | "funny"; chapters: boolean; min_chapter_s: number; use_llm: boolean;
@@ -365,7 +365,7 @@ export type PublishingSettings = {
   policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram" | "tiktok" | "facebook")[]; default_privacy: "private" | "unlisted" | "public";
   max_per_day_youtube: number; max_per_day_instagram: number; upload_youtube_captions: boolean; instagram_share_to_feed: boolean;
   youtube_category_id: string; youtube_playlist_id: string | null; made_for_kids: boolean;
-  timezone: string; late_grace_minutes: number;
+  timezone: string; late_grace_minutes: number; best_times: boolean;
   max_per_day_tiktok: number; max_per_day_facebook: number;
   tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
   tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean;
@@ -379,13 +379,15 @@ export type EditStyle = {
   effect?: string; size?: "small" | "medium" | "large"; case?: "upper" | "sentence";
   punch_in?: boolean; motion?: "off" | "subtle" | "normal" | "strong"; pacing?: boolean; progress_bar?: boolean;
   transition?: "none" | "flash" | "dip" | "blur"; transition_sound?: boolean; box_color?: string;
-  sfx?: "none" | "soft" | "full"; icons?: boolean; text_behind?: boolean; bottom_blur?: boolean; bottom_fade?: boolean;
+  sfx?: "none" | "soft" | "full"; icons?: boolean; text_behind?: boolean; bottom_blur?: boolean; bottom_fade?: boolean; look?: string; camera?: "drift" | "still";
 };
 /** 0.8.0: a ready-made template: layout, captions, colours, pacing and sound in one choice (backend/clipforge/templates.py). */
 export type Template = {
   key?: string; builtin?: boolean; id?: string; name: string; description?: string; category: string; best_for?: string;
-  layout: "auto" | "fill" | "fit" | "split" | "headline" | "stack"; background?: string; title?: "box" | "plain"; title_color?: string;
+  layout: "auto" | "fill" | "fit" | "split" | "headline" | "stack" | "card" | "title" | "explain"; background?: string; title?: "box" | "plain" | "question" | "post"; second?: "" | "run" | "pendulum" | "arcs"; title_color?: string;
   title_box?: string; length?: string; style: EditStyle; settings?: Record<string, unknown>;
+  /** 0.8.5: everything it decides, in words */
+  parts?: { what: string; how: string }[];
 };
 export type TemplateCatalog = { current: string; templates: Template[] };
 
@@ -396,15 +398,17 @@ export type StyleCatalog = {
 
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial" | "stack" | "sticker" | "wave" | "decode" | "focus" | "bubble" | "glass"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; adapt_to_habits?: boolean; use_gpu: boolean;
   prepare_mode: "smart" | "full"; smooth_camera: boolean; caption_face_aware?: boolean; hide_source_subtitles?: boolean; text_card_audiogram?: boolean; close_framing?: boolean; voice_leveling?: boolean; sharpen_upscale?: boolean; voice_cleanup?: boolean; edit_copy_max?: 1080 | 1440; progress_bar?: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
   /** 0.7.20: editing style ("auto", a preset key or "custom:<id>") and the owner's caption look. */
+  /** 0.8.5: every look is chosen for each clip by looking at it. */
+  full_auto?: boolean;
   edit_style?: string; caption_animation?: "style" | ClipSettings["caption_style"];
   caption_font?: string; caption_text_color?: string; caption_highlight_color?: string; caption_keyword_color?: string;
-  caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass";
+  caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass" | "gold" | "chrome" | "sunset" | "ice"; caption_script?: "spoken" | "latin"; watch_video?: boolean;
   caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
   custom_styles?: EditStyle[]; color_boost?: boolean;
   /** 0.8.0: the ready-made template new clips use: "" none, "auto", a key or "custom:<id>". */
@@ -419,11 +423,13 @@ export type ClipSettings = {
   /** 0.8.2 */
   eye_focus?: "auto" | "on" | "off"; word_zoom?: "auto" | "on" | "off"; reactions?: "auto" | "on" | "off";
   reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
-  animated_scenes?: "auto" | "mix" | "full" | "off";
+  animated_scenes?: "auto" | "mix" | "busy" | "full" | "off";
+  /** 0.8.3 */
+  scene_layout?: "auto" | "share" | "full"; color_per_shot?: boolean; sound_leads?: boolean; screen_focus?: boolean; check_language?: boolean;
   decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
   frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
   meme_kinds?: ("sticker" | "alert" | "shades" | "confused" | "confetti" | "own")[]; meme_sounds?: boolean; meme_language?: "en" | "roman";
-  scene_palette?: "auto" | "midnight" | "candy" | "ocean" | "paper" | "forest" | "grape";
+  scene_palette?: "auto" | "midnight" | "candy" | "ocean" | "paper" | "forest" | "grape" | "slate";
 };
 export type ShortsSettings = {
   hook_scorer: boolean; hook_reconstruct: boolean; hook_gate: boolean; hook_threshold: number; max_first_line_s: number;
@@ -443,6 +449,8 @@ export type RetentionSettings = { source_media_days: number; work_files_days: nu
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
   clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
+  companion: { enabled: boolean; character: "chiku" | "mishti" | "bolt" | "momo" | "sheru" | "bhootu" | "chai" | "panda" | "mirchi" | "dino"; name: string; person: string; language: "same" | "english" | "hindi"; voice_en: string; voice_hi: string; call_by_name: boolean; interrupt: boolean; remember: boolean; ask_back: boolean; voice: boolean; voice_gender: "character" | "female" | "male"; voice_speed: number; wake_word: boolean; talk_while_working: boolean };
+  messenger: { shorts_ready: boolean; posted: boolean; problems: boolean; daily_hour: number; send_videos: boolean; two_way: boolean };
 };
 
 export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook";
@@ -550,7 +558,7 @@ export type FolderListing = {
   folders: { name: string; path: string; videos: number }[]; watched: WatchFolderInfo[];
 };
 
-/** Local AI on this PC (AI Connections → Local AI). */
+/** Local AI on this PC (Connections → Local AI). */
 export type LocalAIServer = {
   kind: "ollama" | "lmstudio" | "jan" | "llamacpp";
   label: string;
@@ -688,8 +696,12 @@ export type DayReport = {
 };
 
 /** 0.7.40: one clip's own editing over the project's ("Adjust" on the clip). */
+/** 0.8.4: a voice-over or a dub on one clip. */
+export type ClipSpeech = { mode: "over" | "dub"; language: "en" | "hi" | "ur"; gender: "female" | "male"; speed: number; text: string; original: "under" | "mute" };
+
 export type ClipAdjust = {
-  edit_style?: string; template?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
+  speech?: ClipSpeech; caption_script?: "spoken" | "latin";
+  another_look?: boolean; edit_style?: string; template?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
   text_behind?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off"; keyword_icons?: "auto" | "on" | "off";
   explainer_cards?: "auto" | "on" | "off"; sound_effects?: "auto" | "full" | "soft" | "transitions" | "off";
   transitions?: "auto" | "off" | "flash" | "dip" | "blur"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";
@@ -698,7 +710,7 @@ export type ClipAdjust = {
   /** 0.8.2 */
   eye_focus?: "auto" | "on" | "off"; word_zoom?: "auto" | "on" | "off"; reactions?: "auto" | "on" | "off";
   reaction_look?: "auto" | "shock" | "dramatic" | "manga" | "glitch" | "blackout" | "alarm"; memes?: "auto" | "on" | "more" | "off";
-  animated_scenes?: "auto" | "mix" | "full" | "off";
+  animated_scenes?: "auto" | "mix" | "busy" | "full" | "off"; scene_layout?: "auto" | "share" | "full";
   decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
   frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
 };

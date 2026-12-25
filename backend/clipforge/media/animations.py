@@ -144,12 +144,14 @@ def _fmt(value: float, decimals: int) -> str:
 
 
 def events(items: list[Animation], *, width: int, height: int, bottom_y: float, accent: str = "#FFE500",
-           font: str = "Anton") -> list[tuple[float, float, str]]:
-    """(start, end, ASS text) events; ``bottom_y`` is the pixel row the graphic sits above."""
+           font: str = "Anton", centre: tuple[int, int] | None = None) -> list[tuple[float, float, str]]:
+    """(start, end, ASS text) events; ``bottom_y`` is the pixel row the graphic sits above. ``centre``: there instead."""
     out: list[tuple[float, float, str]] = []
     size = round(width * 0.17)
     cx = width // 2
     cy = round(bottom_y - size * 0.62)
+    if centre is not None:
+        cx, cy = centre
     scale = size  # shapes are drawn in a 100-unit box: \fscx = size %
     pop = (f"\\fscx0\\fscy0\\t(0,170,\\fscx{scale * 1.15:.0f}\\fscy{scale * 1.15:.0f})"
            f"\\t(170,270,\\fscx{scale}\\fscy{scale})")
@@ -211,7 +213,7 @@ def events(items: list[Animation], *, width: int, height: int, bottom_y: float, 
 
 
 def add_to_ass(ass_path: Path, items: list[Animation], *, width: int, height: int, bottoms: list[float],
-               accent: str = "#FFE500", font: str = "Anton") -> Path:
+               accent: str = "#FFE500", font: str = "Anton", centres: list[tuple[int, int] | None] | None = None) -> Path:
     """Append the animations to the captions file (one libass pass draws both). ``bottoms`` is the
     pixel row each animation sits above (the captions' top at that moment)."""
     import pysubs2
@@ -223,8 +225,8 @@ def add_to_ass(ass_path: Path, items: list[Animation], *, width: int, height: in
     style.fontname, style.fontsize, style.outline, style.shadow = font, 60, 0, 0
     style.alignment = pysubs2.Alignment.MIDDLE_CENTER
     subs.styles["Anim"] = style
-    for anim, bottom in zip(items, bottoms, strict=False):
-        for start, end, text in events([anim], width=width, height=height, bottom_y=bottom, accent=accent, font=font):
+    for anim, bottom, centre in zip(items, bottoms, centres or [None] * len(items), strict=False):
+        for start, end, text in events([anim], width=width, height=height, bottom_y=bottom, accent=accent, font=font, centre=centre):
             subs.events.append(pysubs2.SSAEvent(start=pysubs2.make_time(s=start), end=pysubs2.make_time(s=end),
                                                 style="Anim", text=text, layer=5))
     subs.save(str(ass_path), encoding="utf-8")

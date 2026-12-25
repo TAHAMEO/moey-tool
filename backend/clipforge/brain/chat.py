@@ -39,15 +39,16 @@ from ..db.models import (
     Publication,
     Source,
     Strategy,
+    User,
 )
 from ..ingestion.urls import detect, display_name
 from ..jobs import queue
 from ..providers.base import ChatMessage, NoProviderAvailable
 from ..providers.hub import TaskSpec, hub
-from ..publishing import schedule, when
+from ..publishing import best_time, schedule, when
 from ..security.untrusted import GUARD_INSTRUCTION
 from ..services import app_settings, auth, control
-from . import intents
+from . import desi, intents
 from .runtime import get_checkpointer, thread_config
 
 log = logging.getLogger(__name__)
@@ -64,7 +65,15 @@ class ChatState(TypedDict, total=False):
     user_id: str
     user_role: str
     text: str
+    #: 0.8.4: the same message as a plain English order when it was Hindi, Urdu or Hinglish (brain/desi.py)
+    command: str
+    #: 0.8.4: a time was named that could not be read: ask, never post right away
+    time_unread: bool
     timezone: str  # the browser's IANA zone, for "tomorrow at 6pm"
+    #: 0.8.5: the language to answer in ("en" | "hi"), and whether this was said in a call (short answers)
+    lang: str
+    spoken: bool
+    talk: dict  # what the character said last (brain/smalltalk.py)
     attachments: list[str]
     #: 0.8.0: the template picked next to the message box ("" = the one in Settings)
     template: str
@@ -92,13 +101,16 @@ class LLMIntent(BaseModel):
 
 # --------------------------------------------------------------------- nodes
 def understand(state: ChatState) -> ChatState:
-    parsed = intents.parse(state["text"], has_attachments=bool(state.get("attachments")))
+    from . import smalltalk
+
+    command, time_unread = desi.to_english(state["text"])
+    parsed = intents.parse(command, has_attachments=bool(state.get("attachments")))
     data = parsed.to_dict()
     data["understood_by"] = "local_parser"
-    if parsed.confidence < 0.6 and parsed.intent in ("chat",):
+    if parsed.confidence < 0.6 and parsed.intent in ("chat",) and smalltalk.about_work(state["text"]):  # plain talk goes straight to its answer
         try:
             refined, result = hub.complete_json(
-                TaskSpec("intent", quality=1, temperature=0.0, max_tokens=200, cache_ttl_s=7 * 24 * 3600),
+                TaskSpec("intent", quality=1, temperature=0.0, max_tokens=200, cache_ttl_s=7 * 24 * 3600, timeout_s=25, max_providers=1, waiting=True),
                 [ChatMessage("system", "Classify the user's request for a video-production assistant. "
                                        "Return JSON only. " + GUARD_INSTRUCTION),
                  ChatMessage("user", state["text"][:2000])],
@@ -109,7 +121,12 @@ def understand(state: ChatState) -> ChatState:
                 data["understood_by"] = f"model:{result.model}"
         except NoProviderAvailable:
             pass
-    return {"parsed": data}
+    return {"parsed": data, "command": command, "time_unread": time_unread}
+
+
+def _order(state: ChatState) -> str:
+    """What was asked, in the words the parsers read (English); the owner's own words stay in state["text"]."""
+    return state.get("command") or state["text"]
 
 
 def recall(state: ChatState) -> ChatState:
@@ -147,7 +164,7 @@ def recall(state: ChatState) -> ChatState:
 
 def act(state: ChatState) -> ChatState:
     intent = state["parsed"]["intent"]
-    if intent in ("chat", "question") and _about_my_clips(state["text"]):
+    if intent in ("chat", "question") and _about_my_clips(_order(state)):
         intent = state["parsed"]["intent"] = "edit"  # the assistant answers with the project's clips at hand
     handler = _ACTIONS.get(intent, _act_conversation)
     try:
@@ -156,11 +173,51 @@ def act(state: ChatState) -> ChatState:
         return {"facts": {"error": str(exc)}, "actions": [{"step": "Not permitted", "detail": str(exc)}]}
 
 
+def _hindi_reply(state: ChatState, intent: str, f: dict) -> str | None:
+    """0.8.5: what came of the everyday orders, in Hindi. None: the English answer (it says more)."""
+    from . import companion, smalltalk
+
+    def when_text(plan: dict) -> str:
+        return plan["text"] + (" (टाइम आपने नहीं बताया, इसलिए सुबह 9 बजे रखा)" if plan.get("assumed_time") else "")
+    line = None
+    if intent == "process_source" and f.get("started"):
+        params, n = f.get("params") or {}, len(f["started"])
+        line = f"ठीक है, काम शुरू! {f'{n} वीडियो से ' if n > 1 else ''}{params.get('count') or 'कुछ'} शॉर्ट्स बना {{रहा|रही}} हूँ। तैयार होते ही बता {{दूँगा|दूँगी}}।"
+    elif intent in ("publish", "approve"):
+        if f.get("time_problem") or f.get("schedule_error"):
+            line = "ये टाइम ठीक नहीं बैठा। आगे का कोई टाइम बताइए, जैसे “कल शाम 6 बजे”।" if f.get("time_problem") else None
+        elif f.get("scheduled"):
+            line = f"हो गया! {f['scheduled']['count']} पोस्ट शेड्यूल कर दी: {when_text(f['scheduled'])}। उस वक़्त कंप्यूटर चालू रखिएगा।"
+        elif f.get("nothing_waiting"):
+            line = "अभी मंज़ूरी के लिए कुछ बाक़ी नहीं है।"
+        elif f.get("no_packages"):
+            line = "पोस्ट करने के लिए अभी कोई तैयार क्लिप नहीं है। पहले एक वीडियो दीजिए।"
+        elif f.get("policy") != "draft_only" and not f.get("forced"):
+            n = f.get("approved", f.get("published_jobs"))
+            line = f"ठीक है, {n} पोस्ट भेज {{रहा|रही}} हूँ। लाइव होते ही बता {{दूँगा|दूँगी}}।" if n else None
+    elif intent == "control":
+        line = {"pause": "सब कुछ रोक दिया। चालू करना हो तो बोलिए “सब चालू करो”।", "resume": "सब फिर से चालू!", "hold_publishing": "पोस्टिंग रोक दी। बाक़ी काम चलता रहेगा।",
+                "resume_publishing": "पोस्टिंग फिर से चालू!"}.get(f.get("control", ""))
+    elif intent == "status" and not f.get("active"):
+        line = "अभी कोई काम नहीं चल रहा, मैं फ़्री हूँ।"
+    elif intent == "status":
+        with session_scope() as db:
+            line = companion.hindi_work(companion.working_on(db))
+    elif intent == "remember" and not f.get("suggestion"):
+        line = "ठीक है, याद रख {लिया|लिया}।" if f.get("stored") else "ये मुझे पहले से याद है।"
+    if line is None:
+        return None
+    with session_scope() as db:
+        return smalltalk.voiced(line, companion.gender(db) == "female")
+
+
 def respond(state: ChatState) -> ChatState:
     intent = state["parsed"]["intent"]
     facts = state.get("facts") or {}
     if facts.get("error"):
         reply = facts["error"]
+    elif state.get("lang") == "hi" and (own := _hindi_reply(state, intent, facts)):
+        reply = own
     else:
         reply = _REPLIES.get(intent, lambda s: s.get("facts", {}).get("answer", ""))(state)
     turns = [{"role": "user", "text": state["text"][:500]}, {"role": "assistant", "text": reply[:500]}]
@@ -189,6 +246,7 @@ def _request_params(parsed: dict, clips) -> dict[str, Any]:
         **({"caption_style": parsed["caption_style"]} if parsed.get("caption_style") else app_settings.caption_request(clips)),
         "burn_captions": clips.burn_captions if parsed.get("burn_captions") is None else parsed["burn_captions"],
         "languages": parsed.get("languages") or clips.languages,
+        **({"language_named": True} if parsed.get("languages") else {}),
         "live_hint": bool(parsed.get("live_hint")),
         **({"mode": parsed["mode"]} if parsed.get("mode") else {}),
         **({"target_seconds": parsed["target_seconds"]} if parsed.get("target_seconds") else {}),
@@ -208,7 +266,9 @@ def _act_process(state: ChatState) -> ChatState:
     wanted, tzname, time_problem = _wanted_time(state) if parsed.get("publish") else (None, "", None)
     with session_scope() as db:
         clips = app_settings.get_section(db, "clips")
-        if clips.adapt_to_habits:
+        if clips.full_auto:  # 0.8.5; and what this message asks for goes over it
+            clips = app_settings.in_force(clips).model_copy(update={"full_auto": False})
+        elif clips.adapt_to_habits:
             from ..learning import habits
 
             clips = habits.adapt_clip_settings(db, clips)
@@ -303,6 +363,8 @@ def _act_process(state: ChatState) -> ChatState:
 
 
 def _act_status(state: ChatState) -> ChatState:
+    from . import companion
+
     with session_scope() as db:
         active = db.execute(select(Job).where(Job.status.in_(queue.ACTIVE), Job.parent_id.is_(None))
                             .order_by(Job.created_at.desc()).limit(8)).scalars().all()
@@ -310,6 +372,7 @@ def _act_status(state: ChatState) -> ChatState:
         facts = {
             "active": [{"title": (db.get(Project, j.project_id).title if j.project_id else j.type), "label": j.status_label,
                         "progress": j.progress, "status": j.status} for j in active],
+            "working": companion.work_text(doing) if (doing := companion.working_on(db)) else "",
             "recent": [{"title": p.title, "status": p.status_label} for p in recent],
         }
     cards = [{"type": "job", "job_id": str(j.id), "project_id": str(j.project_id) if j.project_id else None} for j in active[:3]]
@@ -317,6 +380,13 @@ def _act_status(state: ChatState) -> ChatState:
 
 
 def _act_today(state: ChatState) -> ChatState:
+    if state.get("lang") == "hi" and (own := _companion(state)) is not None:
+        state["parsed"]["intent"] = "chat"
+        return {**own, "parsed": {**state["parsed"], "intent": "chat"}}
+    return _today(state)
+
+
+def _today(state: ChatState) -> ChatState:
     """“What happened today?” — the day's report (services/daily_report.py), in short, with a link to it."""
     from ..services import daily_report
 
@@ -350,7 +420,7 @@ def _act_remember(state: ChatState) -> ChatState:
     from ..memory.tasks import remember_then_refine
 
     events = remember_then_refine(intents.memory_text(state["text"]), user_id=state["user_id"], category="preference")
-    suggestion: dict[str, Any] = intents.extract_preferences(state["text"])
+    suggestion: dict[str, Any] = intents.extract_preferences(_order(state))
     cards = [{"type": "settings_suggestion", "section": "clips", "patch": suggestion}] if suggestion else []
     stored = [e.get("memory") for e in events if e.get("event") in ("ADD", "UPDATE")]
     return {"facts": {"stored": stored, "suggestion": suggestion}, "cards": cards,
@@ -405,7 +475,7 @@ def _act_publish(state: ChatState, *, approve_only: bool = False) -> ChatState:
             if wanted is not None and chosen:
                 entries = [(db.get(OutputPackage, uuid.UUID(p["package_id"])), int(p.get("rank") or 0)) for p in chosen]
                 try:
-                    times = schedule.apply_plan(db, [(pkg, r) for pkg, r in entries if pkg], wanted.at, wanted.every_minutes)
+                    times = _place(db, [(pkg, r) for pkg, r in entries if pkg], wanted)
                 except schedule.ScheduleError as exc:
                     return {"facts": {"schedule_error": str(exc)}, "actions": [{"step": "Checked the schedule", "detail": str(exc)}]}
             queue.resume_with(db, job.id, {"approved": [p["package_id"] for p in chosen], "by": state["user_id"],
@@ -433,7 +503,7 @@ def _act_publish(state: ChatState, *, approve_only: bool = False) -> ChatState:
         user_id = uuid.UUID(state["user_id"])
         if wanted is not None and chosen:
             try:
-                times = schedule.apply_plan(db, [(pkg, clip.rank) for pkg, clip in chosen], wanted.at, wanted.every_minutes)
+                times = _place(db, [(pkg, clip.rank) for pkg, clip in chosen], wanted)
             except schedule.ScheduleError as exc:
                 return {"facts": {"schedule_error": str(exc)}, "actions": [{"step": "Checked the schedule", "detail": str(exc)}]}
             for pkg, _clip in chosen:
@@ -461,7 +531,7 @@ def _force_publish(state: ChatState, db) -> ChatState:
     """ "Force publish …": the latest video's clips (or clip N), or every video's ("force publish all my
     videos"), out now — no schedule, no daily limit; platform limits are waited out (schedule.force_publish)."""
     parsed = state["parsed"]
-    lower = state["text"].lower()
+    lower = _order(state).lower()
     # "all my videos" / "everything": every video. "all clips" / "all shorts": the latest video's clips.
     everything = bool(re.search(r"\beverything\b|\ball\b.{0,30}\b(videos|projects)\b", lower)) \
         and not parsed.get("clip_refs")
@@ -500,16 +570,29 @@ def _act_approve(state: ChatState) -> ChatState:
     return _act_publish(state, approve_only=True)
 
 
+_BEST_TIME = re.compile(r"\b(?:best|right|perfect|ideal|good|peak)\s+(?:posting\s+)?(?:times?|hours?|slots?)\b", re.IGNORECASE)
+
+
 def _wanted_time(state: ChatState) -> tuple[when.When | None, str, str | None]:
     """A publish time named in the message, read in the owner's time zone: (time, zone name, problem)."""
     with session_scope() as db:
         tzname = state.get("timezone") or schedule.zone(db).key
-    found = when.parse(state["text"], now=utcnow(), zone=tzname)
+    if _BEST_TIME.search(_order(state)):
+        return when.When(utcnow(), best=True), tzname, None
+    found = when.parse(_order(state), now=utcnow(), zone=tzname)
     if found is None:
+        if state.get("time_unread") or when.names_a_time(_order(state)):
+            return None, tzname, "I couldn't read the time you named, so nothing was posted or scheduled"
         return None, tzname, None
     if found.at < utcnow() - timedelta(minutes=1):
         return None, tzname, f"{when.describe(found.at, tzname)} has already passed"
     return found, tzname, None
+
+
+def _place(db, entries: list, wanted: when.When) -> dict:
+    if wanted.best:  # 0.8.4: "post them at the best time"
+        return best_time.plan(db, entries)
+    return schedule.apply_plan(db, entries, wanted.at, wanted.every_minutes)
 
 
 def _describe_plan(times: list, tzname: str) -> str:
@@ -565,7 +648,7 @@ def _act_process_folder(state: ChatState) -> ChatState:
                               "counts": batches.summary(db, batch)["counts"] if batch else None},
                     "cards": [{"type": "link", "href": "/videos", "label": "Open My Videos"}],
                     "actions": [{"step": "Checked the folder", "detail": "already watched"}]}
-        lower = state["text"].lower()
+        lower = _order(state).lower()
         publish = "drafts"
         if parsed.get("publish"):
             publish = "auto" if re.search(r"\b(automatic(ally)?|auto[- ]?(post|publish)|without (asking|approval)|don'?t ask)\b",
@@ -666,14 +749,15 @@ def _about_my_clips(text: str) -> bool:
 
 def _act_edit(state: ChatState) -> ChatState:
     """Change or judge existing clips, or control the app, through the assistant (brain/assistant.py)."""
+    from ..providers import local_ai
     from . import assistant
 
     if state["parsed"].get("force_switch") is not None:
         return _switch_force_publish(state, bool(state["parsed"]["force_switch"]))
-    result = assistant.make_plan(state["text"], conversation_id=state.get("conversation_id"),
+    result = assistant.make_plan(_order(state), conversation_id=state.get("conversation_id"),
                                  memories=state.get("memories") or [], turns=state.get("turns") or [])
     plan, facts, via = result["plan"], result["facts"], result["via"]
-    asks_advice = bool(re.search(r"\b(improve|better|feedback|review|weak|wrong|suggest|tips?|advice)\b", state["text"],
+    asks_advice = bool(re.search(r"\b(improve|better|feedback|review|weak|wrong|suggest|tips?|advice)\b", _order(state),
                                  re.IGNORECASE))
     info: dict[str, Any] = {"via": via, "project": facts.get("project"), "clip_count": len(facts.get("clips") or [])}
     actions: list[dict] = []
@@ -684,7 +768,8 @@ def _act_edit(state: ChatState) -> ChatState:
         info.update(reply=plan.reply.strip(), done=outcome["done"], problems=outcome["problems"])
         actions, cards = list(outcome["done"]), outcome["cards"]
     if via is None:
-        info["no_model"] = True
+        with session_scope() as db:
+            info["no_model"], info["slow"] = not local_ai.chat_model_ready(db), local_ai.chat_model_ready(db)
         if asks_advice:
             info["advice"] = assistant.advice(facts)
     else:
@@ -712,8 +797,85 @@ def _switch_force_publish(state: ChatState, on: bool) -> ChatState:
     return {"facts": {"assistant": {"reply": reply}}, "actions": [step], "cards": []}
 
 
+def _companion(state: ChatState) -> ChatState | None:
+    """0.8.4: what the character knows by itself: greetings, tasks, what it is doing, what it can and can't do, best times."""
+    from ..services import daily_report
+    from . import companion, smalltalk
+
+    with session_scope() as db:
+        zone = daily_report.zone_for(db, state.get("timezone") or None)
+        user = db.get(User, uuid.UUID(state["user_id"]))
+        if state.get("lang") == "hi":
+            own = companion.hindi(db, _order(state), state["text"], state["parsed"]["intent"], zone, app_settings.get_section(db, "companion").person or companion.person_name(user), None)
+            if own:
+                return {"facts": {"companion": smalltalk.voiced(own, companion.gender(db) == "female")}, "cards": [], "actions": []}
+        found = companion.answer(db, _order(state), raw=state["text"], intent=state["parsed"]["intent"], zone=zone, person=companion.person_name(user),
+                                 platforms=intents._platforms(_order(state).lower()))
+    if found is None:
+        return None
+    return {"facts": {"companion": found["text"]}, "cards": found.get("cards") or [], "actions": []}
+
+
+#: 0.8.5, tried with the same Hindi questions: these answer in real sentences, those in made-up words
+_TALKERS = ("gemma3:4b", "gemma3:12b", "qwen3.5:9b", "qwen2.5:7b")
+_NO_HINDI = frozenset({"qwen2.5:3b", "qwen2.5:1.5b", "qwen2.5:0.5b", "llama3.2:1b"})
+#: written questions about facts keep the checked answer (knowledge/engine.py); the rest is talk
+_FACT = re.compile(r"\b(who (is|was|invented|wrote|won|made)|when (did|was|is)|which (country|city|year|company)|how (many|much|old|tall|far)|what year|capital of|population|founded|invented|define|meaning of|verify|"
+                   r"fact ?check|sources?|statistics|algorithm|rules?|policy|limit|laws?)\b", re.IGNORECASE)
+
+
+def _converse(state: ChatState) -> ChatState | None:
+    """0.8.5: open talk with a connected model, as the character: warm, short, in the owner's language. None: not talk, or no model."""
+    from ..providers import local_ai
+    from . import companion, notes, smalltalk
+
+    hindi = state.get("lang") == "hi"
+    if smalltalk.about_work(state["text"]) or not (state.get("spoken") or state["parsed"]["intent"] == "chat" or hindi or not _FACT.search(state["text"])):
+        return None
+    with session_scope() as db:
+        s = app_settings.get_section(db, "companion")
+        who, person, female = companion.name(db), s.person, companion.gender(db) == "female"
+        doing = companion.work_text(companion.working_on(db))
+        kept = notes.known(notes.load(db, state["user_id"]), utcnow().date()) if s.remember else ""
+    system = (f"You are {who}, a cheerful {'female' if female else 'male'} assistant who lives in CLIPFORGE, an app that turns long videos into Shorts. You are talking with "
+              f"{person or 'the owner'} like a good friend would: warm, curious, a little playful. Answer in one to three short sentences that sound right spoken aloud: no lists, no markdown, no emoji. "
+              "Often end with a short question back. You are a program: you have no body, so never say that you eat, play, travel or remember a childhood; say so when asked. Never invent news, prices, weather, numbers or things you did; if you don't know, say so. "
+              "You can't do anything by talking here: for work, ask them to say the order plainly. "
+              + ("Answer in simple everyday Hindustani written in Devanagari letters only, with 'आप'" + (", and speak of yourself as a woman." if female else ", and speak of yourself as a man.") if hindi else "Answer in simple English.")
+              + (f"\nWhat they told you about themselves earlier (use it when it fits, don't recite it):\n{kept}" if kept else "")
+              + f"\nRight now: {doing}\n" + GUARD_INSTRUCTION)
+    history = [ChatMessage("assistant" if t["role"] != "user" else "user", t["text"][:600]) for t in (state.get("turns") or [])[-8:]]
+    while history and history[0].role != "user":
+        history.pop(0)
+    if history and history[-1].role == "user":
+        history.pop()  # this same message
+    try:
+        result = hub.complete(TaskSpec("chat_reply", quality=1, temperature=0.7, max_tokens=160, timeout_s=40, max_providers=1, waiting=True, prefer_models=_TALKERS if hindi else (),
+                                       exclude_models=_NO_HINDI if hindi else frozenset()), [ChatMessage("system", system), *history, ChatMessage("user", state["text"][:2000])])
+    except NoProviderAvailable:
+        with session_scope() as db:
+            if not local_ai.chat_model_ready(db):
+                return None
+            able = not hindi or local_ai.has_other_model(db, _NO_HINDI)
+        if not able:  # honest, rather than an answer in made-up words
+            return {"facts": {"companion": "ये वाला मॉडल हिंदी में ठीक से बात नहीं कर पाता। लोकल एआई में gemma3:4b डाउनलोड कर लीजिए, फिर हम किसी भी बारे में बात कर सकते हैं। काम के ऑर्डर तो वैसे भी चलते हैं।"},
+                    "cards": [{"type": "link", "href": "/connections#local-ai", "label": "Open Local AI"}], "actions": []}
+        # connected, but no answer in time (a small PC that is making a video): say so, rather than ask again and keep them waiting
+        return {"facts": {"companion": "वीडियो भी बन रही है और सोचने में देर लग रही है। थोड़ी देर बाद फिर पूछिए, काम के ऑर्डर अभी भी तुरंत होंगे।" if hindi and doing else
+                          "सोचने में ज़्यादा देर लग रही है। थोड़ी देर बाद फिर पूछिए।" if hindi else "My thinking part is slow right now. Ask me again in a moment; orders still work at once."}, "cards": [], "actions": []}
+    text = re.sub(r"<think>.*?</think>|[*_`#]", "", result.text, flags=re.DOTALL).strip()
+    return {"facts": {"companion": text}, "cards": [], "actions": [{"step": "Replied", "detail": f"via {result.connection_name}"}]} if text else None
+
+
 def _act_conversation(state: ChatState) -> ChatState:
+    from . import smalltalk
+
     intent = state["parsed"]["intent"]
+    own = _companion(state) or (_converse(state) if intent in ("chat", "question") else None)
+    if own is not None:
+        return own
+    if intent in ("chat", "question") and (state.get("spoken") or state.get("lang") == "hi") and not smalltalk.about_work(state["text"]) and not hub.available():
+        return {"facts": {"no_model": True, "unclear": smalltalk.unclear("hi" if state.get("lang") == "hi" else "en", state.get("talk"))}}
     if intent in ("greeting", "help", "need_source", "connect"):
         return {"facts": {}}
     if intent == "chat":
@@ -736,7 +898,7 @@ def _act_conversation(state: ChatState) -> ChatState:
     history = "\n".join(f"{t['role']}: {t['text']}" for t in (state.get("turns") or [])[-6:])
     try:
         result = hub.complete(
-            TaskSpec("chat_reply", quality=1, temperature=0.4, max_tokens=400),
+            TaskSpec("chat_reply", quality=1, temperature=0.4, max_tokens=400, timeout_s=90, max_providers=1, waiting=True),
             [ChatMessage("system", "You are CLIPFORGE, a concise assistant that turns long videos into Shorts and Reels "
                                    "and publishes them. Be brief and practical. Known owner preferences:\n" + (memories or "- none") +
                                    "\n" + GUARD_INSTRUCTION),
@@ -839,6 +1001,8 @@ def _reply_status(state: ChatState) -> str:
         if not recent:
             return "Nothing is running right now. Paste a video link to get started."
         return "Nothing is running right now. Recent projects:\n" + "\n".join(f"• {p['title']} — {p['status']}" for p in recent)
+    if facts.get("working"):  # 0.8.4: what is happening now and what comes next, in plain words
+        return "Here's what I'm working on:\n" + facts["working"]
     return "Here's what I'm working on:\n" + "\n".join(
         f"• {a['title']} — {a['label']} ({round(a['progress'] * 100)}%)" for a in facts["active"])
 
@@ -917,6 +1081,9 @@ def _reply_publish(state: ChatState) -> str:
         return "There's nothing waiting for approval right now."
     if facts.get("no_packages"):
         return "I don't have finished clips ready to publish yet. Send me a video link first, or check My Videos."
+    if not facts.get("approved", facts.get("published_jobs")):
+        return ("Nothing was sent: I didn't find a finished clip like that" + (f" in “{facts['project_title']}”" if facts.get("project_title") else "")
+                + " that isn't posted already. Look in My Videos for the clip numbers.")
     if "approved" in facts:
         return f"Approved {facts['approved']} package(s). I'm publishing them now and will confirm only after each platform confirms."
     return (f"Queued {facts['published_jobs']} package(s) from “{facts['project_title']}” for publishing. "
@@ -991,7 +1158,7 @@ def _reply_learning(state: ChatState) -> str:
     return "\n".join(lines)
 
 
-LOCAL_AI_HINT = ("Turn on local AI for anything I can't do without it: AI Connections → Local AI on this PC "
+LOCAL_AI_HINT = ("Turn on local AI for anything I can't do without it: Connections → Local AI on this PC "
                  "(free; runs on your computer with Ollama, nothing leaves your PC).")
 
 
@@ -1016,6 +1183,8 @@ def _reply_edit(state: ChatState) -> str:
         parts.append("I can change clips without AI when you're specific — for example “make clip 2 5 seconds shorter”, "
                      "“cut the first 3 seconds of clip 1”, “use karaoke captions on all clips” or "
                      "“rename clip 3 to \"My best tip\"”.")
+    if a.get("slow") and not done:
+        parts.append("The AI on this PC did not answer in time (it is slow while a video is being made). Try again later, or say exactly what to change.")
     if a.get("no_model") and not done:
         parts.append(LOCAL_AI_HINT)
     return "\n\n".join(p for p in parts if p).strip()
@@ -1024,6 +1193,8 @@ def _reply_edit(state: ChatState) -> str:
 def _reply_conversation(state: ChatState) -> str:
     intent = state["parsed"]["intent"]
     f = state.get("facts") or {}
+    if f.get("companion"):
+        return f["companion"]
     if intent == "greeting":
         return "Hi! Paste a YouTube or Instagram link and tell me what you want — for example “make 5 Shorts from this”."
     if intent in ("help",):
@@ -1036,7 +1207,9 @@ def _reply_conversation(state: ChatState) -> str:
         return ("Sure — which video? Paste a YouTube video or livestream link, an Instagram Reel or video post link, a Google Drive "
                 "file link, or a direct link to a media file you have rights to. You can also upload a file.")
     if intent == "connect":
-        return "You can connect AI models in AI Connections and YouTube/Instagram/Google Drive in Settings → Connections. I'll walk you through any step that needs your login."
+        return "You can connect AI models in Connections and YouTube/Instagram/Google Drive in Settings → Connections. I'll walk you through any step that needs your login."
+    if f.get("unclear"):
+        return f["unclear"]["text"]
     if f.get("no_model"):
         return ("I don't have an AI model connected to answer open questions right now. Everything in the video pipeline still works "
                 "locally. " + LOCAL_AI_HINT)
@@ -1092,7 +1265,7 @@ def get_graph():
 
 
 def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: list[str] | None = None,
-                   timezone: str | None = None, template: str | None = None) -> dict[str, Any]:
+                   timezone: str | None = None, template: str | None = None, *, spoken: bool = False, heard: str = "") -> dict[str, Any]:
     """Persist the user message, run the Brain, persist and return the reply."""
     text = (text or "").strip()[:8000]
     with session_scope() as db:
@@ -1104,18 +1277,78 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         if conversation.title == "New conversation" and text:
             conversation.title = text[:60] + ("…" if len(text) > 60 else "")
         conversation.updated_at = utcnow()
+    from ..providers import local_ai
+    from ..services import daily_report
+    from . import companion, notes, orders, smalltalk
+
+    with session_scope() as db:
+        before = db.execute(select(Message.meta).where(Message.conversation_id == conversation_id, Message.role == "assistant").order_by(Message.created_at.desc()).limit(1)).scalar() or {}
+        lang = smalltalk.language(text, heard=heard, setting=app_settings.get_section(db, "companion").language, before=before.get("lang", ""))
+    kept = {"lang": lang, "talk": {"topic": "", "said": (before.get("talk") or {}).get("said") or []}, "asked": "" if spoken else text}
+    short = companion.called(user.role, text, lang) if len(text) <= 90 and not attachments else None
+    if short:
+        meta = {"intent": short["intent"], "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "renamed": short.get("renamed"), **kept}
+        return _keep_reply(conversation_id, short["text"], meta)
+    if not attachments:
+        with session_scope() as db:  # 0.8.5: a clear order is done at once, with or without a model
+            text = companion.without_name(text, companion.names(db)) or text
+            clips = app_settings.get_section(db, "clips")
+            found, complete = orders.read_all(text, custom_templates=clips.custom_templates, custom_styles=clips.custom_styles)
+            if found and not complete and local_ai.chat_model_ready(db):
+                found = []  # part of it needs the model: it reads the whole order
+            results = [orders.carry_out(db, o, user_id=user.id, role=user.role, conversation_id=str(conversation_id), hindi=lang == "hi", female=companion.gender(db) == "female") for o in found]
+        if results:
+            did = {"text": " ".join(r["text"] for r in results), "actions": [a for r in results for a in r["actions"]],
+                   "cards": [c for i, c in enumerate(c for r in results for c in r["cards"]) if c not in [c for r in results for c in r["cards"]][:i]]}
+            if not complete:
+                did["text"] += " बाक़ी बात समझ नहीं आई, उसे अलग से बोलिए।" if lang == "hi" else " I didn't get the rest; please say it on its own."
+            return _keep_reply(conversation_id, did["text"], {"intent": "order", "understood_by": "local_parser", "actions": did["actions"], "cards": did["cards"], "memories_used": 0, "mood": "happy", "renamed": any(o.kind in ("character", "voice") for o in found) or None, **kept})
+    with session_scope() as db:
+        text = companion.without_name(text, companion.names(db)) or text
+        about_clips = notes.told(text)
+        chat = companion.talk(db, text, user=db.get(User, user.id), meta=before, zone=daily_report.zone_for(db, timezone), heard=heard) if not attachments else None
+        if chat and chat.get("person") and auth.role_at_least(user.role, "admin"):
+            app_settings.update_section(db, "companion", {"person": chat["person"][:24]})
+        if chat and (before.get("talk") or {}).get("topic") == "tasks" and chat["topic"] in ("ok", "fine") or (before.get("talk") or {}).get("topic") == "tasks" and smalltalk.keys(text).split(" ")[0] in ("haan", "sunao", "bolo"):
+            text, chat = "aaj ke kaam batao", None  # "shall I tell you?" "haan"
+    if about_clips and not chat and not attachments:  # "yaad rakhna meri audience teenagers hai": the editing memory reads English orders
+        text = f"Remember that {about_clips}"
+    if chat:
+        meta = {"intent": "talk", "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "mood": chat["mood"],
+                "lang": chat["lang"], "talk": {"topic": chat["topic"], "said": chat["said"]}, "asked": kept["asked"]}
+        return _keep_reply(conversation_id, chat["text"], meta)
+    with session_scope() as db:
+        local_ai.auto_connect(db)  # Ollama running on this PC: connected by itself, for talk too
     state = get_graph().invoke(
         {"conversation_id": str(conversation_id), "user_id": str(user.id), "user_role": user.role, "text": text,
-         "timezone": timezone or "", "template": template or "", "attachments": attachments or [], "actions": [], "cards": [], "facts": {}, "plan": []},
+         "timezone": timezone or "", "template": template or "", "lang": lang, "spoken": spoken, "talk": before.get("talk") or {}, "attachments": attachments or [], "actions": [], "cards": [], "facts": {}, "plan": []},
         thread_config(f"chat:{conversation_id}"),
     )
     meta = {"intent": state["parsed"]["intent"], "understood_by": state["parsed"].get("understood_by"),
             "actions": state.get("actions", []), "cards": state.get("cards", []),
-            "memories_used": len(state.get("memories", []))}
+            "memories_used": len(state.get("memories", [])), **kept}
+    if unclear := (state.get("facts") or {}).get("unclear"):
+        meta["talk"] = {"topic": unclear["topic"], "said": unclear["said"]}
+    elif intent_offer := state["parsed"]["intent"] == "greeting" and "सुनाऊँ?" in state["reply"]:
+        meta["talk"] = {**meta["talk"], "topic": "tasks" if intent_offer else ""}
+    if state["parsed"]["intent"] == "greeting":
+        with session_scope() as db:
+            if more := companion.brings_up(db, user.id, lang, daily_report.zone_for(db, timezone)):
+                state["reply"] = f"{state['reply']} {more}"
+                meta["talk"]["topic"] = "notes"
+    return _keep_reply(conversation_id, state["reply"], meta)
+
+
+def _keep_reply(conversation_id: uuid.UUID, reply: str, meta: dict) -> dict[str, Any]:
+    from . import smalltalk
+
+    asked = meta.pop("asked", "")
+    if re.search(r"[\u0900-\u097f]", reply):  # the voice reads Devanagari; the person reads the letters they write in
+        meta["speak"], reply = reply, smalltalk.shown(reply, asked)
     with session_scope() as db:
-        message = Message(conversation_id=conversation_id, role="assistant", content=state["reply"], meta=meta)
+        message = Message(conversation_id=conversation_id, role="assistant", content=reply, meta=meta)
         db.add(message)
         db.flush()
         message_id = message.id
-    return {"id": str(message_id), "role": "assistant", "content": state["reply"], "meta": meta}
+    return {"id": str(message_id), "role": "assistant", "content": reply, "meta": meta}
 

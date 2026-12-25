@@ -42,6 +42,8 @@ SECTION_HINTS: dict[str, str] = {
     "retention": "how long files are kept",
     "automation": "Full automation: trends, topics, sources, how often, auto-publishing",
     "ui": "app display options",
+    "companion": "the assistant's character on the screen: which one, its name, voice, listening for its name, talking while it works",
+    "messenger": "messages to the owner's phone on WhatsApp and Telegram: what is sent, the daily report hour, videos along",
 }
 
 _KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -66,6 +68,8 @@ _KEYWORDS: dict[str, tuple[str, ...]] = {
     "automation": ("automation", "autopilot", "automatic", "trend", "trending", "niche", "creative commons", "permission",
                    "allow clipping", "clipping", "other creators", "music videos"),
     "ui": ("diagnostics", "display"),
+    "companion": ("assistant", "character", "chiku", "mishti", "voice", "speak", "talk", "listen", "wake word", "your name"),
+    "messenger": ("whatsapp", "telegram", "phone", "message", "messages", "notify", "daily report"),
 }
 
 
@@ -234,6 +238,7 @@ def coerce(section: str, name: str, value: Any) -> Any:
 #: automation, deleting files sooner — waits for the owner's OK.
 MODEL_MAY_CHANGE: dict[str, set[str] | None] = {
     "clips": None, "shorts": None, "editorial": None, "visual": None, "brand": None, "ui": None, "analytics": None,
+    "companion": {"enabled", "character", "name", "voice_gender", "voice_speed", "talk_while_working"},
     "ai": {"local_thinking", "thinking_budget_tokens", "local_timeout_s", "fast_easy_jobs", "fast_model"},
 }
 _MODEL_ASKS = {
@@ -242,6 +247,8 @@ _MODEL_ASKS = {
     "automation": "it changes what Full automation does",
     "ai": "it changes which AI services are used or what they may cost",
     "retention": "files would be deleted sooner",
+    "companion": "it changes what your microphone or speakers do",
+    "messenger": "it changes what is sent to your phone",
 }
 
 

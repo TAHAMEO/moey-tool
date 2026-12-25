@@ -1,32 +1,34 @@
 "use client";
 
 import clsx from "clsx";
-import { Check, Copy, Download, Pencil, Trash2, Upload, Wand2, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { Check, Copy, Download, Pencil, Plus, Trash2, Wand2, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useSettingsSaver } from "@/components/settings/shared";
+import { AddTemplate } from "@/components/templates/AddTemplate";
 import { TemplateEditor } from "@/components/templates/TemplateEditor";
 import { TemplatePicture } from "@/components/templates/TemplatePicture";
-import { useToast } from "@/components/toast";
+import { TemplateSheet } from "@/components/templates/TemplateSheet";
 import { Button, ErrorState, PageHeader, Skeleton } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AllSettings, Template, TemplateCatalog } from "@/lib/types";
 
 const CATEGORIES: { key: string; label: string }[] = [
-  { key: "", label: "All" }, { key: "podcast", label: "Podcast" }, { key: "education", label: "Teaching" }, { key: "business", label: "Business" },
+  { key: "", label: "All" }, { key: "viral", label: "Viral now" }, { key: "podcast", label: "Podcast" }, { key: "education", label: "Teaching" }, { key: "business", label: "Business" },
   { key: "story", label: "Stories" }, { key: "motivation", label: "Motivation" }, { key: "entertainment", label: "Fun and gaming" },
   { key: "meme", label: "Memes" }, { key: "animated", label: "Animated" }, { key: "news", label: "News" }, { key: "minimal", label: "Clean" }, { key: "mine", label: "Mine" },
 ];
 
 /** 0.8.0: ready-made templates. One click decides the layout, captions, colours, pacing and sound of new Shorts. */
 export default function TemplatesPage() {
-  const toast = useToast();
   const { can } = useAuth();
   const editable = can("admin");
   const { data, error, reload } = useResource<TemplateCatalog>("/settings/templates");
   const { data: settings, reload: reloadSettings } = useResource<AllSettings>("/settings");
   const save = useSettingsSaver(() => { reload(); reloadSettings(); });
-  const file = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const [found, setFound] = useState<string[]>([]);
   const [category, setCategory] = useState("");
   const [editing, setEditing] = useState<Template | null>(null);
   const custom = settings?.clips.custom_templates ?? [];
@@ -39,21 +41,12 @@ export default function TemplatesPage() {
   const choose = (key: string) => editable && key !== current && void save("clips", { template: key });
 
   function strip(t: Template): Template {
-    const { key: _key, builtin: _builtin, ...rest } = t;
+    const { key: _key, builtin: _builtin, parts: _parts, ...rest } = t;
     return rest;
   }
   async function keep(t: Template) {
     const clean = strip(t);
     return save("clips", { custom_templates: [...custom.filter((x) => x.id !== clean.id), clean] });
-  }
-  async function upload(f: File) {
-    try {
-      const t = JSON.parse(await f.text()) as Template;
-      if (!t || typeof t !== "object" || !t.name || !t.style) throw new Error("That file is not a CLIPFORGE template.");
-      if (await keep(t)) setCategory("");
-    } catch (err) {
-      toast("error", err instanceof SyntaxError ? "That file is not a CLIPFORGE template." : err instanceof Error ? err.message : "Could not add the template");
-    }
   }
   function download(t: Template) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(strip(t), null, 2)], { type: "application/json" }));
@@ -65,15 +58,14 @@ export default function TemplatesPage() {
     await save("clips", { custom_templates: custom.filter((x) => x.id !== t.id), ...(current === t.key ? { template: "" } : {}) });
   }
 
+  const edit = (t: Template) => { setOpen(null); setFound([]); setEditing(t.builtin ? { ...strip(t), id: undefined, name: `My ${t.name}` } : t); };
+  const looking = templates.find((t) => t.key === open);
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <PageHeader title="Templates" description="Pick a look once and every new Short uses it. You can still choose another one for a single video or clip."
+      <PageHeader title="Templates" description="A template edits the whole Short: screen, cuts, camera, colours, captions and sound. Pick one and every new Short uses it, or choose another for a single video or clip."
         action={editable ? (
-          <>
-            <input ref={file} type="file" accept=".cftemplate,.json,application/json" className="hidden"
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />
-            <Button size="sm" variant="secondary" icon={<Upload className="size-3.5" />} onClick={() => file.current?.click()}>Add from a file</Button>
-          </>
+          <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>Add your own</Button>
         ) : undefined} />
 
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-3 pl-4">
@@ -96,13 +88,13 @@ export default function TemplatesPage() {
       </div>
 
       {!data && error && <ErrorState title="Couldn't load the templates" message={error} onRetry={reload} />}
-      {!data && !error && <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map((k) => <Skeleton key={k} className="aspect-[9/16]" />)}</div>}
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-5">
+      {!data && !error && <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{[0, 1, 2, 3].map((k) => <Skeleton key={k} className="aspect-[9/16]" />)}</div>}
+      <ul className="grid grid-cols-2 items-end gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-4">
         {shown.map((t) => {
           const on = t.key === current;
           return (
             <li key={t.key} className="group">
-              <button type="button" disabled={!editable} aria-pressed={on} onClick={() => choose(t.key!)}
+              <button type="button" aria-label={`${t.name}: look inside`} onClick={() => setOpen(t.key!)}
                 className={clsx("relative block w-full overflow-hidden rounded-2xl text-left ring-offset-2 ring-offset-bg transition-shadow disabled:cursor-default",
                   on ? "ring-2 ring-primary" : "ring-1 ring-border hover:shadow-pop")}>
                 <TemplatePicture template={t} />
@@ -112,7 +104,7 @@ export default function TemplatesPage() {
                 <p className="text-[14px] font-semibold leading-tight">{t.name}</p>
                 <span className="-mr-1 -mt-0.5 flex shrink-0">
                   {editable && (
-                    <IconButton label={t.builtin ? `Make my own version of ${t.name}` : `Edit ${t.name}`} onClick={() => setEditing(t.builtin ? { ...strip(t), id: undefined, name: `My ${t.name}` } : t)}>
+                    <IconButton label={t.builtin ? `Make my own version of ${t.name}` : `Edit ${t.name}`} onClick={() => edit(t)}>
                       {t.builtin ? <Copy className="size-3.5" /> : <Pencil className="size-3.5" />}
                     </IconButton>
                   )}
@@ -121,11 +113,15 @@ export default function TemplatesPage() {
                 </span>
               </div>
               <p className="mt-0.5 text-[12px] leading-snug text-muted">{t.best_for || t.description}</p>
+              {editable && !on && <button type="button" onClick={() => choose(t.key!)} className="mt-1.5 text-[13px] font-semibold text-primary hover:underline" aria-label={`Use ${t.name}`}>Use</button>}
+              {on && <p className="mt-1.5 text-[13px] font-semibold text-muted">In use</p>}
             </li>
           );
         })}
       </ul>
-      {editing && <TemplateEditor template={editing} onClose={() => setEditing(null)} onSave={async (t) => { if (await keep(t)) setEditing(null); }} />}
+      {looking && <TemplateSheet template={looking} used={looking.key === current} editable={editable} onClose={() => setOpen(null)} onEdit={() => edit(looking)} onUse={() => { choose(looking.key!); setOpen(null); }} />}
+      {adding && <AddTemplate onClose={() => setAdding(false)} onDraft={(t, said) => { setAdding(false); setFound(said); setEditing({ ...t, id: undefined }); }} />}
+      {editing && <TemplateEditor template={editing} found={found} onClose={() => setEditing(null)} onSave={async (t) => { if (await keep(t)) { setEditing(null); if (!t.id) setCategory("mine"); } }} />}
     </div>
   );
 }

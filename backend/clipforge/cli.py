@@ -172,7 +172,7 @@ def cmd_download_models(args: argparse.Namespace) -> int:
         except models.ModelUnavailable as exc:
             failed += 1
             print(f"FAIL  {'vosk':16} {exc}", file=sys.stderr)
-    for key in models.MODELS:
+    for key in (k for k in models.MODELS if not k.startswith("voice_")):  # voices come when one is first used
         try:
             path = models.ensure(key)
             print(f"ok    {key:16} {path}")

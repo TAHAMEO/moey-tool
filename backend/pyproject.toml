@@ -1,6 +1,6 @@
 [project]
 name = "clipforge"
-version = "0.8.2"  # the same as VERSION at the repository root
+version = "0.8.5"  # the same as VERSION at the repository root
 description = "CLIPFORGE AI - autonomous AI video production, link ingestion, memory, learning and publishing platform (backend)"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -39,6 +39,10 @@ dependencies = [
     "numpy>=2.1,<2.6",
     "pillow==13.0.0",
     "pyspellchecker==0.9.1",
+    # --- Spoken voices (0.8.4): ONNX Runtime runs them; eSpeak NG (GPL-3.0) only in a program of its own,
+    #     clipforge/speech/phonemes_helper.py ---
+    "onnxruntime>=1.20",
+    "espeakng-loader==0.2.4",
     # --- Public video downloads (owner-enabled; see docs/SOURCE_ACCESS.md) ---
     # yt-dlp without its [default] extra: that extra pulls in GPL-licensed mutagen and
     # TLS-impersonation helpers, neither of which CLIPFORGE needs or wants.

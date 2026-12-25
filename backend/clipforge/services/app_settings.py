@@ -12,7 +12,7 @@ import uuid
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from ..db.models import AppSetting
@@ -114,6 +114,9 @@ class PublishingSettings(_Section):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError(f"Unknown time zone {value!r}") from exc
         return value
+    #: 0.8.4: post at the hours studies found best for each platform and weekday, until your own Shorts show better ones
+    #: (off: 12:00, 18:00 and 21:00).
+    best_times: bool = True
 
 
 class SourceSettings(_Section):
@@ -138,6 +141,37 @@ def check_background(value: str) -> str:
     return value or "off"
 
 
+#: 0.8.5: what "Auto" means in each section of Video editing: these settings at their defaults.
+AUTO_FIELDS: dict[str, tuple[str, ...]] = {
+    "style": ("edit_style", "template"),
+    "captions": ("caption_style", "caption_font", "caption_text_color", "caption_highlight_color", "caption_keyword_color", "caption_effect",
+                 "caption_size", "caption_case"),
+    "motion": ("caption_animation",),
+    "background": ("text_behind", "behind_text_color", "bottom_blur", "bottom_fade", "camera_moves", "focus_blur", "focus_look", "focus_span"),
+    "swap": ("background_swap",),
+    "decoration": ("decoration", "frame"),
+    "color": ("color_correct", "color_look", "color_look_strength", "color_lut", "color_exposure", "color_contrast", "color_saturation",
+              "color_temperature", "color_tint", "color_per_shot", "color_boost", "auto_sharpen"),
+    "animations": ("animations", "animation_kinds", "keyword_icons", "explainer_cards"),
+    "scenes": ("animated_scenes", "scene_layout", "scene_palette"),
+    "sound": ("sound_effects", "sfx_volume_db", "transitions"),
+    "memes": ("memes", "meme_kinds", "meme_sounds"),
+    "moments": ("eye_focus", "word_zoom", "reactions", "reaction_look"),
+    "clips": ("length_mode",),
+}
+
+
+def auto_values(model: Any = None) -> dict[str, Any]:
+    """Every setting of ``AUTO_FIELDS`` with the value that means Auto."""
+    fields = (model or ClipSettings).model_fields
+    return {k: fields[k].get_default(call_default_factory=True) for names in AUTO_FIELDS.values() for k in names}
+
+
+def in_force(clips: ClipSettings) -> ClipSettings:
+    """The clip settings an edit is made with: with everything on Auto, the owner's saved choices rest."""
+    return clips.model_copy(update=auto_values()) if clips.full_auto else clips
+
+
 class ClipSettings(_Section):
     default_count: int = Field(5, ge=1, le=30)
     min_seconds: float = Field(15, ge=3, le=180)
@@ -146,24 +180,32 @@ class ClipSettings(_Section):
     # limit); a number = clips of about that many seconds; "custom" = min_seconds .. max_seconds.
     length_mode: Literal["auto", "20", "30", "45", "60", "custom"] = "auto"
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
+    #: 0.8.4: a connected AI model that can see looks at a few pictures of each clip before it is edited
+    watch_video: bool = True
     #: 0.7.15: "signature" is the house style (docs/STYLE_GUIDE.md); a saved choice is kept.
     caption_style: CaptionStyleName = "signature"
     #: 0.7.20: the editing style (clipforge/styles.py): "auto" picks one per clip; a preset key
     #: ("signature", "bold_creator", "high_energy", "clean_podcast", "apple_glow", "lightning_neon")
     #: or "custom:<id>" for an uploaded one.
     edit_style: str = Field("auto", max_length=80)
+    #: 0.8.5: everything Auto: every choice in ``AUTO_FIELDS`` is made for each clip by looking at it (director.py).
+    #: The owner's own choices stay saved underneath and count again when this is switched off. On when nothing was
+    #: chosen yet; choosing one thing ends it, and everything else stays on Auto.
+    full_auto: bool = True
     #: 0.7.20: the owner's own caption look over the style ("style" / "" = the style decides).
     caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
                                "word_pop", "highlight", "smooth", "rise", "bounce", "typewriter", "one_word",
                                "hollow", "word_box", "lyrics", "glow_word", "flip", "zoom_line",
-                               "editorial"] = "style"
+                               "editorial", "stack", "sticker", "wave", "decode", "focus", "bubble", "glass"] = "style"
     caption_font: str = Field("", max_length=40)
     caption_text_color: str = Field("", max_length=7)
     caption_highlight_color: str = Field("", max_length=7)
     caption_keyword_color: str = Field("", max_length=7)
-    caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning", "glass"] = "style"
+    caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning", "glass", "gold", "chrome", "sunset", "ice"] = "style"
     caption_size: Literal["style", "small", "medium", "large"] = "style"
     caption_case: Literal["style", "upper", "sentence"] = "style"
+    #: 0.8.4: Hindi captions as people type them ("nahi, yeh mushkil hai") instead of in Devanagari
+    caption_script: Literal["spoken", "latin"] = "spoken"
     #: 0.7.20: a light contrast and colour lift on every Short (off: the source's own colours).
     color_boost: bool = False
     #: 0.7.20: sound effects (media/sfx.py): "auto" follows the editing style and the video,
@@ -223,8 +265,16 @@ class ClipSettings(_Section):
     meme_language: Literal["en", "roman"] = "en"
     # 0.8.2: animated scenes (media/scenes.py): "mix" between the pictures of the speaker, "full" the whole
     # Short; and their colours
-    animated_scenes: Literal["auto", "mix", "full", "off"] = "auto"
-    scene_palette: Literal["auto", "midnight", "candy", "ocean", "paper", "forest", "grape"] = "auto"
+    animated_scenes: Literal["auto", "mix", "busy", "full", "off"] = "auto"
+    #: 0.8.3: where a scene goes: over the whole picture, above the speaker (who stays in view), or both in turn
+    scene_layout: Literal["auto", "share", "full"] = "auto"
+    #: 0.8.3: each camera or place in a clip gets its own colour correction
+    color_per_shot: bool = True
+    #: 0.8.3: where the clip jumps over content, the next words start a moment before their picture (J-cut)
+    sound_leads: bool = True
+    #: 0.8.3: screen recordings and slides: the camera goes to the part that changes
+    screen_focus: bool = True
+    scene_palette: Literal["auto", "midnight", "candy", "ocean", "paper", "forest", "grape", "slate"] = "auto"
     # 0.8.2: something in the air and a frame around the picture (media/decoration.py)
     decoration: Literal["auto", "off", "dust", "light_leak", "film", "bokeh", "snow", "sparks", "vhs"] = "auto"
     frame: Literal["auto", "off", "rounded", "photo", "neon", "film_strip", "camcorder", "cinema"] = "auto"
@@ -237,6 +287,15 @@ class ClipSettings(_Section):
     custom_templates: list[dict] = Field(default_factory=list, max_length=50)
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _was_it_auto(cls, data: Any) -> Any:
+        """Settings saved before 0.8.5: whoever chose something keeps it."""
+        if isinstance(data, dict) and "full_auto" not in data:
+            chosen = any(k in data and data[k] != v for k, v in auto_values(cls).items())
+            return {**data, "full_auto": not chosen}
+        return data
 
     @field_validator("caption_font")
     @classmethod
@@ -309,6 +368,9 @@ class ClipSettings(_Section):
     progress_bar: bool = True
     burn_captions: bool = True
     languages: list[str] = Field(default_factory=lambda: ["en"])
+    #: 0.8.3: a video that is clearly in another language than the one set above is written in its own (Hindi speech
+    #: set to "en" came out as English nonsense). Not used when the language was named in the request.
+    check_language: bool = True
     remove_silences: bool = True
     #: 0.7.15: 0.5 s (was 0.7) - short-form pacing; each side keeps 0.15 s, so a natural breath stays.
     min_silence_to_cut_s: float = Field(0.5, ge=0.2, le=5)
@@ -442,7 +504,9 @@ class VisualSettings(_Section):
     #: A visual change every 2.5-5 s where the content calls for it (tighter framing cuts in).
     pacing: bool = False
     #: Two people on screen together -> one above the other in 9:16.
-    split_screen: Literal["off", "auto"] = "off"
+    split_screen: Literal["off", "auto"] = "auto"  # 0.8.3: on (was off): a video call was a thin strip
+    #: 0.8.4: in a split-screen, go to the person who talks, show both, come closer, catch reactions
+    split_follow: bool = True
     #: Cutaways from the media library (rights-confirmed B-roll) that match what is said.
     broll: bool = False
     broll_max_share: float = Field(0.3, ge=0.05, le=0.6)
@@ -452,6 +516,9 @@ class VisualSettings(_Section):
     # 0.7.50: B-roll from Pexels' free stock videos for what is said (needs your free Pexels API key,
     # saved encrypted under Settings → Video editing; downloaded once into a cache)
     broll_stock: bool = False
+    #: 0.8.3: photos of the things a clip names, from Wikimedia Commons, NASA and Openverse (public domain and
+    #: CC0 only; no account, no key). Only the searched word is sent; found pictures are kept in a cache.
+    broll_free: bool = False
 
 
 class AutomationSettings(_Section):
@@ -522,6 +589,53 @@ class UISettings(_Section):
     show_diagnostics: bool = False
 
 
+class CompanionSettings(_Section):
+    """0.8.4: the assistant's character that lives on the screen."""
+
+    #: Show the character on every page (it can be dragged anywhere, and sent away for now).
+    enabled: bool = True
+    character: Literal["chiku", "mishti", "bolt", "momo", "sheru", "bhootu", "chai", "panda", "mirchi", "dino"] = "chiku"
+    #: What you call it. Empty: Chiku or Mishti.
+    name: str = Field("", max_length=24, pattern=r"^[^\n<>{}]*$")
+    #: Speak answers aloud with a voice on this computer (downloaded the first time).
+    voice: bool = False
+    voice_gender: Literal["character", "female", "male"] = "character"
+    #: 0.8.5: one exact voice for English and for Hindi (speech/tts.py VOICES); empty: the character's own.
+    voice_en: str = Field("", max_length=24, pattern=r"^[a-z_]*$")
+    voice_hi: str = Field("", max_length=24, pattern=r"^[a-z_]*$")
+    #: The language it answers in: the one you use, or always one.
+    language: Literal["same", "english", "hindi"] = "same"
+    #: What it calls you ("my name is Ali").
+    person: str = Field("", max_length=24, pattern=r"^[^\n<>{}]*$")
+    #: Its name starts a call: you talk back and forth until you say bye. Off: it answers once and waits for its name again.
+    call_by_name: bool = True
+    #: In a call you can cut in while it speaks.
+    interrupt: bool = True
+    #: 0.8.5: keep what you tell it about yourself (on this computer, brain/notes.py), and ask about it later.
+    remember: bool = True
+    ask_back: bool = True
+    voice_speed: float = Field(1.0, ge=0.7, le=1.4)
+    #: Listen for its name while CLIPFORGE is open. What is said is heard on this computer only and not kept.
+    wake_word: bool = False
+    #: Tell you by itself when something finishes, fails or needs you.
+    talk_while_working: bool = True
+
+
+class MessengerSettings(_Section):
+    """0.8.4: messages to your phone (WhatsApp, Telegram)."""
+
+    shorts_ready: bool = True
+    posted: bool = True
+    problems: bool = True
+    #: Once a day, the day's report at this hour (local time); -1 = off.
+    daily_hour: int = Field(21, ge=-1, le=23)
+    #: Send the finished Shorts themselves along (WhatsApp up to 16 MB, Telegram up to 50 MB: larger ones are made smaller
+    #: for the message only; what gets posted keeps its full quality).
+    send_videos: bool = True
+    #: Answer and carry out what you write there, like in Brain Chat.
+    two_way: bool = True
+
+
 SECTIONS: dict[str, type[_Section]] = {
     "ai": AISettings,
     "publishing": PublishingSettings,
@@ -536,6 +650,8 @@ SECTIONS: dict[str, type[_Section]] = {
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,
     "ui": UISettings,
+    "companion": CompanionSettings,
+    "messenger": MessengerSettings,
 }
 
 
@@ -564,6 +680,10 @@ def update_section(db: Session, name: str, patch: dict[str, Any], *, user_id: uu
         raise SettingsError(f"Unknown settings section {name!r}")
     current = get_section(db, name).model_dump()
     merged = {**current, **patch}
+    if name == "clips" and "full_auto" not in patch:  # choosing something yourself ends "everything on Auto"
+        auto = auto_values()
+        if current["full_auto"] and any(k in auto and v != auto[k] for k, v in patch.items()):
+            merged = {**current, **auto, **patch, "full_auto": False}  # only this changes, the rest stays on Auto
     try:
         validated = SECTIONS[name](**merged)
     except ValidationError as exc:
@@ -588,6 +708,7 @@ SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok
 def caption_request(clips: ClipSettings) -> dict:
     """0.8.0: the caption style a new project asks for: only one the owner chose. (The default was
     written into every project before, so the editing style's own captions were never used.)"""
+    clips = in_force(clips)
     default = ClipSettings.model_fields["caption_style"].default
     chosen = clips.caption_style != default and clips.caption_animation == "style" and not clips.template
     return {"caption_style": clips.caption_style} if chosen else {}
@@ -598,7 +719,7 @@ def length_request(clips: ClipSettings, platforms: list[str] | None = None, *, m
     """0.7.40: the clip-length part of a project's request. Asked lengths (from the chat) win."""
     if min_s or max_s:
         return {"min_seconds": min_s or clips.min_seconds, "max_seconds": max_s or clips.max_seconds, "length_mode": "custom"}
-    mode = clips.length_mode
+    mode = in_force(clips).length_mode
     if mode == "auto":
         limit = min((SHORTS_LIMIT_S.get(p, 179.0) for p in (platforms or ["youtube"])), default=179.0)
         return {"min_seconds": 20.0, "max_seconds": limit, "length_mode": "auto"}

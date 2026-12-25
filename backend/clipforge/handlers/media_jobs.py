@@ -16,9 +16,10 @@ import uuid
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy import text as sql
 
 from ..config import get_settings
-from ..db.base import session_scope
+from ..db.base import session_scope, utcnow
 from ..db.models import (
     Analysis,
     Clip,
@@ -254,9 +255,29 @@ def transcribe_job(ctx: JobContext) -> dict:
     except transcription.TranscriptionUnavailable as exc:
         engine = _download_speech_model(ctx, language, exc)
     try:
+        if ctx.payload.get("check_language") and language != "auto":
+            language = _spoken_in(ctx, source_id, language, engine)
         return _transcribe(ctx, source_id, language, engine)
     finally:
         transcription.release_models()  # free the model's memory for rendering in this worker
+
+
+def _spoken_in(ctx: JobContext, source_id: uuid.UUID, language: str, engine) -> str:
+    """0.8.3: ``language`` (the one in Settings), or the one really spoken when that is clearly another."""
+    if not hasattr(engine, "hear_language"):
+        return language
+    with session_scope() as db:
+        key = db.execute(select(MediaAsset.storage_key).where(MediaAsset.source_id == source_id,
+                                                              MediaAsset.kind == "asr_audio")).scalars().first()
+    try:
+        heard = speech.normalize_language(engine.hear_language(_local(key), language)) if key else language
+    except Exception as exc:  # noqa: BLE001 - a check; never a reason to stop
+        log.warning("Language check failed: %s", exc)
+        return language
+    if heard != language:
+        ctx.event(f"This video is spoken in {heard.upper()}, not in {language.upper()} (Settings): its words are written in "
+                  f"{heard.upper()}.", stage="transcribe")
+    return heard
 
 
 def _download_speech_model(ctx: JobContext, language: str, missing: Exception):
@@ -365,7 +386,12 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
             transcript.language = resolved_language[:16]
         db.get(Source, source_id).transcript_status = "available"
     if not deduped:
-        raise PermanentError("No speech was recognised in this media.", code="no_speech")
+        with session_scope() as db:
+            pictures = db.execute(select(MediaAsset).where(MediaAsset.source_id == source_id, MediaAsset.kind == "proxy")).scalars().first()
+        if pictures is None:
+            raise PermanentError("No speech was recognised in this media.", code="no_speech")
+        # 0.8.3: a video where nobody speaks is cut by its pictures and its sound (highlights.from_pictures)
+        ctx.event("Nobody speaks in this video: clips are chosen by what is seen and heard, without captions.", stage="transcribe")
     return {"transcript_id": str(transcript_id), "engine": engine.name, "model": engine.model_label,
             "words": len(deduped), "language": resolved_language, "hesitations": stats.get("hesitations", 0),
             "cleanup": cleanup, "reused": False}
@@ -427,27 +453,28 @@ def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
     """The language captions are checked against: what was asked for, or (for "auto") what the
     speech engine detected; "auto" when neither is known."""
     wanted = speech.normalize_language(requested)
-    if wanted != "auto":
-        return wanted
     with session_scope() as db:
         detected = db.execute(select(Transcript.language).where(Transcript.source_id == source_id,
                                                                 Transcript.status == "completed")
                               .order_by(Transcript.created_at.desc())).scalars().first()
-    return speech.normalize_language(detected)
+    heard = speech.normalize_language(detected)  # 0.8.3: what the words were written in wins over the setting
+    return heard if heard != "auto" else wanted
 
 
-def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str | None, list[str], str | None]:
+def _grade(plan, clips_cfg, spec, paths: dict, cuts: list[float], visual: list[dict]) -> None:
     """0.7.50: the clip's colour grade: correction measured on its own frames, the look (the owner's
-    LUT, the chosen look, or the style's), the owner's sliders, a gentle sharpen if it is soft."""
+    LUT, the chosen look, or the style's), the owner's sliders, a gentle sharpen if it is soft.
+    0.8.3: the correction is made per shot (media/grading.py ``shots``)."""
     from ..media import grading
 
     if not paths.get("has_video"):
-        return None, [], None
+        return
+    found, stats = [], []
     try:
-        stats = grading.analyze(Path(paths["mezzanine"]), start, end) if (clips_cfg.color_correct or clips_cfg.auto_sharpen) else None
+        if clips_cfg.color_correct or clips_cfg.auto_sharpen:
+            found, stats = grading.shots(Path(paths["mezzanine"]), plan.keep, cuts if clips_cfg.color_per_shot else [], visual)
     except Exception as exc:  # noqa: BLE001 - grading is polish; never fail a render for it
         log.warning("Colour analysis failed: %s", exc)
-        stats = None
     lut = None
     if clips_cfg.color_lut:
         with session_scope() as db:
@@ -455,13 +482,23 @@ def _grade(clips_cfg, spec, paths: dict, start: float, end: float) -> tuple[str 
             if item is not None and item.kind == "lut" and item.asset_id:
                 lut = _local(db.get(MediaAsset, item.asset_id).storage_key)
     name = (spec.look if clips_cfg.color_look == "auto" else clips_cfg.color_look) or None
-    grade = grading.combine(
-        grading.correction(stats) if clips_cfg.color_correct else grading.Grade(),
+    seconds = [sum(s.end - s.start for s in found if s.look == n) for n in range(len(stats))]
+    main = max(range(len(stats)), key=lambda n: seconds[n]) if stats else None
+    common = grading.combine(
         grading.look(None if name == "none" else name, clips_cfg.color_look_strength, lut=lut),
         grading.manual(clips_cfg.color_exposure, clips_cfg.color_contrast, clips_cfg.color_saturation,
                        clips_cfg.color_temperature, clips_cfg.color_tint),
-        grading.sharpen_if_soft(stats) if clips_cfg.auto_sharpen else grading.Grade())
-    return grade.chain(), grade.reasons, (str(lut) if lut is not None else None)
+        grading.sharpen_if_soft(stats[main]) if clips_cfg.auto_sharpen and main is not None else grading.Grade())
+    reasons: list[str] = []
+    if clips_cfg.color_correct and main is not None:
+        fixes = [grading.correction(s) for s in stats]
+        plan.grade_shots = [{"start": round(s.start - plan.clip_start, 4), "end": round(s.end - plan.clip_start, 4),
+                             "filters": fixes[s.look].filters} for s in found if s.look < len(fixes)]
+        reasons = list(fixes[main].reasons)
+        others = sum(f.filters != fixes[main].filters for f in fixes)
+        if others:
+            reasons.append(f"shots: {len(found)} shots from {len(stats)} different pictures; each kind has its own correction")
+    plan.grade_chain, plan.grade_reasons, plan.grade_lut = common.chain(), reasons + common.reasons, (str(lut) if lut is not None else None)
 
 
 def _power_words(words: list[dict], start: float, end: float) -> dict:
@@ -531,6 +568,13 @@ def speakers_in(words: list[dict], start: float, end: float) -> int:
     return len({w.get("speaker") for w in words if w.get("speaker") is not None and start <= w["start"] < end}) or 1
 
 
+def recent_looks(db, clip_id: uuid.UUID, of: str, limit: int = 24) -> list[str]:
+    """0.8.5: the looks Auto gave the latest other clips, newest first (``of``: "style" or "template")."""
+    rows = db.execute(select(Clip.features).where(Clip.id != clip_id).order_by(Clip.created_at.desc()).limit(120)).scalars()
+    looks = sorted((x for f in rows if (x := (f or {}).get("auto_look")) and x.get(of)), key=lambda x: x.get("at", ""), reverse=True)
+    return [x[of] for x in looks[:limit]]
+
+
 def _render_job(ctx: JobContext) -> dict:
     clip_id = uuid.UUID(ctx.payload["clip_id"])
     options = ctx.payload.get("options", {})
@@ -544,7 +588,8 @@ def _render_job(ctx: JobContext) -> dict:
         timeline = (clip.editorial or {}).get("segments") or None
         clip_text, clip_mode = clip.transcript_text or clip.hook or "", (clip.editorial or {}).get("mode") or "standard"
         clips_cfg = app_settings.get_section(db, "clips")
-        if clips_cfg.adapt_to_habits:  # 0.7.71: the caption / editing style the owner keeps choosing
+        clips_cfg = app_settings.in_force(clips_cfg)  # 0.8.5: with everything on Auto the owner's saved choices rest
+        if clips_cfg.adapt_to_habits and not clips_cfg.full_auto:  # 0.7.71: the caption / editing style the owner keeps choosing
             from ..learning import habits
 
             clips_cfg = habits.adapt_clip_settings(db, clips_cfg)
@@ -554,9 +599,12 @@ def _render_job(ctx: JobContext) -> dict:
         # 0.8.0: a ready-made template: the clip's, the project's, or the one in Settings
         from .. import templates
 
+        own_look = dict((clip.features or {}).get("auto_look") or {})  # 0.8.5: what Auto chose for this clip before
+        sent_back = (clip.features or {}).get("look_sent_back")
         template = templates.resolve(
             adjust.get("template") or project.request.get("template") or clips_cfg.template, clips_cfg.custom_templates,
-            text=clip_text, speakers=speakers_in(load_words(source_id), start, end))
+            text=clip_text, speakers=speakers_in(load_words(source_id), start, end), recent=recent_looks(db, clip_id, "template"),
+            kept=own_look.get("template"), avoid=sent_back)
         if template:
             clips_cfg = clips_cfg.model_copy(update=templates.settings_over(template[1]))
         overrides = {k: v for k, v in adjust.items() if k not in ("edit_style", "template") and k in type(clips_cfg).model_fields}
@@ -595,8 +643,10 @@ def _render_job(ctx: JobContext) -> dict:
                 library["watermark_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
         visual_cfg = app_settings.get_section(db, "visual")
         visual_request = dict(project.request.get("visual") or {})
-        if template and template[1].layout in ("split", "headline", "stack", "fill", "fit"):
+        if template and template[1].layout in ("split", "headline", "stack", "fill", "fit", "card", "title", "explain"):
             visual_request["split"] = template[1].layout == "split"
+            if template[1].layout == "split":  # 0.8.5: this template promises both people, all the time
+                visual_cfg = visual_cfg.model_copy(update={"split_follow": False})
         broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
         stack_library = _broll_library(db) if template and template[1].layout == "stack" else []
         stock_key = None
@@ -631,9 +681,25 @@ def _render_job(ctx: JobContext) -> dict:
         ctx.progress(0.02, label="Finding B-roll", stage="broll", message="Searching Pexels for B-roll")
         said = " ".join(w["text"] for w in words if start <= w["start"] < end)
         broll_library = [*broll_library, *stock.fetch_for_clip(said, stock_key, get_settings().data_dir / "cache" / "pexels")]
+    no_free_picture = False
+    if visual_cfg.broll_free and paths["has_video"]:
+        # 0.8.3: photos of the things this clip names, free for any use (visual/free_stock.py)
+        from ..visual import free_stock
+
+        ctx.progress(0.02, label="Finding B-roll", stage="broll", message="Looking for free pictures of what is said")
+        own_clips = len(broll_library)
+        try:
+            broll_library = [*broll_library, *free_stock.for_clip(
+                [w for w in words if start <= w["start"] < end], get_settings().data_dir / "cache" / "free-pictures",
+                aspect=render.RATIOS[aspects[0]], fps=30)]
+        except Exception as exc:  # noqa: BLE001 - B-roll is optional; the clip is made without it
+            log.warning("Free pictures failed: %s", exc)
+        no_free_picture = len(broll_library) == own_clips
+        visual_cfg = visual_cfg.model_copy(update={"broll": True})
     analyses = load_analysis(source_id)
     silences = [tuple(s) for s in (analyses.get("audio_profile") or {}).get("silences", [])]
     scene_cuts = [s["start"] for s in (analyses.get("scenes") or []) if isinstance(s, dict) and s.get("start", 0) > 0]
+    looks = analyses.get("visual") if isinstance(analyses.get("visual"), list) else []
     settings = get_settings()
     work = settings.work_dir / "render" / str(clip_id)
     # The speech audio lets every cut be checked on the waveform (no clipped words).
@@ -653,16 +719,34 @@ def _render_job(ctx: JobContext) -> dict:
     start, end = shorts_plan["start"], shorts_plan["end"]
     # 0.7.20: the editing style (look, motion, pacing, progress bar), chosen or picked by Auto.
     from .. import styles as edit_styles
+    from ..media import picture as pictures
 
-    style = edit_styles.resolve(options.get("edit_style") or adjust.get("edit_style") or project.request.get("edit_style")
-                                or clips_cfg.edit_style,
-                                clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
-                                mode=clip_mode,
-                                speakers=len({w.get("speaker") for w in words
-                                              if w.get("speaker") is not None and start <= w["start"] < end}) or 1,
-                                video=edit_styles.video_pick(
-                                    " ".join(w["text"] for w in words), duration_s=(words[-1]["end"] if words else 60.0),
-                                    speakers=len({w.get("speaker") for w in words if w.get("speaker") is not None}) or 1))
+    seen = pictures.read(looks, [(start, end)], scene_cuts) if paths["has_video"] else None
+
+    looked = None
+    if clips_cfg.watch_video and paths["has_video"]:  # first look, then decide
+        from ..visual import watch
+
+        looked = watch.look(paths["mezzanine"], start, end, " ".join(w["text"] for w in words if start <= w["start"] < end),
+                            job_id=ctx.job_id, project_id=project_id)
+    wanted_style = (options.get("edit_style") or adjust.get("edit_style") or project.request.get("edit_style") or clips_cfg.edit_style)
+    with session_scope() as db:
+        if wanted_style == "auto" or template:  # one clip chooses at a time, so clips made side by side see each other's looks
+            db.execute(sql("select pg_advisory_xact_lock(850001)"))
+        style = edit_styles.resolve(wanted_style, clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
+                                    mode=clip_mode, picture=seen, mood=looked.mood if looked else "",
+                                    speakers=speakers_in(words, start, end),
+                                    video=edit_styles.video_kind(
+                                        " ".join(w["text"] for w in words), duration_s=(words[-1]["end"] if words else 60.0),
+                                        speakers=len({w.get("speaker") for w in words if w.get("speaker") is not None}) or 1),
+                                    recent=recent_looks(db, clip_id, "style"), kept=own_look.get("style"), avoid=sent_back,
+                                    latin=True if clips_cfg.caption_script == "latin" else None)
+        by_template = bool(template) and not (options.get("edit_style") or adjust.get("edit_style"))
+        if by_template and template[2].startswith("Auto") or style.kind and not by_template:
+            row = db.get(Clip, clip_id)
+            row.features = {**{k: v for k, v in (row.features or {}).items() if k != "look_sent_back"},
+                            "auto_look": {"template" if by_template else "style": template[0] if by_template else style.key,
+                                          "at": utcnow().isoformat()}}
     if template and not (options.get("edit_style") or adjust.get("edit_style")):
         style = edit_styles.StyleChoice(key=f"template:{template[0]}", spec=template[1].style,
                                         reason=f"{template[1].name} template ({template[2]})",
@@ -684,7 +768,9 @@ def _render_job(ctx: JobContext) -> dict:
     edit_plan = pplan.review(pplan.make(
         words, start, end, events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [],
         style=style.key, style_spec=spec, cuts=len([c for c in scene_cuts if start < c < end]),
-        power=_power_words(words, start, end)))
+        power=_power_words(words, start, end), picture=seen))
+    if looked is not None:
+        edit_plan.review += watch.steer(edit_plan.decisions, looked)
     ctx.event(f"Clip {rank} plan reviewed: " + "; ".join(edit_plan.review)[:400], stage="plan")
     shorts_plan["record"]["production_plan"] = edit_plan.to_dict()
     decided = edit_plan.decisions
@@ -735,6 +821,8 @@ def _render_job(ctx: JobContext) -> dict:
             plan = render.plan_edits(start, end, silences, words, **plan_options)
         if panel and aspect == "9:16" and paths["has_video"]:
             render.set_panel(plan, dict(panel))
+        elif template and aspect == "9:16" and paths["has_video"] and (top := render.title_for(template[1], hook)):
+            render.set_title(plan, top)
         plan.smooth_camera, plan.render_quality = clips_cfg.smooth_camera, clips_cfg.render_quality
         plan.caption_face_aware = clips_cfg.caption_face_aware
         plan.hide_source_subtitles = clips_cfg.hide_source_subtitles
@@ -759,18 +847,25 @@ def _render_job(ctx: JobContext) -> dict:
                            else decided.get("focus_look", "blur"))
         plan.focus_span = clips_cfg.focus_span
         plan.explainer_cards = clips_cfg.explainer_cards == "on" or (clips_cfg.explainer_cards == "auto" and
-                                                                     bool(spec.cards or decided.get("explainer_cards")))
+                                                                     bool(spec.cards or decided.get("explainer_cards"))
+                                                                     and not decided.get("scenes_calm"))
         plan.animations = clips_cfg.animations if clips_cfg.animations != "auto" or decided.get("animations", True) else "off"
         plan.animation_kinds = list(clips_cfg.animation_kinds)
         plan.text_behind = clips_cfg.text_behind == "on" or (clips_cfg.text_behind == "auto" and bool(spec.text_behind))
         plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))
         plan.behind_color = clips_cfg.behind_text_color
         plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
-        _extras_onto(plan, clips_cfg, spec, text=clip_text or "", decided=decided, own_memes=own_memes, background_path=background_path)
-        plan.sfx_library = sfx_mod.library_sounds(sfx_items)
+        _extras_onto(plan, clips_cfg, spec, text=clip_text or "", decided=decided, own_memes=own_memes, background_path=background_path, style=style.key if style else "")
+        plan.sfx_library, plan.sfx_said = sfx_mod.library_sounds(sfx_items), sfx_items
         plan.color_boost = clips_cfg.color_boost
-        plan.grade_chain, plan.grade_reasons, plan.grade_lut = _grade(clips_cfg, spec, paths, start, end)
+        plan.sound_leads, plan.picture = clips_cfg.sound_leads, seen.to_dict() if seen else {}
+        plan.screen_focus = clips_cfg.screen_focus and (seen is None or seen.kind in ("screen", "mixed"))
+        _grade(plan, clips_cfg, spec, paths, scene_cuts, looks)
         plan.notes.append(f"editing style: {style.reason}")
+        if style.considered:
+            plan.notes.append(f"other looks that suit this clip: {', '.join(style.considered)}")
+        if no_free_picture:
+            plan.notes.append("free photos: none found that fits what is said (or the photo collections did not answer)")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
         if shorts_plan.get("reorder"):
             plan.keep = reorder_keep(plan.keep, shorts_plan["reorder"])
@@ -779,6 +874,13 @@ def _render_job(ctx: JobContext) -> dict:
             shorts_plan["record"]["retention_plan"] = apply_rehook(plan, words, shorts_cfg, visual=visual, seed=str(clip_id))
         visual_plan = build_visual(plan, words, analyses, visual_cfg, timeline=timeline, mezzanine=paths["mezzanine"],
                                    has_video=paths["has_video"], library=broll_library, request=visual_request)
+        shown = words
+        if clips_cfg.caption_script == "latin":
+            from ..speech import hinglish
+
+            shown = hinglish.words(words)
+        if adjust.get("speech") and not plan.source_shows_words:
+            _another_voice(ctx, plan, adjust["speech"], words, work, project_id, latin=clips_cfg.caption_script == "latin")
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
@@ -794,7 +896,7 @@ def _render_job(ctx: JobContext) -> dict:
             offset += b - a
         # 0.7.60: the plan, grade, thumbnail moment and visual plan above are about a tenth of the job
         ctx.progress((n + 0.1) / len(aspects))
-        decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
+        decisions = render.render(paths["mezzanine"], plan, shown, out_path, work, has_video=paths["has_video"],
                                   has_audio=True, cancelled=ctx.cancelled,
                                   on_progress=_throttled(lambda f, n=n: ctx.progress((n + 0.1 + 0.82 * f) / len(aspects))),
                                   still_at=out_t, still_path=work / f"{slug}_frame.jpg")
@@ -808,7 +910,8 @@ def _render_job(ctx: JobContext) -> dict:
                                    "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}
         _commit(video_key, out_path)
         cues = subtitles.build_cues(decisions["words"])
-        sub_report = subtitles.validate(cues, expected_language=spoken_language(source_id, (project.request.get("languages") or ["en"])[0]),
+        sub_report = subtitles.validate(cues, expected_language="auto" if shown is not words or plan.spoken_words else
+                                        spoken_language(source_id, (project.request.get("languages") or ["en"])[0]),
                                         duration=plan.output_duration)
         srt_path, vtt_path = subtitles.write_files(cues, work / "subs", slug)
         srt_key, vtt_key = f"{base_key}/{slug}.srt", f"{base_key}/{slug}.vtt"
@@ -884,11 +987,35 @@ def _render_job(ctx: JobContext) -> dict:
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
 
 
-def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = None, own_memes: list[dict] | None = None, background_path: str | None = None) -> None:
+def _another_voice(ctx: JobContext, plan, wanted: dict, words: list[dict], work: Path, project_id, *, latin: bool) -> None:
+    """0.8.4: a voice-over or a dub on this clip (speech/narration.py), with its own captions."""
+    from ..speech import hinglish, narration, tts
+
+    speech = narration.ClipSpeech(**wanted)
+    voice = tts.voice_for(speech.language, speech.gender)
+    if not tts.ready(voice):
+        ctx.event(f"Getting the voice {voice.label} ({tts.download_mb(voice)} MB, once)", stage="voice")
+    ctx.progress(0.03, label="Making the voice", stage="voice",
+                 message="Translating and dubbing" if speech.mode == "dub" else "Speaking your text")
+    total = plan.output_duration
+    own = [{"text": w.text, "start": w.start, "end": w.end} for w in render.remap_words(words, plan.keep)]
+    try:
+        made = narration.make(speech, own, total, job_id=ctx.job_id, project_id=project_id)
+    except (narration.CantTranslate, tts.SpeechUnavailable) as exc:
+        raise PermanentError(str(exc), code="voice") from exc
+    plan.voice_track = str(narration.save(made, work / "voice.wav"))
+    plan.voice_original = "mute" if speech.original == "mute" else "under" if speech.mode == "dub" else "duck"
+    plan.spoken_words = hinglish.words(made.words) if latin else made.words
+    plan.caption_power = {}
+    plan.notes += made.notes
+
+
+def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = None, own_memes: list[dict] | None = None, background_path: str | None = None,
+                 style: str = "") -> None:
     """0.8.2: moments, memes, animated scenes, decoration and a new background, from the settings ("auto": the editing style)."""
     from ..media import moments
 
-    serious = len(moments._SERIOUS.findall(text or "")) >= 2  # no jokes by themselves on a sad story
+    serious = bool((decided or {}).get("no_jokes")) or len(moments._SERIOUS.findall(text or "")) >= 2  # no jokes by themselves on a sad story
     plan.eye_focus = clips_cfg.eye_focus == "on" or (
         clips_cfg.eye_focus == "auto" and bool(spec.eye_focus or (decided or {}).get("eye_focus")))
     plan.word_zoom = clips_cfg.word_zoom == "on" or (clips_cfg.word_zoom == "auto" and bool(spec.word_zoom))
@@ -899,8 +1026,13 @@ def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = Non
     if not plan.meme_kinds:
         plan.memes = "off"
     plan.meme_language, plan.own_memes = clips_cfg.meme_language, own_memes or []
-    plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or "off")
-    plan.scene_palette = clips_cfg.scene_palette
+    # 0.8.3: on Auto every clip gets the scenes its picture leaves room for (many over a still slide, none over a documentary)
+    plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or (decided or {}).get("scenes") or "off")
+    plan.scene_palette, plan.scene_layout = clips_cfg.scene_palette, clips_cfg.scene_layout
+    if plan.scene_palette == "auto" and style in ("documentary", "typewriter_story", "podcast_cinema", "template:documentary"):
+        plan.scene_palette = "slate"  # 0.8.5: a quiet style has quiet cards, no bright pink between its pictures
+    plan.scenes_auto = clips_cfg.animated_scenes == "auto" and not spec.scenes
+    plan.scenes_calm = bool((decided or {}).get("scenes_calm"))
     plan.decoration = clips_cfg.decoration if clips_cfg.decoration != "auto" else (spec.decoration or "off")
     plan.frame = clips_cfg.frame if clips_cfg.frame != "auto" else (spec.frame or "off")
     plan.background_swap, plan.background_path = clips_cfg.background_swap, background_path
@@ -943,10 +1075,10 @@ def build_visual(plan, words: list[dict], analyses: dict, cfg, *, timeline, mezz
     from ..visual import plan as vplan
 
     src_size = None
-    if has_video:
-        info = ffmpeg_tools.probe(mezzanine)
-        src_size = (info.width or 0, info.height or 0) if info.width and info.height else None
     try:
+        if has_video:
+            info = ffmpeg_tools.probe(mezzanine)
+            src_size = (info.width or 0, info.height or 0) if info.width and info.height else None
         visual = vplan.build(plan, words, analyses, cfg, segments=timeline, src_size=src_size, library=library,
                              has_video=has_video, request=request, video=mezzanine)
     except Exception as exc:  # noqa: BLE001 - visual polish must never block a render

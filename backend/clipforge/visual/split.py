@@ -31,15 +31,21 @@ def _even(v: float) -> int:
     return max(2, int(v) // 2 * 2)
 
 
-def _box(cx: float, cy: float, area: float, src_w: int, src_h: int) -> SplitBox:
+def _box(cx: float, cy: float, area: float, src_w: int, src_h: int, side: tuple[float, float] = (0.0, 1.0)) -> SplitBox:
+    """``side`` (0.8.3): this person's share of the width; the box stays inside it, so no strip of the other
+    person (or of their window in a video call) shows at the edge."""
     face = math.sqrt(max(area, 1e-6) * src_w * src_h)          # face side in source pixels
     h = min(max(face * 3.4, 0.4 * src_h), src_h)
     w = h * HALF_ASPECT
     if w > 0.62 * src_w:                                        # keep the two boxes mostly apart
         w = 0.62 * src_w
         h = w / HALF_ASPECT
+    room = (side[1] - side[0]) * src_w
+    if w > room >= face * 1.9 * HALF_ASPECT:
+        w, h = room, room / HALF_ASPECT
     w, h = _even(w), _even(h)
-    x = min(max(cx * src_w - w / 2, 0), src_w - w)
+    x = min(max(cx * src_w - w / 2, side[0] * src_w if w <= room + 2 else 0), (side[1] * src_w if w <= room + 2 else src_w) - w)
+    x = min(max(x, 0), src_w - w)
     y = min(max(cy * src_h - 0.42 * h, 0), src_h - h)          # eyes in the upper part of the half
     return SplitBox(x=int(x), y=int(y), w=w, h=h)
 
@@ -121,8 +127,9 @@ def detect(visual: list[dict], keep: list[tuple[float, float]], src_w: int, src_
                      for med, k in (((left, right)[n], "cx"), ((left, right)[n], "cy")))
         if spread > max_spread:
             return None, "one of the faces keeps moving or changing (not two seated people): kept as one picture"
-    layout = SplitLayout(top=_box(left["cx"], left["cy"], left["area"], src_w, src_h),
-                         bottom=_box(right["cx"], right["cy"], right["area"], src_w, src_h),
+    middle = (left["cx"] + right["cx"]) / 2
+    layout = SplitLayout(top=_box(left["cx"], left["cy"], left["area"], src_w, src_h, (0.0, middle)),
+                         bottom=_box(right["cx"], right["cy"], right["area"], src_w, src_h, (middle, 1.0)),
                          coverage=round(coverage, 3),
                          reason=f"two people on screen in {coverage:.0%} of the clip, {separation:.0%} of the width apart")
     return layout, layout.reason

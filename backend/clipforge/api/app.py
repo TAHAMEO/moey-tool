@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from ..config import get_settings
 from ..logging_setup import configure_logging
@@ -84,6 +85,12 @@ def create_app() -> FastAPI:
         message = f"{field}: {first.get('msg', 'invalid input')}" if field else first.get("msg", "invalid input")
         return JSONResponse({"error": {"code": "validation", "message": message}}, status_code=422)
 
+    @app.exception_handler(DataError)
+    async def unsaveable(request: Request, exc: DataError):
+        """0.8.4: a NUL character or a number too large for its column: the caller's input, not a fault of the server."""
+        log.warning("Input the database refuses on %s: %s", request.url.path, str(exc.orig)[:200])
+        return JSONResponse({"error": {"code": "validation", "message": "That contains a character or a number that can't be saved."}}, status_code=422)
+
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception):
         request_id = getattr(request.state, "request_id", "-")
@@ -108,7 +115,7 @@ def _include_optional_routers(app: FastAPI) -> None:
 
     for name in ("chat", "projects", "jobs", "connect_all", "connections", "publishing", "analytics", "learning", "memory",
                  "media", "live", "admin", "library", "batches", "uploads", "local_ai", "skills", "automation",
-                 "guide", "mcp", "share"):
+                 "guide", "mcp", "share", "companion", "messenger", "voice"):
         try:
             module = importlib.import_module(f"clipforge.api.routes.{name}")
         except ModuleNotFoundError as exc:

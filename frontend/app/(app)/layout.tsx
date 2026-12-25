@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand";
+import { Companion } from "@/components/companion/Companion";
 import { ProfileButton } from "@/components/ProfileButton";
 import { NavIcon } from "@/components/theme/NavIcon";
 import { useGuide } from "@/components/GettingStarted";
@@ -28,7 +29,7 @@ const MORE = [
   { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
   { href: "/today", label: "What happened today", icon: ListChecks },
   { href: "/autopilot", label: "Full automation", icon: Rocket },
-  { href: "/connections", label: "AI Connections", icon: Bot },
+  { href: "/connections", label: "Connections", icon: Bot },
   { href: "/skills", label: "Skills", icon: Wand2 },
   { href: "/learning", label: "Learning Center", icon: GraduationCap },
   { href: "/appearance", label: "Customize theme", icon: Palette },
@@ -234,6 +235,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
         <main className="min-w-0 flex-1">{children}</main>
       </div>
+      <Companion canEdit={can("editor")} />
     </div>
   );
 }
