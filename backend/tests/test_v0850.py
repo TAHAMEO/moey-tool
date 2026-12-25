@@ -126,13 +126,13 @@ def test_it_takes_the_name_and_answers_to_it(owner_client):
     assert told["meta"]["renamed"] == "Bablu" and "Bablu" in told["content"]
     assert owner_client.get("/api/companion").json()["names"] == ["Bablu"]
     assert say("Bablu")["meta"]["intent"] == "called"
-    assert "I'm Bablu" in say("Bablu, tumhara naam kya hai")["content"]
+    assert "Main Bablu hoon" in say("Bablu, tumhara naam kya hai")["content"]
 
 
 def test_names_in_any_letters_are_heard_and_said():
     assert hear.after_name("Raja, stop", ["राजा"]) == "stop"
     assert hear.after_name("Иван stop", ["Иван"]) == "stop"
-    assert "rajoo" in tts.for_english("I'm राजू now") and tts.for_english("Plain text") == "Plain text"
+    assert "Raju" in tts.for_english("I'm राजू now") and tts.for_english("Plain text") == "Plain text"
 
 
 def test_the_looks_of_the_last_clips_and_another_look(owner_client):

@@ -67,7 +67,7 @@ def test_a_time_it_cannot_read_posts_nothing(owner_client):
     reply = _say(owner_client, "clip 1 ko zohar ke baad wale waqt baje post kar do")
     with session_scope() as db:
         assert not db.query(Job).filter(Job.type == "workflow.publish").count()
-    assert "nothing was posted" in reply["content"] or "don't have finished clips" in reply["content"]
+    assert "time theek nahi baitha" in reply["content"]  # 0.8.5: in the language it was asked in
 
 
 # ------------------------------------------------------------------ itself
@@ -98,8 +98,8 @@ def test_can_and_cannot_are_answered_straight(asked, verdict):
 
 def test_can_you_asked_in_hindi_is_about_the_same_thing(owner_client):
     for asked in ("kya tum whatsapp par message bhej sakte ho?", "क्या तुम व्हाट्सएप पर मैसेज भेज सकते हो?"):
-        assert _say(owner_client, asked)["content"].startswith("Yes. I can write to you on WhatsApp"), asked
-    assert _say(owner_client, "tum kya kya kar sakte ho?")["content"].startswith("Here is what I do")
+        assert _say(owner_client, asked)["content"].startswith(("Haan!", "हाँ!")) and "Assistant and phone" in _say(owner_client, asked)["content"], asked
+    assert _say(owner_client, "tum kya kya kar sakte ho?")["content"].startswith("Main lambi video se")
 
 
 def _project(db, *, status="running", label="Rendering", packages=0):
@@ -215,7 +215,7 @@ def test_hears_its_name_and_the_order_after_it(owner_client):
     called = send("Chiku, make three shorts from this video.", "en_female")
     assert called["called"] and "three shorts" in called["text"].lower().replace("3", "three")
     ignored = send("The weather is nice in the city today.", "en_male")
-    assert ignored == {"called": False, "text": "", "language": ""}
+    assert not ignored["called"] and not ignored["text"]
     assert "shorts" in send("Make two shorts for me.", "en_male", wake=False)["text"].lower()
     assert owner_client.post("/api/companion/listen", content=b"not a sound").status_code == 400
 
@@ -230,12 +230,12 @@ def test_old_work_is_not_news(owner_client):
 
 @pytest.mark.parametrize("said", ["tumhara naam kya hai?", "तुम्हारा नाम क्या है?", "تمہارا نام کیا ہے؟", "what's your name?", "aap kaun ho?"])
 def test_it_knows_its_name_in_every_language(owner_client, said):
-    assert "I'm Chiku" in _say(owner_client, said)["content"]
+    assert any(w in _say(owner_client, said)["content"] for w in ("I'm Chiku", "Main Chiku hoon", "मैं Chiku हूँ"))
 
 
 @pytest.mark.parametrize("said", ["kitni der lagegi?", "कितनी देर लगेगी?", "کتنی دیر لگے گی؟", "how long will it take?", "video kab tak ready hogi?"])
 def test_it_says_how_long_the_work_takes(owner_client, said):
-    assert "Nothing is running" in _say(owner_client, said)["content"]
+    assert any(w in _say(owner_client, said)["content"] for w in ("Nothing is running", "nahi chal raha", "chal nahi raha", "चल नहीं रहा"))
 
 
 def test_minutes_are_plain_words():

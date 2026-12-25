@@ -239,10 +239,13 @@ def test_every_look_has_its_picture():
     from pathlib import Path
 
     folder = Path(__file__).resolve().parents[2] / "frontend" / "public" / "caption-previews"
-    names = [*(f"template-{k}" for k in TEMPLATES), *(f"motion-{k}" for k in vc.PRESETS), *(f"effect-{k}" for k in vc.FONT_EFFECTS),
+    names = [*(f"motion-{k}" for k in vc.PRESETS), *(f"effect-{k}" for k in vc.FONT_EFFECTS),
              *(f"style-{k}" for k in STYLES)]
     missing = [n for n in names if not ((folder / f"{n}.webp").exists() and (folder / f"{n}.mp4").exists())]
     assert not missing, "run scripts/make_caption_previews.py"
+    edits = folder.parent / "template-previews"
+    missing = [k for k in TEMPLATES if not ((edits / f"{k}.webp").exists() and (edits / f"{k}.mp4").exists())]
+    assert not missing, "run scripts/make_template_previews.py"
     for t in TEMPLATES.values():
         render.apply_caption_look(vc.get_style(t.style.caption_style or "signature"), look_of(t.style))
 

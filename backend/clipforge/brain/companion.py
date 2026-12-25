@@ -306,11 +306,21 @@ ABILITIES: tuple[tuple[str, str, str], ...] = (
     (r"(meme|sticker|emoji)s?", YES, "I add memes, stickers and funny sounds where they fit. See Video editing → Memes."),
     (r"schedul|post|publish|upload", YES, ("I post to YouTube and Instagram, and to TikTok, Facebook and others once connected, now or at a time you choose. "
      "Say “post clip 2 tomorrow at 6 pm” or “post them at the best time”.")),
-    (r"hindi|urdu|hinglish|language", YES, "write or talk to me in English, Hindi, Urdu or Hinglish; I answer in English. Captions work in all of them."),
+    (r"hindi|urdu|hinglish|language", YES, "write or talk to me in English, Hindi, Urdu or Hinglish; I answer in the language you use. Captions work in all of them."),
     (r"offline|without internet|internet", PARTLY, "finding moments, editing, captions and voices run on this computer. Downloading a link and posting need the internet."),
     (r"free|cost|paid|money|price", YES, "everything I do on this computer is free. Paid AI services are only used if you connect one and allow it."),
     (r"edit|cut|trim|zoom|crop|shorts?|reels?|clips?", YES, ("send me a long video and I find the best moments, cut them to 9:16, follow the speaker, add captions, "
      "clean the sound and check the result.")),
+)
+#: the questions asked most, answered in Hindi (0.8.5)
+HINDI_ABILITIES: tuple[tuple[str, str], ...] = (
+    (r"whats\s?app", "हाँ! शॉर्ट्स तैयार हों, पोस्ट हों या आपकी ज़रूरत हो, तो मैं व्हाट्सऐप पर लिख {सकता|सकती} हूँ, और आप वहीं जवाब दे सकते हैं। Settings में Assistant and phone खोलिए।"),
+    (r"telegram", "हाँ! टेलीग्राम पर मैं बता भी {सकता|सकती} हूँ और काम भी ले {सकता|सकती} हूँ। Settings में Assistant and phone खोलिए।"),
+    (r"\bdub", "हाँ, क्लिप को इंग्लिश, हिंदी या उर्दू में डब कर {सकता|सकती} हूँ। आवाज़ नई होती है, बोलने वाले की अपनी नहीं। अनुवाद के लिए एक AI मॉडल जोड़ना पड़ता है।"),
+    (r"eye[- ]?contact", "नहीं, किसी की नज़र मैं नहीं बदलता, वो अक्सर नक़ली लगता है। आँखों को सही ऊँचाई पर ज़रूर रखता हूँ।"),
+    (r"clone|deep ?fake|face swap|lip[- ]?sync", "नहीं, किसी की आवाज़ या चेहरे की नक़ल मैं नहीं करता।"),
+    (r"go viral|\bviral\b", "वायरल होने का वादा कोई नहीं कर सकता। मैं सबसे दमदार पल चुनता हूँ, शुरुआत तेज़ रखता हूँ और सही वक़्त पर पोस्ट करता हूँ।"),
+    (r"tik ?tok|\bpost|schedul|upload", "हाँ, यूट्यूब, इंस्टाग्राम, टिकटॉक और फ़ेसबुक पर पोस्ट कर {सकता|सकती} हूँ, अभी या आपके बताए वक़्त पर। पहले Connections में अकाउंट जोड़ लीजिए।"),
 )
 _CAN = re.compile(r"\b(can|could|are|will|do|does|is it possible|able)\b.{0,12}\b(you|u|i|it|clipforge|we|to)\b", re.IGNORECASE)
 
@@ -330,6 +340,11 @@ def ability(text: str, *, asked: bool = False) -> str | None:
         if re.search(pattern, text, re.IGNORECASE):
             return f"{verdict}. {why[:1].upper()}{why[1:]}"
     return None
+
+
+def ability_hindi(text: str) -> str | None:
+    text += "".join(f" {topic}" for words, topic in _TOPICS if re.search(words, text))
+    return next((line for pattern, line in HINDI_ABILITIES if re.search(pattern, text, re.IGNORECASE)), None)
 
 
 def ability_list() -> str:
@@ -464,7 +479,12 @@ def hindi(db: Session, text: str, raw: str, intent: str, zone, person: str, now:
         if busy:
             line += f" अभी “{busy[0]['title']}” पर {step_hindi(busy[0]['now'])[0]}."
         return line + (f" {yours} काम आपका इंतज़ार कर {'रहा है' if yours == 1 else 'रहे हैं'}, सुनाऊँ?" if yours else " बताइए, क्या करें?")
-    if text == "what can you do?" and not ability(raw, asked=True) or intent == "help":
+    if text == "what can you do?" or intent == "help":
+        known = ability_hindi(raw)
+        if known:
+            return known
+        if ability(raw, asked=True):
+            return None
         return ("मैं लंबी वीडियो से सबसे अच्छे पल चुनकर शॉर्ट्स {बनाता|बनाती} हूँ, कैप्शन, ज़ूम और म्यूज़िक {लगाता|लगाती} हूँ, और यूट्यूब इंस्टाग्राम पर पोस्ट {करता|करती} हूँ। "
                 "तैयार होने पर व्हाट्सऐप पर भी बता {सकता|सकती} हूँ। और हाँ, गपशप भी!")
     return None

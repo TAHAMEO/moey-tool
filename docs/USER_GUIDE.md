@@ -311,13 +311,18 @@ funny styles use memes, calm ones don't, and a sad story never gets a joke by it
 
 Use only memes and backgrounds you may use: famous meme pictures and film clips can get a Short muted or removed.
 
-## Your assistant: Chiku or Mishti (0.8.4)
+## Your assistant (0.8.4, calls in 0.8.5)
 
 A small character lives on every page. Drag it anywhere; it stays where you put it.
 
-- **Talk to it**: click it and type or press the microphone, in English, Hindi, Urdu or Hinglish. It answers in English,
-  aloud if you like. With *Listen for its name* on, say its name and then what you want; after its answer you can go on
+- **Talk to it**: click it and type or press the microphone, in English, Hindi, Urdu or Hinglish. It answers in your
+  language (or always in English or Hindi, as you set it), aloud if you like. With *Listen for its name* on, say its name and then what you want; after its answer you can go on
   without the name.
+- **Call it (0.8.5)**: say its name, or press the phone button. Then just talk: it listens, answers, and listens again. You can
+  cut in while it talks. "Band karo", "bye", "khuda hafiz" or "hang up" ends the call. Typing and voice messages work as before.
+- **Small talk** (how are you, jokes, stories, riddles, the time, sums) works without anything connected. To talk about
+  anything at all it needs an AI model: *Connections → Local AI on this PC* is free.
+- **Any name**: write one in the settings, or tell it: "tumhara naam Sheru hai".
 - **It works while you do something else**: it says what it is going to do, keeps a list of the running work and tells you
   when a Short is ready.
 - **Its name, look and voice** are in *Settings → Assistant and phone*. Listening happens on your PC; no sound is sent out.
@@ -328,6 +333,11 @@ A small character lives on every page. Drag it anywhere; it stays where you put 
 “Make 2 Shorts of the car scene”, “car wala scene nikalo”. In a video where people talk, CLIPFORGE looks for what is said about it. In
 a video without speech, a connected AI model that can see pictures looks through it (up to 16 parts, three small pictures
 each).
+
+### All connections in one place (0.8.5)
+
+*Connections* lists YouTube, Instagram, TikTok, Facebook, WhatsApp, Telegram, the AI model and the Claude app, each with its state
+and one button. *Connect all accounts* does the four accounts in one go; *Check all* asks every connected one whether it works.
 
 ### Messages on your phone
 

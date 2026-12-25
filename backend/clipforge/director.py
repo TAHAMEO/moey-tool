@@ -37,12 +37,12 @@ FAMILIES: dict[str, tuple[str, ...]] = {
 }
 #: The same for templates ("Auto" on the Templates page): these also set the layout, headline and length.
 TEMPLATES: dict[str, tuple[str, ...]] = {
-    "conversation": ("podcast_split", "podcast_headline", "podcast_cinema", "chat_bubble"),
-    "list": ("list_countdown", "hook_teach", "stacked_punch"),
-    "money": ("bold_money", "stacked_punch", "yellow_classic"),
-    "story": ("storytime", "soft_focus", "sunset_vibe"),
-    "motivation": ("motivation_dark", "gold_letters", "chrome_drive"),
-    "talk": ("hook_teach", "glass_talk", "native_clean", "stacked_punch"),
+    "conversation": ("podcast_split", "podcast_headline", "podcast_cinema", "chat_bubble", "colour_card"),
+    "list": ("list_countdown", "top_ranking", "hook_teach", "green_explainer", "stacked_punch"),
+    "money": ("bold_money", "green_explainer", "stacked_punch", "fast_cuts", "yellow_classic"),
+    "story": ("storytime", "wait_for_it", "soft_focus", "cozy_diary", "sunset_vibe", "phone_cinema"),
+    "motivation": ("motivation_dark", "phone_cinema", "gold_letters", "video_essay", "chrome_drive"),
+    "talk": ("hook_teach", "question_card", "glass_talk", "green_explainer", "native_clean", "colour_card", "hot_take", "stacked_punch", "one_take"),
 }
 #: Letters with their own light, for dark pictures; words on a box or a pane, readable on a bright or restless one.
 LIT = {"apple_glow", "lightning_neon", "t:gold_letters", "t:ice_cold", "t:chrome_drive", "gold_letters", "chrome_drive"}

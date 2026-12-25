@@ -74,6 +74,10 @@ class Effect:
     path: str | None   # the owner's own sound, when one fits
 
 
+#: a tag: this sound belongs to its words only, also when its name is an effect's ("Paisa ding")
+WHEN_SAID = "when said"
+
+
 def said_sounds(items: list[tuple[str, str, list[str]]], words: list) -> list[tuple[float, str]]:
     """0.8.5: the owner's sounds that play when one of their tags is said ("paisa", "no way"): (when, "own:<path>").
     A sound named after an effect replaces that effect instead (:func:`library_sounds`). Each at most twice a clip."""
@@ -81,9 +85,10 @@ def said_sounds(items: list[tuple[str, str, list[str]]], words: list) -> list[tu
 
     found: list[tuple[float, str]] = []
     for path, title, tags in items:
-        if any(n in f"{title} {' '.join(tags or [])}".lower() for n in NAMES):
+        tags = list(tags or [])
+        if WHEN_SAID not in tags and any(n in f"{title} {' '.join(tags)}".lower() for n in NAMES):
             continue
-        spots = sorted({at for tag in tags or [] for at in tag_spots(tag, words)})
+        spots = sorted({at for tag in tags if tag != WHEN_SAID for at in tag_spots(tag, words)})
         last, used = -99.0, 0
         for at in spots:
             if at - last >= 6.0 and used < 2:
@@ -166,6 +171,8 @@ def library_sounds(items: list[tuple[str, str, list[str]]]) -> dict[str, str]:
     newest item whose title or tags name an effect."""
     found: dict[str, str] = {}
     for path, title, tags in items:
+        if WHEN_SAID in (tags or []):
+            continue
         words = f"{title} {' '.join(tags or [])}".lower()
         for name in NAMES:
             if name in words and name not in found:

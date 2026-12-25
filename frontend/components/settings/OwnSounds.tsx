@@ -10,6 +10,9 @@ import type { LibraryItem } from "@/lib/types";
 
 type Sound = { name: string; used_for: string };
 
+/** A tag that keeps a sound to its words, also when its name is an effect's ("Paisa ding"); media/sfx.py. */
+const WHEN_SAID = "when said";
+
 /** 0.8.5: your own sounds, added where the sounds are: each replaces a built-in one, or plays when you say a word. */
 export function OwnSounds({ sounds, editable }: { sounds: Sound[]; editable: boolean }) {
   const toast = useToast();
@@ -18,6 +21,8 @@ export function OwnSounds({ sounds, editable }: { sounds: Sound[]; editable: boo
   const audio = useRef<HTMLAudioElement | null>(null);
   const mine = (data ?? []).filter((i) => i.kind === "sfx");
   const when = (i: LibraryItem) => {
+    const words = (i.tags ?? []).filter((t) => t !== WHEN_SAID);
+    if (words.length < (i.tags ?? []).length) return `When you say: ${words.join(", ")}`;
     const said = `${i.title} ${(i.tags ?? []).join(" ")}`.toLowerCase();
     const s = sounds.find((x) => said.includes(x.name));
     return s ? `Replaces ${s.name}: ${s.used_for}` : i.tags?.length ? `When you say: ${i.tags.join(", ")}` : "Never plays: it has no word and no place yet";
@@ -76,7 +81,7 @@ function AddSound({ sounds, onClose, onAdded }: { sounds: Sound[]; onClose: () =
     try {
       const upload_id = await uploadInPieces(file, "library", setProgress);
       const name = title.trim() || file.name.replace(/\.[^.]+$/, "");
-      await api("/library/from-upload", { body: { upload_id, kind: "sfx", title: name, tags: place === "said" ? words : place, rights_confirmed: rights } });
+      await api("/library/from-upload", { body: { upload_id, kind: "sfx", title: name, tags: place === "said" ? `${words}, ${WHEN_SAID}` : place, rights_confirmed: rights } });
       onAdded();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add it");

@@ -55,12 +55,13 @@ export function ConnectionHub({ providers, onChanged }: { providers: ProvidersRe
   const lines: Line[] = POSTING.map((p) => {
     const mine = (data?.accounts ?? []).filter((a) => a.platform === p);
     const good = mine.find((a) => a.status === "connected");
-    const bad = mine.find((a) => a.status !== "connected");
+    const refused = checked[p]?.ok === false;
+    const bad = mine.find((a) => a.status !== "connected") ?? (refused ? good : undefined);
     return {
       key: p, name: platformName(p), icon: p === "youtube" ? Play : Share2, does: "Posts your Shorts there",
       state: good ? "on" : bad ? "problem" : "off",
       note: good ? (good.display_name || "Connected") : bad ? "The sign-in ran out" : "Not connected",
-      action: admin && !good ? <Button size="sm" variant={bad ? "primary" : "secondary"} loading={busy === p} onClick={() => void connect([p], bad?.id ?? null)}>{bad ? "Sign in again" : "Connect"}</Button> : undefined,
+      action: admin && (!good || refused) ? <Button size="sm" variant={bad ? "primary" : "secondary"} loading={busy === p} onClick={() => void connect([p], bad?.id ?? null)}>{bad ? "Sign in again" : "Connect"}</Button> : undefined,
       test: good && admin ? async () => {
         const r = await api<AccountTestResult>(`/connections/${good.id}/test`, { body: { mode: "check" } });
         setChecked((c) => ({ ...c, [p]: { ok: r.ok, note: r.ok ? "Works" : r.steps.find((s) => !s.ok)?.detail || r.summary } }));

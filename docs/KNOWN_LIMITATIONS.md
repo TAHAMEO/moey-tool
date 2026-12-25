@@ -162,7 +162,11 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **0.8.4 looking at the clip**, and finding a named scene in a video without speech, need a connected model that accepts
   pictures. Without one the clip is only measured and the liveliest parts are used; the project says so. Tested with recorded
   answers, not with a live model.
-- **0.8.4 assistant** answers in English only. It hears its name only while CLIPFORGE is open in a tab, and noise can hide it.
+- **Assistant** (0.8.5): it hears its name only while CLIPFORGE is open in a tab, and noise can hide it. Calls were tested with
+  computer voices played into the browser, not in a real room. Short words are sometimes misheard; it then asks again. Without
+  an AI model it knows small talk and CLIPFORGE's own tasks, nothing more.
+- **0.8.5 templates**: files of CapCut and other apps can't be opened. A template measured from a video gets its layout, caption
+  colours, pace and colours; the font is not recognised, and a caption box can be missed. Your own font files can't be added yet.
 - **0.8.4 WhatsApp and Telegram** were tested against recorded answers, not with a real phone. WhatsApp: 24 hours after your
   last message, 50 messages a day, videos up to 16 MB on the free connection.
 - **Not built: eye contact correction** (moving the eyes in a video so they look at the camera).

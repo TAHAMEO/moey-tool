@@ -307,7 +307,7 @@ def _key(word: str) -> str:
 
     global _SOUNDS
     _SOUNDS = _SOUNDS or _by_sound()
-    if word not in _ENGLISH and (len(word) >= 4 or not word.isascii()):
+    if word not in _ENGLISH and word not in _OTHER_WORDS and (len(word) >= 4 or not word.isascii()):
         found = _SOUNDS.get(_sound(word))
         if found:
             return found
@@ -328,6 +328,8 @@ def _one_off(a: str, b: str) -> bool:
 
 
 _SOUNDS: dict[str, str] = {}
+#: English words that only sound like one of the list ("take" is not "thak")
+_OTHER_WORDS = frozenset("bool file them there their mean keys stopped take store tick dust soon quote seek thick peer theme team fear death hall tank".split())
 
 
 def keys(text: str) -> str:

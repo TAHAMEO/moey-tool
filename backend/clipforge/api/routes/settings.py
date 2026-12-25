@@ -109,6 +109,8 @@ def template_from_file(body: FromUpload, principal: Principal = Depends(admin)) 
     try:
         if Path(session.filename).suffix.lower() in (".mp4", ".mov", ".webm", ".mkv", ".m4v"):
             draft, found = look_maker.from_video(data, name=body.name)
+        elif Path(session.filename).suffix.lower() in (".wav", ".mp3", ".m4a", ".jpg", ".jpeg", ".png", ".gif", ".zip", ".mogrt", ".aep"):
+            raise ValueError("A template comes from a finished Short (MP4, MOV, WebM) or a CLIPFORGE template file. This is another kind of file.")
         elif data.stat().st_size > 400_000:
             raise ValueError("That file is too large for a template. Choose a template file, or a finished Short as MP4.")
         else:

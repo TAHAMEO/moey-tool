@@ -20,9 +20,9 @@ from .styles import StyleSpec
 from .templates import Template
 
 COLOURS = {
-    "#FFE500": "yellow peela peeli pila pili peele pile zard", "#FF3B30": "red laal lal surkh", "#22C55E": "green hara hari hare sabz", "#2F7BFF": "blue neela neeli nila nili neele",
+    "#FFE500": "yellow peela peeli pila pili peele pile zard", "#FF3B30": "red laal lal surkh", "#22C55E": "green hara hari hare sabz", "#2F7BFF": "blue neela neeli nila nili neele nile",
     "#38BDF8": "sky skyblue aasmani asmani", "#FF7A1A": "orange narangi naarangi kesari santri", "#FF4D9D": "pink gulabi", "#8B3DFF": "purple violet baingani jamuni jaamni",
-    "#22D3EE": "cyan turquoise teal firozi", "#FFFFFF": "white safed safaid sufaid", "#111111": "black kaala kala kaali kali kaale siyah", "#F5C451": "golden sunehra sunehri sona",
+    "#22D3EE": "cyan turquoise teal firozi", "#FFFFFF": "white safed safaid sufaid saphed", "#111111": "black kaala kala kaali kali kaale kale siyah", "#F5C451": "golden sunehra sunehri sona",
     "#9CA3AF": "grey gray slate silver", "#A3E635": "lime", "#8A5A34": "brown bhoora bhura", "#E11D48": "maroon crimson",
 }
 _COLOUR = {w: c for c, line in COLOURS.items() for w in line.split()}
@@ -40,9 +40,9 @@ MOTIONS = (
     (r"one word|single word|ek ek (shabd|lafz|word)|ek (shabd|lafz|word)|word by word|aik aik", "one_word"), (r"typewriter|type ho|letter by letter|harf", "typewriter"),
     (r"karaoke|fill\w*|bharta|bharte", "karaoke_fill"), (r"bounc\w*|uchhal\w*|uchal\w*|jump\w*", "bounce"), (r"bubble|chat|message", "bubble"), (r"glass|sheesh\w*|shish\w*|transparent box", "glass"),
     (r"sticker|cut ?out|paper", "sticker"), (r"wav(e|y)|lehar|lahar", "wave"), (r"hack\w*|decod\w*|scrambl\w*|matrix", "decode"), (r"highlighter|marker pen|underline", "highlight"),
-    (r"box around|word box|box on (the |each |every )?word|har (word|shabd|lafz) (pe|par|ke peeche) box", "word_box"), (r"box|dabba|patti|strip", "boxed"),
+    (r"box around|word box|box on (the |each |every )?word|har (word|shabd|lafz) (pe|par|ke peeche) box", "word_box"), (r"box|dabba|dabbe|dibba|dibbe|patti|strip", "boxed"),
     (r"stack\w*|line by line|ek ke neeche", "stack"), (r"lyric\w*|gaan\w*|song", "lyrics"), (r"focus|blurr?y words", "focus"), (r"flip\w*|palat\w*", "flip"),
-    (r"pop\w*", "word_pop"), (r"smooth\w*|aaram|gentle|calm|slow", "smooth"), (r"glow\w*|chamak\w*|neon", "glow_word"), (r"serif|elegant|magazine", "editorial"),
+    (r"pop\w*", "word_pop"), (r"smooth\w*|aaram|gentle|calm|slow|dheem\w*|dhim\w*|shaant|shant", "smooth"), (r"glow\w*|chamak\w*|neon", "glow_word"), (r"serif|elegant|magazine", "editorial"),
 )
 EFFECTS = ((r"lightning|bijli", "lightning"), (r"neon", "neon"), (r"glow\w*|chamak\w*", "glow"), (r"gold\w*|sone (ka|ki|jais\w*)|sunehr\w*", "gold"), (r"chrome|metal\w*|steel|loha", "chrome"),
            (r"sunset|shaam", "sunset"), (r"\bice|icy|frozen|barf\w*", "ice"), (r"shadow|saaya|saya|parchhai", "shadow"))
@@ -78,13 +78,13 @@ def _first(table, text: str) -> str | None:
 
 
 #: what the colour is for, by the words around it
-_TEXT = r"(text|words?|captions?|letters?|likha\w*|shabd|lafz|alfaaz|font|subtitles?)"
-_KEY = r"(key( words?)?|key ?words?|important|strong|khaas|zaroori|main words?|ahem)"
+_TEXT = r"(text|words?|captions?|letters?|likha\w*|shabd\w*|akshar\w*|harf|huroof|lafz|alfaaz|font|subtitles?)"
+_KEY = r"(key( words?)?|key ?words?|important|strong|khaas|khas|zaroori|main words?|ahem)"
 _SPOKEN = r"(spoken|highlight\w*|current|active|bola\w*|bolte|jo bol\w*|chalta)"
 _BACK = r"(background|page|peeche|pichhe|piche|back|backdrop)"
 _EDGE = r"(outline|border|edge|kinara|kinare|stroke)"
 _GLOW = r"(glow\w*|neon|chamak\w*|light)"
-_BOX = r"(box|dabba|patti|strip|bubble)"
+_BOX = r"(box|dabba|dabbe|dibba|dibbe|patti|strip|bubble)"
 
 
 def _coloured(text: str) -> dict[str, str]:
@@ -171,7 +171,7 @@ def from_words(text: str, *, template: bool = True, name: str = "") -> tuple[dic
     elif re.search(r"\b(fast|tez|energetic|hype|quick|jaldi)\b", low):
         style.update(motion="strong", pacing=True)
         found.append("fast, strong zooms")
-    elif re.search(r"\b(slow|calm|dheer\w*|dhir\w*|aaram|sukoon|relax\w*|gentle)\b", low):
+    elif re.search(r"\b(slow|calm|dheem\w*|dhim\w*|shaant|shant|dheer\w*|dhir\w*|aaram|sukoon|relax\w*|gentle)\b", low):
         style.update(motion="off", camera="drift")
         found.append("calm, a slow camera")
     elif re.search(r"\bzooms?\b", low):
@@ -323,8 +323,8 @@ def from_video(path: Path, *, name: str = "") -> tuple[dict, list[str]]:
                 faces = split.sample_faces(path, [(0.0, min(span, 12.0))], fps=1.0, max_samples=8)
                 half = [[f for f in s["faces"] if f["area"] > 0.004] for s in faces]
                 up, low = (sum(any((f["cy"] < seam) is above for f in s) for s in half) for above in (True, False))
-                layout = "split" if min(up, low) >= max(2, len(half) // 2) else "stack"
-    seen.append({"split": "two speakers, one above the other", "stack": "a second video below the speaker", "headline": "a headline above the video", "card": "the video as a card on a page",
+                layout = "split" if min(up, low) >= max(2, len(half) // 2) else "explain" if low > up and seam < 0.5 else "stack"
+    seen.append({"split": "two speakers, one above the other", "stack": "a second video below the speaker", "explain": "moving pictures above, the speaker below", "headline": "a headline above the video", "card": "the video as a card on a page",
                  "fill": "full screen", "auto": "a wide video: its colours and pace are used, the screen is Auto"}[layout])
     if page:
         seen.append("the page is " + " and ".join(_near(c) for c in page.split(",")))
@@ -398,7 +398,7 @@ def _seam(grey, h: int) -> float | None:
     across = (strong > 0.55).mean(1)
     a, b = int(h * 0.38), int(h * 0.64)
     y = a + int(np.argmax(across[a:b]))
-    return (y + 1) / h if across[y] > 0.72 else None
+    return (y + 1) / h if across[y] > 0.36 else None  # words and moving pictures cover much of it; without two pictures it stays under 0.25
 
 
 def _caption_look(path: Path, span: float, box: tuple[float, float] | None) -> dict | None:

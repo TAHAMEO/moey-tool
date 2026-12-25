@@ -1,4 +1,4 @@
-"""Makes the pictures of the caption looks (0.8.4): every caption motion, caption effect, editing style and template drawn by
+"""Makes the pictures of the caption looks (0.8.4): every caption motion, caption effect and editing style drawn by
 CLIPFORGE's own caption renderer on a plain coloured background, as a still (.webp) and a short loop (.mp4).
 No footage and no people: what is shown is the caption itself.
 
@@ -20,7 +20,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from clipforge import styles, templates
+from clipforge import styles
 from clipforge.media import render
 from clipforge.vendor.autoclip import captions as vc
 
@@ -28,11 +28,6 @@ OUT = ROOT / "frontend" / "public" / "caption-previews"
 W, H = 1080, 1920
 WIDE, TALL = 1080, 810                     # the picture under the captions (4:3); the card shows the part the line fills
 MARGIN = 0.46
-LINES = {
-    "podcast": "The best advice I ever got", "education": "Learn this in ten seconds", "business": "This changed our whole business",
-    "story": "Nobody believed what happened next", "motivation": "Never give up on yourself", "entertainment": "Wait for the ending",
-    "news": "Here is what we know", "minimal": "Small moments big stories", "meme": "Bro really said that", "animated": "Watch the numbers grow",
-}
 BACKS = [("#14162B", "#4A3A9E"), ("#0B1F2A", "#1C6E7A"), ("#24121C", "#8E3A5C"), ("#101B30", "#2F5DA0"), ("#1F1712", "#8A5A34"), ("#141E17", "#3F7050")]
 
 
@@ -95,9 +90,6 @@ def looks() -> dict[str, tuple[vc.CaptionStyle, str]]:
         out[f"effect-{effect}"] = (dataclasses.replace(vc.PRESETS["signature"], effect=effect), "Your words look like this")
     for key, spec in styles.PRESETS.items():
         out[f"style-{key}"] = (render.apply_caption_look(vc.get_style(spec.caption_style or "signature"), styles.look_of(spec)), "Your words look like this")
-    for key, t in templates.PRESETS.items():
-        style = render.apply_caption_look(vc.get_style(t.style.caption_style or "signature"), styles.look_of(t.style))
-        out[f"template-{key}"] = (style, LINES.get(t.category, "Your words look like this"))
     return out
 
 

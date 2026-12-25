@@ -79,6 +79,25 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.8.5
+
+- **A template is the whole edit**: the screen, a headline, a second video, captions, cuts, camera, what appears on the screen,
+  colour, sound and length. Click a template to read all of it in words. Its picture is a real edit made by CLIPFORGE (of a
+  drawn speaker), with sound.
+- **Sixteen "Viral now" templates**, 64 in all: Green-screen explainer, Double screen, Satisfying split, Question card, Post
+  video (white and dark), Colour card, Wait for it, Top ranking, Video essay, Faceless facts, Fast cuts, One take, Phone
+  cinema, Cozy diary, Hot take. They are our own recipes for formats that several published trend reports name; no template
+  file of another app was copied.
+- **New screens**: a rounded card on a coloured page, a headline that stays on top, moving pictures above the speaker. A
+  built-in game or pattern plays below the speaker when you have no video of your own for it.
+- **Add your own** (*Templates → Add your own*): describe it in English, Hindi or Urdu; give a finished Short, whose layout,
+  colours and pace are measured (the video is then thrown away); or open a template file. The editor opens with the result
+  and what was understood, and nothing is saved before you press Save. Files of other apps (CapCut and so on) don't open:
+  save a video made with them and give that.
+- **Your own sounds** (*Video editing → Animations and sound*): instead of a built-in sound, or when you say a word.
+- **Describe a style** (*Video editing → Style and captions*): a caption style from a sentence.
+- **Auto varies**: each clip gets a look that suits it and that the last clips didn't have; *Another look* gives a different one.
+
 ## What's new in 0.8.4
 
 - **Seven new ways for words to move**: *Stack* (words build up around one huge word), *Sticker* (cut-out words, a little
