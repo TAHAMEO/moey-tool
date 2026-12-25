@@ -72,7 +72,7 @@ export function VoicePanel({ clip, seconds, onDone }: { clip: Clip; seconds: num
       <div role="radiogroup" aria-label="Voice" className="grid gap-2 sm:grid-cols-3">
         {MODES.map((m) => (
           <button key={m.value} type="button" role="radio" aria-checked={mode === m.value} onClick={() => setMode(m.value)}
-            className={clsx("rounded-xl border p-3 text-left transition-colors", mode === m.value ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
+            className={clsx("flex flex-col rounded-xl border p-3 text-left transition-colors", mode === m.value ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
             <span className={clsx("block text-[13px] font-semibold", mode === m.value && "text-primary")}>{m.label}</span>
             <span className="mt-0.5 block text-[12px] text-muted">{m.about}</span>
           </button>

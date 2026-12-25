@@ -89,12 +89,18 @@ def _clean_sentence(text: str) -> str:
     return text[:1].upper() + text[1:] if text else text
 
 
+def _full_stop(text: str) -> str:
+    """The full stop of the script the text is written in."""
+    return "।" if re.search(r"[\u0900-\u097F]", text) else "۔" if re.search(r"[\u0600-\u06FF]", text) else "."
+
+
 def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: str | None = None,
                source_url: str | None = None, owned_source: bool = True, llm_title: str | None = None,
                credit_text: str | None = None) -> PlatformCopy:
     keywords = tu.keywords(clip_text, top_k=8)
-    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clip_text) if len(s.split()) >= 4]
-    hook_clean = _clean_sentence(hook).rstrip(".")
+    sents = [s.strip() for s in re.split(r"(?<=[.!?।۔؟])\s+", clip_text) if len(s.split()) >= 4]
+    hook_clean = _clean_sentence(hook).rstrip(".।۔ ")
+    first = hook_clean if hook_clean.endswith(("?", "!", "؟", "…")) else hook_clean + _full_stop(hook_clean)
     if llm_title:
         title = llm_title.strip().rstrip(".")
     elif 12 <= len(hook_clean) <= 70:
@@ -105,7 +111,8 @@ def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: st
         title = f"{lead}: {fragment}" if fragment and fragment.lower() not in lead.lower() else lead
     title = youtube_safe(one_line(title))
     title = title[:YT_TITLE_MAX - 9].rstrip() + " #shorts" if "#shorts" not in title.lower() else title[:YT_TITLE_MAX]
-    summary = " ".join(_clean_sentence(s) for s in sents[1:3]) or hook_clean
+    summary = " ".join(_clean_sentence(s) for s in sents[1:3])
+    about = f"{first}\n\n{summary}" if summary else first       # never the same sentence twice
     tags = []
     for kw in keywords:
         if sum(len(t) + 1 for t in tags) + len(kw) > YT_TAGS_MAX_CHARS:
@@ -119,8 +126,8 @@ def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: st
         credit = f"\n\n{credit_text}"  # a licence or permission attribution (Full automation)
     elif not owned_source and source_url:
         credit = f"\n\nSource: {source_title or 'original video'} — {source_url}"
-    yt_description = f"{hook_clean}.\n\n{summary}{credit}\n\n#shorts " + " ".join(hashtags[:3])
-    ig_caption = f"{hook_clean}.\n\n{summary}" + (f"\n\nFollow {channel} for more." if channel else "\n\nFollow for more.")
+    yt_description = f"{about}{credit}\n\n#shorts " + " ".join(hashtags[:3])
+    ig_caption = about + (f"\n\nFollow {channel} for more." if channel else "\n\nFollow for more.")
     if credit_text:
         ig_caption += credit  # licensed / permission videos credit their creator on every platform
     ig_tags = list(dict.fromkeys(hashtags + ["#reels"]))[:IG_HASHTAGS_MAX]

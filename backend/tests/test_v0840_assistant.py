@@ -240,3 +240,8 @@ def test_it_says_how_long_the_work_takes(owner_client, said):
 
 def test_minutes_are_plain_words():
     assert [companion.minutes(s) for s in (20, 400, 9000)] == ["about a minute", "about 7 minutes", "about 2.5 hours"]
+
+
+def test_a_name_that_cannot_be_saved_is_refused(owner_client):
+    answer = owner_client.patch("/api/settings/companion", json={"name": "a\x00b"})
+    assert answer.status_code == 422 and "can't be saved" in answer.json()["error"]["message"]
