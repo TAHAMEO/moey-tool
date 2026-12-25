@@ -8,6 +8,7 @@ owner. Everything it says comes from what CLIPFORGE recorded; no AI model is nee
 from __future__ import annotations
 
 import re
+import uuid
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -86,6 +87,30 @@ def working_on(db: Session, limit: int = 3) -> list[dict]:
                     "now": now, "next": then, "progress": round(float(job.progress or 0), 3), "queued": job.status == "queued"})
     out.sort(key=lambda w: w["queued"])
     return out[:limit]
+
+
+def minutes(seconds: float) -> str:
+    m = max(1, round(seconds / 60))
+    return "about a minute" if m == 1 else f"about {m} minutes" if m < 100 else f"about {round(m / 60, 1):g} hours"
+
+
+def time_left(db: Session) -> str:
+    """How long the running work still takes, from the same estimate as the time bar."""
+    from ..jobs import eta
+
+    items = working_on(db, 20)
+    if not items:
+        return "Nothing is running right now. How long a video takes depends on its length: you see the estimate as soon as I start."
+    lines = []
+    for w in [i for i in items if not i["queued"]][:3]:
+        job = db.get(Job, uuid.UUID(w["job_id"]))
+        left = eta.estimate(db, job) if job is not None else None
+        lines.append(f"“{w['title']}” should be ready in {minutes(left['remaining_s'])}." if left and left.get("remaining_s") else
+                     f"“{w['title']}”: I'm {w['now']}. I can't tell the time yet.")
+    waiting = sum(i["queued"] for i in items)
+    if waiting:
+        lines.append(f"{'One more video is' if waiting == 1 else f'{waiting} more videos are'} waiting for {'its' if waiting == 1 else 'their'} turn after that.")
+    return "\n".join(lines) + "\nIt's an estimate; I'll tell you when it's done."
 
 
 def work_text(items: list[dict]) -> str:
@@ -201,8 +226,8 @@ YES, NO, PARTLY = "Yes", "No", "Partly"
 #: (words asked about, answer, explanation)
 ABILITIES: tuple[tuple[str, str, str], ...] = (
     (r"whats\s?app", YES, ("I can write to you on WhatsApp when Shorts are ready, posted or need you, and you can answer me there. "
-     "Set it up in Settings → Phone messages. It needs one reply from you, and WhatsApp lets me write freely for 24 hours after each message of yours.")),
-    (r"telegram", YES, "I can write to you on Telegram and take orders there. Set it up in Settings → Phone messages."),
+     "Set it up in Settings → Assistant and phone. It needs one reply from you, and WhatsApp lets me write freely for 24 hours after each message of yours.")),
+    (r"telegram", YES, "I can write to you on Telegram and take orders there. Set it up in Settings → Assistant and phone."),
     (r"voice[- ]?over|narrat|read .*(aloud|out)|speak over", YES, ("I can speak a text over a clip with a voice made on this computer, in English, Hindi or Urdu. "
      "Open a clip → Voice & dubbing.")),
     (r"\bdub|translate .*(voice|audio|video|clip)|another language", YES, ("I can dub a clip into English, Hindi or Urdu: I translate what is said and speak it in "
@@ -265,7 +290,13 @@ def ability_list() -> str:
 
 _TASKS = re.compile(r"\b(my|the|today'?s|our) (tasks?|to-?dos?|work|list|plan|schedule)\b|\bwhat (should|do) i (do|have to do)\b|\bwhat'?s (next|the plan)\b", re.IGNORECASE)
 _DOING = re.compile(r"\bwhat (are|r) (you|u) (doing|working on|up to)\b|\bhow far\b|\bwhat'?s running\b", re.IGNORECASE)
-_WHO = re.compile(r"\b(who are you|your name|what are you called|introduce yourself)\b", re.IGNORECASE)
+_WHO = re.compile(r"\b(who are you|your name|what are you called|introduce yourself)\b|\b(tum(hara|hari|ara)?|aap(ka)?|tera|apna) (ka )?(naam|kaun|kon)\b|"
+                  r"(तुम्हारा|आपका|तेरा|अपना) नाम|(तुम|आप) कौन|(تمہارا|آپ کا|اپنا) نام|(تم|آپ) کون", re.IGNORECASE)
+#: how long the running work still takes, in English, Hinglish, Hindi and Urdu letters
+_LONG = re.compile(r"\bhow (long|much (longer|time))\b|\bwhen (will|is|are)\b.{0,40}\b(ready|done|finish(ed)?|complete)\b|"
+                   r"\bkitn[aie] (der|dair|time|waqt|samay|minute?)\b|\bkab (tak )?.{0,20}(ready|taiy?ar|tayy?ar|khatam|complete|ban(e|i|a)|ho(ga|gi|ge|nge))|"
+                   r"कितनी देर|कितना (टाइम|समय|वक्त|वक़्त)|कब (तक )?.{0,20}(रेडी|तैयार|खत्म|ख़त्म|बने|होगा|होगी|होंगे)|کتنی دیر|کتنا (ٹائم|وقت)|کب (تک )?.{0,20}(ریڈی|تیار|ختم|بنے|ہوگا|ہوگی|ہو جائے)", re.IGNORECASE)
+_HOW_DESI = re.compile(r"\b(kaise|kaisi|kese|kesi) (ho|hain|hai)\b|\bkya haal\b|(कैसे|कैसी) (हो|हैं)|क्या हाल|(کیسے|کیسی) (ہو|ہیں)|کیا حال", re.IGNORECASE)
 _HOW = re.compile(r"\bhow (are|r) (you|u)\b|\bhow'?s it going\b|\bhow do you feel\b", re.IGNORECASE)
 _THANKS = re.compile(r"^\W*(thanks?|thank you|shukriya|dhanyavaa?d|great job|good job|well done|nice|awesome|love it|perfect)\b", re.IGNORECASE)
 _BYE = re.compile(r"\b(good night|bye|goodbye|see you|talk later)\b", re.IGNORECASE)
@@ -282,6 +313,12 @@ def answer(db: Session, text: str, *, raw: str = "", intent: str, zone, person: 
     if intent in ("question", "chat", "need_source") and _BEST.search(text):
         wanted = [p for p in platforms or [] if p in best_time.STUDIES] or ["youtube", "instagram"]
         return {"text": best_time.answer(db, wanted, zone, now=now), "cards": [{"type": "link", "href": "/schedule", "label": "Open Schedule"}]}
+    if len(raw or text) < 90 and _LONG.search(raw or text) and intent not in ("publish", "schedule"):
+        return {"text": time_left(db)}
+    if len(raw) < 60 and _WHO.search(raw):
+        text = "who are you"
+    elif len(raw) < 60 and _HOW_DESI.search(raw):
+        text = "how are you"
     if short and _WHO.search(text):
         return {"text": f"I'm {name(db)}, your video assistant. I live in this app and on your computer. Give me a long video and I'll turn it into Shorts, "
                         "keep an eye on everything, and tell you when it's ready."}

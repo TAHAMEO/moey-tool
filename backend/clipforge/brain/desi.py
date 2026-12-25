@@ -231,6 +231,8 @@ def to_english(text: str) -> tuple[str, bool]:
             return give("what is the status?")
         if "kaam" in has and has & {"kahan", "kitna", "tak", "ho", "chalu"} and "aaj" not in has:
             return give("what is the status?")
+        if "tasks" in has and not past:
+            return give("what are my tasks?")
         if "aaj" in has or ("kya" in has and "hua" in has) or "tasks" in has:
             return give("what happened today?")
         if has & {"kahan", "tak", "kitna"} and has & {"video", "clip", "clips", "shorts", "kaam", "ho"}:

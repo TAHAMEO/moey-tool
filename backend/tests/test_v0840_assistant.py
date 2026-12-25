@@ -226,3 +226,17 @@ def test_old_work_is_not_news(owner_client):
         db.add(Job(type="workflow.video", status="completed", status_label="Clips ready", project_id=project.id, payload={},
                    updated_at=utcnow() - timedelta(hours=3)))
     assert owner_client.get("/api/companion", params={"since": utcnow().isoformat()}).json()["news"] == []
+
+
+@pytest.mark.parametrize("said", ["tumhara naam kya hai?", "तुम्हारा नाम क्या है?", "تمہارا نام کیا ہے؟", "what's your name?", "aap kaun ho?"])
+def test_it_knows_its_name_in_every_language(owner_client, said):
+    assert "I'm Chiku" in _say(owner_client, said)["content"]
+
+
+@pytest.mark.parametrize("said", ["kitni der lagegi?", "कितनी देर लगेगी?", "کتنی دیر لگے گی؟", "how long will it take?", "video kab tak ready hogi?"])
+def test_it_says_how_long_the_work_takes(owner_client, said):
+    assert "Nothing is running" in _say(owner_client, said)["content"]
+
+
+def test_minutes_are_plain_words():
+    assert [companion.minutes(s) for s in (20, 400, 9000)] == ["about a minute", "about 7 minutes", "about 2.5 hours"]

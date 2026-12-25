@@ -6,6 +6,7 @@ from itertools import pairwise
 
 import numpy as np
 import pytest
+
 from clipforge.media import caption_styles, render
 from clipforge.speech import hinglish, narration, tts
 from clipforge.styles import PRESETS as STYLES
