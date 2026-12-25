@@ -42,7 +42,9 @@ def test_anything_else_is_left_alone(said):
     ("clip 2 mein zoom band karo aur captions hatao", [([2], {"word_zoom": "off", "camera_moves": "still", "burn_captions": False})], True),
     ("clip 1 ko warm karo aur clip 2 ko cinematic karo", [([1], {"color_look": "warm"}), ([2], {"color_look": "cinematic"})], True),
     ("clip 1 ke memes hata do, phir title bhi mazedaar rakho", [([1], {"memes": "off"})], False),
-    ("ek aur joke sunao", [], False),
+    ("ek aur joke sunao", [], False), ("make 3 funny clips from this", [], False), ("clip 1 ka title mazedaar rakho", [], False),
+    ("make clip 1 of the kitchen video feel calmer and less busy", [([1], orders._CALM_LOOK)], True),
+    ("kitchen clip 1 thodi boring lag rahi hai, isko mazedaar bana do", [([1], orders._LIVELY_LOOK)], True),
 ])
 def test_several_orders_in_one_message(said, want, complete):
     found, all_of_it = orders.read_all(said)
@@ -145,3 +147,40 @@ def test_a_video_is_found_by_its_name():
     assert orders._named_in("duo.mp4", {"duo", "clip"})
     assert not orders._named_in("nasa_doc.mp4", {"nasa", "clip"})
     assert not orders._named_in("video.mp4", {"video", "clip"})
+
+
+def test_a_small_model_does_not_talk_hindi(owner_client, monkeypatch):
+    from clipforge.brain import chat
+    from clipforge.providers.hub import NoProviderAvailable
+
+    asked = []
+
+    def none_left(task, *_a, **_k):
+        asked.append(task)
+        raise NoProviderAvailable("none")
+    monkeypatch.setattr(chat.hub, "complete", none_left)
+    monkeypatch.setattr(local_ai, "chat_model_ready", lambda _db: True)
+    said = _say(owner_client, "purani trainon ke baare mein tum kya sochte ho")
+    assert "gemma3:4b" in said["content"]
+    assert "qwen2.5:3b" in asked[-1].exclude_models
+
+
+def test_a_numbered_clip_is_an_edit_not_a_new_video():
+    from clipforge.brain.intents import wants_edit
+
+    assert wants_edit("make clip 1 of the kitchen video feel calmer")
+    assert not wants_edit("make 3 clips from this video")
+    assert not wants_edit("make clip 2 public and post it")
+
+
+def test_quiet_styles_have_quiet_cards():
+    from types import SimpleNamespace
+
+    from clipforge.handlers.media_jobs import _extras_onto
+    from clipforge.services.app_settings import ClipSettings
+    from clipforge.styles import PRESETS
+
+    for style, wanted in (("documentary", "slate"), ("bold_creator", "auto")):
+        plan = SimpleNamespace()
+        _extras_onto(plan, ClipSettings(), PRESETS[style], text="", style=style)
+        assert plan.scene_palette == wanted

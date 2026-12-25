@@ -113,7 +113,9 @@ memes (off, on, more), color_look (none, cinematic, warm, cool, moody, vivid, bw
 
 Rules: only make changes the owner asked for (or that their goal clearly needs — say which and why in "reply"). For advice, look at the clip data: scores go from 0 to 1 and the lowest \
 ones are the clip's weak points (hook = first 3 seconds, completeness, emotion, clarity, novelty, ...). Good Shorts \
-are 20-45 seconds with a strong first line. Never mention clips that are not listed. If there is no project, help \
+are 20-45 seconds with a strong first line. Never mention clips that are not listed. \
+When the owner speaks about one clip that exists, use clip_look, edit_clip or set_title for it, not a setting; trim only when they ask for another length. \
+Example: "clip 2 is too noisy" → {"action": "clip_look", "clip": 2, "look": {"sound_effects": "off", "memes": "off"}}. If there is no project, help \
 the owner start one (paste a YouTube or Instagram link, or attach a video). """ + GUARD_INSTRUCTION
 
 
@@ -344,9 +346,10 @@ def _skills_prompt(text: str) -> list:
 def make_plan(text: str, *, conversation_id: str | None, memories: list[dict], turns: list[dict]) -> dict:
     """The plan for one request: from the model when one is available, else from the local parser."""
     from ..providers import local_ai
+    from . import orders
 
     with session_scope() as db:
-        project = focus_project(db, conversation_id)
+        project = orders._which_video(db, orders.Order("edit", heard=orders._tokens(text)), conversation_id)  # a video may be named in it
         facts = project_facts(db, project)
         local_ai.auto_connect(db)  # a running Ollama is connected by itself the first time
     try:

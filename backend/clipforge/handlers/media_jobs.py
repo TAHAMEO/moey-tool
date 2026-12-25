@@ -855,7 +855,7 @@ def _render_job(ctx: JobContext) -> dict:
         plan.bottom_blur = clips_cfg.bottom_blur == "on" or (clips_cfg.bottom_blur == "auto" and bool(spec.bottom_blur))
         plan.behind_color = clips_cfg.behind_text_color
         plan.bottom_fade = clips_cfg.bottom_fade == "on" or (clips_cfg.bottom_fade == "auto" and bool(spec.bottom_fade))
-        _extras_onto(plan, clips_cfg, spec, text=clip_text or "", decided=decided, own_memes=own_memes, background_path=background_path)
+        _extras_onto(plan, clips_cfg, spec, text=clip_text or "", decided=decided, own_memes=own_memes, background_path=background_path, style=style.key if style else "")
         plan.sfx_library, plan.sfx_said = sfx_mod.library_sounds(sfx_items), sfx_items
         plan.color_boost = clips_cfg.color_boost
         plan.sound_leads, plan.picture = clips_cfg.sound_leads, seen.to_dict() if seen else {}
@@ -1010,7 +1010,8 @@ def _another_voice(ctx: JobContext, plan, wanted: dict, words: list[dict], work:
     plan.notes += made.notes
 
 
-def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = None, own_memes: list[dict] | None = None, background_path: str | None = None) -> None:
+def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = None, own_memes: list[dict] | None = None, background_path: str | None = None,
+                 style: str = "") -> None:
     """0.8.2: moments, memes, animated scenes, decoration and a new background, from the settings ("auto": the editing style)."""
     from ..media import moments
 
@@ -1028,6 +1029,8 @@ def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = Non
     # 0.8.3: on Auto every clip gets the scenes its picture leaves room for (many over a still slide, none over a documentary)
     plan.scenes = clips_cfg.animated_scenes if clips_cfg.animated_scenes != "auto" else (spec.scenes or (decided or {}).get("scenes") or "off")
     plan.scene_palette, plan.scene_layout = clips_cfg.scene_palette, clips_cfg.scene_layout
+    if plan.scene_palette == "auto" and style in ("documentary", "typewriter_story", "podcast_cinema", "template:documentary"):
+        plan.scene_palette = "slate"  # 0.8.5: a quiet style has quiet cards, no bright pink between its pictures
     plan.scenes_auto = clips_cfg.animated_scenes == "auto" and not spec.scenes
     plan.scenes_calm = bool((decided or {}).get("scenes_calm"))
     plan.decoration = clips_cfg.decoration if clips_cfg.decoration != "auto" else (spec.decoration or "off")

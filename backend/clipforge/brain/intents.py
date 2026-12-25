@@ -75,7 +75,9 @@ def wants_edit(text: str) -> bool:
         r"|improve|better|feedback|review|weak(est)?|what('?s| is) wrong)\b", lower)
     reference = clip_refs(text) or re.search(
         r"\b(the|this|that|these|those|my)\s+(clips?|shorts?|reels?)\b|\b(it|them)\b", lower)
-    return bool(signal and reference)
+    # "make clip 1 calmer": a clip that exists is named by its number; no new video is meant
+    numbered = clip_refs(text) and not re.search(r"https?://|\b(publish|post|upload|schedule)", lower) and re.search(r"\b(make|change|adjust|fix|feel|look)\b", lower)
+    return bool(signal and reference or numbered)
 
 
 #: Every platform CLIPFORGE can publish to.

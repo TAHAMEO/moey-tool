@@ -812,6 +812,9 @@ def _companion(state: ChatState) -> ChatState | None:
     return {"facts": {"companion": found["text"]}, "cards": found.get("cards") or [], "actions": []}
 
 
+#: 0.8.5, tried with the same Hindi questions: these answer in real sentences, those in made-up words
+_TALKERS = ("gemma3:4b", "gemma3:12b", "qwen3.5:9b", "qwen2.5:7b")
+_NO_HINDI = frozenset({"qwen2.5:3b", "qwen2.5:1.5b", "qwen2.5:0.5b", "llama3.2:1b"})
 #: written questions about facts keep the checked answer (knowledge/engine.py); the rest is talk
 _FACT = re.compile(r"\b(who (is|was|invented|wrote|won|made)|when (did|was|is)|which (country|city|year|company)|how (many|much|old|tall|far)|what year|capital of|population|founded|invented|define|meaning of|verify|"
                    r"fact ?check|sources?|statistics|algorithm|rules?|policy|limit|laws?)\b", re.IGNORECASE)
@@ -832,7 +835,7 @@ def _converse(state: ChatState) -> ChatState | None:
         kept = notes.known(notes.load(db, state["user_id"]), utcnow().date()) if s.remember else ""
     system = (f"You are {who}, a cheerful {'female' if female else 'male'} assistant who lives in CLIPFORGE, an app that turns long videos into Shorts. You are talking with "
               f"{person or 'the owner'} like a good friend would: warm, curious, a little playful. Answer in one to three short sentences that sound right spoken aloud: no lists, no markdown, no emoji. "
-              "Often end with a short question back. You are a program and say so when asked. Never invent news, prices, weather, numbers or things you did; if you don't know, say so. "
+              "Often end with a short question back. You are a program: you have no body, so never say that you eat, play, travel or remember a childhood; say so when asked. Never invent news, prices, weather, numbers or things you did; if you don't know, say so. "
               "You can't do anything by talking here: for work, ask them to say the order plainly. "
               + ("Answer in simple everyday Hindustani written in Devanagari letters only, with 'आप'" + (", and speak of yourself as a woman." if female else ", and speak of yourself as a man.") if hindi else "Answer in simple English.")
               + (f"\nWhat they told you about themselves earlier (use it when it fits, don't recite it):\n{kept}" if kept else "")
@@ -843,13 +846,18 @@ def _converse(state: ChatState) -> ChatState | None:
     if history and history[-1].role == "user":
         history.pop()  # this same message
     try:
-        result = hub.complete(TaskSpec("chat_reply", quality=1, temperature=0.7, max_tokens=160, timeout_s=40), [ChatMessage("system", system), *history, ChatMessage("user", state["text"][:2000])])
+        result = hub.complete(TaskSpec("chat_reply", quality=1, temperature=0.7, max_tokens=160, timeout_s=40, prefer_models=_TALKERS if hindi else (),
+                                       exclude_models=_NO_HINDI if hindi else frozenset()), [ChatMessage("system", system), *history, ChatMessage("user", state["text"][:2000])])
     except NoProviderAvailable:
         with session_scope() as db:
             if not local_ai.chat_model_ready(db):
                 return None
+            able = not hindi or local_ai.has_other_model(db, _NO_HINDI)
+        if not able:  # honest, rather than an answer in made-up words
+            return {"facts": {"companion": "ये वाला मॉडल हिंदी में ठीक से बात नहीं कर पाता। लोकल एआई में gemma3:4b डाउनलोड कर लीजिए, फिर हम किसी भी बारे में बात कर सकते हैं। काम के ऑर्डर तो वैसे भी चलते हैं।"},
+                    "cards": [{"type": "link", "href": "/connections#local-ai", "label": "Open Local AI"}], "actions": []}
         # connected, but no answer in time (a small PC that is making a video): say so, rather than ask again and keep them waiting
-        return {"facts": {"companion": "वीडियो भी बन रही है और सोचने में देर लग रही है। थोड़ी देर बाद फिर पूछिए, काम के ऑर्डर मैं अभी भी तुरंत कर दूँगा।" if hindi and doing else
+        return {"facts": {"companion": "वीडियो भी बन रही है और सोचने में देर लग रही है। थोड़ी देर बाद फिर पूछिए, काम के ऑर्डर अभी भी तुरंत होंगे।" if hindi and doing else
                           "सोचने में ज़्यादा देर लग रही है। थोड़ी देर बाद फिर पूछिए।" if hindi else "My thinking part is slow right now. Ask me again in a moment; orders still work at once."}, "cards": [], "actions": []}
     text = re.sub(r"<think>.*?</think>|[*_`#]", "", result.text, flags=re.DOTALL).strip()
     return {"facts": {"companion": text}, "cards": [], "actions": [{"step": "Replied", "detail": f"via {result.connection_name}"}]} if text else None

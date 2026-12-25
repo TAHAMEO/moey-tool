@@ -87,6 +87,10 @@ _CAPTION_COLOUR = {"peele": ("#FFD60A", "yellow", "पीले"), "safed": ("#F
 _PAGES = (("settings", "/settings", "Settings", "सेटिंग्स"), ("template", "/templates", "Templates", "टेम्पलेट्स"), ("schedule", "/schedule", "Schedule", "शेड्यूल"), ("editing", "/editing", "Video editing", "वीडियो एडिटिंग"),
           ("connections", "/connections", "Connections", "कनेक्शन"), ("connect", "/connections", "Connections", "कनेक्शन"), ("skills", "/skills", "Skills", "स्किल्स"), ("learning", "/learning", "Learning", "लर्निंग"), ("today", "/today", "Today", "आज"),
           ("autopilot", "/autopilot", "Autopilot", "ऑटोपायलट"), ("about", "/about", "About", "अबाउट"), ("video", "/videos", "My Videos", "मेरे वीडियो"), ("clip", "/videos", "My Videos", "मेरे वीडियो"))
+_CALM = re.compile(r"\b(calm|calmer|quieter|less busy|simple|simpler|saada|sada|sadgi|seedha|sober|professional|relaxed)\b|(?<!\S)(?:सादा|सादी|शांत|सिंपल|سادہ|پرسکون)(?!\S)")
+_LIVELY = re.compile(r"\b(livelier|lively|fun|funny|funnier|energetic|exciting|mazedaar|mazedar|mazaydar|mazakiya|dhamakedar|zabardast|josh|joshila|masaledar|punchy|punchier)\b|(?<!\S)(?:मज़ेदार|मजेदार|धमाकेदार|ज़बरदस्त|जोशीला|مزیدار|زبردست)(?!\S)")
+_CALM_LOOK = {"memes": "off", "animations": "off", "word_zoom": "off", "camera_moves": "still", "sound_effects": "soft"}
+_LIVELY_LOOK = {"memes": "more", "animations": "more", "word_zoom": "on", "camera_moves": "auto", "sound_effects": "full"}
 _WHO = {"chiku": "chiku", "mishti": "mishti", "bolt": "bolt", "momo": "momo", "sheru": "sheru", "sher": "sheru", "lion": "sheru", "bhootu": "bhootu", "bhoot": "bhootu", "ghost": "bhootu", "chai": "chai", "panda": "panda", "golu": "panda", "mirchi": "mirchi", "dino": "dino", "dinosaur": "dino", "billi": "momo", "robot": "bolt",
         "पांडा": "panda", "चिकू": "chiku", "मिष्टी": "mishti", "शेरू": "sheru", "शेर": "sheru", "भूत": "bhootu", "मिर्ची": "mirchi", "डायनो": "dino", "पंडा": "panda", "بلی": "momo", "پانڈا": "panda"}
 
@@ -158,6 +162,11 @@ def read(text: str, *, custom_templates: list | None = None, custom_styles: list
     if re.fullmatch(r"(clip )?(undo)( karo| it| that| is| do)*|(is )?wapas (karo|do)( do)?|(setting )?wapas (karo|do)", said):
         return Order("undo_setting")
     turned_off = bool(words & _OFF or "mat" in words) and not (words & _OFF and "mat" in words)
+    if (refs or re.search(r"\bis (?:wali |wala )?clip\b", said)) and not turned_off and not words & {"title", "captions", "music", "template"}:
+        for mood, look_values, en, hi in ((_CALM, _CALM_LOOK, "calmer: no memes, zooms or animations, soft sounds", "सादी: बिना मीम, ज़ूम और एनिमेशन के, हल्के साउंड के साथ"),
+                                          (_LIVELY, _LIVELY_LOOK, "livelier: more memes and animations, zooms on the big words, more sounds", "मज़ेदार: ज़्यादा मीम, एनिमेशन, ज़ूम और साउंड के साथ")):
+            if mood.search(said):
+                return Order("look", refs, dict(look_values), (en, hi))
     if words & _OFF and "mat" in words:
         return None  # "memes band mat karo": leave it as it is
     if ("template" in words or look) and not turned_off:
@@ -190,7 +199,7 @@ def read(text: str, *, custom_templates: list | None = None, custom_styles: list
     return None
 
 
-_JOIN = re.compile(r"\s*(?:,|،|;|\b(?:and then|and also|then|and|phir|uske baad|aur phir|aur|bhi)\b|(?<!\S)(?:और|फिर|और फिर|اور|پھر)(?!\S))\s*", re.IGNORECASE)
+_JOIN = re.compile(r"\s*(?:,|،|;|\b(?:and then|and also|then|and|phir|uske baad|aur phir|aur)\b|(?<!\S)(?:और|फिर|और फिर|اور|پھر)(?!\S))\s*", re.IGNORECASE)
 
 
 def read_all(text: str, *, custom_templates: list | None = None, custom_styles: list | None = None) -> tuple[list[Order], bool]:
@@ -210,7 +219,8 @@ def read_all(text: str, *, custom_templates: list | None = None, custom_styles: 
         order = read(part, **names) or (None if said & _ACTS else read(f"{part} {'band karo' if off else 'karo'}", **names))
         off = bool(said & _OFF or "mat" in said) or off and not said & _ACTS
         if order is None:
-            complete = complete and len(_tokens(part)) < 2
+            mood = " ".join(_tokens(part))  # "make clip 1 calmer and less busy": the same wish twice
+            complete = complete and (len(_tokens(part)) < 2 or bool(found and len(mood.split()) < 4 and "title" not in mood and (_CALM.search(mood) or _LIVELY.search(mood))))
             clips = _refs(_tokens(part)) or clips
             continue
         if order.kind in ("look", "undo", "redo", "another_look"):

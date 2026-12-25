@@ -46,6 +46,8 @@ RECOMMENDED: tuple[dict[str, Any], ...] = (
              "free memory (a PC with 16 GB); slower without a graphics card."},
     {"name": "qwen2.5:7b", "label": "Qwen 2.5 7B", "download_gb": 4.7, "memory_gb": 8, "role": "editor_fallback",
      "note": "Good editing decisions with less memory (about 8 GB free)."},
+    {"name": "gemma3:4b", "label": "Gemma 3 4B", "download_gb": 3.3, "memory_gb": 6, "role": "chat",
+     "note": "For talking with the assistant in Hindi, Urdu or Hinglish: the small models below make up words there."},
     {"name": "qwen2.5:3b", "label": "Qwen 2.5 3B", "download_gb": 1.9, "memory_gb": 4, "role": "chat",
      "note": "Quick on most PCs and good at following instructions; weaker editorial judgement."},
     {"name": "llama3.2:3b", "label": "Llama 3.2 3B", "download_gb": 2.0, "memory_gb": 4, "role": "chat",
@@ -213,6 +215,13 @@ def chat_model_ready(db: Session) -> bool:
         if any(m.enabled and m.capabilities.get("chat", True) for m in conn.models):
             return True
     return False
+
+
+def has_other_model(db: Session, names: frozenset[str]) -> bool:
+    """Is a chat model connected that is not one of ``names``?"""
+    return any(m.enabled and m.capabilities.get("chat", True) and m.model_id not in names
+               for conn in db.execute(select(ProviderConnection).where(ProviderConnection.enabled.is_(True))).scalars()
+               if conn.status not in ("error", "invalid_credentials") for m in conn.models)
 
 
 _last_auto = [0.0]
