@@ -114,6 +114,9 @@ class PublishingSettings(_Section):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError(f"Unknown time zone {value!r}") from exc
         return value
+    #: 0.8.4: post at the hours studies found best for each platform and weekday, until your own Shorts show better ones
+    #: (off: 12:00, 18:00 and 21:00).
+    best_times: bool = True
 
 
 class SourceSettings(_Section):
@@ -536,6 +539,39 @@ class UISettings(_Section):
     show_diagnostics: bool = False
 
 
+class CompanionSettings(_Section):
+    """0.8.4: the assistant's character that lives on the screen."""
+
+    #: Show the character on every page (it can be dragged anywhere, and sent away for now).
+    enabled: bool = True
+    character: Literal["chiku", "mishti"] = "chiku"
+    #: What you call it. Empty: Chiku or Mishti.
+    name: str = Field("", max_length=24, pattern=r"^[^\n<>{}]*$")
+    #: Speak answers aloud with a voice on this computer (downloaded the first time).
+    voice: bool = False
+    voice_gender: Literal["character", "female", "male"] = "character"
+    voice_speed: float = Field(1.0, ge=0.7, le=1.4)
+    #: Listen for its name while CLIPFORGE is open. What is said is heard on this computer only and not kept.
+    wake_word: bool = False
+    #: Tell you by itself when something finishes, fails or needs you.
+    talk_while_working: bool = True
+
+
+class MessengerSettings(_Section):
+    """0.8.4: messages to your phone (WhatsApp, Telegram)."""
+
+    shorts_ready: bool = True
+    posted: bool = True
+    problems: bool = True
+    #: Once a day, the day's report at this hour (local time); -1 = off.
+    daily_hour: int = Field(21, ge=-1, le=23)
+    #: Send the finished Shorts themselves along (WhatsApp up to 16 MB, Telegram up to 50 MB: larger ones are made smaller
+    #: for the message only; what gets posted keeps its full quality).
+    send_videos: bool = True
+    #: Answer and carry out what you write there, like in Brain Chat.
+    two_way: bool = True
+
+
 SECTIONS: dict[str, type[_Section]] = {
     "ai": AISettings,
     "publishing": PublishingSettings,
@@ -550,6 +586,8 @@ SECTIONS: dict[str, type[_Section]] = {
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,
     "ui": UISettings,
+    "companion": CompanionSettings,
+    "messenger": MessengerSettings,
 }
 
 

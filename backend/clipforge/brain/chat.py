@@ -39,15 +39,16 @@ from ..db.models import (
     Publication,
     Source,
     Strategy,
+    User,
 )
 from ..ingestion.urls import detect, display_name
 from ..jobs import queue
 from ..providers.base import ChatMessage, NoProviderAvailable
 from ..providers.hub import TaskSpec, hub
-from ..publishing import schedule, when
+from ..publishing import best_time, schedule, when
 from ..security.untrusted import GUARD_INSTRUCTION
 from ..services import app_settings, auth, control
-from . import intents
+from . import desi, intents
 from .runtime import get_checkpointer, thread_config
 
 log = logging.getLogger(__name__)
@@ -64,6 +65,10 @@ class ChatState(TypedDict, total=False):
     user_id: str
     user_role: str
     text: str
+    #: 0.8.4: the same message as a plain English order when it was Hindi, Urdu or Hinglish (brain/desi.py)
+    command: str
+    #: 0.8.4: a time was named that could not be read: ask, never post right away
+    time_unread: bool
     timezone: str  # the browser's IANA zone, for "tomorrow at 6pm"
     attachments: list[str]
     #: 0.8.0: the template picked next to the message box ("" = the one in Settings)
@@ -92,7 +97,8 @@ class LLMIntent(BaseModel):
 
 # --------------------------------------------------------------------- nodes
 def understand(state: ChatState) -> ChatState:
-    parsed = intents.parse(state["text"], has_attachments=bool(state.get("attachments")))
+    command, time_unread = desi.to_english(state["text"])
+    parsed = intents.parse(command, has_attachments=bool(state.get("attachments")))
     data = parsed.to_dict()
     data["understood_by"] = "local_parser"
     if parsed.confidence < 0.6 and parsed.intent in ("chat",):
@@ -109,7 +115,12 @@ def understand(state: ChatState) -> ChatState:
                 data["understood_by"] = f"model:{result.model}"
         except NoProviderAvailable:
             pass
-    return {"parsed": data}
+    return {"parsed": data, "command": command, "time_unread": time_unread}
+
+
+def _order(state: ChatState) -> str:
+    """What was asked, in the words the parsers read (English); the owner's own words stay in state["text"]."""
+    return state.get("command") or state["text"]
 
 
 def recall(state: ChatState) -> ChatState:
@@ -147,7 +158,7 @@ def recall(state: ChatState) -> ChatState:
 
 def act(state: ChatState) -> ChatState:
     intent = state["parsed"]["intent"]
-    if intent in ("chat", "question") and _about_my_clips(state["text"]):
+    if intent in ("chat", "question") and _about_my_clips(_order(state)):
         intent = state["parsed"]["intent"] = "edit"  # the assistant answers with the project's clips at hand
     handler = _ACTIONS.get(intent, _act_conversation)
     try:
@@ -304,6 +315,8 @@ def _act_process(state: ChatState) -> ChatState:
 
 
 def _act_status(state: ChatState) -> ChatState:
+    from . import companion
+
     with session_scope() as db:
         active = db.execute(select(Job).where(Job.status.in_(queue.ACTIVE), Job.parent_id.is_(None))
                             .order_by(Job.created_at.desc()).limit(8)).scalars().all()
@@ -311,6 +324,7 @@ def _act_status(state: ChatState) -> ChatState:
         facts = {
             "active": [{"title": (db.get(Project, j.project_id).title if j.project_id else j.type), "label": j.status_label,
                         "progress": j.progress, "status": j.status} for j in active],
+            "working": companion.work_text(doing) if (doing := companion.working_on(db)) else "",
             "recent": [{"title": p.title, "status": p.status_label} for p in recent],
         }
     cards = [{"type": "job", "job_id": str(j.id), "project_id": str(j.project_id) if j.project_id else None} for j in active[:3]]
@@ -351,7 +365,7 @@ def _act_remember(state: ChatState) -> ChatState:
     from ..memory.tasks import remember_then_refine
 
     events = remember_then_refine(intents.memory_text(state["text"]), user_id=state["user_id"], category="preference")
-    suggestion: dict[str, Any] = intents.extract_preferences(state["text"])
+    suggestion: dict[str, Any] = intents.extract_preferences(_order(state))
     cards = [{"type": "settings_suggestion", "section": "clips", "patch": suggestion}] if suggestion else []
     stored = [e.get("memory") for e in events if e.get("event") in ("ADD", "UPDATE")]
     return {"facts": {"stored": stored, "suggestion": suggestion}, "cards": cards,
@@ -406,7 +420,7 @@ def _act_publish(state: ChatState, *, approve_only: bool = False) -> ChatState:
             if wanted is not None and chosen:
                 entries = [(db.get(OutputPackage, uuid.UUID(p["package_id"])), int(p.get("rank") or 0)) for p in chosen]
                 try:
-                    times = schedule.apply_plan(db, [(pkg, r) for pkg, r in entries if pkg], wanted.at, wanted.every_minutes)
+                    times = _place(db, [(pkg, r) for pkg, r in entries if pkg], wanted)
                 except schedule.ScheduleError as exc:
                     return {"facts": {"schedule_error": str(exc)}, "actions": [{"step": "Checked the schedule", "detail": str(exc)}]}
             queue.resume_with(db, job.id, {"approved": [p["package_id"] for p in chosen], "by": state["user_id"],
@@ -434,7 +448,7 @@ def _act_publish(state: ChatState, *, approve_only: bool = False) -> ChatState:
         user_id = uuid.UUID(state["user_id"])
         if wanted is not None and chosen:
             try:
-                times = schedule.apply_plan(db, [(pkg, clip.rank) for pkg, clip in chosen], wanted.at, wanted.every_minutes)
+                times = _place(db, [(pkg, clip.rank) for pkg, clip in chosen], wanted)
             except schedule.ScheduleError as exc:
                 return {"facts": {"schedule_error": str(exc)}, "actions": [{"step": "Checked the schedule", "detail": str(exc)}]}
             for pkg, _clip in chosen:
@@ -462,7 +476,7 @@ def _force_publish(state: ChatState, db) -> ChatState:
     """ "Force publish …": the latest video's clips (or clip N), or every video's ("force publish all my
     videos"), out now — no schedule, no daily limit; platform limits are waited out (schedule.force_publish)."""
     parsed = state["parsed"]
-    lower = state["text"].lower()
+    lower = _order(state).lower()
     # "all my videos" / "everything": every video. "all clips" / "all shorts": the latest video's clips.
     everything = bool(re.search(r"\beverything\b|\ball\b.{0,30}\b(videos|projects)\b", lower)) \
         and not parsed.get("clip_refs")
@@ -501,16 +515,29 @@ def _act_approve(state: ChatState) -> ChatState:
     return _act_publish(state, approve_only=True)
 
 
+_BEST_TIME = re.compile(r"\b(?:best|right|perfect|ideal|good|peak)\s+(?:posting\s+)?(?:times?|hours?|slots?)\b", re.IGNORECASE)
+
+
 def _wanted_time(state: ChatState) -> tuple[when.When | None, str, str | None]:
     """A publish time named in the message, read in the owner's time zone: (time, zone name, problem)."""
     with session_scope() as db:
         tzname = state.get("timezone") or schedule.zone(db).key
-    found = when.parse(state["text"], now=utcnow(), zone=tzname)
+    if _BEST_TIME.search(_order(state)):
+        return when.When(utcnow(), best=True), tzname, None
+    found = when.parse(_order(state), now=utcnow(), zone=tzname)
     if found is None:
+        if state.get("time_unread") or when.names_a_time(_order(state)):
+            return None, tzname, "I couldn't read the time you named, so nothing was posted or scheduled"
         return None, tzname, None
     if found.at < utcnow() - timedelta(minutes=1):
         return None, tzname, f"{when.describe(found.at, tzname)} has already passed"
     return found, tzname, None
+
+
+def _place(db, entries: list, wanted: when.When) -> dict:
+    if wanted.best:  # 0.8.4: "post them at the best time"
+        return best_time.plan(db, entries)
+    return schedule.apply_plan(db, entries, wanted.at, wanted.every_minutes)
 
 
 def _describe_plan(times: list, tzname: str) -> str:
@@ -566,7 +593,7 @@ def _act_process_folder(state: ChatState) -> ChatState:
                               "counts": batches.summary(db, batch)["counts"] if batch else None},
                     "cards": [{"type": "link", "href": "/videos", "label": "Open My Videos"}],
                     "actions": [{"step": "Checked the folder", "detail": "already watched"}]}
-        lower = state["text"].lower()
+        lower = _order(state).lower()
         publish = "drafts"
         if parsed.get("publish"):
             publish = "auto" if re.search(r"\b(automatic(ally)?|auto[- ]?(post|publish)|without (asking|approval)|don'?t ask)\b",
@@ -671,10 +698,10 @@ def _act_edit(state: ChatState) -> ChatState:
 
     if state["parsed"].get("force_switch") is not None:
         return _switch_force_publish(state, bool(state["parsed"]["force_switch"]))
-    result = assistant.make_plan(state["text"], conversation_id=state.get("conversation_id"),
+    result = assistant.make_plan(_order(state), conversation_id=state.get("conversation_id"),
                                  memories=state.get("memories") or [], turns=state.get("turns") or [])
     plan, facts, via = result["plan"], result["facts"], result["via"]
-    asks_advice = bool(re.search(r"\b(improve|better|feedback|review|weak|wrong|suggest|tips?|advice)\b", state["text"],
+    asks_advice = bool(re.search(r"\b(improve|better|feedback|review|weak|wrong|suggest|tips?|advice)\b", _order(state),
                                  re.IGNORECASE))
     info: dict[str, Any] = {"via": via, "project": facts.get("project"), "clip_count": len(facts.get("clips") or [])}
     actions: list[dict] = []
@@ -713,8 +740,26 @@ def _switch_force_publish(state: ChatState, on: bool) -> ChatState:
     return {"facts": {"assistant": {"reply": reply}}, "actions": [step], "cards": []}
 
 
+def _companion(state: ChatState) -> ChatState | None:
+    """0.8.4: what the character knows by itself: greetings, tasks, what it is doing, what it can and can't do, best times."""
+    from ..services import daily_report
+    from . import companion
+
+    with session_scope() as db:
+        zone = daily_report.zone_for(db, state.get("timezone") or None)
+        user = db.get(User, uuid.UUID(state["user_id"]))
+        found = companion.answer(db, _order(state), raw=state["text"], intent=state["parsed"]["intent"], zone=zone, person=companion.person_name(user),
+                                 platforms=intents._platforms(_order(state).lower()))
+    if found is None:
+        return None
+    return {"facts": {"companion": found["text"]}, "cards": found.get("cards") or [], "actions": []}
+
+
 def _act_conversation(state: ChatState) -> ChatState:
     intent = state["parsed"]["intent"]
+    own = _companion(state)
+    if own is not None:
+        return own
     if intent in ("greeting", "help", "need_source", "connect"):
         return {"facts": {}}
     if intent == "chat":
@@ -840,6 +885,8 @@ def _reply_status(state: ChatState) -> str:
         if not recent:
             return "Nothing is running right now. Paste a video link to get started."
         return "Nothing is running right now. Recent projects:\n" + "\n".join(f"• {p['title']} — {p['status']}" for p in recent)
+    if facts.get("working"):  # 0.8.4: what is happening now and what comes next, in plain words
+        return "Here's what I'm working on:\n" + facts["working"]
     return "Here's what I'm working on:\n" + "\n".join(
         f"• {a['title']} — {a['label']} ({round(a['progress'] * 100)}%)" for a in facts["active"])
 
@@ -1025,6 +1072,8 @@ def _reply_edit(state: ChatState) -> str:
 def _reply_conversation(state: ChatState) -> str:
     intent = state["parsed"]["intent"]
     f = state.get("facts") or {}
+    if f.get("companion"):
+        return f["companion"]
     if intent == "greeting":
         return "Hi! Paste a YouTube or Instagram link and tell me what you want — for example “make 5 Shorts from this”."
     if intent in ("help",):

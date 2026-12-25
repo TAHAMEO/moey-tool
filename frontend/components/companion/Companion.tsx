@@ -1,0 +1,517 @@
+"use client";
+
+import clsx from "clsx";
+import { ArrowUp, Bell, BellRing, Mic, MicOff, Minus, Volume2, VolumeX } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { browserZone } from "@/components/schedule";
+import { api, ApiError, apiRaw } from "@/lib/api";
+import type { Message } from "@/lib/types";
+import { Character, type Mood, type Who } from "./Character";
+import { audio, Ears, fetchPart, getSpeech, Speaker, wakeSound, type Speech } from "./sound";
+import "./companion.css";
+
+type Settings = { enabled: boolean; character: Who; name: string; voice: boolean; wake_word: boolean; talk_while_working: boolean };
+type News = { id: string; kind: "ready" | "done" | "posted" | "problem"; text: string; href: string };
+type Work = { job_id: string; title: string; now: string; next: string; progress: number; queued: boolean };
+type State = { now: string; name: string; settings: Settings; working: Work[]; news: News[]; greeting?: string; tasks?: { who: string; text: string; href?: string | null }[] };
+type Line = { id: number; from: "you" | "it"; text: string; links?: { href: string; label: string }[] };
+type Listening = "off" | "name" | "talk";
+
+const HERE = "Yes?";
+const EDGE = 10, PANEL_W = 348;
+/** Its size: smaller on a phone. */
+const size = () => (typeof window !== "undefined" && window.innerWidth < 640 ? 76 : 104);
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* no storage */ } },
+};
+/** Tell the settings page and the character about each other's changes. */
+export const COMPANION_CHANGED = "cf-companion-changed";
+
+function Text({ text }: { text: string }) {
+  return <>{text.split(/(\*\*[^*]+\*\*)/).map((p, i) => (p.startsWith("**") && p.endsWith("**") ? <b key={i}>{p.slice(2, -2)}</b> : p))}</>;
+}
+
+export function Companion({ canEdit }: { canEdit: boolean }) {
+  const [state, setState] = useState<State | null>(null);
+  const [open, setOpen] = useState(false);
+  const [away, setAway] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null); // its top left corner
+  const [dragging, setDragging] = useState(false);
+  const [view, setView] = useState({ w: 1200, h: 800 });
+  const [lines, setLines] = useState<Line[]>([]);
+  const [tip, setTip] = useState<{ text: string; href?: string; kind?: string } | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [listening, setListening] = useState<Listening>("off");
+  const [hears, setHears] = useState(false);
+  const [flash, setFlash] = useState<Mood | null>(null);
+  const [getting, setGetting] = useState<string | null>(null);
+  const [alerts, setAlerts] = useState(false);
+  const pathname = usePathname();
+
+  const home = useRef<{ x: number; y: number } | null>(null);
+  const since = useRef<string | null>(null);
+  const told = useRef(new Set<string>());
+  const step = useRef("");
+  const level = useRef(-1);
+  const speech = useRef<Speech | null>(null);
+  const speaker = useRef<Speaker | null>(null);
+  const ears = useRef<Ears | null>(null);
+  const mode = useRef<Listening>("off");
+  const settings = useRef<Settings | null>(null);
+  const openNow = useRef(false);
+  const busyNow = useRef(false);
+  const quietTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const touched = useRef(Date.now());
+  const lineId = useRef(0);
+
+  const fit = useCallback((p: { x: number; y: number }) => ({
+    x: Math.min(Math.max(EDGE, p.x), Math.max(EDGE, window.innerWidth - size() - EDGE)),
+    y: Math.min(Math.max(EDGE, p.y), Math.max(EDGE, window.innerHeight - size() - EDGE)),
+  }), []);
+
+  // Where it was left, on any screen size (kept as a share of the window).
+  useLayoutEffect(() => {
+    const place = () => {
+      setView({ w: window.innerWidth, h: window.innerHeight });
+      let share = { x: 1, y: 0.72 }; // clear of the message box
+      try { share = { ...share, ...JSON.parse(store.get("cf-companion-pos") ?? "{}") }; } catch { /* first time */ }
+      const p = fit({ x: share.x * (window.innerWidth - size()), y: share.y * (window.innerHeight - size()) });
+      home.current = p;
+      setPos(p);
+    };
+    place();
+    setAway(store.get("cf-companion-away") === "1");
+    setAlerts(typeof Notification !== "undefined" && Notification.permission === "granted" && store.get("cf-companion-alerts") === "1");
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [fit]);
+
+  const showFlash = useCallback((mood: Mood, ms: number) => {
+    setFlash(mood);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), ms);
+  }, []);
+
+  const showTip = useCallback((words: string, kind?: string, href?: string, ms = 9000) => {
+    setTip({ text: words, kind, href });
+    if (tipTimer.current) clearTimeout(tipTimer.current);
+    tipTimer.current = setTimeout(() => setTip(null), ms);
+  }, []);
+
+  const say = useCallback(async (words: string) => {
+    if (!settings.current?.voice) return;
+    speaker.current ??= new Speaker(level, () => Boolean(speech.current?.voice.ready));
+    if (ears.current) ears.current.deaf = true;
+    setSpeaking(true);
+    await speaker.current.say(words);
+    setSpeaking(false);
+    if (ears.current) setTimeout(() => { if (ears.current) ears.current.deaf = false; }, 250);
+  }, []);
+
+  const add = useCallback((from: Line["from"], words: string, links?: Line["links"]) => {
+    setLines((l) => [...l.slice(-23), { id: ++lineId.current, from, text: words, links }]);
+  }, []);
+
+  // ------------------------------------------------------------ listening
+  const setMode = useCallback((m: Listening) => { mode.current = m; setListening(m); }, []);
+  const rest = useCallback(() => {
+    // The talk is over: listen for the name again, or not at all.
+    if (settings.current?.wake_word) setMode("name");
+    else { setMode("off"); ears.current?.stop(); }
+    if (home.current) setPos(home.current);
+  }, [setMode]);
+  const keepTalking = useCallback((ms = 9000) => {
+    if (quietTimer.current) clearTimeout(quietTimer.current);
+    quietTimer.current = setTimeout(() => { if (mode.current === "talk" && !busyNow.current) rest(); }, ms);
+  }, [rest]);
+
+  const send = useCallback(async (words: string, spoken = false) => {
+    const message = words.trim();
+    if (!message || busyNow.current) return;
+    busyNow.current = true;
+    setBusy(true);
+    setText("");
+    setTip(null);
+    add("you", message);
+    touched.current = Date.now();
+    const post = async (fresh: boolean): Promise<Message> => {
+      let id = fresh ? null : store.get("cf-companion-chat");
+      if (!id) {
+        id = (await api<{ id: string }>("/chat/conversations", { body: { title: "Talks with the assistant" } })).id;
+        store.set("cf-companion-chat", id);
+      }
+      return api<Message>(`/chat/conversations/${id}/messages`, { body: { text: message, timezone: browserZone() } });
+    };
+    let answer = "";
+    try {
+      const reply = await post(false).catch((err) => {
+        if (err instanceof ApiError && err.status === 404) return post(true); // that chat was deleted
+        throw err;
+      });
+      answer = reply.content;
+      const links = (reply.meta?.cards ?? []).flatMap((c) => c.type === "link" ? [{ href: c.href, label: c.label }]
+        : c.type === "job" && c.project_id ? [{ href: `/videos/${c.project_id}`, label: "Open the video" }] : []).slice(0, 2);
+      add("it", answer, links);
+      window.dispatchEvent(new CustomEvent("cf-chat-changed"));
+    } catch (err) {
+      answer = err instanceof Error ? err.message : "Something went wrong. Please try again.";
+      add("it", answer);
+      showFlash("worried", 5000);
+    }
+    busyNow.current = false;
+    setBusy(false);
+    // Long lists are for reading; the voice gives the first part.
+    await say(answer.length > 420 ? `${answer.slice(0, 380).replace(/[^.!?]*$/, "")} The rest is on the screen.` : answer);
+    if (spoken && mode.current === "talk") keepTalking();
+  }, [add, keepTalking, say, showFlash]);
+  const sendNow = useRef(send);
+  sendNow.current = send;
+
+  /** Called by name: it comes to the middle, says it is there, and listens. */
+  const come = useCallback(() => {
+    setAway(false);
+    store.set("cf-companion-away", "0");
+    setOpen(true);
+    openNow.current = true;
+    setPos(fit({ x: window.innerWidth / 2 - size() / 2 + 60, y: window.innerHeight * 0.62 }));
+    touched.current = Date.now();
+  }, [fit]);
+
+  const heard = useCallback(async (wav: Blob) => {
+    const byName = mode.current === "name";
+    if (mode.current === "off" || busyNow.current) return;
+    if (quietTimer.current) clearTimeout(quietTimer.current); // working out what was said is not silence
+    try {
+      const said = await (await apiRaw(`/companion/listen?wake=${byName}`, wav, "audio/wav")).json() as { called: boolean; text: string };
+      if (byName && !said.called) return;
+      if (!said.called && !said.text) return keepTalking();
+      if (byName) { come(); setMode("talk"); }
+      keepTalking();
+      if (said.text) void sendNow.current(said.text, true);
+      else { showFlash("happy", 1800); add("it", HERE); await say(HERE); keepTalking(); }
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "bad_sound") return keepTalking();
+      add("it", err instanceof Error ? err.message : "I couldn't hear that.");
+      setMode("off");
+      ears.current?.stop();
+    }
+  }, [add, come, keepTalking, say, setMode, showFlash]);
+  const heardNow = useRef(heard);
+  heardNow.current = heard;
+
+  const listen = useCallback(async (m: "name" | "talk") => {
+    try {
+      if (!speech.current?.ears.ready) speech.current = await getSpeech();
+      if (!speech.current.ears.ready) {
+        setGetting(`Getting my ears ready (${speech.current.ears.download_mb} MB, only this once)…`);
+        await fetchPart("ears", (s) => { speech.current = s; });
+        setGetting(null);
+      }
+      ears.current ??= new Ears((w) => void heardNow.current(w), (on) => { setHears(on); if (on && mode.current === "talk") keepTalking(30000); });
+      await ears.current.start();
+      store.set("cf-companion-mic", "");
+      setMode(m);
+      if (m === "talk") keepTalking(12000);
+      return true;
+    } catch (err) {
+      setGetting(null);
+      setMode("off");
+      const why = err instanceof Error ? err.message : "The microphone didn't start.";
+      if (m === "talk") { add("it", why); setOpen(true); }
+      else if (store.get("cf-companion-mic") !== why) showTip(why, "problem"); // said once, not at every page
+      store.set("cf-companion-mic", why);
+      return false;
+    }
+  }, [add, keepTalking, setMode, showTip]);
+
+  const save = useCallback(async (patch: Partial<Settings>) => {
+    if (settings.current) settings.current = { ...settings.current, ...patch };
+    setState((s) => (s ? { ...s, settings: { ...s.settings, ...patch } } : s));
+    try {
+      await api("/settings/companion", { method: "PATCH", body: patch });
+      window.dispatchEvent(new CustomEvent(COMPANION_CHANGED));
+    } catch (err) {
+      add("it", err instanceof Error ? err.message : "I couldn't save that.");
+    }
+  }, [add]);
+
+  async function toggleVoice() {
+    const on = !settings.current?.voice;
+    speaker.current?.stop();
+    setSpeaking(false);
+    await save({ voice: on });
+    if (!on) return;
+    await audio().resume();
+    try {
+      speech.current = await getSpeech();
+      if (!speech.current.voice.ready) {
+        setGetting(`Getting my voice (${speech.current.voice.download_mb} MB, only this once)…`);
+        await fetchPart("voice", (s) => { speech.current = s; });
+      }
+      setGetting(null);
+      void say(`Hi! I'm ${state?.name ?? "here"}. This is my voice.`);
+    } catch (err) {
+      setGetting(null);
+      add("it", err instanceof Error ? err.message : "I couldn't get my voice.");
+    }
+  }
+
+  async function toggleMic() {
+    if (mode.current === "talk") return rest();
+    await listen("talk");
+  }
+
+  async function toggleAlerts() {
+    if (alerts) { store.set("cf-companion-alerts", "0"); setAlerts(false); return; }
+    const answer = typeof Notification === "undefined" ? "denied" : await Notification.requestPermission();
+    if (answer !== "granted") { add("it", "Your browser blocks notifications for this page. Allow them next to the address bar, then press the bell again."); return; }
+    store.set("cf-companion-alerts", "1");
+    setAlerts(true);
+    new Notification(state?.name ?? "CLIPFORGE", { body: "I'll tell you here when something is ready." });
+  }
+
+  // ------------------------------------------------------------ what is going on
+
+  const refresh = useCallback(async (full: boolean) => {
+    const query = new URLSearchParams({ tz: browserZone(), ...(full ? { full: "true" } : {}), ...(since.current ? { since: since.current } : {}) });
+    const next = await api<State>(`/companion?${query}`);
+    since.current = next.now;
+    settings.current = next.settings;
+    setState((s) => ({ ...s, ...next, greeting: next.greeting ?? s?.greeting, tasks: next.tasks ?? s?.tasks }));
+    const fresh = next.news.filter((n) => !told.current.has(n.id));
+    fresh.forEach((n) => told.current.add(n.id));
+    const last = fresh[fresh.length - 1];
+    if (last) {
+      const words = fresh.length > 1 && fresh.every((n) => n.kind === last.kind) ? `${last.text} And ${fresh.length - 1} more like it.` : last.text;
+      fresh.forEach((n) => add("it", n.text, [{ href: n.href, label: n.kind === "posted" ? "See the post" : "Open" }]));
+      if (!openNow.current) showTip(words, last.kind, last.href, 14000);
+      showFlash(last.kind === "problem" ? "worried" : "happy", 7000);
+      if (!busyNow.current) void say(words);
+      if (document.hidden && store.get("cf-companion-alerts") === "1" && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        const note = new Notification(next.name, { body: words, tag: last.id });
+        note.onclick = () => { window.focus(); note.close(); };
+      }
+    }
+    // "Now I'm …, next I'll …": once per step
+    const work = next.working.find((w) => !w.queued);
+    const at = work ? `${work.job_id}:${work.now}` : "";
+    if (work && at !== step.current && !last && next.settings.talk_while_working) {
+      const words = `I'm ${work.now} for “${work.title}”.${work.next ? ` Next: ${work.next}.` : ""}`;
+      if (step.current || !openNow.current) showTip(words, "work", undefined, 7000);
+      if (step.current && !busyNow.current && mode.current !== "talk") void say(words);
+    }
+    step.current = at;
+    return next;
+  }, [add, say, showFlash, showTip]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>, stopped = false;
+    const first = async () => {
+      const s = await refresh(true).catch(() => null);
+      if (!s || stopped) return;
+      getSpeech().then((x) => { speech.current = x; }).catch(() => undefined);
+      // A greeting once per part of the day, not at every page.
+      const part = `${new Date().toDateString()}-${Math.floor(new Date().getHours() / 6)}`;
+      if (s.settings.enabled && s.greeting && store.get("cf-companion-greeted") !== part) {
+        store.set("cf-companion-greeted", part);
+        showTip(s.greeting, undefined, undefined, 12000);
+        showFlash("happy", 3500);
+      }
+      if (s.settings.enabled && s.settings.wake_word && canEdit) void listen("name");
+      // Loading the voice and the ears takes seconds the first time: before they are needed, so an answer comes at once.
+      if (s.settings.enabled && canEdit) void getSpeech().then(async (x) => {
+        if (s.settings.wake_word && x.ears.ready) await api("/companion/speech/ears", { method: "POST" });
+        if (s.settings.voice && x.voice.ready) await apiRaw("/companion/speak", JSON.stringify({ text: HERE }), "application/json");
+      }).catch(() => undefined);
+    };
+    const loop = async () => {
+      if (stopped) return;
+      if (settings.current?.enabled !== false) await refresh(false).catch(() => undefined);
+      timer = setTimeout(loop, document.hidden ? 20000 : 6000);
+    };
+    void first().then(() => { timer = setTimeout(loop, 6000); });
+    const changed = () => { void refresh(true).catch(() => undefined); getSpeech().then((x) => { speech.current = x; }).catch(() => undefined); };
+    window.addEventListener(COMPANION_CHANGED, changed);
+    const undo = wakeSound();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      undo();
+      window.removeEventListener(COMPANION_CHANGED, changed);
+      ears.current?.stop();
+      speaker.current?.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Listening for the name follows its switch (which may be in Settings).
+  const wake = state?.settings.wake_word, on = state?.settings.enabled;
+  const ready = Boolean(state);
+  const firstWake = useRef(true);
+  useEffect(() => {
+    if (!ready) return;
+    if (firstWake.current) { firstWake.current = false; return; } // the first look above did it
+    if (wake && on && canEdit) { if (mode.current === "off") void listen("name"); }
+    else if (mode.current === "name" || !on) { setMode("off"); ears.current?.stop(); }
+  }, [wake, on, ready, canEdit, listen, setMode]);
+
+  useEffect(() => { openNow.current = open; if (open) list.current?.scrollTo({ top: 1e6 }); }, [open, lines, busy, getting]);
+  useEffect(() => { setTip(null); }, [pathname]);
+
+  // ------------------------------------------------------------ moving it
+  const drag = useRef<{ dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null);
+  function down(e: React.PointerEvent) {
+    if (e.button !== 0 || !pos) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, x: e.clientX, y: e.clientY, moved: false };
+  }
+  function move(e: React.PointerEvent) {
+    const d = drag.current;
+    if (!d || (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6)) return;
+    d.moved = true;
+    setDragging(true);
+    setPos(fit({ x: e.clientX - d.dx, y: e.clientY - d.dy }));
+  }
+  function up(e: React.PointerEvent) {
+    const d = drag.current;
+    drag.current = null;
+    setDragging(false);
+    if (!d) return;
+    if (!d.moved) { if (e.type !== "pointercancel") toggle(); return; }
+    settle(fit({ x: e.clientX - d.dx, y: e.clientY - d.dy }));
+  }
+  function settle(p: { x: number; y: number }) {
+    home.current = p;
+    setPos(p);
+    store.set("cf-companion-pos", JSON.stringify({ x: p.x / Math.max(1, window.innerWidth - size()), y: p.y / Math.max(1, window.innerHeight - size()) }));
+  }
+  function toggle() {
+    touched.current = Date.now();
+    setTip(null);
+    if (!open) { void refresh(true).catch(() => undefined); setTimeout(() => input.current?.focus({ preventScroll: true }), 60); }
+    setOpen(!open);
+  }
+  function keys(e: React.KeyboardEvent) {
+    const by = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
+    if (by && pos) { e.preventDefault(); settle(fit({ x: pos.x + by[0], y: pos.y + by[1] })); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+  }
+
+  if (!state || !state.settings.enabled || !pos) return null;
+  const SIZE = size();
+  const who = state.settings.character, name = state.name;
+  if (away) {
+    return (
+      <button type="button" onClick={() => { setAway(false); store.set("cf-companion-away", "0"); showFlash("happy", 2200); }} title={`Bring ${name} back`}
+        className="cf-comp-tab fixed bottom-6 right-0 z-40 flex items-center gap-1.5 rounded-l-full border border-r-0 border-border bg-surface py-1 pl-1 pr-3 text-[12px] font-medium text-muted shadow-pop hover:text-text">
+        <Character who={who} size={30} still />{name}
+        {listening !== "off" && <span className="size-2 rounded-full bg-danger" title="Listening for its name" />}
+      </button>
+    );
+  }
+
+  const work = state.working.find((w) => !w.queued);
+  const late = new Date().getHours() >= 23 || new Date().getHours() < 5;
+  const mood: Mood = speaking ? "talking" : busy ? "thinking" : hears || listening === "talk" ? "listening" : flash ?? (work ? "working" : late && !open && Date.now() - touched.current > 180000 ? "sleepy" : "idle");
+
+  // The panel opens towards the side with room.
+  const w = Math.min(PANEL_W, view.w - 2 * EDGE), left = Math.min(Math.max(EDGE, pos.x + SIZE / 2 > view.w / 2 ? pos.x + SIZE - w : pos.x), view.w - w - EDGE);
+  const above = pos.y + SIZE / 2 > view.h / 2;
+  const room = above ? pos.y - EDGE - 6 : view.h - pos.y - SIZE - EDGE - 6;
+  const side: React.CSSProperties = above ? { bottom: view.h - pos.y + 6 } : { top: pos.y + SIZE + 6 };
+  const starters = state.tasks?.some((t) => t.text.startsWith("Give me")) ? ["What can you do?", "Best time to post on YouTube?"] : ["What are my tasks?", "What are you doing?", "Post them at the best time"];
+
+  return (
+    <div className="cf-comp-root">
+      {open && (
+        <section aria-label={`Talk with ${name}`} className="cf-comp cf-comp-panel fixed z-[45] flex flex-col overflow-hidden rounded-3xl border border-border bg-surface text-text shadow-pop"
+          style={{ left, width: w, maxHeight: Math.max(220, Math.min(520, room)), ...side }}>
+          <header className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2">
+            <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{name}
+              <span className="ml-2 text-[12px] font-normal text-muted">{speaking ? "talking…" : busy ? "thinking…" : hears ? "hearing you…" : listening === "talk" ? "listening…" : listening === "name" ? `say “${name}”` : work ? `${Math.round(work.progress * 100)}% done` : "online"}</span>
+            </span>
+            {canEdit && <>
+              <IconButton on={alerts} label={alerts ? "Stop notifications on this computer" : "Notify me on this computer"} onClick={() => void toggleAlerts()}>{alerts ? <BellRing /> : <Bell />}</IconButton>
+              <IconButton on={state.settings.voice} label={state.settings.voice ? "Voice on: press to mute" : "Speak aloud"} onClick={() => void toggleVoice()}>{state.settings.voice ? <Volume2 /> : <VolumeX />}</IconButton>
+            </>}
+            <IconButton label="Send away" onClick={() => { setOpen(false); setAway(true); store.set("cf-companion-away", "1"); speaker.current?.stop(); }}><Minus /></IconButton>
+          </header>
+          <div ref={list} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3 text-[13.5px] leading-relaxed" aria-live="polite">
+            {state.greeting && <Bubble>{state.greeting}</Bubble>}
+            {!lines.length && !!state.tasks?.length && (
+              <Bubble>
+                <span className="font-medium">Today</span>
+                <ul className="mt-1 space-y-1">
+                  {state.tasks.slice(0, 5).map((t, i) => (
+                    <li key={i} className="flex gap-2"><span aria-hidden className={clsx("mt-[7px] size-1.5 shrink-0 rounded-full", t.who === "you" ? "bg-warning" : "bg-success")} />
+                      <span>{t.href ? <Link href={t.href} className="hover:text-primary">{t.text}</Link> : t.text}<span className="text-muted">{t.who === "you" ? " (you)" : " (me)"}</span></span></li>
+                  ))}
+                </ul>
+              </Bubble>
+            )}
+            {work && (
+              <Bubble>
+                I&apos;m {work.now} for “{work.title}”.{work.next && ` Next: ${work.next}.`}
+                <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-border"><span className="block h-full rounded-full bg-primary transition-[width] duration-700" style={{ width: `${Math.max(3, work.progress * 100)}%` }} /></span>
+              </Bubble>
+            )}
+            {lines.map((l) => (
+              <Bubble key={l.id} mine={l.from === "you"}>
+                <span className="whitespace-pre-wrap"><Text text={l.text} /></span>
+                {!!l.links?.length && <span className="mt-1.5 flex flex-wrap gap-2">{l.links.map((k) => k.href.startsWith("/")
+                  ? <Link key={k.href} href={k.href} className="font-medium text-primary hover:underline">{k.label}</Link>
+                  : <a key={k.href} href={k.href} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{k.label}</a>)}</span>}
+              </Bubble>
+            ))}
+            {busy && <Bubble><span className="cf-comp-dots" aria-label="Thinking"><i /><i /><i /></span></Bubble>}
+            {getting && <Bubble><span className="text-muted">{getting}</span></Bubble>}
+            {!lines.length && !busy && canEdit && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {starters.map((s) => <button key={s} type="button" onClick={() => void send(s)} className="rounded-full border border-border px-3 py-1 text-[12.5px] text-muted transition-colors hover:border-primary/50 hover:text-text">{s}</button>)}
+              </div>
+            )}
+          </div>
+          <form className="flex items-center gap-1.5 border-t border-border p-2" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
+            {canEdit && <button type="button" onClick={() => void toggleMic()} aria-pressed={listening === "talk"} aria-label={listening === "talk" ? "Stop listening" : "Talk"} title={listening === "talk" ? "Stop listening" : "Talk"}
+              className={clsx("grid size-9 shrink-0 place-items-center rounded-full transition-colors", listening === "talk" ? "bg-danger text-white" : "bg-surface-2 text-muted hover:text-text")}>
+              {listening === "talk" ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+            </button>}
+            <input ref={input} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} aria-label={`Message to ${name}`} placeholder={listening === "talk" ? "I'm listening…" : "English, Hindi or Hinglish…"}
+              className="h-9 min-w-0 flex-1 rounded-full border border-border bg-bg px-3.5 text-[13.5px] outline-none placeholder:text-faint focus:border-primary/60" />
+            <button type="submit" disabled={!text.trim() || busy} aria-label="Send" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-fg transition-opacity disabled:opacity-40"><ArrowUp className="size-4" /></button>
+          </form>
+        </section>
+      )}
+      {!open && tip && !dragging && (
+        <button type="button" onClick={toggle} className="cf-comp fixed z-[44] rounded-2xl border border-border bg-surface px-3.5 py-2.5 text-left text-[13px] leading-snug text-text shadow-pop"
+          style={{ ...side, maxWidth: Math.min(270, view.w - 2 * EDGE), ...(pos.x + SIZE / 2 > view.w / 2 ? { right: Math.max(EDGE, view.w - pos.x - SIZE) } : { left: pos.x }) }}>
+          <Text text={tip.text} />
+        </button>
+      )}
+      <div role="button" tabIndex={0} aria-expanded={open} aria-label={`${name}, your assistant. Press Enter to talk, arrow keys to move.`} title={open ? undefined : `${name}: click to talk, drag to move`}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={keys}
+        className={clsx("cf-comp-me fixed z-[46] touch-none select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary", dragging ? "cursor-grabbing" : "cf-comp-glide cursor-grab")}
+        style={{ width: SIZE, height: SIZE, left: 0, top: 0, transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }}>
+        <span className={clsx("block", dragging && "cf-comp-held")}><Character who={who} mood={dragging ? "happy" : mood} size={SIZE} level={level} /></span>
+        {listening !== "off" && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-danger text-white shadow" title={listening === "name" ? `Listening for “${name}”. Only on this computer.` : "Listening"}><Mic className="size-3" /></span>}
+      </div>
+    </div>
+  );
+}
+
+function IconButton({ on, label, onClick, children }: { on?: boolean; label: string; onClick: () => void; children: React.ReactElement }) {
+  return <button type="button" onClick={onClick} aria-label={label} title={label} aria-pressed={on} className={clsx("grid size-8 place-items-center rounded-full transition-colors hover:bg-surface-2 [&>svg]:size-4", on ? "text-primary" : "text-muted hover:text-text")}>{children}</button>;
+}
+
+function Bubble({ mine, children }: { mine?: boolean; children: React.ReactNode }) {
+  return <div className={clsx("w-fit max-w-[88%] break-words rounded-2xl px-3 py-2", mine ? "ml-auto rounded-br-md bg-primary text-primary-fg" : "rounded-bl-md bg-surface-2")}>{children}</div>;
+}

@@ -56,6 +56,8 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
           description="One sign-in through Zernio, without keys. Off: only your own Google, Meta and TikTok apps are offered. Accounts that are connected keep working either way." />
       </Row>
       <Row className="grid gap-4 sm:grid-cols-2">
+        <Toggle checked={p.best_times} disabled={!editable} onChange={(v) => set({ best_times: v })} label="Post at the best hours"
+          description="For Full automation and “post at the best time”: the hours studies found best for each platform and weekday, until your own Shorts show better ones. Off: 12:00, 18:00 and 21:00." />
         <NumberField label="YouTube uploads per day" value={p.max_per_day_youtube} min={0} max={50} disabled={!editable} onCommit={(v) => set({ max_per_day_youtube: v })} />
         <NumberField label="Instagram posts per day" value={p.max_per_day_instagram} min={0} max={25} disabled={!editable} onCommit={(v) => set({ max_per_day_instagram: v })} />
         <NumberField label="TikTok posts per day" value={p.max_per_day_tiktok ?? 3} min={0} max={15} disabled={!editable} onCommit={(v) => set({ max_per_day_tiktok: v })} />

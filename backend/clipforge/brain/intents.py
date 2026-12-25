@@ -223,7 +223,7 @@ def _seconds(value: str, unit: str) -> float:
 
 
 def _count(text: str) -> int | None:
-    match = COUNT_RE.search(text)
+    match = COUNT_RE.search(URL_RE.sub(" ; ", text))  # 0.8.4: "…/aBcDeFgHi12 make 3 shorts" is 3, not the link's 12
     if not match:
         return None
     raw = match.group(1).lower()
@@ -355,9 +355,10 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     # "this upload" / "the uploaded video" name the file sent, they don't ask to publish it.
     verbs = re.sub(r"\b(this|the|that|my|an?|your)\s+(upload|uploaded( \w+)?)\b|\buploaded\b", " ", lower)
     publish = bool(re.search(r"\b(publish|post|upload|share it|go live with|schedule)\b", verbs)) and not re.search(r"\b(don'?t|do not|never|without)\s+(publish|post|upload)", lower)
-    low, high = _durations(text)
+    plain = URL_RE.sub(" ; ", text)  # numbers and words inside a link are not part of the request
+    low, high = _durations(plain)
     focus = None
-    if m := FOCUS_RE.search(text):
+    if m := FOCUS_RE.search(plain):
         candidate = m.group(1).strip()
         if not re.search(r"(youtube|instagram|http|www\.)", candidate, re.IGNORECASE) and len(candidate.split()) <= 8:
             focus = candidate
@@ -430,6 +431,8 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
     # ("can you publish clip 2?" is a polite order, so it still publishes.)
     polite = re.match(r"^(please\s+)?(can|could|would|will)\s+you\b", lower)
     question = not polite and (text.rstrip().endswith("?")
+                               # half a spoken question: "... best time to post on YouTube"
+                               or re.search(r"^\W*(?:\w+\s+){0,3}times?\s+to\s+(post|publish|upload)\b", lower)
                                or re.match(r"^(what|when|why|how|which|who|should|is|are|does|do)\b", lower))
     if publish and not question and re.search(r"\b(clips?|shorts?|reels?|it|them|these|those|videos?|all|best|top|#\d)\b",
                                               lower):

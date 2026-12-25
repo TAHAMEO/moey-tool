@@ -365,7 +365,7 @@ export type PublishingSettings = {
   policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram" | "tiktok" | "facebook")[]; default_privacy: "private" | "unlisted" | "public";
   max_per_day_youtube: number; max_per_day_instagram: number; upload_youtube_captions: boolean; instagram_share_to_feed: boolean;
   youtube_category_id: string; youtube_playlist_id: string | null; made_for_kids: boolean;
-  timezone: string; late_grace_minutes: number;
+  timezone: string; late_grace_minutes: number; best_times: boolean;
   max_per_day_tiktok: number; max_per_day_facebook: number;
   tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
   tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean;
@@ -445,6 +445,8 @@ export type RetentionSettings = { source_media_days: number; work_files_days: nu
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
   clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
+  companion: { enabled: boolean; character: "chiku" | "mishti"; name: string; voice: boolean; voice_gender: "character" | "female" | "male"; voice_speed: number; wake_word: boolean; talk_while_working: boolean };
+  messenger: { shorts_ready: boolean; posted: boolean; problems: boolean; daily_hour: number; send_videos: boolean; two_way: boolean };
 };
 
 export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook";

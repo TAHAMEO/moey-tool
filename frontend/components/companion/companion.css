@@ -1,0 +1,42 @@
+/* 0.8.4: the assistant's character. Transforms and opacity only, so it costs next to nothing while clips are being made. */
+.cf-ch { display: block; overflow: visible; }
+.cf-ch-body, .cf-ch-top, .cf-ch-arm-l, .cf-ch-arm-r, .cf-ch-shadow, .cf-ch-blink { transform-box: fill-box; transform-origin: 50% 100%; }
+.cf-ch-eyes { transition: transform .18s ease-out; }
+.cf-ch[data-mood="thinking"] .cf-ch-eyes { transform: translate(5px, -5px) !important; }
+.cf-ch-live .cf-ch-body { animation: cf-breathe 3.4s ease-in-out infinite; }
+.cf-ch-live .cf-ch-shadow { transform-origin: 50% 50%; animation: cf-shadow 3.4s ease-in-out infinite; }
+.cf-ch-live .cf-ch-top { transform-origin: 40% 100%; animation: cf-sway 4.2s ease-in-out infinite; }
+.cf-ch-live .cf-ch-blink { transform-origin: 50% 50%; animation: cf-blink 5.2s infinite; }
+.cf-ch-arm-l { transform-origin: 100% 0; } .cf-ch-arm-r { transform-origin: 0 0; }
+.cf-ch-live[data-mood="happy"] .cf-ch-body { animation: cf-hop .62s cubic-bezier(.3,.6,.4,1) infinite alternate; }
+.cf-ch-live[data-mood="happy"] .cf-ch-arm-l { animation: cf-cheer-l .31s ease-in-out infinite alternate; }
+.cf-ch-live[data-mood="happy"] .cf-ch-arm-r { animation: cf-cheer-r .31s ease-in-out infinite alternate; }
+.cf-ch[data-mood="happy"] .cf-ch-arm-l { transform: rotate(98deg); } .cf-ch[data-mood="happy"] .cf-ch-arm-r { transform: rotate(-98deg); }
+.cf-ch-live[data-mood="talking"] .cf-ch-arm-r { animation: cf-wave 1.5s ease-in-out infinite; }
+.cf-ch-live[data-mood="working"] .cf-ch-body { animation: cf-nod .84s ease-in-out infinite; }
+.cf-ch-live[data-mood="listening"] .cf-ch-body { animation: cf-lean 1.8s ease-in-out infinite; }
+.cf-ch-live[data-mood="sleepy"] .cf-ch-body { animation-duration: 5.4s; }
+.cf-ch-live .cf-ch-waves path { animation: cf-pulse 1.1s ease-in-out infinite; } .cf-ch-live .cf-ch-waves path:nth-child(even) { animation-delay: .22s; }
+.cf-ch-live .cf-ch-dots circle { animation: cf-pulse 1.3s ease-in-out infinite; } .cf-ch-live .cf-ch-dots circle:nth-child(2) { animation-delay: .2s; } .cf-ch-live .cf-ch-dots circle:nth-child(3) { animation-delay: .4s; }
+.cf-ch-live .cf-ch-sparks path, .cf-ch-live .cf-ch-zzz text { animation: cf-pulse 1s ease-in-out infinite; } .cf-ch-live .cf-ch-zzz text { animation-duration: 2.6s; }
+@keyframes cf-breathe { 50% { transform: scale(1.018, .984) translateY(-1.5px); } }
+@keyframes cf-shadow { 50% { transform: scaleX(1.05); } }
+@keyframes cf-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(5deg); } }
+@keyframes cf-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.06); } }
+@keyframes cf-hop { from { transform: scale(1.06, .93); } to { transform: translateY(-15px) scale(.97, 1.04); } }
+@keyframes cf-cheer-l { from { transform: rotate(84deg); } to { transform: rotate(116deg); } }
+@keyframes cf-cheer-r { from { transform: rotate(-84deg); } to { transform: rotate(-116deg); } }
+@keyframes cf-wave { 0%, 100% { transform: rotate(-58deg); } 50% { transform: rotate(-88deg); } }
+@keyframes cf-nod { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.4deg) translateY(2px); } }
+@keyframes cf-lean { 0%, 100% { transform: rotate(3deg); } 50% { transform: rotate(5.5deg) translateY(-2px); } }
+@keyframes cf-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cf-ch-live *, .cf-comp { animation: none !important; } }
+.cf-comp { animation: cf-pop .2s cubic-bezier(.2,.9,.3,1.2) both; }
+.cf-comp-glide { transition: transform .65s cubic-bezier(.3,1.25,.5,1); }
+.cf-comp-held { transform: rotate(-5deg) scale(1.08); transform-origin: 50% 20%; }
+.cf-comp-me { filter: drop-shadow(0 8px 14px rgb(0 0 0 / .22)); }
+.cf-comp-dots i { display: inline-block; width: 6px; height: 6px; margin-right: 4px; border-radius: 9px; background: currentColor; animation: cf-pulse 1s infinite; }
+.cf-comp-dots i:nth-child(2) { animation-delay: .15s; } .cf-comp-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes cf-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cf-comp-glide { transition: none; } }
+@media print { .cf-comp-root { display: none; } }

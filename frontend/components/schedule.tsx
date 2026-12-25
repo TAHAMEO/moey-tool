@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { CalendarClock, Clock, Info } from "lucide-react";
 import { Field, Input, Select } from "@/components/ui";
+import { useResource } from "@/lib/hooks";
 
 /** The browser's IANA time zone ("Europe/London"); UTC if the browser won't say. */
 export function browserZone(): string {
@@ -55,6 +56,26 @@ export function choiceProblem(choice: ScheduleChoice): string | null {
   if (!iso) return "Pick a date and time.";
   if (new Date(iso).getTime() < Date.now() - 60_000) return "That time has already passed.";
   return null;
+}
+
+type BestTimes = { platform: string; name: string; next: string[]; source: string; basis: string };
+
+/** 0.8.4: the next good times to post, per platform, from the owner's own results or published studies. */
+function BestPicks({ onPick }: { onPick: (date: Date) => void }) {
+  const { data } = useResource<BestTimes[]>(`/best-times?tz=${encodeURIComponent(browserZone())}`);
+  const picks = (data ?? []).flatMap((t) => t.next.slice(0, 2).map((at) => ({ at, name: t.name, why: t.source })));
+  if (!picks.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-0.5 text-[12px] font-medium text-muted">Best times</span>
+      {picks.map((p) => (
+        <button key={p.name + p.at} type="button" onClick={() => onPick(new Date(p.at))} title={`From ${p.why}`}
+          className="rounded-lg border border-primary/40 bg-primary-soft px-2.5 py-1 text-[12px] text-primary hover:border-primary">
+          {p.name}: {new Date(p.at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function quickPicks(): { label: string; date: Date }[] {
@@ -139,6 +160,7 @@ export function SchedulePicker({ value, onChange, platforms, privacy, clips = 1,
               </button>
             ))}
           </div>
+          <BestPicks onPick={(date) => onChange({ ...value, at: toLocalInput(date) })} />
           {clips > 1 && (
             <Field label="Spread them out" hint={`${clips} clips`}>
               <Select value={value.everyMinutes ? String(value.everyMinutes) : ""} options={SPACING}

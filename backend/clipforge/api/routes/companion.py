@@ -1,0 +1,136 @@
+"""The assistant's character: what it has to say, its voice and its ears (0.8.4)."""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections import OrderedDict
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ...brain import companion
+from ...db.base import get_db, session_scope, utcnow
+from ...db.models import User
+from ...publishing import best_time
+from ...services import app_settings, daily_report
+from ...speech import hear, tts
+from ..deps import Principal, editor, viewer
+
+log = logging.getLogger(__name__)
+router = APIRouter(tags=["companion"])
+MAX_SOUND = 6_000_000  # 30 s of 96 kHz 16-bit mono
+
+_spoken: OrderedDict[tuple, bytes] = OrderedDict()
+_getting: dict[str, str] = {}
+_lock = threading.Lock()
+
+
+@router.get("/companion")
+def state(since: datetime | None = None, tz: str | None = None, full: bool = False, db: Session = Depends(get_db, scope="function"),
+          principal: Principal = Depends(viewer)) -> dict:
+    """Its settings, what is being worked on and what is new; with ``full`` the greeting and today's tasks too."""
+    zone = daily_report.zone_for(db, tz)
+    s = app_settings.get_section(db, "companion")
+    out = {"now": utcnow().isoformat(), "name": companion.name(db), "names": companion.names(db), "settings": s.model_dump(),
+           "working": companion.working_on(db), "news": companion.news(db, since) if since and s.talk_while_working else []}
+    if full:
+        items = companion.tasks(db, zone)
+        out |= {"greeting": companion.greeting(db, zone=zone, person=companion.person_name(db.get(User, principal.id))), "tasks": items}
+    return out
+
+
+def _voices(gender: str) -> list[tts.Voice]:
+    return [tts.voice_for("en", gender)]
+
+
+@router.get("/companion/speech")
+def speech(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """What is on this computer already, and how much a first download is."""
+    voice = _voices(companion.gender(db))[0]
+    return {"voice": {"ready": tts.ready(voice), "download_mb": tts.download_mb(voice), "label": voice.label},
+            "ears": {"ready": all(hear.ready(n) for n in hear.SIZES_MB), "download_mb": hear.download_mb()}, "getting": dict(_getting)}
+
+
+def _fetch(what: str, gender: str) -> None:
+    try:
+        if what == "voice":
+            tts.speak("Hello!", _voices(gender)[0])
+        else:
+            hear.prepare()
+        _getting.pop(what, None)
+    except Exception as exc:  # noqa: BLE001 - told to the page
+        log.warning("could not get %s ready: %s", what, exc)
+        _getting[what] = f"failed: {exc}"[:300]
+
+
+@router.post("/companion/speech/{what}")
+def get_ready(what: str, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
+    """Download (once) and load the voice or the ears, in the background."""
+    if what not in ("voice", "ears"):
+        raise HTTPException(404, {"code": "not_found", "message": "Unknown part."})
+    gender = companion.gender(db)
+    with _lock:
+        if _getting.get(what) != "running":
+            _getting[what] = "running"
+            threading.Thread(target=_fetch, args=(what, gender), name=f"speech-{what}", daemon=True).start()
+    return {"getting": dict(_getting)}
+
+
+class Say(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+
+
+@router.post("/companion/speak")
+def speak(body: Say, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> Response:
+    s = app_settings.get_section(db, "companion")
+    voice = tts.voice_for("en", companion.gender(db))
+    db.rollback()  # nothing is held while the voice is being made
+    key = (voice.key, s.voice_speed, body.text)
+    sound = _spoken.get(key)
+    if sound is None:
+        try:
+            audio, rate = tts.speak(body.text, voice, speed=s.voice_speed)
+        except tts.SpeechUnavailable as exc:
+            raise HTTPException(503, {"code": "voice_unavailable", "message": str(exc)}) from exc
+        if not len(audio):
+            return Response(status_code=204)
+        sound = tts.wav(audio, rate)
+        with _lock:
+            _spoken[key] = sound
+            while len(_spoken) > 24:
+                _spoken.popitem(last=False)
+    return Response(sound, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/companion/listen")
+async def listen(request: Request, wake: bool = False, _: Principal = Depends(editor)) -> dict:
+    """What was said (a WAV body). With ``wake`` only something said to the character by name is written down."""
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > MAX_SOUND:
+            raise HTTPException(413, {"code": "too_long", "message": "That was too long. Say it in under 30 seconds."})
+
+    def work() -> dict:
+        with session_scope() as db:
+            names = companion.names(db)
+        return hear.listen(bytes(data), names=names, need_name=wake)
+
+    try:
+        return await run_in_threadpool(work)
+    except tts.SpeechUnavailable as exc:
+        raise HTTPException(503, {"code": "ears_unavailable", "message": str(exc)}) from exc
+    except ValueError as exc:
+        raise HTTPException(400, {"code": "bad_sound", "message": "That sound could not be read."}) from exc
+
+
+@router.get("/best-times")
+def best_times(tz: str | None = None, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> list[dict]:
+    """Good posting times for the platforms in use (publishing/best_time.py)."""
+    zone = daily_report.zone_for(db, tz)
+    chosen = [p for p in app_settings.get_section(db, "publishing").platforms if p in best_time.STUDIES] or ["youtube", "instagram"]
+    return [best_time.table(db, p, zone) for p in dict.fromkeys([*chosen])]

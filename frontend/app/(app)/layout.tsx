@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand";
+import { Companion } from "@/components/companion/Companion";
 import { ProfileButton } from "@/components/ProfileButton";
 import { NavIcon } from "@/components/theme/NavIcon";
 import { useGuide } from "@/components/GettingStarted";
@@ -234,6 +235,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
         <main className="min-w-0 flex-1">{children}</main>
       </div>
+      <Companion canEdit={can("editor")} />
     </div>
   );
 }

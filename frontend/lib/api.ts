@@ -94,6 +94,16 @@ async function request<T>(path: string, opts: Options): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** A request whose body or answer isn't JSON (0.8.4: sound to and from the assistant). */
+export async function apiRaw(path: string, body: BodyInit, type: string, signal?: AbortSignal): Promise<Response> {
+  const response = await fetch(`/api${path}`, {
+    method: "POST", credentials: "same-origin", cache: "no-store", body, signal,
+    headers: { "content-type": type, ...(csrfToken ? { "x-csrf-token": csrfToken } : {}) },
+  });
+  if (!response.ok) throw errorFrom(response.status, await response.json().catch(() => null), `Request failed (${response.status})`);
+  return response;
+}
+
 export function uploadWithProgress<T>(path: string, form: FormData, onProgress: (fraction: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
