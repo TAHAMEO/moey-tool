@@ -16,13 +16,23 @@ MARKS = ";:,.!?¡¿—…\"«»“”()"
 SAME = {"،": ",", "؛": ";", "؟": "?", "۔": ".", "।": ".", "॥": ".", "\n": ".", "–": "—"}
 
 
+def plain(path):
+    """The path as eSpeak NG can open it: on Windows it reads no letters outside the system's code page (a user name
+    in Hindi or Urdu letters), the short 8.3 name always works."""
+    if sys.platform == "win32" and not path.isascii():
+        short = ctypes.create_unicode_buffer(1024)
+        if ctypes.windll.kernel32.GetShortPathNameW(path, short, 1024):
+            return short.value
+    return path
+
+
 def load():
     import espeakng_loader
 
     lib = ctypes.cdll.LoadLibrary(str(espeakng_loader.get_library_path()))
     lib.espeak_TextToPhonemes.restype = ctypes.c_char_p
     lib.espeak_TextToPhonemes.argtypes = [ctypes.POINTER(ctypes.c_char_p), ctypes.c_int, ctypes.c_int]
-    if lib.espeak_Initialize(2, 0, str(espeakng_loader.get_data_path()).encode(), 0) < 0:
+    if lib.espeak_Initialize(2, 0, plain(str(espeakng_loader.get_data_path())).encode(), 0) < 0:
         raise RuntimeError("eSpeak NG did not start")
     return lib
 
