@@ -6,6 +6,7 @@ import logging
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -16,6 +17,12 @@ from ..logging_setup import configure_logging
 log = logging.getLogger("clipforge.api")
 
 API_PREFIX = "/api"
+#: What answers without a licence: the launcher's checks, and the page that adds one.
+WITHOUT_LICENCE = (f"{API_PREFIX}/health", f"{API_PREFIX}/licence")
+
+
+def _open_without_licence(path: str) -> bool:
+    return any(path == base or path.startswith(base + "/") for base in WITHOUT_LICENCE)
 
 
 def create_app() -> FastAPI:
@@ -31,6 +38,18 @@ def create_app() -> FastAPI:
         openapi_url=None if settings.is_production else f"{API_PREFIX}/openapi.json",
     )
     app.state.trusted_proxy_hops = settings.trusted_proxy_hops
+
+    from .. import licensing
+
+    if licensing.required():
+        # Added before the guard below, so it runs after it: other websites learn nothing here either.
+        @app.middleware("http")
+        async def licensed_only(request: Request, call_next):
+            if not _open_without_licence(request.url.path) and not await run_in_threadpool(licensing.allowed):
+                return JSONResponse({"error": {
+                    "code": "licence", "message": "This copy of CLIPFORGE needs a licence key for this PC.",
+                }}, status_code=402)
+            return await call_next(request)
 
     if settings.local_mode:
         # No sign-in here, so other websites must not reach the API (see security/local_guard.py).
@@ -93,10 +112,10 @@ def create_app() -> FastAPI:
             status_code=500,
         )
 
-    from .routes import auth, health, providers
+    from .routes import auth, health, licence, providers
     from .routes import settings as settings_routes
 
-    for module in (health, auth, providers, settings_routes):
+    for module in (health, licence, auth, providers, settings_routes):
         app.include_router(module.router, prefix=API_PREFIX)
     _include_optional_routers(app)
     return app

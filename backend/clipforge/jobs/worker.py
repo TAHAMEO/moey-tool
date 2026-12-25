@@ -26,6 +26,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.exc import InterfaceError, OperationalError
 
+from .. import licensing
 from ..config import get_settings
 from ..db.base import session_scope, utcnow
 from ..db.models import Job, Schedule, WorkerHeartbeat
@@ -221,6 +222,10 @@ class Worker:
         try:
             while not self._stop.is_set():
                 self._maintenance()
+                if not licensing.allowed():  # what runs is finished; nothing new starts until a licence is added
+                    self._stop.wait(5)
+                    idle_since = time.monotonic()
+                    continue
                 side = [lane for lane in side if lane.is_alive()]
                 renders = [lane for lane in renders if lane.is_alive()]
                 main_free = (main is None or not main.is_alive()) and not renders

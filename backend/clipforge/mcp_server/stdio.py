@@ -11,6 +11,7 @@ import sys
 import uuid
 from typing import TextIO
 
+from .. import licensing
 from .protocol import Session
 
 log = logging.getLogger(__name__)
@@ -24,6 +25,8 @@ def owner_id() -> uuid.UUID:
     from ..db.models import User
     from ..services import auth
 
+    if not licensing.allowed():
+        raise RuntimeError("This copy of CLIPFORGE needs a licence key for this PC: open CLIPFORGE to add it.")
     with session_scope() as db:
         if get_settings().local_mode:
             return auth.local_owner(db).id

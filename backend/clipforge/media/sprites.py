@@ -63,7 +63,7 @@ def _warp(picture: np.ndarray, width: int, height: int, cx: float, cy: float, sc
     if scale < 0.6:  # a clean reduction first: no shimmer while something small grows
         k = max(scale, 1 / max(1, min(w, h)))
         picture = cv2.resize(picture, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA)
-        h, w, scale = *picture.shape[:2], 1.0
+        (h, w), scale = picture.shape[:2], 1.0
     m = cv2.getRotationMatrix2D((w / 2 - 0.5, h / 2 - 0.5), angle, scale)
     m[0, 2] += cx - x0 - w / 2
     m[1, 2] += cy - y0 - h / 2

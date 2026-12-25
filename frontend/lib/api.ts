@@ -37,6 +37,11 @@ function sessionEnded(path: string, error: ApiError): Promise<boolean> {
   return onUnauthorized();
 }
 
+/** This copy needs a licence key for this PC (or the one it has ended): the page at /licence adds it. */
+export function needsLicence(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 402 && error.code === "licence";
+}
+
 const UNREACHABLE = "Can't reach CLIPFORGE right now. Check that it's running and your connection works, then try again.";
 
 function errorFrom(status: number, data: any, fallback: string) {
@@ -58,6 +63,8 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   } catch (err) {
     // The 401 came before the request did anything, so sending it again on a new session is safe.
     if (err instanceof ApiError && (await sessionEnded(path, err))) return request<T>(path, opts);
+    // The licence ended while the app was open. (When it opens, lib/auth.tsx goes there.)
+    if (needsLicence(err) && path !== "/auth/me" && window.location.pathname !== "/licence") window.location.assign("/licence");
     throw err;
   }
 }

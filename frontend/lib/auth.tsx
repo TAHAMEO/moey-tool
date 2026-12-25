@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, setCsrf, setUnauthorizedHandler } from "./api";
+import { api, ApiError, needsLicence, setCsrf, setUnauthorizedHandler } from "./api";
 import type { Me } from "./types";
 
 type AuthState = {
@@ -55,6 +55,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled()) return;
         const target = status.setup_required ? "/setup" : "/login";
         if (window.location.pathname !== target) replace(target);
+      } else if (needsLicence(err)) {
+        setError(null);
+        if (window.location.pathname !== "/licence") replace("/licence");
       } else {
         // The server is down or failing: say so (with a way to try again) instead of loading forever.
         setError(err instanceof Error ? err.message : "Could not reach CLIPFORGE.");

@@ -22,6 +22,13 @@ if [[ -f "$ROOT/config/oauth-apps.json" ]]; then
   echo "Including config/oauth-apps.json (one-click Connect for everyone using this build)"
   cp "$ROOT/config/oauth-apps.json" "$PAYLOAD/config/oauth-apps.json"
 fi
+if [[ -n "${CLIPFORGE_LICENCE_PUBLIC_KEYS:-}" ]]; then
+  # A copy to sell: it asks for a licence key (tools/licences/README.md). Only public keys go in.
+  python3 -I "$ROOT/tools/licences/bake_keys.py" "$CLIPFORGE_LICENCE_PUBLIC_KEYS" "$PAYLOAD/backend/clipforge/licensing/keys.py"
+  echo "Licence check: ON"
+else
+  echo "Licence check: OFF - don't sell this build (set CLIPFORGE_LICENCE_PUBLIC_KEYS=…/public-keys.json)"
+fi
 echo "$VERSION" > "$PAYLOAD/VERSION"  # shown in the error report (Settings → Data → Error report)
 "$PWD/build-web.sh" "$PAYLOAD/web"
 command -v makensis >/dev/null || { echo "makensis not found: sudo apt-get install -y nsis" >&2; exit 1; }
