@@ -39,7 +39,7 @@ _WORDS = {
     "hansao": "hansao hasao hasa hansa हंसाओ हँसाओ हसाओ ہنساؤ", "kahani": "kahani kahaani story कहानी स्टोरी کہانی", "gaana": "gaana gana gao song गाना गाओ गाने گانا گاؤ", "paheli": "paheli pahelee riddle पहेली پہیلی",
     "pyar": "pyar pyaar mohabbat ishq प्यार मोहब्बत इश्क پیار محبت عشق", "dost": "dost dosti yaar friend दोस्त दोस्ती यार دوست دوستی یار", "shaadi": "shaadi shadi शादी شادی", "umar": "umar umr age उम्र उमर عمر",
     "banaya": "banaya bnaya banayi बनाया बनाई بنایا", "khana": "khana khaana khaya khaate khate khaoge खाना खाया खाते खाओगे کھانا کھایا کھاتے", "chai": "chai chay चाय چائے", "insaan": "insaan insan human इंसान انسان",
-    "robot": "robot robo रोबोट روبوٹ", "ladka": "ladka larka ladki larki लड़का लड़की لڑکا لڑکی", "naam": "naam nam नाम نام", "samay": "samay time waqt tym समय टाइम वक्त वक़्त ٹائم وقت", "baje": "baje bje बजे बज بجے بج",
+    "robot": "robot robo रोबोट روبوٹ", "ladka": "ladka larka ladki larki लड़का लड़की لڑکا لڑکی", "naam": "naam nam नाम نام", "samay": "samay time waqt tym vatth vatt vakht vakt wakht wakt wagt vaqt समय टाइम वक्त वक़्त ٹائم وقت", "baje": "baje bje बजे बज بجے بج",
     "tareekh": "tareekh tarikh date तारीख तारीख़ डेट تاریخ", "din": "din day दिन دن", "aaj": "aaj aj आज آج", "mausam": "mausam mosam weather मौसम موسم", "cricket": "cricket match score क्रिकेट मैच स्कोर کرکٹ میچ",
     "khabar": "khabar news खबर ख़बर न्यूज़ خبر نیوز", "maaf": "maaf sorry maafi माफ़ माफ माफी सॉरी معاف معافی سوری", "shukriya": "shukriya dhanyavad dhanyawad thanks thank meherbani शुक्रिया धन्यवाद थैंक्स थैंक्यू शुक्रीया شکریہ تھینکس مہربانی",
     "bye": "bye alvida khuda allah hafiz tata बाय अलविदा ख़ुदा खुदा अल्लाह हाफ़िज़ हाफिज بائے الوداع خدا حافظ اللہ", "namaste": "namaste namaskar salam salaam assalam assalamualaikum adaab hello hi hey helo नमस्ते नमस्कार सलाम अस्सलाम हेलो हैलो हाय السلام سلام ہیلو ہائے",
@@ -232,6 +232,11 @@ TOPICS: tuple[Topic, ...] = (
     _t("feed", r".*\b(weather|temperature|rain|cricket|football|match|score|news|headlines|stock|price of|bitcoin|dollar)\b.*", r".*\b(mausam|cricket|khabar|barish)\b.*", """
         I can't look that up: I have no live news or weather here, and I won't make it up. Ask me about your videos, or just talk to me.""", """
         ये मैं देख नहीं {सकता|सकती}, मेरे पास ताज़ा ख़बरें या मौसम नहीं आते, और बनाकर बोलना मुझे पसंद नहीं। बाक़ी जो पूछना हो पूछिए!"""),
+    _t("tell", r"(guess what|you know what|do you know what( happened)?|i have (some )?(good |great |bad )?news|i want to tell you something)( .{0,20})?", r"(tumhe |tum )?pata hai (aaj )?(kya hua|kya)|(tumhe |mujhe )?(ek )?(baat|khushkhabri) (batani|bataun|batau|batana|sunani|hai).*|ek baat (bolun|bolu|batao|bataun)", """
+        What? Tell me!
+        Ooh, I'm all ears. What happened?""", """
+        क्या? जल्दी बताइए!
+        हाँ हाँ, सुनाइए, क्या हुआ?""", "happy"),
     _t("talk", r"(can we|let s|i want to|shall we|want to|just) (just )?(talk|chat)( to me| with me| to you| with you| a bit)?|talk to me|speak to me|(tell me )?about your ?self", r"(mujhse |mujhe |tum |chalo |aao |kuch )*baat(ein)? (karo|karni|karte|karein|kare|karna).*|(chalo )?gap ?shap.*", """
         Sure, I'd love that. Tell me, what was the best part of your day?
         Let's talk! What are you proud of this week?
@@ -493,7 +498,7 @@ def topic_of(text: str) -> Topic | None:
     return None
 
 
-_ASKED = {"how", "sad", "heard_sad", "heard", "talk", "tired", "fine", "eat", "motivate"}
+_ASKED = {"tell", "notes", "how", "sad", "heard_sad", "heard", "talk", "tired", "fine", "eat", "motivate"}
 _HEARD = {
     "open": {"en": ("I see! And how did that feel?", "Oh nice, tell me more.", "Mhm. And what's next?"),
              "hi": ("अच्छा! फिर क्या हुआ?", "हम्म, समझ {गया|गई}। और बताइए?", "ओह अच्छा! और आपको कैसा लगा?")},

@@ -2177,6 +2177,9 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         top = caption_top_during(meme_subs, m.at, m.at + m.seconds, out_h) if meme_subs is not None else None
         return (top if top is not None else out_h * 0.72) / out_h
 
+    headline = plan.top_title or (plan.panel if plan.panel and plan.panel.get("title") else None)
+    for m in extras.memes:
+        m.top = float(headline["y"]) if headline else 0.0  # nothing lands on the headline
     extras_mod.after_captions(plan, extras, mezzanine, workspace, work_dir / "decoration", caption_top=meme_floor, faces=faces,
                               simple=simple, has_video=has_video, width=out_w, height=out_h)
     card_plan: list = []

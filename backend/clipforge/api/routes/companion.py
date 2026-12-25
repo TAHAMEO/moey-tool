@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ...brain import companion, smalltalk
+from ...brain import companion, notes, smalltalk
 from ...db.base import get_db, session_scope, utcnow
 from ...db.models import User
 from ...publishing import best_time
@@ -44,10 +44,52 @@ def state(since: datetime | None = None, tz: str | None = None, full: bool = Fal
 
 
 @router.get("/companion/call")
-def call(lang: str = "", db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+def call(lang: str = "", hello: bool = False, tz: str | None = None, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     """What it says when a call begins, waits and ends (0.8.5)."""
     person = companion.person_name(db.get(User, principal.id))
-    return {"en": companion.call_lines(db, "en", person), "hi": companion.call_lines(db, "hi", person), "first": lang if lang == "hi" else "en"}
+    asks = {"en": "", "hi": ""}
+    s = app_settings.get_section(db, "companion")
+    if hello and s.remember and s.ask_back:  # "yesterday was your exam, how did it go?"
+        now, kept = utcnow().astimezone(daily_report.zone_for(db, tz)), {}
+        for key in asks:
+            kept = notes.load(db, principal.id)
+            asks[key] = notes.opener(kept, now, key == "hi")
+        if asks["en"]:
+            notes.save(db, principal.id, kept)
+            db.commit()
+    return {"en": companion.call_lines(db, "en", person, asks["en"]), "hi": companion.call_lines(db, "hi", person, asks["hi"]), "first": lang if lang == "hi" else "en"}
+
+
+class NoteBody(BaseModel):
+    text: str = Field(min_length=2, max_length=200)
+
+
+@router.get("/companion/notes")
+def remembered(tz: str | None = None, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(viewer)) -> dict:
+    """What it remembers about the person who asks (their own list only)."""
+    return {"items": notes.listed(notes.load(db, principal.id), utcnow().astimezone(daily_report.zone_for(db, tz)).date())}
+
+
+@router.post("/companion/notes")
+def remember(body: NoteBody, tz: str | None = None, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    now, kept = utcnow().astimezone(daily_report.zone_for(db, tz)), notes.load(db, principal.id)
+    try:
+        notes.add(kept, body.text, now)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    notes.save(db, principal.id, kept)
+    db.commit()
+    return {"items": notes.listed(kept, now.date())}
+
+
+@router.delete("/companion/notes")
+def forget(id: str = "", tz: str | None = None, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """One note, or with no ``id`` all of them."""
+    kept = notes.load(db, principal.id)
+    kept = {**kept, "facts": [f for f in kept["facts"] if f["id"] != id]} if id else {"facts": [], "pending": None, "asked": {}, "last_question": ""}
+    notes.save(db, principal.id, kept)
+    db.commit()
+    return {"items": notes.listed(kept, utcnow().astimezone(daily_report.zone_for(db, tz)).date())}
 
 
 @router.get("/companion/speech")

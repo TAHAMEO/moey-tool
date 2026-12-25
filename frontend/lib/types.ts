@@ -449,7 +449,7 @@ export type RetentionSettings = { source_media_days: number; work_files_days: nu
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
   clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
-  companion: { enabled: boolean; character: "chiku" | "mishti" | "bolt" | "momo" | "sheru" | "bhootu" | "chai" | "panda" | "mirchi" | "dino"; name: string; person: string; language: "same" | "english" | "hindi"; voice_en: string; voice_hi: string; call_by_name: boolean; interrupt: boolean; voice: boolean; voice_gender: "character" | "female" | "male"; voice_speed: number; wake_word: boolean; talk_while_working: boolean };
+  companion: { enabled: boolean; character: "chiku" | "mishti" | "bolt" | "momo" | "sheru" | "bhootu" | "chai" | "panda" | "mirchi" | "dino"; name: string; person: string; language: "same" | "english" | "hindi"; voice_en: string; voice_hi: string; call_by_name: boolean; interrupt: boolean; remember: boolean; ask_back: boolean; voice: boolean; voice_gender: "character" | "female" | "male"; voice_speed: number; wake_word: boolean; talk_while_working: boolean };
   messenger: { shorts_ready: boolean; posted: boolean; problems: boolean; daily_hour: number; send_videos: boolean; two_way: boolean };
 };
 

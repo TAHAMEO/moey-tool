@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { CheckCircle2, ExternalLink, Play } from "lucide-react";
+import { CheckCircle2, ExternalLink, Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Character } from "@/components/companion/Character";
 import { COMPANION_CHANGED } from "@/components/companion/Companion";
@@ -120,9 +120,67 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
           description="You talk back and forth, like on the phone. Say “bye” or “band karo” to hang up. Off: it answers once, then waits for its name again." />
         <Toggle checked={s.interrupt} disabled={!editable} onChange={(v) => void set({ interrupt: v })} label="Let me cut in while it talks" description="Turn this off if it stops by itself: loud speakers next to the microphone." />
       </Row>
+      <Row className="space-y-3">
+        <Toggle checked={s.remember} disabled={!editable} onChange={(v) => void set({ remember: v })} label="Remember what I tell it"
+          description="Your birthday, your channel, what you like, tomorrow's exam: said or written, in any chat. Kept on this computer, never passwords or card numbers. If you connected an online AI model, it is told these when you just talk." />
+        <Toggle checked={s.remember && s.ask_back} disabled={!editable || !s.remember} onChange={(v) => void set({ ask_back: v })} label="Ask me about it later"
+          description="“Yesterday was your exam, how did it go?”" />
+        <Remembered editable={editable} />
+      </Row>
       <Row><Toggle checked={s.talk_while_working} disabled={!editable} onChange={(v) => void set({ talk_while_working: v })} label="Tell me what it is doing"
         description="It says which step it is on and what comes next, and when something is ready, posted or didn't work." /></Row>
     </SettingsSection>
+  );
+}
+
+type Note = { id: string; kind: string; text: string; at: string };
+
+/** 0.8.5: what it knows about you, to read, add to and delete. */
+function Remembered({ editable }: { editable: boolean }) {
+  const toast = useToast();
+  const { data, error, reload } = useResource<{ items: Note[] }>("/companion/notes");
+  const [text, setText] = useState("");
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function send(path: string, options: { method: string; body?: unknown }) {
+    setBusy(true);
+    try {
+      await api(path, options);
+      await reload();
+      return true;
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "That didn't work.");
+      return false;
+    } finally {
+      setBusy(false);
+      setSure(false);
+    }
+  }
+  if (error) return <ErrorState compact title="Couldn't load" message={error} onRetry={reload} />;
+  if (!data) return <Skeleton className="h-16" />;
+  return (
+    <div className="space-y-3 rounded-2xl border border-border p-4" data-notes>
+      <p className="text-[14px] font-semibold">What it remembers about you</p>
+      {data.items.length === 0 && <p className="text-[13px] text-muted">Nothing yet. Tell it something: “my birthday is on 5 March”, “kal mera exam hai”.</p>}
+      {data.items.length > 0 && (
+        <ul className="max-h-72 space-y-1 overflow-y-auto">
+          {data.items.map((n) => (
+            <li key={n.id} className="flex items-center justify-between gap-3 rounded-xl px-2 py-1 hover:bg-surface-2">
+              <span className="min-w-0 break-words text-[14px]">{n.text}</span>
+              {editable && <button type="button" disabled={busy} aria-label={`Forget: ${n.text}`} onClick={() => void send(`/companion/notes?id=${n.id}`, { method: "DELETE" })}
+                className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-surface hover:text-text disabled:opacity-50"><X className="size-4" /></button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {editable && (
+        <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim().length > 1) void send("/companion/notes", { method: "POST", body: { text: text.trim() } }).then((ok) => { if (ok) setText(""); }); }}>
+          <Input aria-label="Something to remember" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder="Something it should know" className="min-w-0 flex-1 basis-56" />
+          <Button type="submit" variant="secondary" disabled={busy || text.trim().length < 2}>Add</Button>
+          {data.items.length > 0 && <Button type="button" variant="ghost" disabled={busy} onClick={() => (sure ? void send("/companion/notes", { method: "DELETE" }) : setSure(true))}>{sure ? "Yes, forget all of it" : "Forget everything"}</Button>}
+        </form>
+      )}
+    </div>
   );
 }
 

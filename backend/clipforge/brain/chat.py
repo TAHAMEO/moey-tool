@@ -814,7 +814,7 @@ def _companion(state: ChatState) -> ChatState | None:
 
 def _converse(state: ChatState) -> ChatState | None:
     """0.8.5: open talk with a connected model, as the character: warm, short, in the owner's language. None: not talk, or no model."""
-    from . import companion, smalltalk
+    from . import companion, notes, smalltalk
 
     if smalltalk.about_work(state["text"]) or not (state.get("spoken") or state["parsed"]["intent"] == "chat"):
         return None
@@ -823,11 +823,13 @@ def _converse(state: ChatState) -> ChatState | None:
         s = app_settings.get_section(db, "companion")
         who, person, female = companion.name(db), s.person, companion.gender(db) == "female"
         doing = companion.work_text(companion.working_on(db))
+        kept = notes.known(notes.load(db, state["user_id"]), utcnow().date()) if s.remember else ""
     system = (f"You are {who}, a cheerful {'female' if female else 'male'} assistant who lives in CLIPFORGE, an app that turns long videos into Shorts. You are talking with "
               f"{person or 'the owner'} like a good friend would: warm, curious, a little playful. Answer in one to three short sentences that sound right spoken aloud: no lists, no markdown, no emoji. "
               "Often end with a short question back. You are a program and say so when asked. Never invent news, prices, weather, numbers or things you did; if you don't know, say so. "
               "You can't do anything by talking here: for work, ask them to say the order plainly. "
               + ("Answer in simple everyday Hindustani written in Devanagari letters only, with 'आप'" + (", and speak of yourself as a woman." if female else ", and speak of yourself as a man.") if hindi else "Answer in simple English.")
+              + (f"\nWhat they told you about themselves earlier (use it when it fits, don't recite it):\n{kept}" if kept else "")
               + f"\nRight now: {doing}\n" + GUARD_INSTRUCTION)
     history = [ChatMessage("assistant" if t["role"] != "user" else "user", t["text"][:600]) for t in (state.get("turns") or [])[-8:]]
     while history and history[0].role != "user":
@@ -1251,7 +1253,7 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
             conversation.title = text[:60] + ("…" if len(text) > 60 else "")
         conversation.updated_at = utcnow()
     from ..services import daily_report
-    from . import companion, smalltalk
+    from . import companion, notes, smalltalk
 
     with session_scope() as db:
         before = db.execute(select(Message.meta).where(Message.conversation_id == conversation_id, Message.role == "assistant").order_by(Message.created_at.desc()).limit(1)).scalar() or {}
@@ -1263,11 +1265,14 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         return _keep_reply(conversation_id, short["text"], meta)
     with session_scope() as db:
         text = companion.without_name(text, companion.names(db)) or text
+        about_clips = notes.told(text)
         chat = companion.talk(db, text, user=db.get(User, user.id), meta=before, zone=daily_report.zone_for(db, timezone), heard=heard) if not attachments else None
         if chat and chat.get("person") and auth.role_at_least(user.role, "admin"):
             app_settings.update_section(db, "companion", {"person": chat["person"][:24]})
         if chat and (before.get("talk") or {}).get("topic") == "tasks" and chat["topic"] in ("ok", "fine") or (before.get("talk") or {}).get("topic") == "tasks" and smalltalk.keys(text).split(" ")[0] in ("haan", "sunao", "bolo"):
             text, chat = "aaj ke kaam batao", None  # "shall I tell you?" "haan"
+    if about_clips and not chat and not attachments:  # "yaad rakhna meri audience teenagers hai": the editing memory reads English orders
+        text = f"Remember that {about_clips}"
     if chat:
         meta = {"intent": "talk", "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "mood": chat["mood"],
                 "lang": chat["lang"], "talk": {"topic": chat["topic"], "said": chat["said"]}, "asked": kept["asked"]}
@@ -1284,6 +1289,11 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         meta["talk"] = {"topic": unclear["topic"], "said": unclear["said"]}
     elif intent_offer := state["parsed"]["intent"] == "greeting" and "सुनाऊँ?" in state["reply"]:
         meta["talk"] = {**meta["talk"], "topic": "tasks" if intent_offer else ""}
+    if state["parsed"]["intent"] == "greeting":
+        with session_scope() as db:
+            if more := companion.brings_up(db, user.id, lang, daily_report.zone_for(db, timezone)):
+                state["reply"] = f"{state['reply']} {more}"
+                meta["talk"]["topic"] = "notes"
     return _keep_reply(conversation_id, state["reply"], meta)
 
 

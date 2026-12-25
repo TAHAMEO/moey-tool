@@ -384,7 +384,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     try {
       await Promise.race([audio().resume(), new Promise((r) => setTimeout(r, 400))]);
       spokenLang.current ||= store.get("cf-companion-lang") ?? "";
-      const lines = api<{ en: CallLines; hi: CallLines }>("/companion/call");
+      const lines = api<{ en: CallLines; hi: CallLines }>(`/companion/call?${new URLSearchParams({ tz: browserZone(), ...(first ? {} : { hello: "true" }) })}`);
       if (!speech.current?.ears.ready || !speech.current.voice.ready) speech.current = await getSpeech();
       for (const part of ["ears", "voice"] as const) {
         if (gone()) return;

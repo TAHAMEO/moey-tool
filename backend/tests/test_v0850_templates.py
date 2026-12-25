@@ -94,3 +94,12 @@ def test_own_sounds_replace_an_effect_or_wait_for_their_word():
     assert sfx.library_sounds(items) == {"whoosh": "b.wav"}
     said = sfx.said_sounds(items, words)
     assert [kind for _, kind in said] == ["own:a.wav"] and 0.5 < said[0][0] < 1.4
+
+
+def test_a_sticker_never_lands_on_the_headline():
+    from clipforge.media.memes import _corner
+
+    for seed in range(6):
+        for head in (None, (0.5, 0.35, 0.6), (0.5, 0.26, 0.5)):
+            _x, y = _corner(head, 0.27, 0.15, 0.62, seed, top=0.25)
+            assert y - 0.075 >= 0.25

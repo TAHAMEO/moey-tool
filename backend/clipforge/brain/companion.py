@@ -18,6 +18,7 @@ from ..db.base import utcnow
 from ..db.models import Clip, Job, OutputPackage, Project, Publication, SocialAccount
 from ..ingestion.urls import display_name
 from ..services import app_settings, daily_report
+from . import notes
 
 NAMES = {"chiku": "Chiku", "mishti": "Mishti", "bolt": "Bolt", "momo": "Momo", "sheru": "Sheru", "bhootu": "Bhootu", "chai": "Chai", "panda": "Golu", "mirchi": "Mirchi", "dino": "Dino"}
 #: each character's own voices (English, Hindi) and pitch
@@ -497,8 +498,41 @@ def talk(db: Session, text: str, *, user, meta: dict | None, zone, heard: str = 
     s = app_settings.get_section(db, "companion")
     lang = smalltalk.language(text, heard=heard, setting=s.language, before=(meta or {}).get("lang", ""))
     female = gender(db) == "female"
-    found = smalltalk.reply(text, lang=lang, now=(now or utcnow()).astimezone(zone), name=name(db), person=s.person or person_name(user), female=female, last=(meta or {}).get("talk"))
+    now, last = (now or utcnow()).astimezone(zone), (meta or {}).get("talk") or {}
+    if re.fullmatch(r"(hey |so )?how(['’]?s| is) it going\W*", text.strip().lower()) and working_on(db, 1):
+        return None  # the work, not me
+    kept = notes.load(db, user.id) if s.remember and user is not None else None
+    if kept is not None and (heard_it := notes.hear(kept, text, now=now, hindi=lang == "hi", female=female, work=smalltalk.about_work(text) or bool(_EDITING.search(text)))):
+        if not s.ask_back:
+            notes.no_question(kept, heard_it)
+        notes.save(db, user.id, kept)
+        return {"text": heard_it.text, "topic": "heard_sad" if heard_it.mood == "worried" else "notes", "mood": heard_it.mood, "said": last.get("said") or [], "lang": lang}
+    found = smalltalk.reply(text, lang=lang, now=now, name=name(db), person=s.person or person_name(user), female=female, last=last)
+    if found and kept is not None:
+        if found["topic"] == "sad":
+            notes.feeling(kept, now)
+        elif s.ask_back and found["topic"] in _QUIET and (more := notes.opener(kept, now, lang == "hi", quiet=found["topic"] in ("fine", "ok", "bored"))):
+            # instead of its own question at the end, not a second one
+            found["text"] = re.sub(r"(?<=[.!?।])\s*[^.!?।]*\?\s*$", "", found["text"]).strip() + " " + more
+        notes.save(db, user.id, kept)
     return {**found, "lang": lang} if found else None
+
+
+def brings_up(db: Session, user_id, lang: str, zone) -> str:
+    """After a hello: what it remembers and wants to ask about now ("yesterday was your exam, how did it go?"); mostly nothing."""
+    s = app_settings.get_section(db, "companion")
+    if not (s.remember and s.ask_back):
+        return ""
+    kept = notes.load(db, user_id)
+    if more := notes.opener(kept, utcnow().astimezone(zone), lang == "hi"):
+        notes.save(db, user_id, kept)
+    return more
+
+
+#: moments in which it may bring something up itself
+_QUIET = {"hello", "greeting", "morning", "night", "how", "fine", "ok", "bored", "salam"}
+#: "remember that my audience …" is for the clips: the editing memory
+_EDITING = re.compile(r"\b(audience|viewers?|hooks?|styles?|fonts?|music|colou?rs?|niche|brand|logo|cta|seconds?|zoom|cuts?|b-?roll|emojis?|language|tone|always|never|hamesha|kabhi)\b", re.IGNORECASE)
 
 
 _CALL_LINES = {
@@ -511,7 +545,7 @@ _CALL_LINES = {
 }
 
 
-def call_lines(db: Session, lang: str, person: str = "") -> dict[str, dict[str, str]]:
+def call_lines(db: Session, lang: str, person: str = "", ask: str = "") -> dict[str, dict[str, str]]:
     """What it says around a call (0.8.5): ``{"hello": {"text": as shown, "speak": as read}, …}``."""
     import random
 
@@ -524,6 +558,8 @@ def call_lines(db: Session, lang: str, person: str = "") -> dict[str, dict[str, 
     for key, both in _CALL_LINES.items():
         options = both[lang == "hi"]
         line = smalltalk.voiced(random.choice(options), female).replace("{p}", f" {who}" if who else "")
+        if key == "hello" and ask:  # what it wants to know, instead of "what's up?"
+            line = f"{re.split(r'(?<=[!।.])', line)[0]} {ask}"
         out[key] = {"speak": line, "text": smalltalk.shown(line, "")}
     return out
 

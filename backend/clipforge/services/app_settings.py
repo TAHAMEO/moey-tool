@@ -611,6 +611,9 @@ class CompanionSettings(_Section):
     call_by_name: bool = True
     #: In a call you can cut in while it speaks.
     interrupt: bool = True
+    #: 0.8.5: keep what you tell it about yourself (on this computer, brain/notes.py), and ask about it later.
+    remember: bool = True
+    ask_back: bool = True
     voice_speed: float = Field(1.0, ge=0.7, le=1.4)
     #: Listen for its name while CLIPFORGE is open. What is said is heard on this computer only and not kept.
     wake_word: bool = False

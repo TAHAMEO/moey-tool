@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ...config import get_settings
 from ...db.base import get_db, utcnow
 from ...db.models import (
+    AppSetting,
     Clip,
     Conversation,
     KnowledgeItem,
@@ -112,6 +113,7 @@ def delete_all(body: DeleteAll, request: Request, db: Session = Depends(get_db, 
     for model in (MetricSnapshot, Publication, OutputPackage, Project, Source, KnowledgeItem, LearningRecord, Conversation):
         db.execute(delete(model))
     db.execute(delete(MediaAsset))
+    db.execute(delete(AppSetting).where(AppSetting.key.startswith("notes:")))  # what the assistant remembers about people
     try:
         from ...memory.service import get_memory
 
