@@ -155,7 +155,7 @@ def camera_over(path: CropPath, box: tuple, face: tuple | None, out: tuple[int, 
     if right - left >= want:
         centre = min(max(centre, left + want / 2), right - want / 2)
     rest = fit_shape((0, 0, sw, sh), out[0] / (out[1] - top_h), cx=centre)
-    band = ((face[1] - 0.6 * face[2] - cam[1]) / cam[3], (face[1] + 0.7 * face[2] - cam[1]) / cam[3]) if face else (0.0, 0.0)
+    band = ((face[1] - 0.6 * face[2] - cam[1]) / cam[3], (face[1] + 0.7 * face[2] - cam[1]) / cam[3]) if face else (0.1, 0.95)  # no one face to name (two people in it): nothing is written over the camera
     start, end = path.segments[0].start_s, path.segments[-1].end_s
     path.segments = [CropSegment(start_s=start, end_s=end, width=sw, height=sh, keyframes=[CropKeyframe(start, 0.0, 0.0)], strategy=Strategy.WIDE,
                                  tiles=[tile(cam, start, end, 0, out[0], top_h, face=band), tile(rest, start, end, top_h, out[0], out[1] - top_h)])]

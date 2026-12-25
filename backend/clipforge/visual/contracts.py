@@ -57,8 +57,11 @@ class SplitView(BaseModel):
 
     start: float = Field(ge=0)
     end: float = Field(ge=0)
-    kind: Literal["half", "full", "close", "lead"] = "half"  # lead: the upper person in the larger part
+    # lead: the upper person in the larger part; whole (0.8.6): neither is in the shot, all of the picture shows
+    kind: Literal["half", "full", "close", "lead", "whole"] = "half"
     person: int | None = None                                # 0 the upper person, 1 the lower one
+    #: 0.8.6: where the people really are during this view (they lean and turn): one box, or the two of a half; empty: the clip's own
+    boxes: list[SplitBox] = Field(default_factory=list)
 
 
 class SplitLayout(BaseModel):

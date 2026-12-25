@@ -314,8 +314,11 @@ def _track_segment(
     spread_x = max(x for _, x, _ in raw) - min(x for _, x, _ in raw)
 
     # A close-up, or a subject who barely moves, is better locked than tracked.
+    # CLIPFORGE 0.8.6: a close-up only while the face stays inside the locked window; one that jumps aside was cut in half
+    middle_x = sorted(x for _, x, _ in raw)[len(raw) // 2]
+    strays = sorted(abs(x - middle_x) for _, x, _ in raw)[int(0.96 * (len(raw) - 1))]
     should_lock = (
-        mean_face_width > crop_w * LOCK_IF_FACE_WIDER_THAN
+        mean_face_width > crop_w * LOCK_IF_FACE_WIDER_THAN and strays <= max(0.1 * crop_w, (crop_w - 1.1 * mean_face_width) / 2)
         or spread_x < (config.smoothing or SmoothingConfig()).dead_zone_px
     )
 

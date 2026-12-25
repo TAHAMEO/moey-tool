@@ -29,8 +29,10 @@ SHORTEST_S = 1.5
 CLEAR = 1.3
 
 
-def mouths(video: Path, layout: SplitLayout | list[SplitBox], keep: list[tuple[float, float]], src: tuple[int, int]) -> list[list[tuple[float, float]]]:
-    """``[(time, how open the mouth is)]`` for each person (a box around each, or the two of a split screen), in source time."""
+def mouths(video: Path, layout: SplitLayout | list[SplitBox], keep: list[tuple[float, float]], src: tuple[int, int],
+           places: list[list[tuple[float, float, float, float]]] | None = None) -> list[list[tuple[float, float]]]:
+    """``[(time, how open the mouth is)]`` for each person (a box around each, or the two of a split screen), in source time.
+    ``places`` (0.8.6): one list for each box, filled with (time, middle x, eyes y, height of the face) in source pixels."""
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions
     from mediapipe.tasks.python.vision import FaceLandmarker, FaceLandmarkerOptions
@@ -55,6 +57,8 @@ def mouths(video: Path, layout: SplitLayout | list[SplitBox], keep: list[tuple[f
                         # lips: inner top 13, inner bottom 14; the face's height 10 to 152 (a smile widens the
                         # mouth, so its width is no measure)
                         tall = math.hypot((p[10].x - p[152].x) * w, (p[10].y - p[152].y) * h) or 1.0
+                        if places is not None:
+                            places[n].append((float(t), box.x + (p[234].x + p[454].x) / 2 * w / scale, box.y + (p[33].y + p[263].y) / 2 * h / scale, tall / scale))
                         out[n].append((float(t), math.hypot((p[13].x - p[14].x) * w, (p[13].y - p[14].y) * h) / tall))
     return out
 
@@ -175,7 +179,8 @@ def follow(video: Path, layout: SplitLayout, keep: list[tuple[float, float]], sr
     total = sum(b - a for a, b in keep)
     if total < 8:
         return "the clip is too short for changing views"
-    moving = mouths(video, layout, keep, src)
+    places: list[list[tuple[float, float, float, float]]] = [[], []]
+    moving = mouths(video, layout, keep, src, places)
     if min(len(side) for side in moving) < 0.5 * total * FPS:
         return "the mouths can't be seen well enough to tell who talks: both people stay on screen"
     spoken = turns(moving, keep)
@@ -195,4 +200,41 @@ def follow(video: Path, layout: SplitLayout, keep: list[tuple[float, float]], sr
             h.x += round((h.w - tall * 9 / 16) / 2)
             h.w, h.h = int(tall * 9 / 16) // 2 * 2, int(tall) // 2 * 2
     layout.views = views(spoken, words)
+    settle(layout, places, sides, src)
     return f"the picture follows who is talking ({len(layout.views)} views)"
+
+
+def settle(layout: SplitLayout, places: list[list[tuple[float, float, float, float]]], sides: tuple, src: tuple[int, int]) -> None:
+    """0.8.6: each view is framed for where the people are during it. One box for the whole clip lost somebody who leaned over to
+    the other: half a face at the edge of the picture. A view in which neither face is seen shows the whole picture."""
+    for view in layout.views:
+        seen = [[p for p in side if view.start - 0.05 <= p[0] <= view.end + 0.05] for side in places]
+        if not seen[0] and not seen[1] and view.end - view.start >= 0.6:
+            view.kind, view.person = "whole", None
+            continue
+        if view.kind in ("full", "close") and view.person is not None:
+            usual = [(getattr(layout, view.kind)[view.person], view.person)]
+        else:
+            usual = [(layout.top, 0), (layout.bottom, 1)]
+        boxes = [_onto(box, seen[n], sides[n], src) for box, n in usual]
+        if any(new != old for new, (old, _n) in zip(boxes, usual, strict=True)):
+            view.boxes = boxes
+
+
+def _onto(box: SplitBox, seen: list[tuple[float, float, float, float]], side: tuple[float, float], src: tuple[int, int]) -> SplitBox:
+    """``box`` moved so that the face is in it with some room for as long as it is seen; not moved when it is already."""
+    if len(seen) < 3:
+        return box
+    xs, ys = sorted(p[1] for p in seen), sorted(p[2] for p in seen)
+    tall = float(np.median([p[3] for p in seen]))
+    k = len(seen) // 10  # a look or two at the wrong place counts for nothing
+    x0, x1, y0, y1 = xs[k], xs[-1 - k], ys[k], ys[-1 - k]
+    room = min(0.62 * tall, 0.4 * box.w)
+    x, y = box.x, box.y
+    if x0 - room < x or x1 + room > x + box.w:
+        # the middle of where it goes, inside its own side (a little over the line is better than half a face)
+        slack = 0.12 * box.w
+        x = min(max((x0 + x1) / 2 - box.w / 2, side[0] * src[0] - slack), side[1] * src[0] + slack - box.w)
+    if y0 - 0.55 * tall < y or y1 + 0.75 * tall > y + box.h:
+        y = (y0 + y1) / 2 - 0.4 * box.h
+    return SplitBox(x=int(min(max(0, x), src[0] - box.w)), y=int(min(max(0, y), src[1] - box.h)), w=box.w, h=box.h)

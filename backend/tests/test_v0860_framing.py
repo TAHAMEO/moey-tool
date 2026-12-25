@@ -231,3 +231,45 @@ def test_a_film_shown_beside_a_speaker_is_no_facecam():
     box = (0.62, 0.2, 0.34, 0.34)
     assert stacks._large_face_outside([speaker] * 10, box)
     assert not stacks._large_face_outside([game] * 10, box)
+
+
+def test_a_view_is_framed_for_where_the_person_is_and_a_shot_without_them_is_shown_whole():
+    from clipforge.visual import speakers
+    from clipforge.visual.contracts import SplitBox, SplitLayout, SplitView
+
+    box = {"w": 404, "h": 720, "y": 0}
+    layout = SplitLayout(top=SplitBox(x=0, y=160, w=632, h=560), bottom=SplitBox(x=632, y=144, w=648, h=576), coverage=0.9,
+                         full=[SplitBox(x=113, **box), SplitBox(x=753, **box)], close=[],
+                         views=[SplitView(start=0, end=2, kind="full", person=0), SplitView(start=2, end=4, kind="full", person=0), SplitView(start=4, end=6, kind="half")])
+    still = [(t / 5, 310.0, 330.0, 225.0) for t in range(10)]
+    leaning = [(2.1 + t / 6, 130.0, 330.0, 225.0) for t in range(10)]
+    speakers.settle(layout, [still + leaning, []], ((0.0, 0.5), (0.5, 1.0)), (1280, 720))
+    first, second, third = layout.views
+    assert not first.boxes  # it was in the picture: nothing moves
+    b = second.boxes[0]
+    assert b.x <= 130 - 0.5 * 160 and 130 + 0.5 * 160 <= b.x + b.w
+    assert third.kind == "whole"
+    chain = ";".join(render.split_piece_chain("[0:v]trim=0:1", 0, layout.model_dump(), 1080, 1920, view=third.model_dump()))
+    assert "overlay" in chain and "vstack" not in chain
+
+
+def test_a_close_face_that_jumps_aside_is_followed():
+    from clipforge.vendor.autoclip import reframe
+    from clipforge.vendor.autoclip.reframe.faces import FaceObservation
+    from clipforge.vendor.autoclip.reframe.tracker import FaceTrack
+
+    def path(places):
+        track = FaceTrack(id=1, observations=[FaceObservation(i * 0.25, x, 300, 215, 260, 260, 0.0) for i, x in enumerate(places)])
+        return reframe._track_segment(track, start_s=0, end_s=len(places) * 0.25, source_w=960, source_h=720, crop_w=404, crop_h=720, config=reframe.ReframeConfig(aspect_w=9, aspect_h=16))
+
+    jumps = path([450] * 16 + [200] * 16)
+    xs = [k.x for k in jumps.keyframes]
+    assert max(xs) > 200 and min(xs) < 40
+    assert len(path([450, 455, 448, 452] * 8).keyframes) == 1
+
+
+def test_the_words_of_a_versus_card_are_readable_on_every_palette():
+    from clipforge.media import scenes
+
+    assert scenes._readable_on("#F5F1EA") == "#111111" and scenes._readable_on("#FFFFFF") == "#111111"
+    assert scenes._readable_on("#111111") == "#FFFFFF" and scenes._readable_on("#1B2A6B") == "#FFFFFF"

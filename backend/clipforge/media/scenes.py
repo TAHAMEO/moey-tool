@@ -169,6 +169,12 @@ def _key_words(words: list, most: int = 4, power: dict | None = None) -> str:
     return " ".join(words[i].text.strip(" ,.;:!?\"'") for i in range(span[0], span[1] + 1))
 
 
+def _readable_on(card: str) -> str:
+    """Black or white, whichever is read on this colour. 0.8.6: a nearly white card had white letters."""
+    r, g, b = (int(card.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    return "#111111" if 0.299 * r + 0.587 * g + 0.114 * b > 110 else "#FFFFFF"
+
+
 def _icon_for(text: str) -> str:
     for _concept, code, rx in icons._PATTERNS:
         if rx.search(text) and icons.path_for(code).exists():
@@ -676,9 +682,8 @@ def _painter(s: Scene, w: int, h: int, *, first: bool, last: bool):
         cw, ch = (round(w * 0.76), round(u * 0.30)) if tall else (round(w * 0.34), round(h * 0.34))
         off = (0, u * 0.235) if tall else (w * 0.2, 0)
         ca, cb = _card(cw, ch, accent, round(u * 0.05)), _card(cw, ch, ink, round(u * 0.05))
-        dark = "#111111" if ink == "#FFFFFF" else "#FFFFFF"
-        ta = text_picture(str(s.data["a"]).upper(), round(u * 0.105), "#111111", round(cw * 0.8), file=display, lines=1)
-        tb = text_picture(str(s.data["b"]).upper(), round(u * 0.105), dark, round(cw * 0.8), file=display, lines=1)
+        ta = text_picture(str(s.data["a"]).upper(), round(u * 0.105), _readable_on(accent), round(cw * 0.8), file=display, lines=1)
+        tb = text_picture(str(s.data["b"]).upper(), round(u * 0.105), _readable_on(ink), round(cw * 0.8), file=display, lines=1)
         vs = premultiplied(_badge("VS", round(u * 0.17), display))
         tb_at = min(max(0.25, s.data.get("at_b", 0.5) - 0.1), span * 0.5)
 

@@ -851,7 +851,8 @@ def apply_framing(path: CropPath, plan: EditPlan) -> None:
         square = src_w / max(1, src_h) <= SQUARE_RATIO_MAX and (
             not seg.subject_width or seg.subject_width >= SQUARE_WIDEN_MIN_FACE * seg.width)
         close_up = seg.subject_width > CLOSE_UP_FACE_SHARE * seg.width
-        new_w = min(src_w, int(seg.height * WIDE_WINDOW_RATIO) // 2 * 2)
+        # 0.8.6: a face wider than that window is shown whole too
+        new_w = min(src_w, int(max(seg.height * WIDE_WINDOW_RATIO, 1.45 * seg.subject_width if close_up else 0)) // 2 * 2)
         if not (square or close_up) or new_w <= seg.width:
             continue
         shift = (new_w - seg.width) / 2
@@ -1433,12 +1434,12 @@ def view_spans(plan: EditPlan, path: CropPath, *, both: bool = False) -> list[tu
         view = split_view(plan, pa, pb)
         who, ends = view.get("person"), done + count / plan.fps
         if view["kind"] in ("full", "close"):
-            boxes = layout.get(view["kind"]) or []
+            boxes = view.get("boxes") and view["boxes"] * 2 or layout.get(view["kind"]) or []
             spans.append((done, ends, *(face(boxes[who], who) if who is not None and who < len(boxes) else (0.2, 0.62))))
-        elif both and heads:
+        elif both and heads and view["kind"] != "whole":
             seam = LEAD_SHARE if view["kind"] == "lead" else 0.5
             for n, (y0, tall) in enumerate(((0.0, seam), (seam, 1 - seam))):
-                top, bottom = face(layout["top" if n == 0 else "bottom"], n)
+                top, bottom = face((view.get("boxes") or [layout["top"], layout["bottom"]])[n], n)
                 spans.append((done, ends, y0 + top * tall, y0 + bottom * tall))
         done += count / plan.fps
     return spans
@@ -1475,13 +1476,19 @@ def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int, f
     """Two people, one above the other: each half is a face-safe crop of the source frame, with a
     thin divider between them. 0.8.4: or one of them alone (``view``)."""
     kind = (view or {}).get("kind", "half")
+    own = (view or {}).get("boxes") or []
+    if kind == "whole":  # 0.8.6: neither of the two is in this shot (a title, a film): all of it over a blurred fill
+        return [f"{trim},split=2[sa{n}][sb{n}]",
+                f"[sa{n}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=40:2,setsar=1[st{n}]",
+                f"[sb{n}]scale={out_w}:-2:flags=lanczos,setsar=1[sbo{n}]",
+                f"[st{n}][sbo{n}]overlay=0:(H-h)/2,setsar=1,format=yuv420p,fps={fps}[v{n}]"]
     if kind in ("full", "close") and layout.get(kind):
-        box = layout[kind][view.get("person") or 0]
+        box = own[0] if own else layout[kind][view.get("person") or 0]
         sharpen = upscale_sharpen(out_h / box["h"])
         return [(f"{trim},crop={box['w']}:{box['h']}:{box['x']}:{box['y']},{sharpen + ',' if sharpen else ''}"
                  f"scale={out_w}:{out_h}:flags=lanczos,setsar=1,format=yuv420p,fps={fps}[v{n}]")]
     half = out_h // 2
-    top, bottom = layout["top"], layout["bottom"]
+    top, bottom = own if len(own) == 2 else (layout["top"], layout["bottom"])
     if kind == "lead":
         half = round(out_h * LEAD_SHARE / 2) * 2
         top, bottom = _reshaped(top, out_w / half), _reshaped(bottom, out_w / (out_h - half))
