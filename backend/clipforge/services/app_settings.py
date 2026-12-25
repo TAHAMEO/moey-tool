@@ -149,6 +149,8 @@ class ClipSettings(_Section):
     # limit); a number = clips of about that many seconds; "custom" = min_seconds .. max_seconds.
     length_mode: Literal["auto", "20", "30", "45", "60", "custom"] = "auto"
     aspects: list[Literal["9:16", "1:1", "16:9"]] = Field(default_factory=lambda: ["9:16"])
+    #: 0.8.4: a connected AI model that can see looks at a few pictures of each clip before it is edited
+    watch_video: bool = True
     #: 0.7.15: "signature" is the house style (docs/STYLE_GUIDE.md); a saved choice is kept.
     caption_style: CaptionStyleName = "signature"
     #: 0.7.20: the editing style (clipforge/styles.py): "auto" picks one per clip; a preset key
@@ -159,14 +161,16 @@ class ClipSettings(_Section):
     caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
                                "word_pop", "highlight", "smooth", "rise", "bounce", "typewriter", "one_word",
                                "hollow", "word_box", "lyrics", "glow_word", "flip", "zoom_line",
-                               "editorial"] = "style"
+                               "editorial", "stack", "sticker", "wave", "decode", "focus", "bubble", "glass"] = "style"
     caption_font: str = Field("", max_length=40)
     caption_text_color: str = Field("", max_length=7)
     caption_highlight_color: str = Field("", max_length=7)
     caption_keyword_color: str = Field("", max_length=7)
-    caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning", "glass"] = "style"
+    caption_effect: Literal["style", "none", "shadow", "glow", "neon", "lightning", "glass", "gold", "chrome", "sunset", "ice"] = "style"
     caption_size: Literal["style", "small", "medium", "large"] = "style"
     caption_case: Literal["style", "upper", "sentence"] = "style"
+    #: 0.8.4: Hindi captions as people type them ("nahi, yeh mushkil hai") instead of in Devanagari
+    caption_script: Literal["spoken", "latin"] = "spoken"
     #: 0.7.20: a light contrast and colour lift on every Short (off: the source's own colours).
     color_boost: bool = False
     #: 0.7.20: sound effects (media/sfx.py): "auto" follows the editing style and the video,
@@ -457,6 +461,8 @@ class VisualSettings(_Section):
     pacing: bool = False
     #: Two people on screen together -> one above the other in 9:16.
     split_screen: Literal["off", "auto"] = "auto"  # 0.8.3: on (was off): a video call was a thin strip
+    #: 0.8.4: in a split-screen, go to the person who talks, show both, come closer, catch reactions
+    split_follow: bool = True
     #: Cutaways from the media library (rights-confirmed B-roll) that match what is said.
     broll: bool = False
     broll_max_share: float = Field(0.3, ge=0.05, le=0.6)

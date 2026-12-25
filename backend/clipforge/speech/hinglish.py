@@ -1,0 +1,95 @@
+"""Hindi captions the way people type them: "नहीं, यह मुश्किल है" → "nahi, yeh mushkil hai" (0.8.4).
+
+Rules for the letters and the vowel nobody says, and a list of the words everybody spells one way. Only the
+captions change; the transcript stays as it was heard. English words the recogniser wrote in Devanagari
+(वीडियो, चैनल) come back in English."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+_CONSONANTS = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ",
+                       ["k", "kh", "g", "gh", "n", "ch", "chh", "j", "jh", "n", "t", "th", "d", "dh", "n", "t", "th", "d", "dh", "n", "p", "ph", "b", "bh", "m", "y", "r", "l", "v", "sh", "sh", "s", "h", "l"], strict=True))
+_DOTTED = {"क": "q", "ख": "kh", "ग": "gh", "ज": "z", "फ": "f", "ड": "d", "ढ": "dh"}
+_VOWELS = dict(zip("अआइईउऊएऐओऔऋऑऍ", ["a", "aa", "i", "ee", "u", "oo", "e", "ai", "o", "au", "ri", "o", "e"], strict=True))
+_SIGNS = dict(zip("ािीुूेैोौृॉॅ", ["a", "i", "i", "u", "oo", "e", "ai", "o", "au", "ri", "o", "e"], strict=True))
+_DOT = "\u093c"
+_HALT = "\u094d"
+
+#: The words whose usual spelling the rules don't give.
+_WORDS: dict[str, str] = {}
+for _line in """
+मिनट minute|घंटा ghanta|घंटे ghante|नहीं nahi|है hai|हैं hain|में mein|मैं main|मैंने maine|और aur|यह yeh|ये ye|वह woh|वो wo|क्या kya|क्यों kyun|क्योंकि kyunki|की ki|कि ki|के ke|का ka
+को ko|भी bhi|ही hi|से se|ने ne|तो to|जो jo|बहुत bahut|हिंदी Hindi|हिन्दी Hindi|उर्दू Urdu|देश desh|रहा raha|रही rahi|रहे rahe|आप aap|आपको aapko|आपका aapka|आपके aapke|आपकी aapki
+लोग log|लोगों logon|वहां wahan|वहाँ wahan|यहां yahan|यहाँ yahan|कहां kahan|कहाँ kahan|जहां jahan|जहाँ jahan|पर par|एक ek|कर kar|करना karna|करते karte|करता karta|करती karti|करो karo|करें karein
+हम hum|हमें humein|हमारा hamara|हमारे hamare|हमारी hamari|तुम tum|तू tu|मुझे mujhe|मुझको mujhko|मेरा mera|मेरी meri|मेरे mere|काम kaam|कम kam|नाम naam|बात baat|साथ saath|हाथ haath|बाद baad
+साल saal|दिन din|रात raat|आज aaj|कल kal|अब ab|कब kab|जब jab|तब tab|सब sab|कुछ kuch|कोई koi|किसी kisi|कैसे kaise|कैसा kaisa|ऐसे aise|ऐसा aisa|जैसे jaise|वैसे waise
+सीखना seekhna|सीखने seekhne|सीखेंगे seekhenge|सीख seekh|अच्छा accha|अच्छी acchi|अच्छे acche|सच sach|पैसा paisa|पैसे paise|दोस्त dost|दोस्तों doston|भाई bhai|हूँ hoon|हूं hoon|हो ho|था tha|थी thi|थे the
+हुआ hua|हुई hui|हुए hue|गया gaya|गई gayi|गए gaye|लिए liye|लिये liye|दिया diya|लिया liya|किया kiya|चाहिए chahiye|सकते sakte|सकता sakta|सकती sakti|जाता jata|जाती jati|जाते jate
+आता aata|आती aati|आते aate|आना aana|जाना jana|हां haan|हाँ haan|ना na|न na|फिर phir|सिर्फ sirf|ज़्यादा zyada|ज्यादा zyada|ज़रूर zaroor|जरूर zaroor|ज़िंदगी zindagi|जिंदगी zindagi|ज़िन्दगी zindagi
+पहले pehle|पहला pehla|पहली pehli|कहना kehna|रहना rehna|शहर shehar|यार yaar|बनाना banana|बनाते banate|देखो dekho|देखिए dekhiye|नमस्ते namaste|शुक्रिया shukriya|धन्यवाद dhanyavaad|मतलब matlab|वक़्त waqt|वक्त waqt|समय samay
+वीडियो video|विडियो video|चैनल channel|सब्सक्राइब subscribe|लाइक like|शेयर share|कमेंट comment|यूट्यूब YouTube|इंस्टाग्राम Instagram|फेसबुक Facebook|मोबाइल mobile|फोन phone|फ़ोन phone|इंटरनेट internet|कंप्यूटर computer|बिजनेस business|बिज़नेस business
+ऑनलाइन online|वेबसाइट website|ऐप app|टीम team|कंपनी company|मार्केट market|मार्केटिंग marketing|क्लाइंट client|प्रॉब्लम problem|टाइम time|लाइफ life|स्टार्ट start|गेम game|टॉपिक topic|कॉल call|डॉक्टर doctor|स्कूल school|कॉलेज college
+मेहनत mehnat|हार haar|पानी paani|तरीका tareeka|तरीके tareeke|वाला wala|वाले wale|वाली wali|वालों walon|भूलना bhulna|भूल bhool|सवाल sawaal|जवाब jawab|दुनिया duniya|खुद khud|ख़ुद khud|मुफ़्त muft|मुफ्त muft|इस्तेमाल istemal|प्रोजेक्ट project|शो show|सुनो suno|सोचो socho|चलो chalo|याद yaad|प्यार pyaar|खाना khana|घर ghar|दिमाग dimaag|दिमाग़ dimaag|आसान aasaan|मुश्किल mushkil|फायदा fayda|फ़ायदा fayda|गलत galat|ग़लत galat|गलती galti|ग़लती galti|शुरू shuru|खत्म khatam|ख़त्म khatam|सफल safal|सफलता safalta|लेकिन lekin|अगर agar|मगर magar|बिल्कुल bilkul|हमेशा hamesha|कभी kabhi|अभी abhi|सही sahi|बड़ा bada|बड़ी badi|बड़े bade|छोटा chhota|छोटी chhoti|छोटे chhote|नया naya|नई nayi|नए naye
+""".strip().splitlines():
+    for _pair in _line.split("|"):
+        _hindi, _latin = _pair.rsplit(" ", 1)
+        _WORDS[unicodedata.normalize("NFC", _hindi)] = _latin
+
+
+def word(text: str) -> str:
+    known = _WORDS.get(unicodedata.normalize("NFC", text))
+    if known:
+        return known
+    letters: list[str] = []
+    for ch in unicodedata.normalize("NFD", text):
+        if ch == _DOT and letters:
+            letters[-1] += ch
+        elif ch not in "\u200c\u200d":
+            letters.append(ch)
+    sounds: list[tuple[str, bool]] = []  # (letters, followed by the vowel that isn't written)
+    for n, ch in enumerate(letters):
+        after = letters[n + 1] if n + 1 < len(letters) else ""
+        if ch[0] in _CONSONANTS:
+            latin = _DOTTED.get(ch[0], _CONSONANTS[ch[0]]) if ch.endswith(_DOT) else _CONSONANTS[ch]
+            if ch == "व" and n > 0 and letters[n - 1] == _HALT:
+                latin = "w"
+            sounds.append((latin, after not in _SIGNS and after != _HALT))
+        elif ch in _VOWELS:
+            sounds.append((_VOWELS[ch] if n == 0 or ch != "आ" else "a", False))
+        elif ch in _SIGNS:
+            sounds.append((_SIGNS[ch], False))
+        elif ch in "ंँ":
+            sounds.append(("m" if after and after[0] in "पफबभम" else "n", False))
+        elif ch == "ः":
+            sounds.append(("h", False))
+        elif ch != _HALT:
+            sounds.append((ch, False))
+    out: list[str] = []
+    for n, (latin, vowel) in enumerate(sounds):
+        last = n == len(sounds) - 1
+        spoken_after = n + 2 < len(sounds) and sounds[n + 2][0][0] in "aeiou" and not sounds[n + 1][1] and sounds[n + 1][0][0] not in "aeiou"
+        silent = last and n > 0 or (n > 0 and spoken_after and out[-1][-1:] in "aeiou")
+        out.append(latin + ("a" if vowel and not silent else ""))
+    return "".join(out)
+
+
+def text(line: str) -> str:
+    """A line with every Devanagari word in Latin letters; everything else stays."""
+    line = re.sub(r"[\u0900-\u0963\u0970-\u097f\u200c\u200d]+", lambda m: word(m[0]), line)
+    return line.replace("।", ".").replace("॥", ".").translate(str.maketrans("०१२३४५६७८९", "0123456789"))
+
+
+def words(spoken: list[dict]) -> list[dict]:
+    """The transcript's words for the captions: Hindi in Latin letters, each sentence with a capital."""
+    if not any("\u0900" <= ch <= "\u097f" for w in spoken for ch in w.get("text", "")):
+        return spoken
+    out, begins = [], True
+    for w in spoken:
+        shown = text(w["text"])
+        if begins and shown[:1].islower():
+            shown = shown[0].upper() + shown[1:]
+        begins = shown.rstrip("\"')")[-1:] in ".?!"
+        out.append({**w, "text": shown})
+    return out

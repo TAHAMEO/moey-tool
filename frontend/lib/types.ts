@@ -216,7 +216,7 @@ export type Chapter = {
   keywords: string[]; method: string;
 };
 export type VisualSettings = {
-  motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto";
+  motion_effects: boolean; motion_intensity: "subtle" | "normal" | "strong"; pacing: boolean; split_screen: "off" | "auto"; split_follow?: boolean;
   broll: boolean; broll_max_share: number; broll_min_match: number; broll_prompts: boolean; broll_stock?: boolean; broll_free?: boolean;
 };
 export type EditorialSettings = {
@@ -396,7 +396,7 @@ export type StyleCatalog = {
 
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial" | "stack" | "sticker" | "wave" | "decode" | "focus" | "bubble" | "glass"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; adapt_to_habits?: boolean; use_gpu: boolean;
@@ -404,7 +404,7 @@ export type ClipSettings = {
   /** 0.7.20: editing style ("auto", a preset key or "custom:<id>") and the owner's caption look. */
   edit_style?: string; caption_animation?: "style" | ClipSettings["caption_style"];
   caption_font?: string; caption_text_color?: string; caption_highlight_color?: string; caption_keyword_color?: string;
-  caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass";
+  caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass" | "gold" | "chrome" | "sunset" | "ice"; caption_script?: "spoken" | "latin"; watch_video?: boolean;
   caption_size?: "style" | "small" | "medium" | "large"; caption_case?: "style" | "upper" | "sentence";
   custom_styles?: EditStyle[]; color_boost?: boolean;
   /** 0.8.0: the ready-made template new clips use: "" none, "auto", a key or "custom:<id>". */
@@ -692,7 +692,11 @@ export type DayReport = {
 };
 
 /** 0.7.40: one clip's own editing over the project's ("Adjust" on the clip). */
+/** 0.8.4: a voice-over or a dub on one clip. */
+export type ClipSpeech = { mode: "over" | "dub"; language: "en" | "hi" | "ur"; gender: "female" | "male"; speed: number; text: string; original: "under" | "mute" };
+
 export type ClipAdjust = {
+  speech?: ClipSpeech; caption_script?: "spoken" | "latin";
   edit_style?: string; template?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
   text_behind?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off"; keyword_icons?: "auto" | "on" | "off";
   explainer_cards?: "auto" | "on" | "off"; sound_effects?: "auto" | "full" | "soft" | "transitions" | "off";

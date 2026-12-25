@@ -96,8 +96,8 @@ export default function TemplatesPage() {
       </div>
 
       {!data && error && <ErrorState title="Couldn't load the templates" message={error} onRetry={reload} />}
-      {!data && !error && <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map((k) => <Skeleton key={k} className="aspect-[9/16]" />)}</div>}
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-5">
+      {!data && !error && <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{[0, 1, 2, 3].map((k) => <Skeleton key={k} className="aspect-[4/3]" />)}</div>}
+      <ul className="grid grid-cols-2 items-end gap-x-4 gap-y-7 sm:grid-cols-3 lg:grid-cols-4">
         {shown.map((t) => {
           const on = t.key === current;
           return (

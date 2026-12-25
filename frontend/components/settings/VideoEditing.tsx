@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { CaptionLook } from "@/components/templates/CaptionLook";
 import { Check, Download, Sparkles, Trash2, Upload, Volume2, Wand2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useToast } from "@/components/toast";
@@ -19,6 +20,11 @@ function FontFaces({ catalog }: { catalog: StyleCatalog }) {
     `@font-face{font-family:"cf-${f.key}";src:url("/api/settings/styles/fonts/${f.file}") format("truetype");font-display:swap;}`).join("");
   return <style>{css}</style>;
 }
+
+const EFFECT_NAMES: Record<string, string> = {
+  style: "Style's own", none: "Outline", shadow: "Shadow", glow: "Glow", neon: "Neon", lightning: "Lightning", glass: "Glass",
+  gold: "Gold", chrome: "Chrome", sunset: "Sunset", ice: "Ice",
+};
 
 /** A caption sample drawn like the Short: the chosen font, colours, effect and letter case. */
 function CaptionPreview({ look, className }: {
@@ -235,9 +241,20 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
             <span />
           </div>
           <Field label="Effect" group>
-            <Chips value={[pick(c.caption_effect)]} disabled={!editable}
-              onChange={(v) => v.length && set({ caption_effect: v[v.length - 1] as ClipSettings["caption_effect"] })}
-              options={[{ value: "style", label: "Style's" }, ...(catalog?.effects ?? []).map((e) => ({ value: e.key, label: e.label }))]} />
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Effect">
+              {[{ key: "style", label: "Style's own" }, ...(catalog?.effects ?? [])].map((e) => {
+                const on = pick(c.caption_effect) === e.key;
+                return (
+                  <button key={e.key} type="button" role="radio" aria-checked={on} disabled={!editable} title={e.label}
+                    onClick={() => set({ caption_effect: e.key as ClipSettings["caption_effect"] })}
+                    className={clsx("overflow-hidden rounded-lg border text-left disabled:opacity-60", on ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
+                    {e.key === "style" ? <span className="grid aspect-[16/8] place-items-center text-[12px] text-muted">Style decides</span>
+                      : <CaptionLook name={`effect-${e.key}`} alt="" className="!aspect-[16/8]" />}
+                    <span className={clsx("block truncate px-2 py-1.5 text-[12px]", on && "font-medium text-primary")}>{EFFECT_NAMES[e.key] ?? e.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <ColourField label="Text" value={c.caption_text_color ?? ""} fallback={style?.text_color ?? FALLBACK_COLOURS.text} disabled={!editable} onChange={(v) => set({ caption_text_color: v })} />
@@ -264,6 +281,8 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
               if (langs.length && langs.join(",") !== c.languages.join(",")) set({ languages: langs });
             }} />
         </Field>
+        <Toggle checked={c.caption_script === "latin"} disabled={!editable} onChange={(v) => set({ caption_script: v ? "latin" : "spoken" })}
+          label="Hinglish captions" description="Hindi speech is written the way people type it: “nahi, yeh mushkil hai” instead of “नहीं, यह मुश्किल है”." />
         <Toggle checked={c.check_language ?? true} disabled={!editable} onChange={(v) => set({ check_language: v })}
           label="Check the spoken language" description="A video clearly spoken in another language gets its captions in that language, not in the one above." />
         {settings.shorts && (
@@ -378,6 +397,8 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
           <Toggle checked={c.frame_interpolation === "motion"} disabled={!editable} onChange={(v) => set({ frame_interpolation: v ? "motion" : "off" })}
             label="Create in-between frames" description="New frames are made from the motion. Much slower to render, and fast movement can smear." />
         )}
+        <Toggle checked={c.watch_video ?? true} disabled={!editable} onChange={(v) => set({ watch_video: v })}
+          label="Look at each clip before editing it" description="A connected AI model that can see gets six small pictures of the clip and tells what it shows and its mood; the edit follows (nothing playful on a sad moment, no drawings over a busy picture). Without such a model the clip is only measured, as before." />
         <Toggle checked={(c.render_quality ?? "best") === "best"} disabled={!editable} onChange={(v) => set({ render_quality: v ? "best" : "balanced" })}
           label="Best picture quality" description="Encodes more carefully on the processor: sharper, a little slower. No effect when the graphics card encodes." />
         <Toggle checked={(c.edit_copy_max ?? 1080) === 1440} disabled={!editable} onChange={(v) => set({ edit_copy_max: v ? 1440 : 1080 })}
@@ -413,6 +434,13 @@ const MOTIONS: { value: NonNullable<ClipSettings["caption_animation"]>; label: s
   { value: "glow_word", label: "Glow", description: "The spoken word glows in your colour." },
   { value: "flip", label: "Flip", description: "Each word turns into place like a card." },
   { value: "zoom_line", label: "Zoom in", description: "Short lines rush in and settle." },
+  { value: "stack", label: "Stack", description: "Words build up on their own lines around one huge word." },
+  { value: "sticker", label: "Sticker", description: "Cut-out words stuck on a little crooked." },
+  { value: "wave", label: "Wave", description: "A wave runs through the letters of the spoken word." },
+  { value: "decode", label: "Decode", description: "Letters scramble like a code and lock into the word." },
+  { value: "focus", label: "Focus", description: "Only the spoken word is sharp." },
+  { value: "bubble", label: "Bubble", description: "The line sits in a round speech bubble." },
+  { value: "glass", label: "Glass", description: "The line sits on a clear pane of glass." },
   { value: "editorial", label: "Editorial", description: "Quiet lines like a magazine; the key word is set in colour." },
 ];
 
@@ -426,10 +454,13 @@ export function FontMotionSection({ settings, save, editable }: SectionProps) {
           {MOTIONS.map((m) => (
             <button key={m.value} role="radio" aria-checked={value === m.value} disabled={!editable}
               onClick={() => save("clips", { caption_animation: m.value })}
-              className={clsx("rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+              className={clsx("overflow-hidden rounded-xl border text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                 value === m.value ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
-              <p className={clsx("text-[13px] font-semibold", value === m.value && "text-primary")}>{m.label}</p>
-              <p className="mt-0.5 text-[12px] text-muted">{m.description}</p>
+              {m.value !== "style" && <CaptionLook name={`motion-${m.value}`} alt="" className="!aspect-[16/7]" />}
+              <span className="block p-3">
+                <span className={clsx("block text-[13px] font-semibold", value === m.value && "text-primary")}>{m.label}</span>
+                <span className="mt-0.5 block text-[12px] text-muted">{m.description}</span>
+              </span>
             </button>
           ))}
         </div>

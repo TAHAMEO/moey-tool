@@ -1,28 +1,18 @@
 "use client";
 
 import clsx from "clsx";
-import { useRef, useState } from "react";
 import type { Template } from "@/lib/types";
+import { CaptionLook } from "./CaptionLook";
 
-/** A real Short made with the template (rendered by CLIPFORGE from a public-domain interview): a still that plays while
- * the pointer or the keyboard is on it. Two-speaker templates and
- * your own are drawn as a simple sketch of their layout. */
+const LAYOUTS: Record<string, string> = { split: "Two people", headline: "Headline on top", stack: "Second video below", fit: "Whole frame" };
+
+/** The template's captions as they really look; your own templates are drawn as a simple sketch of their layout. */
 export function TemplatePicture({ template: t }: { template: Template }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [on, setOn] = useState(false);
-  if (!t.builtin || t.layout === "split") return <Sketch template={t} />;
-  const start = () => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    setOn(true);
-    void video.current?.play().catch(() => undefined);
-  };
-  const stop = () => { setOn(false); video.current?.pause(); };
+  if (!t.builtin) return <Sketch template={t} />;
   return (
-    <span className="relative block aspect-[9/16] bg-slate-900" onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/template-previews/${t.key}.webp`} alt={t.description ?? ""} loading="lazy" className="absolute inset-0 size-full object-cover" />
-      <video ref={video} src={on ? `/template-previews/${t.key}.mp4` : undefined} muted loop playsInline autoPlay={on} preload="none" aria-hidden
-        className={`absolute inset-0 size-full object-cover transition-opacity duration-300 ${on ? "opacity-100" : "opacity-0"}`} />
+    <span className="relative block">
+      <CaptionLook name={`template-${t.key}`} alt={`${t.name}: ${t.description ?? ""}`} />
+      {LAYOUTS[t.layout] && <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] font-medium text-white">{LAYOUTS[t.layout]}</span>}
     </span>
   );
 }

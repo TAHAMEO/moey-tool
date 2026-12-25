@@ -179,7 +179,19 @@ FONT_EFFECTS = {
     "glow": "Soft white glow",
     "neon": "Neon glow in the highlight colour",
     "lightning": "Electric blue glow that flickers in with each line",
-    "glass": "Frosted glass panel behind the words (Apple style)",
+    "glass": "A pane of glass behind the words (Apple style)",
+    # CLIPFORGE 0.8.4: letters filled with a gradient from top to bottom
+    "gold": "Gold letters",
+    "chrome": "Chrome letters",
+    "sunset": "Pink to orange letters",
+    "ice": "White to ice-blue letters",
+}
+#: Gradient fills: colours from the top of the letters to the bottom.
+GRADIENTS = {
+    "gold": ("#FFF6C8", "#FFD84A", "#E79A12", "#FFE27A"),
+    "chrome": ("#FFFFFF", "#C9D3E0", "#7F8CA0", "#F2F6FB"),
+    "sunset": ("#FF4FA3", "#FF7A59", "#FFC247"),
+    "ice": ("#FFFFFF", "#B9ECFF", "#4FC3F7"),
 }
 #: Glow colour when the style sets none.
 EFFECT_GLOW = {"glow": "#FFFFFF", "lightning": "#38BDF8"}
@@ -408,6 +420,49 @@ PRESETS: dict[str, CaptionStyle] = {
         font="Instrument Serif", font_file="InstrumentSerif-Regular.ttf", size_ratio=0.050, primary="#FFFFFF",
         accent="#FFFFFF", outline_width=1.2, shadow=3.0, bold=False, all_caps=False, margin_v_ratio=0.24,
         animation="editorial", scale_percent=100, max_words=6),
+    # CLIPFORGE 0.8.4: seven more, drawn from what the captions people stop for do now.
+    "stack": CaptionStyle(
+        key="stack", label="Stack",
+        description="Words stack up on their own lines; the word that matters is huge.",
+        font="Montserrat ExtraBold", font_file="Montserrat-ExtraBold.ttf", size_ratio=0.046, primary="#FFFFFF",
+        accent="#FFE500", outline_width=3.5, shadow=4.0, bold=False, all_caps=False, margin_v_ratio=0.24,
+        animation="stack", scale_percent=190, max_words=5),
+    "sticker": CaptionStyle(
+        key="sticker", label="Sticker",
+        description="Dark words cut out like a paper sticker, stuck on a little crooked.",
+        font="Gabarito Black", font_file="Gabarito-Black.ttf", size_ratio=0.056, primary="#141414",
+        accent="#FF3B6B", outline="#FFFFFF", outline_width=13.0, shadow=5.0, bold=False, all_caps=False,
+        margin_v_ratio=0.25, animation="sticker", scale_percent=100, max_words=3),
+    "wave": CaptionStyle(
+        key="wave", label="Wave",
+        description="A wave runs through the letters of the spoken word.",
+        font="Lilita One", font_file="LilitaOne-Regular.ttf", size_ratio=0.062, primary="#FFFFFF",
+        accent="#38E1FF", outline_width=5.0, shadow=3.0, bold=False, all_caps=False, margin_v_ratio=0.25,
+        animation="wave", scale_percent=128, max_words=4),
+    "decode": CaptionStyle(
+        key="decode", label="Decode",
+        description="Letters scramble like a code and lock into the word as it is spoken. Tech and mystery.",
+        font="Space Grotesk Bold", font_file="SpaceGrotesk-Bold.ttf", size_ratio=0.054, primary="#FFFFFF",
+        accent="#3CF07A", outline_width=3.5, shadow=3.0, bold=False, all_caps=True, margin_v_ratio=0.25,
+        animation="decode", scale_percent=100, max_words=3),
+    "focus": CaptionStyle(
+        key="focus", label="Focus",
+        description="Only the spoken word is sharp; the others wait out of focus, like a camera pulling focus.",
+        font="Manrope ExtraBold", font_file="Manrope-ExtraBold.ttf", size_ratio=0.056, primary="#FFFFFF",
+        accent="#FFFFFF", outline_width=1.5, shadow=3.0, bold=False, all_caps=False, margin_v_ratio=0.25,
+        animation="focus", scale_percent=106, max_words=4),
+    "bubble": CaptionStyle(
+        key="bubble", label="Bubble",
+        description="The line sits in a rounded speech bubble; words appear in it as they are spoken.",
+        font="Figtree Black", font_file="Figtree-Black.ttf", size_ratio=0.048, primary="#FFFFFF",
+        accent="#2F7BFF", outline_width=0.0, shadow=0.0, bold=False, all_caps=False, margin_v_ratio=0.25,
+        animation="bubble", scale_percent=100, max_words=5),
+    "glass": CaptionStyle(
+        key="glass", label="Glass",
+        description="A rounded pane of clear glass behind the line; the spoken word lights up on it.",
+        font="Plus Jakarta Sans ExtraBold", font_file="PlusJakartaSans-ExtraBold.ttf", size_ratio=0.048, primary="#FFFFFF",
+        accent="#FFE500", outline_width=0.0, shadow=0.0, bold=False, all_caps=False, margin_v_ratio=0.25,
+        animation="glass", scale_percent=100, max_words=4),
     "boxed": CaptionStyle(
         key="boxed",
         label="Boxed",
@@ -587,7 +642,12 @@ def build_ass(
     subs.styles[STYLE_NAME] = _build_ass_style(style, height=height, scale=scale)
     max_chars = line_chars(style, width=width, height=height)
 
-    groups = group_words(words, max_words=style.max_words, max_chars=max_chars)
+    # CLIPFORGE 0.8.4: a line never runs over a change of layout (split-screen): its place would be wrong after it
+    groups, start = [], 0
+    for cut in [*getattr(placement, "breaks", ()), float("inf")]:
+        end = next((i for i in range(start, len(words)) if words[i].start - time_offset_s >= cut - 0.12), len(words))
+        groups += group_words(words[start:end], max_words=style.max_words, max_chars=max_chars)
+        start = end
 
     for group in groups:
         first = len(subs.events)
@@ -637,8 +697,49 @@ def build_ass(
                     event.marginv = round(height * margin)
         if style.effect in ("glow", "neon", "lightning"):
             _add_glow(subs, events, style, scale)
+        elif style.animation in ("bubble", "glass") or style.effect == "glass":
+            _add_panel(subs, group, events, style, width=width, height=height, glass=style.animation != "bubble")
+        elif style.effect in GRADIENTS and style.animation not in _NO_GRADIENT and not style.boxed:
+            _add_gradient(subs, events, style, width, height)
 
     return subs
+
+
+def fill_colour(a: tuple[int, int, int], b: tuple[int, int, int], share: float) -> str:
+    """The colour between two, written the ASS way (blue, green, red)."""
+    r, g, bl = (round(x + (y - x) * share) for x, y in zip(a, b, strict=True))
+    return f"{bl:02X}{g:02X}{r:02X}"
+
+
+def _add_gradient(subs: pysubs2.SSAFile, events: list[pysubs2.SSAEvent], style: CaptionStyle, width: int, height: int,
+                  slices: int = 10) -> None:
+    """CLIPFORGE 0.8.4: the line again on top without its outline, once per horizontal slice, each slice in its
+    colour of the gradient. The spoken and the key words keep their own colours."""
+    stops = GRADIENTS[style.effect]
+    for event in events:
+        base = subs.styles[event.style]
+        rows = event.text.count("\\N") + 1
+        size = base.fontsize
+        bottom = height - (event.marginv or base.marginv) - 0.16 * size
+        top = bottom - 0.74 * size - (rows - 1) * size * (style.scale_percent / 100 if style.animation == "stack" else 1.0)
+        for k in range(slices):
+            at = k / (slices - 1) * (len(stops) - 1)
+            i = min(int(at), len(stops) - 2)
+            a, b = _rgb(stops[i]), _rgb(stops[i + 1])
+            name = f"{event.style}Fill{k}"
+            if name not in subs.styles:
+                fill = base.copy()
+                fill.primarycolor = pysubs2.Color(*(round(x + (y - x) * (at - i)) for x, y in zip(a, b, strict=True)))
+                fill.outline = fill.shadow = 0
+                subs.styles[name] = fill
+            y0 = 0 if k == 0 else round(top + (bottom - top) * k / slices)
+            y1 = height if k == slices - 1 else round(top + (bottom - top) * (k + 1) / slices)
+            copy = event.copy()
+            copy.style, copy.layer = name, 2
+            # white words are filled too; a spoken or key word in a colour of its own keeps it
+            colour = f"&H{fill_colour(a, b, at - i)}&"
+            copy.text = f"{{\\clip(0,{y0},{width},{y1})}}" + event.text.replace("\\c&HFFFFFF&", f"\\c{colour}").replace("\\1c&HFFFFFF&", f"\\1c{colour}")
+            subs.events.append(copy)
 
 
 def _add_glow(subs: pysubs2.SSAFile, events: list[pysubs2.SSAEvent], style: CaptionStyle, scale: float) -> None:
@@ -752,12 +853,11 @@ def _build_ass_style(style: CaptionStyle, *, height: int, scale: float) -> pysub
     ass_style.shadow = (max(style.shadow, 5.0) if style.effect == "shadow" else style.shadow) * scale
     # BorderStyle 3 draws an opaque box using backcolor instead of an outline.
     ass_style.borderstyle = 3 if style.boxed else 1
-    if style.effect == "glass":
-        # a frosted panel (Apple style): an opaque box (BorderStyle 3, drawn in the outline colour)
-        # in a light, slightly see-through grey, padded around the words
-        ass_style.borderstyle = 3
-        ass_style.outlinecolor = hex_to_ass("#EEF2F8", alpha=70)
-        ass_style.outline = max(style.outline_width, 12.0) * scale
+    if style.effect == "glass" or style.animation in ("bubble", "glass"):
+        # CLIPFORGE 0.8.4: a rounded pane is drawn behind the line (_add_panel); before, every word had a
+        # square grey box of its own and white words were hard to read on it
+        ass_style.borderstyle = 1
+        ass_style.outline = min(style.outline_width, 1.0) * scale
         ass_style.shadow = 0
     ass_style.alignment = pysubs2.Alignment.BOTTOM_CENTER
     ass_style.marginv = round(height * style.margin_v_ratio)
@@ -1080,10 +1180,197 @@ def _editorial_events(group: CaptionGroup, style: CaptionStyle, offset: float, p
     return [_event(group.start, group.end, "{\\fad(180,120)}" + _line_text(group, style, power, colour), offset)]
 
 
+def _stack_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.4 ("stack"): the strongest word of the line on a line of its own, huge and in the accent
+    colour, the words before it above and the ones after it below; each appears as it is spoken."""
+    texts = [_text_of(w, style) for w in group.words]
+    small = {i for i, t in enumerate(texts) if t.lower().strip(".,!?;:\"'") in WEAK_ENDINGS}
+    big = max(range(len(texts)), key=lambda i: (i in power, i not in small, len(texts[i]), i))
+    accent = ass_colour_override(style.emphasis_colour or style.accent or style.primary)
+    # a long word stays on the screen: about 15 letters fit across at the style's size
+    grow = max(100, min(style.scale_percent, round(1500 / max(1, len(texts[big])))))
+
+    def render(index: int, active: int, text: str) -> str:
+        if index == big:
+            if index > active:
+                return f"{{\\alpha&HFF&\\fscx{grow}\\fscy{grow}}}{text}{{\\r}}"
+            pop = f"\\fscx{round(grow * 1.18)}\\fscy{round(grow * 1.18)}\\t(0,130,\\fscx{grow}\\fscy{grow})" if index == active else f"\\fscx{grow}\\fscy{grow}"
+            return f"{{\\c{accent}{pop}}}{text}{{\\r}}"
+        return f"{{\\alpha&HFF&}}{text}{{\\r}}" if index > active else f"{{\\alpha&HFF&\\t(0,90,\\alpha&H00&)}}{text}{{\\r}}" if index == active else text
+
+    events = []
+    for active, word in enumerate(group.words):
+        drawn = [render(i, active, t) for i, t in enumerate(texts)]
+        rows = [" ".join(r) for r in (drawn[:big], drawn[big:big + 1], drawn[big + 1:]) if r]
+        until = group.words[active + 1].start if active + 1 < len(group.words) else group.end
+        events.append(_event(word.start, max(word.end if active + 1 == len(group.words) else 0.0, until), "\\N".join(rows), offset))
+    return events
+
+
+def _sticker_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.4 ("sticker"): the white outline is so thick that it is the paper; the line is slapped on
+    a little crooked (one way, then the other) and the spoken word takes the accent colour."""
+    accent = ass_colour_override(style.accent or style.primary)
+    lean = (-2.6, 2.2, -1.4, 2.8)[int(group.start * 10) % 4]
+    out = []
+    for n, event in enumerate(_word_events(group, style, offset, lambda i, a, t: f"{{\\c{accent}}}{t}{{\\c{ass_colour_override(style.primary)}}}" if i == a else t)):
+        slap = f"\\frz{lean * 3}\\fscx130\\fscy130\\t(0,110,\\frz{lean}\\fscx100\\fscy100)" if n == 0 else f"\\frz{lean}"
+        event.text = f"{{{slap}}}{event.text}"
+        out.append(event)
+    return out
+
+
+def _wave_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.4 ("wave"): the letters of the spoken word grow one after the other and settle."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+
+    def render(index: int, active: int, text: str) -> str:
+        if index != active:
+            return f"{{{emphasis}}}{text}{{\\r}}" if index in power and emphasis else text
+        if not text.isascii():  # joined scripts are drawn whole
+            return f"{{{accent}\\fscy{style.scale_percent}\\t(0,200,\\fscy100)}}{text}{{\\r}}"
+        word = group.words[active]
+        step = max(18, min(55, round((word.end - word.start) * 600 / max(1, len(text)))))
+        return "".join(f"{{{accent}\\fscy100\\t({k * step},{k * step + 80},\\fscy{style.scale_percent})\\t({k * step + 80},{k * step + 190},\\fscy100)}}{ch}"
+                       for k, ch in enumerate(text)) + "{\\r}"
+
+    return _word_events(group, style, offset, render)
+
+
+def _decode_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.4 ("decode"): the spoken word starts as other signs and locks in from the left within
+    240 ms; the words to come are not there yet."""
+    signs = "#%&@$?/<>*+="
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+
+    def line(active: int, stage: int, stages: int) -> str:
+        parts = []
+        for i, w in enumerate(group.words):
+            text = _text_of(w, style)
+            if i > active:
+                parts.append(f"{{\\alpha&HFF&}}{text}{{\\r}}")
+            elif i == active and stage < stages and text.isascii():
+                known = len(text) * stage // stages
+                coded = "".join(signs[(k * 7 + stage * 5 + active) % len(signs)] for k in range(known, len(text)))
+                parts.append(f"{text[:known]}{{{accent}}}{coded}{{\\r}}")
+            elif i == active:
+                parts.append(f"{{{accent}}}{text}{{\\r}}")
+            else:
+                parts.append(f"{{{emphasis}}}{text}{{\\r}}" if i in power and emphasis else text)
+        return " ".join(parts)
+
+    events = []
+    for active, word in enumerate(group.words):
+        until = group.words[active + 1].start if active + 1 < len(group.words) else group.end
+        until = max(until, word.start + 0.05)
+        stages = 4 if until - word.start > 0.3 else 2 if until - word.start > 0.16 else 0
+        at = word.start
+        for stage in range(stages):
+            events.append(_event(at, at + 0.06, line(active, stage, stages), offset))
+            at += 0.06
+        events.append(_event(at, until, line(active, stages, stages), offset))
+    return events
+
+
+def _focus_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.4 ("focus"): the spoken word comes into focus in 120 ms; the others are soft and pale."""
+    accent = f"\\c{ass_colour_override(style.accent or style.primary)}"
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else accent
+
+    def render(index: int, active: int, text: str) -> str:
+        if index == active:
+            colour = emphasis if index in power else accent
+            return (f"{{{colour}\\blur7\\1a&H50&\\t(0,120,\\blur0\\1a&H00&\\fscx{style.scale_percent}\\fscy{style.scale_percent})}}"
+                    f"{text}{{\\r}}")
+        return f"{{\\bord0\\shad0\\blur5\\1a&H38&}}{text}{{\\r}}"  # (an outline would keep the letters sharp)
+
+    return _word_events(group, style, offset, render)
+
+
+def _bubble_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.4 ("bubble", "glass"): the words of a line that sits on a panel (drawn by ``_add_panel``):
+    the ones to come are pale, the spoken one is in the accent colour on glass."""
+    accent = ass_colour_override((style.accent if style.animation == "glass" else None) or style.primary)
+    emphasis = f"\\c{ass_colour_override(style.emphasis_colour)}" if style.emphasis_colour else ""
+
+    def render(index: int, active: int, text: str) -> str:
+        if index > active:
+            return f"{{\\1a&H78&}}{text}{{\\r}}"
+        if index == active:
+            return f"{{\\c{accent}\\1a&H78&\\t(0,90,\\1a&H00&)}}{text}{{\\r}}"
+        return f"{{{emphasis}}}{text}{{\\r}}" if index in power and emphasis else text
+
+    return _word_events(group, style, offset, render)
+
+
+def _rounded(w: int, h: int, r: int) -> str:
+    """A rounded rectangle as an ASS drawing."""
+    r = min(r, h // 2, w // 2)
+    k = round(r * 0.45)  # where the curves' handles are
+    return (f"m {r} 0 l {w - r} 0 b {w - k} 0 {w} {k} {w} {r} l {w} {h - r} b {w} {h - k} {w - k} {h} {w - r} {h} "
+            f"l {r} {h} b {k} {h} 0 {h - k} 0 {h - r} l 0 {r} b 0 {k} {k} 0 {r} 0")
+
+
+def _text_width(text: str, style: CaptionStyle, size: float) -> float:
+    """The drawn width of a line in pixels at an ASS font size."""
+    try:
+        from PIL import ImageFont
+
+        return ImageFont.truetype(str(style.font_path), 200).getlength(text) / 200 * size / win_scale(style.font_file)
+    except (OSError, ValueError):
+        return len(text) * size * 0.5
+
+
+def _add_panel(subs: pysubs2.SSAFile, group: CaptionGroup, events: list[pysubs2.SSAEvent], style: CaptionStyle, *, width: int,
+               height: int, glass: bool) -> None:
+    """CLIPFORGE 0.8.4: one rounded panel behind a whole line: a solid bubble, or a pane of glass (see-through
+    and dark so the words stay readable, a sheen on its upper half, a bright rim, a soft shadow)."""
+    if not events:
+        return
+    base = subs.styles[events[0].style]
+    size = base.fontsize
+    text = " ".join(_text_of(w, style) for w in group.words)
+    grow = max(1.0, style.scale_percent / 100) if style.animation in ("signature", "scale", "kinetic", "word_box", "glow_word") else 1.0
+    w = min(round(width * 0.97), round(_text_width(text, style, size) * (1 + (grow - 1) * 0.5) + size * 1.1))
+    rows = 1 + max(e.text.count("\\N") for e in events)
+    h = round(size * (1.42 + (rows - 1) * 1.1))
+    x, y = (width - w) // 2, round(height - (events[0].marginv or base.marginv) - (0.5 + (rows - 1) * 0.5) * size - h / 2)
+    r = round(size * (0.46 if glass else 0.62))
+    if "Panel" not in subs.styles:
+        flat = base.copy()
+        flat.borderstyle, flat.outline, flat.shadow, flat.bold = 1, 0, 0, False
+        flat.alignment = pysubs2.Alignment.TOP_LEFT
+        subs.styles["Panel"] = flat
+    start, end = min(e.start for e in events), max(e.end for e in events)
+
+    def draw(tags: str, path: str, dx: int = 0, dy: int = 0) -> None:
+        subs.events.append(pysubs2.SSAEvent(start=start, end=end, style="Panel", layer=0,
+                                            text=f"{{\\pos({x + dx},{y + dy})\\fad(70,50){tags}\\p1}}{path}{{\\p0}}"))
+
+    shape = _rounded(w, h, r)
+    if glass:
+        draw(f"\\c&H000000&\\1a&H98&\\blur{round(size * 0.16)}", shape, 0, round(size * 0.10))
+        draw("\\c&H30241C&\\1a&H70&", shape)
+        inset = max(2, round(size * 0.05))
+        draw(f"\\c&HFFFFFF&\\1a&HD4&\\blur{max(1, round(size * 0.03))}", _rounded(w - 2 * inset, h // 2 - inset, r), inset, inset)
+        draw(f"\\1a&HFF&\\bord{max(1.5, size * 0.022):.1f}\\3c&HFFFFFF&\\3a&H68&", shape)
+    else:
+        draw(f"\\c&H000000&\\1a&HA8&\\blur{round(size * 0.14)}", shape, 0, round(size * 0.10))
+        draw(f"\\c{ass_colour_override(style.accent or '#2F7BFF')}", shape)
+    for event in events:
+        event.layer = max(1, event.layer)
+
+
 #: Animations that draw one group of words with ``maker(group, style, offset, power)``.
 _WORD_MAKERS = {"bounce": _bounce_events, "typewriter": _typewriter_events, "hollow": _hollow_events,
                 "word_box": _word_box_events, "lyrics": _lyrics_events, "glow_word": _glow_word_events,
-                "flip": _flip_events, "zoom_line": _zoom_line_events, "editorial": _editorial_events}
+                "flip": _flip_events, "zoom_line": _zoom_line_events, "editorial": _editorial_events,
+                "stack": _stack_events, "sticker": _sticker_events, "wave": _wave_events, "decode": _decode_events,
+                "focus": _focus_events, "bubble": _bubble_events, "glass": _bubble_events}
+#: Animations whose own look a gradient would spoil (paper, panels, soft words, a filled or drawn word).
+_NO_GRADIENT = frozenset({"sticker", "bubble", "glass", "focus", "karaoke", "hollow", "word_box", "highlight"})
 
 
 def _smooth_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:

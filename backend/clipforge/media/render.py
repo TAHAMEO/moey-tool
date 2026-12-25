@@ -228,6 +228,11 @@ class EditPlan:
     background_swap: str = "off"
     background_path: str | None = None
     background_used: dict = field(default_factory=dict)
+    #: 0.8.4 another voice (speech/narration.py): its sound as long as the edit, what happens to the clip's own
+    #: sound ("mute", "under" or "duck": down only while the voice speaks), and its words on the edit's time.
+    voice_track: str | None = None
+    voice_original: str = "under"
+    spoken_words: list = field(default_factory=list)
     removed_silence_s: float = 0.0
     notes: list[str] = field(default_factory=list)
 
@@ -593,9 +598,14 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
                         segments=[CropSegment(0.0, duration, out_w, out_h, fit=False)])
     src_ratio = (info.width or 1) / (info.height or 1)
     if split_layout(plan) is not None:
-        # Split-screen crops each person itself; one plain segment only splits the pieces.
+        # Split-screen crops each person itself; the plain segments only split the pieces (0.8.4: one for
+        # each view, so the picture can go to the person who talks).
+        fps = info.fps or plan.fps
+        cuts = sorted({min(duration, max(0.0, round((v["start"] - plan.clip_start) * fps) / fps))
+                       for v in split_layout(plan).get("views") or []} | {0.0, duration})
+        cuts = [c for i, c in enumerate(cuts) if i in (0, len(cuts) - 1) or c - cuts[i - 1] > 0.2]
         return CropPath(source_width=info.width, source_height=info.height,
-                        segments=[CropSegment(0.0, duration, info.width, info.height)])
+                        segments=[CropSegment(a, b, info.width, info.height) for a, b in itertools.pairwise(cuts)])
     aw, ah = (9, 16) if plan.aspect == "9:16" else (1, 1) if plan.aspect == "1:1" else (16, 9)
     if abs(src_ratio - out_w / out_h) < 0.02:
         # Already the right shape (a phone video for a Short). 0.7.15: the source's own subtitles
@@ -1132,11 +1142,58 @@ def add_headline(ass_path: Path, panel: dict, seconds: float, *, width: int, hei
     return ass_path
 
 
-def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int, fps: str | float = FPS) -> list[str]:
+#: 0.8.4: the upper person's share of the height when they are the larger one.
+LEAD_SHARE = 0.62
+
+
+def split_view(plan: EditPlan, start_s: float, end_s: float) -> dict:
+    """What a two-person clip shows during these seconds of the edit window."""
+    middle = plan.clip_start + (start_s + end_s) / 2
+    views = (split_layout(plan) or {}).get("views") or []
+    return next((v for v in views if v["start"] <= middle < v["end"]), {"kind": "half", "person": None})
+
+
+def split_caption_placement(plan: EditPlan, path: CropPath, usual: float):
+    """0.8.4: captions on the seam while both people show, in their usual place while one fills the frame."""
+    spans, done = [], 0.0
+    pieces = _pieces(plan, path)
+    for (pa, pb, _seg), count in zip(pieces, piece_frames(pieces, plan.fps), strict=True):
+        kind = split_view(plan, pa, pb)["kind"]
+        spans.append((done, done + count / plan.fps, {"half": 0.47, "lead": 1 - LEAD_SHARE - 0.03}.get(kind, usual)))
+        done += count / plan.fps
+
+    def place(start: float, end: float, _block: float) -> float | None:
+        middle = (start + end) / 2
+        return next((margin for a, b, margin in spans if a <= middle < b), None)
+
+    place.moved = 0
+    place.breaks = [a for a, _b, _m in spans[1:]]
+    return place
+
+
+def _reshaped(box: dict, aspect: float) -> dict:
+    """The same middle of a crop box in another shape, never larger than the box."""
+    w, h = (box["w"], box["w"] / aspect) if box["w"] / box["h"] < aspect else (box["h"] * aspect, box["h"])
+    w, h = int(w) // 2 * 2, int(h) // 2 * 2
+    # the eyes sit at 42 % of the half: keep them there
+    return {"w": w, "h": h, "x": box["x"] + (box["w"] - w) // 2, "y": box["y"] + round((box["h"] - h) * 0.42)}
+
+
+def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int, fps: str | float = FPS,
+                      view: dict | None = None) -> list[str]:
     """Two people, one above the other: each half is a face-safe crop of the source frame, with a
-    thin divider between them."""
+    thin divider between them. 0.8.4: or one of them alone (``view``)."""
+    kind = (view or {}).get("kind", "half")
+    if kind in ("full", "close") and layout.get(kind):
+        box = layout[kind][view.get("person") or 0]
+        sharpen = upscale_sharpen(out_h / box["h"])
+        return [(f"{trim},crop={box['w']}:{box['h']}:{box['x']}:{box['y']},{sharpen + ',' if sharpen else ''}"
+                 f"scale={out_w}:{out_h}:flags=lanczos,setsar=1,format=yuv420p,fps={fps}[v{n}]")]
     half = out_h // 2
     top, bottom = layout["top"], layout["bottom"]
+    if kind == "lead":
+        half = round(out_h * LEAD_SHARE / 2) * 2
+        top, bottom = _reshaped(top, out_w / half), _reshaped(bottom, out_w / (out_h - half))
     return [
         f"{trim},split=2[sa{n}][sb{n}]",
         f"[sa{n}]crop={top['w']}:{top['h']}:{top['x']}:{top['y']},scale={out_w}:{half}:flags=lanczos,setsar=1[st{n}]",
@@ -1339,7 +1396,7 @@ def _smooth_crop(plan: EditPlan, segment: CropSegment, path: CropPath, interpola
 def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_audio: bool, subtitle_name: str | None,
                       watermark_index: int | None, music_index: int | None,
                       still_at: float | None = None, broll_indices: list[int] | None = None,
-                      source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None, sound_index: int | None = None,
+                      source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None, sound_index: int | None = None, voice_index: int | None = None,
                       sfx_inputs: dict[str, int] | None = None, icons: list | None = None,
                       cards: list | None = None, extras=None, leads: dict[int, dict] | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
@@ -1376,7 +1433,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         trim = (f"[{index}:v]setpts=PTS" if piece_inputs
                 else f"[0:v]trim=start={pa:.4f}:end={pb:.4f},setpts=PTS-{pa:.4f}/TB")
         if split_layout(plan) is not None:  # the layout replaces single-subject framing
-            parts.extend(split_piece_chain(f"{trim},{rate}", k, split_layout(plan), out_w, out_h, fps))
+            parts.extend(split_piece_chain(f"{trim},{rate}", k, split_layout(plan), out_w, out_h, fps, split_view(plan, pa, pb)))
         elif seg.fit:
             # The whole frame — or, for "auto" framing of square and close-up shots, a wider
             # window of it — over a blurred fill.
@@ -1443,6 +1500,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             vlabels.append(f"[vj{n}]" if lead else f"[vx{n}]")
         if has_audio:
             fade = min(0.012, exact / 4)
+            if split_layout(plan) is not None and (split_layout(plan).get("views")):
+                fade = min(0.003, fade)  # the voice runs on through a change of view
             source = (f"[{sound_index}:a]atrim=start={pa:.4f}:end={pa + exact:.6f}" if sound_index is not None
                       else f"[{n}:a]atrim=end={exact:.6f}" if piece_inputs
                       else f"[0:a]atrim=start={pa:.4f}:end={pa + exact:.6f}")
@@ -1550,6 +1609,17 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     audio_out = ""
     if has_audio:
         speech = "[acat]"
+        if voice_index is not None:
+            # 0.8.4: the other voice; the clip's own sound off, low all through (a dub), or down while it speaks
+            parts.append(f"[{voice_index}:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=0:{total:.3f}[nv]")
+            if plan.voice_original == "duck":
+                parts += ["[nv]asplit=2[nv1][nv2]", f"{speech}volume=-4dB[own]",
+                          "[own][nv1]sidechaincompress=threshold=0.02:ratio=9:attack=30:release=500[ownd]",
+                          "[nv2][ownd]amix=inputs=2:normalize=0:duration=first[dub]"]
+            else:
+                parts += [f"{speech}volume={'0' if plan.voice_original == 'mute' else '-20dB'}[own]",
+                          "[nv][own]amix=inputs=2:normalize=0:duration=first[dub]"]
+            speech = "[dub]"
         if music_index is not None:
             parts.append(f"{speech}asplit=2[sp1][sp2]")
             parts.append(f"[{music_index}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={plan.music_db}dB,"
@@ -1855,7 +1925,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         prepared = 0.4
         source, shift = extras_mod.swap_background(plan, mezzanine, workspace, cancelled=cancelled,
                                                    on_progress=lambda f: report(PROGRESS_PREPARED + f * (0.4 - PROGRESS_PREPARED)))
-    out_words = remap_words(words, plan.keep)
+    out_words = ([Word(text=w["text"], start=w["start"], end=w["end"]) for w in plan.spoken_words] if plan.spoken_words
+                 else remap_words(words, plan.keep))
     if plan.sfx_level in ("soft", "full"):
         plan.sfx_moments = sound_moments(out_words, plan.caption_power)
     cap_words = ([w for w in out_words if _norm_word(w.text) not in HESITATIONS]
@@ -1872,6 +1943,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         style = caption_style_for(plan, " ".join(w.text for w in cap_words))
         if split_layout(plan) is not None:
             # Split-screen: captions sit on the divider, never on either person's face.
+            usual_margin = style.margin_v_ratio
             style = dataclasses.replace(style, margin_v_ratio=0.47)
         elif plan.panel:
             # a template's panel: on the seam above the second video, or in the band under the picture
@@ -1893,6 +1965,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                                max_chars=vcaptions.line_chars(style, width=out_w, height=out_h)):
                 power_words += [group.words[i].text.strip(".,!?;:\"'") for i in emphasis([w.text for w in group.words])]
         placement = None
+        if split_layout(plan) is not None and split_layout(plan).get("views"):
+            placement = split_caption_placement(plan, path, usual_margin)
         if has_video and split_layout(plan) is None and not plan.panel and plan.caption_face_aware and not all_scenes:
             from . import source_subtitles
 
@@ -2061,6 +2135,11 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         inputs += ["-stream_loop", "-1", "-i", plan.music]
         music_index = next_index
         next_index += 1
+    voice_index = None
+    if plan.voice_track and Path(plan.voice_track).exists() and has_audio:
+        inputs += ["-i", plan.voice_track]
+        voice_index = next_index
+        next_index += 1
     card_indices: list[int] = []
     for card in card_plan:
         inputs += ["-loop", "1", "-framerate", _rate(plan.fps), "-t", "2.0", "-i", card.path]
@@ -2097,7 +2176,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
                                            music_index=music_index, still_at=still_at if want_still else None,
                                            broll_indices=broll_indices, source_fps=source_fps,
-                                           piece_inputs=piece_inputs, second_index=second_index, sound_index=sound_index, sfx_inputs=sfx_inputs,
+                                           piece_inputs=piece_inputs, second_index=second_index, sound_index=sound_index, voice_index=voice_index, sfx_inputs=sfx_inputs,
                                            icons=[(i, idx, top) for (i, top), idx in zip(icon_plan, icon_indices, strict=True)],
                                            cards=list(zip(card_plan, card_indices, strict=True)), extras=extras, leads=leads)
     length = output_length(plan, path)
@@ -2219,6 +2298,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                           **{k: v for k, v in plan.panel.items() if k != "second"}} if plan.panel else None),
         "broll": [{k: v for k, v in b.items() if k != "path"} for b in plan.broll],
         "music": bool(music_index is not None),
+        "voice": bool(voice_index is not None),
         "watermark": bool(watermark_index is not None),
         "loudness_target": plan.loudness_lufs,
         "encoder": encoder.label if encoder else ("Processor (x264, best quality)" if plan.render_quality == "best"

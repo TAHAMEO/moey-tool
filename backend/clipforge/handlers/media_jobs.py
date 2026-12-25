@@ -740,6 +740,13 @@ def _render_job(ctx: JobContext) -> dict:
         words, start, end, events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [],
         style=style.key, style_spec=spec, cuts=len([c for c in scene_cuts if start < c < end]),
         power=_power_words(words, start, end), picture=seen))
+    if clips_cfg.watch_video and paths["has_video"]:
+        from ..visual import watch
+
+        looked = watch.look(paths["mezzanine"], start, end, " ".join(w["text"] for w in words if start <= w["start"] < end),
+                            job_id=ctx.job_id, project_id=project_id)
+        if looked is not None:
+            edit_plan.review += watch.steer(edit_plan.decisions, looked)
     ctx.event(f"Clip {rank} plan reviewed: " + "; ".join(edit_plan.review)[:400], stage="plan")
     shorts_plan["record"]["production_plan"] = edit_plan.to_dict()
     decided = edit_plan.decisions
@@ -839,6 +846,13 @@ def _render_job(ctx: JobContext) -> dict:
             shorts_plan["record"]["retention_plan"] = apply_rehook(plan, words, shorts_cfg, visual=visual, seed=str(clip_id))
         visual_plan = build_visual(plan, words, analyses, visual_cfg, timeline=timeline, mezzanine=paths["mezzanine"],
                                    has_video=paths["has_video"], library=broll_library, request=visual_request)
+        shown = words
+        if clips_cfg.caption_script == "latin":
+            from ..speech import hinglish
+
+            shown = hinglish.words(words)
+        if adjust.get("speech") and not plan.source_shows_words:
+            _another_voice(ctx, plan, adjust["speech"], words, work, project_id, latin=clips_cfg.caption_script == "latin")
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
@@ -854,7 +868,7 @@ def _render_job(ctx: JobContext) -> dict:
             offset += b - a
         # 0.7.60: the plan, grade, thumbnail moment and visual plan above are about a tenth of the job
         ctx.progress((n + 0.1) / len(aspects))
-        decisions = render.render(paths["mezzanine"], plan, words, out_path, work, has_video=paths["has_video"],
+        decisions = render.render(paths["mezzanine"], plan, shown, out_path, work, has_video=paths["has_video"],
                                   has_audio=True, cancelled=ctx.cancelled,
                                   on_progress=_throttled(lambda f, n=n: ctx.progress((n + 0.1 + 0.82 * f) / len(aspects))),
                                   still_at=out_t, still_path=work / f"{slug}_frame.jpg")
@@ -868,7 +882,8 @@ def _render_job(ctx: JobContext) -> dict:
                                    "broll_suggestions": [b.model_dump() for b in visual_plan.broll_suggestions]}
         _commit(video_key, out_path)
         cues = subtitles.build_cues(decisions["words"])
-        sub_report = subtitles.validate(cues, expected_language=spoken_language(source_id, (project.request.get("languages") or ["en"])[0]),
+        sub_report = subtitles.validate(cues, expected_language="auto" if shown is not words or plan.spoken_words else
+                                        spoken_language(source_id, (project.request.get("languages") or ["en"])[0]),
                                         duration=plan.output_duration)
         srt_path, vtt_path = subtitles.write_files(cues, work / "subs", slug)
         srt_key, vtt_key = f"{base_key}/{slug}.srt", f"{base_key}/{slug}.vtt"
@@ -944,11 +959,34 @@ def _render_job(ctx: JobContext) -> dict:
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
 
 
+def _another_voice(ctx: JobContext, plan, wanted: dict, words: list[dict], work: Path, project_id, *, latin: bool) -> None:
+    """0.8.4: a voice-over or a dub on this clip (speech/narration.py), with its own captions."""
+    from ..speech import hinglish, narration, tts
+
+    speech = narration.ClipSpeech(**wanted)
+    voice = tts.voice_for(speech.language, speech.gender)
+    if not tts.ready(voice):
+        ctx.event(f"Getting the voice {voice.label} ({tts.download_mb(voice)} MB, once)", stage="voice")
+    ctx.progress(0.03, label="Making the voice", stage="voice",
+                 message="Translating and dubbing" if speech.mode == "dub" else "Speaking your text")
+    total = plan.output_duration
+    own = [{"text": w.text, "start": w.start, "end": w.end} for w in render.remap_words(words, plan.keep)]
+    try:
+        made = narration.make(speech, own, total, job_id=ctx.job_id, project_id=project_id)
+    except (narration.CantTranslate, tts.SpeechUnavailable) as exc:
+        raise PermanentError(str(exc), code="voice") from exc
+    plan.voice_track = str(narration.save(made, work / "voice.wav"))
+    plan.voice_original = "mute" if speech.original == "mute" else "under" if speech.mode == "dub" else "duck"
+    plan.spoken_words = hinglish.words(made.words) if latin else made.words
+    plan.caption_power = {}
+    plan.notes += made.notes
+
+
 def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = None, own_memes: list[dict] | None = None, background_path: str | None = None) -> None:
     """0.8.2: moments, memes, animated scenes, decoration and a new background, from the settings ("auto": the editing style)."""
     from ..media import moments
 
-    serious = len(moments._SERIOUS.findall(text or "")) >= 2  # no jokes by themselves on a sad story
+    serious = bool((decided or {}).get("no_jokes")) or len(moments._SERIOUS.findall(text or "")) >= 2  # no jokes by themselves on a sad story
     plan.eye_focus = clips_cfg.eye_focus == "on" or (
         clips_cfg.eye_focus == "auto" and bool(spec.eye_focus or (decided or {}).get("eye_focus")))
     plan.word_zoom = clips_cfg.word_zoom == "on" or (clips_cfg.word_zoom == "auto" and bool(spec.word_zoom))

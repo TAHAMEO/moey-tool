@@ -52,10 +52,23 @@ class SplitBox(BaseModel):
     h: int = Field(gt=0)
 
 
+class SplitView(BaseModel):
+    """0.8.4: what a two-person clip shows during one stretch of SOURCE time."""
+
+    start: float = Field(ge=0)
+    end: float = Field(ge=0)
+    kind: Literal["half", "full", "close", "lead"] = "half"  # lead: the upper person in the larger part
+    person: int | None = None                                # 0 the upper person, 1 the lower one
+
+
 class SplitLayout(BaseModel):
     kind: Literal["split"] = "split"
     top: SplitBox
     bottom: SplitBox
+    #: 0.8.4: each person filling the frame, and closer; with ``views`` the picture follows who talks
+    full: list[SplitBox] = Field(default_factory=list)
+    close: list[SplitBox] = Field(default_factory=list)
+    views: list[SplitView] = Field(default_factory=list)
     #: share of sampled frames that showed both people
     coverage: float = Field(ge=0, le=1)
     reason: str = ""
