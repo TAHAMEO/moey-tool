@@ -2,7 +2,7 @@
 
 | Version | File | SHA-256 |
 |---|---|---|
-| **0.8.6** (newest) | [ClipForge-Setup-0.8.6.exe](ClipForge-Setup-0.8.6.exe) | `dfc071b70d5f04de0a8b6c9f76721826711ac70cbcfc8b42be4609f93c592467` |
+| **0.8.6** (newest) | [ClipForge-Setup-0.8.6.exe](ClipForge-Setup-0.8.6.exe) | `5ab34ff84aad279816dfda64dc5f5ec469f08184988b70aa1fc9a393ad8af5d5` |
 | 0.8.5 | [ClipForge-Setup-0.8.5.exe](ClipForge-Setup-0.8.5.exe) | `1f3b92738939f45435f1b13ab67f0b890f1441df8de4867e1b3f0ddb7636da31` |
 
 The older installers (0.6.0 to 0.7.72) were removed in 0.8.6; they are still in the git history.

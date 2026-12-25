@@ -11,7 +11,8 @@ part of the installer.
 
 **Faces.** The same 10 videos through 0.8.5 and 0.8.6 (tables with 3 to 6 people, two hosts, a couple in a car, a walk through a city, a
 reaction, a game, and a game and a film with a camera picture in the corner, those two put together for this test). 2013 faces were found in the
-originals and looked for in the 9:16 picture:
+originals and looked for in the 9:16 frame each version chooses for the whole video (counted by a program from the frames, not from the
+finished Shorts):
 
 | | 0.8.5 | 0.8.6 |
 |---|---|---|
