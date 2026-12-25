@@ -116,7 +116,9 @@ FONTS: dict[str, tuple[str, str, str]] = {
     "bebas": ("Bebas Neue", "BebasNeue-Regular.ttf", "Tall, clean capitals: news and documentary"),
     "poppins_black": ("Poppins Black", "Poppins-Black.ttf", "Heavy and round: business and education creators"),
     "poppins": ("Poppins ExtraBold", "Poppins-ExtraBold.ttf", "Friendly and bold: podcasts and vlogs"),
-    "inter": ("Inter", "Inter-Variable.ttf", "Apple-style clean sans: minimal and aesthetic"),
+    # one bold file under a name of its own: libass draws a variable font in its default (thin) weight, and an Inter
+    # installed on the computer would be another size
+    "inter": ("ClipForge Inter", "Inter-Bold.ttf", "Apple-style clean sans: minimal and aesthetic"),
     "luckiest": ("Luckiest Guy", "LuckiestGuy-Regular.ttf", "Playful cartoon: gaming and high energy"),
     "bangers": ("Bangers", "Bangers-Regular.ttf", "Comic-book: reactions and funny moments"),
     "archivo": ("Archivo Black", "ArchivoBlack-Regular.ttf", "Wide and strong: statements and quotes"),
@@ -231,8 +233,8 @@ PRESETS: dict[str, CaptionStyle] = {
         key="clean_lower",
         label="Clean Lower",
         description="Minimal lower third, no animation. For talks and professional cuts.",
-        font="Inter",
-        font_file="Inter-Variable.ttf",
+        font="ClipForge Inter",
+        font_file="Inter-Bold.ttf",
         size_ratio=0.034,
         primary="#FFFFFF",
         accent=None,
@@ -325,8 +327,8 @@ PRESETS: dict[str, CaptionStyle] = {
         key="smooth",
         label="Smooth",
         description="Clean words that fade in from a soft blur as they are spoken, like Apple's motion graphics.",
-        font="Inter",
-        font_file="Inter-Variable.ttf",
+        font="ClipForge Inter",
+        font_file="Inter-Bold.ttf",
         size_ratio=0.056,
         primary="#FFFFFF",
         accent="#FFFFFF",
@@ -368,7 +370,7 @@ PRESETS: dict[str, CaptionStyle] = {
     "typewriter": CaptionStyle(
         key="typewriter", label="Typewriter",
         description="Each word types itself out letter by letter as it is spoken. Stories and calm talk.",
-        font="Inter", font_file="Inter-Variable.ttf", size_ratio=0.052, primary="#FFFFFF", accent="#FFFFFF",
+        font="ClipForge Inter", font_file="Inter-Bold.ttf", size_ratio=0.052, primary="#FFFFFF", accent="#FFFFFF",
         outline_width=3.0, shadow=3.0, all_caps=False, margin_v_ratio=0.25, animation="typewriter",
         scale_percent=100, max_words=5),
     "one_word": CaptionStyle(
@@ -472,7 +474,7 @@ PRESETS: dict[str, CaptionStyle] = {
         size_ratio=0.052,
         primary="#FFFFFF",
         accent="#FF4D4D",
-        outline_width=0.0,
+        outline_width=12.0,        # libass draws the band as wide as the outline: with 0 there was none (until 0.8.4)
         all_caps=True,
         animation="scale",
         scale_percent=112,
@@ -771,7 +773,7 @@ def _add_glow(subs: pysubs2.SSAFile, events: list[pysubs2.SSAEvent], style: Capt
 
 #: Average width of a character as a share of the font size (capitals of the condensed display
 #: fonts the presets use; wider for the plain fonts).
-_CHAR_WIDTH = {"Anton": 0.47, "Inter": 0.56}
+_CHAR_WIDTH = {"Anton": 0.47, "ClipForge Inter": 0.56}
 
 
 @functools.lru_cache(maxsize=32)
@@ -1325,8 +1327,8 @@ def _text_width(text: str, style: CaptionStyle, size: float) -> float:
 
 def _add_panel(subs: pysubs2.SSAFile, group: CaptionGroup, events: list[pysubs2.SSAEvent], style: CaptionStyle, *, width: int,
                height: int, glass: bool) -> None:
-    """CLIPFORGE 0.8.4: one rounded panel behind a whole line: a solid bubble, or a pane of glass (see-through
-    and dark so the words stay readable, a sheen on its upper half, a bright rim, a soft shadow)."""
+    """CLIPFORGE 0.8.4: one rounded panel behind a whole line: a solid bubble, or a pane of glass (see-through,
+    dark behind light words and light behind dark ones so they stay readable, a sheen on its upper half, a bright rim, a soft shadow)."""
     if not events:
         return
     base = subs.styles[events[0].style]
@@ -1352,7 +1354,9 @@ def _add_panel(subs: pysubs2.SSAFile, group: CaptionGroup, events: list[pysubs2.
     shape = _rounded(w, h, r)
     if glass:
         draw(f"\\c&H000000&\\1a&H98&\\blur{round(size * 0.16)}", shape, 0, round(size * 0.10))
-        draw("\\c&H30241C&\\1a&H70&", shape)
+        red, green, blue = (int(style.primary.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+        dark_words = 0.299 * red + 0.587 * green + 0.114 * blue < 110
+        draw("\\c&HFAF6F2&\\1a&H3C&" if dark_words else "\\c&H30241C&\\1a&H70&", shape)
         inset = max(2, round(size * 0.05))
         draw(f"\\c&HFFFFFF&\\1a&HD4&\\blur{max(1, round(size * 0.03))}", _rounded(w - 2 * inset, h // 2 - inset, r), inset, inset)
         draw(f"\\1a&HFF&\\bord{max(1.5, size * 0.022):.1f}\\3c&HFFFFFF&\\3a&H68&", shape)

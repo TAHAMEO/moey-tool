@@ -15,7 +15,7 @@ export function CaptionLook({ name, alt, className }: { name: string; alt: strin
   };
   const stop = () => { setOn(false); video.current?.pause(); };
   return (
-    <span className={clsx("relative block aspect-[4/3] overflow-hidden bg-slate-900", className)} onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
+    <span className={clsx("relative block aspect-[4/3] w-full shrink-0 overflow-hidden bg-slate-900", className)} onPointerEnter={start} onPointerLeave={stop} onFocus={start} onBlur={stop}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={`/caption-previews/${name}.webp`} alt={alt} loading="lazy" className="absolute inset-0 size-full object-cover" />
       <video ref={video} src={on ? `/caption-previews/${name}.mp4` : undefined} muted loop playsInline autoPlay={on} preload="none" aria-hidden

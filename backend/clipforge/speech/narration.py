@@ -109,9 +109,9 @@ def translate(said: list[Line], language: str, *, job_id=None, project_id=None) 
                 if len(got) == len(part) and all(got):
                     break
             else:
-                raise CantTranslate(f"The AI model ({result.model}) didn't translate every line. Try a stronger model (Settings → AI models).")
+                raise CantTranslate(f"The AI model ({result.model}) didn't translate every line. Try a stronger model (AI Connections).")
         except NoProviderAvailable as exc:
-            raise CantTranslate("Dubbing needs an AI model for the translation: connect one in Settings → AI models "
+            raise CantTranslate("Dubbing needs an AI model for the translation: connect one in AI Connections "
                                 "(a free one on this computer works too).") from exc
         for line, words in zip(part, got, strict=True):
             line.translated = words

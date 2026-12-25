@@ -102,7 +102,7 @@ export function VoicePanel({ clip, seconds, onDone }: { clip: Clip; seconds: num
       {mode === "dub" && (
         <p className="text-[13px] text-muted">
           What is said is translated and spoken in a new voice at the same moments, with captions in that language. It isn&apos;t the speaker&apos;s own voice, and lips don&apos;t change.
-          {data && !data.can_translate && <> Translating needs an AI model: <Link href="/ai-models" className="text-primary underline">connect one</Link>, a free one on this computer works too.</>}
+          {data && !data.can_translate && <> Translating needs an AI model: <Link href="/connections" className="text-primary underline">connect one</Link>, a free one on this computer works too.</>}
         </p>
       )}
       <Field label="Hindi captions" className="max-w-xs">

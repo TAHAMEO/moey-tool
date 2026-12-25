@@ -278,11 +278,23 @@ them, with a reminder about rights.
 
 ## Templates
 
-*Templates* has 36 ready-made looks. A template sets the layout, captions, font, colours, pacing and sound together.
+*Templates* has 48 ready-made looks; each card shows its captions, moving under the pointer. A template sets the layout, captions, font, colours, pacing and sound together.
 Click one and every new Short uses it; *Auto* chooses the best one for each clip. For one video, choose it under the
 message box in Brain Chat; for one clip, under *Adjust*. The copy button makes your own version, the download button
 saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
 "Gameplay stack" needs a second video: add one to the media library with the tag `gameplay`.
+
+## Another voice and dubbing (0.8.4)
+
+*My Videos* → a clip → **Voice & dubbing**:
+
+- **Dub it** says what was said in another language (English, Hindi, Urdu), each part when the speaker said it. It needs an AI
+  model for the translation (*AI Connections*; a free one on your PC works, a small one makes more mistakes).
+- **Voice-over** speaks your own text over the clip; an AI model can write a first version.
+- Choose a woman's or a man's voice, the speed, and whether the original sound stays quietly underneath or goes away.
+
+The captions follow the new voice. It is a new voice, not a copy of the speaker's, and the lips do not follow it: say in the
+post that the clip is dubbed. The voices run on your PC and are downloaded once.
 
 ## Memes, reactions, animation, backgrounds (0.8.2)
 
@@ -298,6 +310,34 @@ funny styles use memes, calm ones don't, and a sad story never gets a joke by it
   takes noticeably longer to render: every frame is cut out.
 
 Use only memes and backgrounds you may use: famous meme pictures and film clips can get a Short muted or removed.
+
+## Your assistant: Chiku or Mishti (0.8.4)
+
+A small character lives on every page. Drag it anywhere; it stays where you put it.
+
+- **Talk to it**: click it and type or press the microphone, in English, Hindi, Urdu or Hinglish. It answers in English,
+  aloud if you like. With *Listen for its name* on, say its name and then what you want; after its answer you can go on
+  without the name.
+- **It works while you do something else**: it says what it is going to do, keeps a list of the running work and tells you
+  when a Short is ready.
+- **Its name, look and voice** are in *Settings → Assistant and phone*. Listening happens on your PC; no sound is sent out.
+- Your browser asks for the microphone the first time. The name is only heard while CLIPFORGE is open in a browser tab.
+
+### Messages on your phone
+
+*Settings → Assistant and phone*:
+
+- **Telegram**: make a bot with @BotFather (it gives you a key), paste the key, scan the QR code, press Start. Free.
+- **WhatsApp**: through Zernio's official WhatsApp connection: type your number, a message arrives, answer it once. WhatsApp
+  lets a business write freely only for 24 hours after your last message, so answer now and then.
+- Linking your own WhatsApp by scanning a WhatsApp Web code is not offered: tools that do this are against WhatsApp's terms and
+  can get your number blocked.
+
+### The best time to post
+
+*Schedule* shows the best next times for YouTube, Instagram, TikTok and Facebook. They start from published studies of
+millions of posts; once your own posts have enough numbers, your own best hours win. Neither YouTube nor Instagram
+publishes a best hour, so treat them as a good start. Switch it off in *Settings → Publishing*.
 
 ## AI Connections
 

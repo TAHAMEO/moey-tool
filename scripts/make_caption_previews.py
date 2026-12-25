@@ -1,4 +1,4 @@
-"""Makes the pictures of the caption looks (0.8.4): every caption motion, caption effect and template drawn by
+"""Makes the pictures of the caption looks (0.8.4): every caption motion, caption effect, editing style and template drawn by
 CLIPFORGE's own caption renderer on a plain coloured background, as a still (.webp) and a short loop (.mp4).
 No footage and no people: what is shown is the caption itself.
 
@@ -7,6 +7,7 @@ No footage and no people: what is shown is the caption itself.
 from __future__ import annotations
 
 import dataclasses
+import os
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,8 @@ def looks() -> dict[str, tuple[vc.CaptionStyle, str]]:
     out = {f"motion-{key}": (style, "Your words look like this") for key, style in vc.PRESETS.items()}
     for effect in vc.FONT_EFFECTS:
         out[f"effect-{effect}"] = (dataclasses.replace(vc.PRESETS["signature"], effect=effect), "Your words look like this")
+    for key, spec in styles.PRESETS.items():
+        out[f"style-{key}"] = (render.apply_caption_look(vc.get_style(spec.caption_style or "signature"), styles.look_of(spec)), "Your words look like this")
     for key, t in templates.PRESETS.items():
         style = render.apply_caption_look(vc.get_style(t.style.caption_style or "signature"), styles.look_of(t.style))
         out[f"template-{key}"] = (style, LINES.get(t.category, "Your words look like this"))
@@ -100,6 +103,9 @@ def looks() -> dict[str, tuple[vc.CaptionStyle, str]]:
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
+    nothing = Path(tempfile.mkdtemp()) / "fonts.conf"      # only CLIPFORGE's own fonts, not another version installed here
+    nothing.write_text("<?xml version=\"1.0\"?><fontconfig></fontconfig>")
+    os.environ["FONTCONFIG_FILE"] = str(nothing)
     every = looks()
     wanted = [n for n in every if not sys.argv[1:] or n in sys.argv[1:] or any(n.startswith(a) for a in sys.argv[1:])]
     order = {n: i for i, n in enumerate(every)}

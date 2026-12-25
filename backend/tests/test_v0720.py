@@ -299,9 +299,10 @@ def test_rise_motion_and_glass_panel():
     assert "\\fscy0\\t(0,140,\\fscy108)" in rise.events[1].text
     glass_look = render.apply_caption_look(vc.PRESETS["smooth"], {"effect": "glass", "text_color": "#0B0B0F"})
     glass = vc.build_ass(words, glass_look, width=1080, height=1920)
-    style = glass.styles["AutoClip"]
-    assert style.borderstyle == 3 and style.outlinecolor.a < 128  # a visible frosted panel
-    assert "\\1a&HFF&" in glass.events[0].text and "\\alpha&HFF&" not in glass.events[0].text  # the panel stays
+    panes = [e for e in glass.events if e.style == "Panel"]      # 0.8.4: one rounded pane behind the whole line
+    assert panes and all(e.start == 0 and e.end == max(w.end for w in glass.events) for e in panes)
+    letters = next(e for e in glass.events if e.style != "Panel")
+    assert "\\1a&HFF&" in letters.text and "\\alpha&HFF&" not in letters.text
 
 
 def test_bottom_fade_and_blur_use_alpha_not_a_grey_mask():

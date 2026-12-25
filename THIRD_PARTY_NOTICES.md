@@ -95,6 +95,7 @@ libass caption builder.
 | Valkey 8 (`valkey/valkey:8-alpine`) | BSD-3-Clause | Wake-ups and throttling |
 | Caddy 2 (`caddy:2-alpine`) | Apache-2.0 | HTTPS front door |
 | Ubuntu 24.04 base, Python 3.12 | various (Debian/Ubuntu package licences), PSF-2.0 | Backend image |
+| eSpeak NG (PyPI `espeakng-loader` 0.2.4) | GPL-3.0-or-later | Turns text into sounds for the voices; runs only as a separate helper process, never loaded into the app |
 | FFmpeg 6.1, x264, libass | GPL-2.0-or-later / LGPL | Media processing (separate process) |
 | Node.js 22 (`node:22-bookworm-slim`) | MIT | Web app image |
 | Ollama (optional, `local-ai` profile) | MIT | Local language-model server |
@@ -115,6 +116,9 @@ libass caption builder.
 | Vosk `vosk-model-en-us-0.22` | Apache-2.0 | Downloaded at install time from alphacephei.com, verified file by file |
 | MediaPipe face landmarker, BlazeFace, Universal Sentence Encoder, YAMNet | Apache-2.0 | Downloaded at install time from Google, SHA-256 pinned |
 | faster-whisper / WhisperX models (optional) | MIT (Whisper), model-specific for alignment/diarisation models | Downloaded by you from Hugging Face |
+| Kokoro 82M voices, ONNX int8 (English, Hindi) | Apache-2.0 | Downloaded when a voice is first used, SHA-256 pinned |
+| Piper voice (Urdu) | MIT | Downloaded when a voice is first used, SHA-256 pinned |
+| Whisper base and small for the assistant's hearing | MIT | Downloaded when listening is first switched on |
 | Local language models you add (optional) | each model's own licence | e.g. Llama 3.2 Community License. Check the upstream model card before commercial use — Qwen2.5-3B's card lists the Qwen Research License even though some repackaged copies ship an Apache-2.0 text |
 
 ## Python packages (backend runtime, from `backend/uv.lock`)

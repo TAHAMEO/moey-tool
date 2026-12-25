@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 import numpy as np
 import pytest
-
 from clipforge.media import caption_styles, render
 from clipforge.speech import hinglish, narration, tts
+from clipforge.styles import PRESETS as STYLES
 from clipforge.styles import look_of
 from clipforge.templates import PRESETS as TEMPLATES
 from clipforge.vendor.autoclip import captions as vc
@@ -39,7 +41,7 @@ def test_both_quiet_or_both_talking_shows_both():
 def test_views_cover_the_clip_without_holes_and_change_often_enough():
     views = speakers.views([(5.0, 25.0, 0), (25.0, 31.0, 1), (31.0, 34.0, None)])
     assert views[0].start == 5.0 and views[-1].end == 34.0
-    assert all(abs(a.end - b.start) < 1e-6 for a, b in zip(views, views[1:], strict=False))
+    assert all(abs(a.end - b.start) < 1e-6 for a, b in pairwise(views))
     assert all(v.end - v.start >= 1.4 for v in views) and max(v.end - v.start for v in views) < 7
     assert {"full", "half"} <= {v.kind for v in views}
     assert any(v.person == 1 and v.end <= 25 for v in views)          # the listener's reaction during a long turn
@@ -161,7 +163,7 @@ def test_the_new_voice_is_what_is_heard(tmp_path, original):
     plan.spoken_words = _say("a new voice speaks")
     out = tmp_path / "o.mp4"
     decisions = render.render(source, plan, _say("old words here"), out, tmp_path / "w", has_video=True, has_audio=True)
-    assert decisions["voice"] and [w["text"] for w in decisions["words"]] == "a new voice speaks".split()
+    assert decisions["voice"] and [w["text"] for w in decisions["words"]] == ["a", "new", "voice", "speaks"]
     raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "1", "-t", "2", "-i", str(out), "-ac", "1", "-ar", "8000", "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     level = np.abs(np.fft.rfft(np.frombuffer(raw, "<f4")[:16000]))
@@ -187,7 +189,7 @@ NEW = ("stack", "sticker", "wave", "decode", "focus", "bubble", "glass")
 
 @pytest.mark.parametrize("name", NEW)
 def test_new_caption_motions_draw_every_word(name):
-    words = [vc.Word(text=t, start=k * 0.4, end=k * 0.4 + 0.35) for k, t in enumerate("this one really matters today".split())]
+    words = [vc.Word(text=t, start=k * 0.4, end=k * 0.4 + 0.35) for k, t in enumerate(["this", "one", "really", "matters", "today"])]
     subs = vc.build_ass(words, vc.PRESETS[name], width=1080, height=1920)
     import re
 
@@ -214,11 +216,28 @@ def test_glass_is_one_pane_behind_the_whole_line():
     assert all(e.layer >= 1 for e in subs.events if e.style != "Panel")
 
 
+def test_dark_words_stand_on_light_glass():
+    import dataclasses
+
+    def panes(colour):
+        style = dataclasses.replace(vc.PRESETS["smooth"], effect="glass", primary=colour)
+        subs = vc.build_ass([vc.Word(text="clear", start=0, end=0.5)], style, width=1080, height=1920)
+        return [e.text for e in subs.events if e.style == "Panel"]
+    assert any("&HFAF6F2&" in t for t in panes("#0B0B0F")) and not any("&HFAF6F2&" in t for t in panes("#FFFFFF"))
+
+
+def test_boxed_captions_have_their_band():
+    subs = vc.build_ass([vc.Word(text="readable", start=0, end=0.5)], vc.PRESETS["boxed"], width=1080, height=1920)
+    style = subs.styles["AutoClip"]
+    assert style.borderstyle == 3 and style.outline >= 8
+
+
 def test_every_look_has_its_picture():
     from pathlib import Path
 
     folder = Path(__file__).resolve().parents[2] / "frontend" / "public" / "caption-previews"
-    names = [*(f"template-{k}" for k in TEMPLATES), *(f"motion-{k}" for k in vc.PRESETS), *(f"effect-{k}" for k in vc.FONT_EFFECTS)]
+    names = [*(f"template-{k}" for k in TEMPLATES), *(f"motion-{k}" for k in vc.PRESETS), *(f"effect-{k}" for k in vc.FONT_EFFECTS),
+             *(f"style-{k}" for k in STYLES)]
     missing = [n for n in names if not ((folder / f"{n}.webp").exists() and (folder / f"{n}.mp4").exists())]
     assert not missing, "run scripts/make_caption_previews.py"
     for t in TEMPLATES.values():

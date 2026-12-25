@@ -154,6 +154,16 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   enlarged after cropping. *Motion effects* with *Pacing* add about 30 % to the render time.
   *Clean up the voice* reduces steady noise (hiss, hum, air conditioning), not music or other voices.
 
+- **0.8.4 speaker split-screen** reads mouths, not voices: a hand before the mouth, a laugh or chewing can be taken for
+  talking, and people facing away are not followed. Two people must be visible in at least 60 % of the clip.
+- **0.8.4 dubbing** is a new voice, without voice cloning or lip-sync, in English, Hindi and Urdu. The translation is as good as
+  the connected AI model; a much longer translation is spoken faster, and what still doesn't fit is reported on the clip.
+- **0.8.4 Hinglish** follows common spelling rules and a word list; rare names can come out differently from how you type them.
+- **0.8.4 looking at the clip** needs a connected model that accepts pictures. Without one the clip is only measured.
+- **0.8.4 assistant** answers in English only. It hears its name only while CLIPFORGE is open in a tab, and noise can hide it.
+- **0.8.4 WhatsApp and Telegram** were tested against recorded answers, not with a real phone. WhatsApp: 24 hours after your
+  last message, 50 messages a day, videos up to 16 MB on the free connection.
+- **Not built: eye contact correction** (moving the eyes in a video so they look at the camera).
 - **0.8.3 decides by rules.** The kind of picture (speaker, screen, scenery, still) comes from two looks a second; an
   unusual video can be read wrong, and *Editing style* then has to be chosen by hand. Scene texts are words that were said:
   a misheard word is drawn as it was heard.

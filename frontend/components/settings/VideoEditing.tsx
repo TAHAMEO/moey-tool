@@ -31,6 +31,7 @@ function CaptionPreview({ look, className }: {
   look: { font?: string; text?: string; highlight?: string; keyword?: string; effect?: string; case?: string; glow?: string };
   className?: string;
 }) {
+  const filled = { gold: "#F6B73C", chrome: "#C9D1DC", sunset: "#FF7A59", ice: "#A8E4FF" }[look.effect ?? ""];
   const upper = look.case !== "sentence";
   const words = upper ? ["WE", "MADE", "300%"] : ["We", "made", "300%"];
   const glowColour = look.glow ?? (look.effect === "neon" ? look.highlight : look.effect === "lightning" ? "#38BDF8" : "#FFFFFF");
@@ -40,24 +41,14 @@ function CaptionPreview({ look, className }: {
   const outline = "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000";
   const textShadow = [outline, shadow, glow].filter(Boolean).join(", ");
   return (
-    <div className={clsx("relative flex aspect-[9/16] items-end justify-center overflow-hidden rounded-xl bg-slate-900 bg-cover bg-center pb-[30%]", className)}
-      style={{ backgroundImage: "url(/style-previews/sample.webp)" }}>
+    <div className={clsx("relative flex aspect-[9/16] items-end justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#14162B] to-[#4A3A9E] pb-[30%]", className)}>
       <p className={clsx("relative z-10 flex flex-wrap justify-center gap-x-[0.3em] gap-y-1 px-2 text-center text-[17px] leading-none", look.effect === "lightning" && "animate-pulse")}
         style={{ fontFamily: look.font ? `"cf-${look.font}", Anton, sans-serif` : "Anton, sans-serif", textShadow }}>
-        <span style={{ color: look.text ?? FALLBACK_COLOURS.text }}>{words[0]}</span>
+        <span style={{ color: filled ?? look.text ?? FALLBACK_COLOURS.text }}>{words[0]}</span>
         <span style={{ color: look.highlight ?? FALLBACK_COLOURS.highlight, transform: "scale(1.12)", display: "inline-block" }}>{words[1]}</span>
         <span style={{ color: look.keyword ?? FALLBACK_COLOURS.keyword }}>{words[2]}</span>
       </p>
     </div>
-  );
-}
-
-/** A real frame of a Short made in this style (rendered by CLIPFORGE from a public-domain interview). */
-function StylePicture({ styleKey, large }: { styleKey: string; large?: boolean }) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={`/style-previews/${styleKey}.webp`} alt="" loading="lazy"
-      className={clsx("w-full object-cover", large ? "aspect-[9/16] rounded-xl" : "h-full")} />
   );
 }
 
@@ -136,13 +127,13 @@ export function StyleSection({ settings, save, editable }: SectionProps) {
               <StyleCard selected={current === "auto"} disabled={!editable} onSelect={() => choose("auto")}
                 name="Auto" icon={<Wand2 className="size-4" />}
                 description="Looks at every clip (energy, topic, a conversation or a joke) and picks the best style for it. The reason is shown on each clip."
-                preview={<div className="grid aspect-[9/16] grid-cols-2 gap-1 overflow-hidden rounded-xl">
-                  {["bold_creator", "apple_motion", "comic_pop", "pill_box"].map((k) => <StylePicture key={k} styleKey={k} />)}
+                preview={<div className="grid aspect-[4/3] grid-cols-2 gap-1 overflow-hidden rounded-xl">
+                  {["bold_creator", "apple_motion", "comic_pop", "pill_box"].map((k) => <CaptionLook key={k} name={`style-${k}`} alt="" />)}
                 </div>} />
               {catalog.styles.map((s) => (
                 <StyleCard key={s.key} selected={current === s.key} disabled={!editable} onSelect={() => choose(s.key!)}
                   name={s.name} description={s.description ?? ""} detail={motionLabel(s)}
-                  preview={s.builtin ? <StylePicture styleKey={s.key!} large /> : <CaptionPreview look={styleLook(s)} />}
+                  preview={s.builtin ? <CaptionLook name={`style-${s.key}`} alt="" className="rounded-xl" /> : <CaptionPreview look={styleLook(s)} className="!aspect-[4/3]" />}
                   onRemove={!s.builtin && editable ? () => remove(s) : undefined} />
               ))}
             </div>
@@ -247,7 +238,7 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
                 return (
                   <button key={e.key} type="button" role="radio" aria-checked={on} disabled={!editable} title={e.label}
                     onClick={() => set({ caption_effect: e.key as ClipSettings["caption_effect"] })}
-                    className={clsx("overflow-hidden rounded-lg border text-left disabled:opacity-60", on ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
+                    className={clsx("flex flex-col overflow-hidden rounded-lg border text-left disabled:opacity-60", on ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
                     {e.key === "style" ? <span className="grid aspect-[16/8] place-items-center text-[12px] text-muted">Style decides</span>
                       : <CaptionLook name={`effect-${e.key}`} alt="" className="!aspect-[16/8]" />}
                     <span className={clsx("block truncate px-2 py-1.5 text-[12px]", on && "font-medium text-primary")}>{EFFECT_NAMES[e.key] ?? e.label}</span>
@@ -454,7 +445,7 @@ export function FontMotionSection({ settings, save, editable }: SectionProps) {
           {MOTIONS.map((m) => (
             <button key={m.value} role="radio" aria-checked={value === m.value} disabled={!editable}
               onClick={() => save("clips", { caption_animation: m.value })}
-              className={clsx("overflow-hidden rounded-xl border text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+              className={clsx("flex flex-col overflow-hidden rounded-xl border text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                 value === m.value ? "border-primary bg-primary-soft" : "border-border hover:bg-surface-2")}>
               {m.value !== "style" && <CaptionLook name={`motion-${m.value}`} alt="" className="!aspect-[16/7]" />}
               <span className="block p-3">

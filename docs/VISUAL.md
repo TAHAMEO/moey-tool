@@ -48,6 +48,12 @@ divider so they cover neither face. Faces for this decision are sampled at 960 p
 overlapping tiles (the general analysis uses a 640 px proxy, which misses faces smaller than about a
 tenth of the frame width).
 
+**Following the speaker (0.8.4, on by default)**: the movement of each mouth, six times a second, shows who talks (one mouth must
+move clearly more than the other). The Short then changes between the speaker alone, both halves, a closer view, the
+speaker large with the listener small, and the listener's reaction, changing at a pause or a word. When both or neither talk,
+both are shown. Captions stand on the divider while there is one, else in their usual place, and no line runs across a
+change. *Follow who is talking* off keeps both halves all the time.
+
 Limits: boxes are static (medians over the clip) — right for fixed interview cameras, not for people
 walking around; no active-speaker highlight (needs per-face voice activity, roadmap Stage 7).
 

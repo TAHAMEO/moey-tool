@@ -1,6 +1,6 @@
 Fonts in this directory are licensed under the SIL Open Font License, Version 1.1.
 
-Inter-Variable.ttf  — Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter)
+Inter-Bold.ttf (single-weight file made from the variable original, renamed "ClipForge Inter")  — Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter)
 Anton-Regular.ttf   — Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont)
 
 NotoSansDevanagari-Bold.ttf — Copyright 2010-2020 Google Inc./Google LLC (Noto, https://github.com/googlefonts/noto-fonts)

@@ -108,7 +108,7 @@ def test_burned_in_subtitles_are_detected(tmp_path):
 
     import clipforge
 
-    font = Path(clipforge.__file__).parent / "assets" / "fonts" / "Inter-Variable.ttf"
+    font = Path(clipforge.__file__).parent / "assets" / "fonts" / "Inter-Bold.ttf"
     video = tmp_path / "subs.mp4"
     lines = ["We came out to Kansas", "nobody knew anything", "and they built a town", "it is still here today",
              "my family is part of it", "that is the dream"]

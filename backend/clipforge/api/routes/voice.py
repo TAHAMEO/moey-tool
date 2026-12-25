@@ -101,6 +101,6 @@ def _write(clip_id: uuid.UUID, body: DraftRequest) -> dict:
                 f"No emoji, no headings, no stage directions. Return JSON only: {{\"text\": \"…\"}}. {GUARD_INSTRUCTION}")),
             ChatMessage("user", asked + fence("title", title, 300) + "\n" + fence("said", said or "(nobody speaks)", 3000), images=images)], _Draft)
     except NoProviderAvailable as exc:
-        raise HTTPException(409, {"code": "no_model", "message": "Writing the text needs an AI model: connect one in Settings → AI models "
+        raise HTTPException(409, {"code": "no_model", "message": "Writing the text needs an AI model: connect one in AI Connections "
                                   "(a free one on this computer works too), or write it yourself."}) from exc
     return {"text": tts.spoken(draft.text)[:4000], "model": result.model, "seen": bool(images)}

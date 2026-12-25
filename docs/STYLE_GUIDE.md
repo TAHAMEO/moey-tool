@@ -79,6 +79,19 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.8.4
+
+- **Seven new ways for words to move**: *Stack* (words build up around one huge word), *Sticker* (cut-out words, a little
+  crooked), *Wave*, *Decode* (letters scramble and lock into the word), *Focus* (only the spoken word is sharp), *Bubble*
+  (a round speech bubble) and *Glass* (a clear rounded pane).
+- **Four letter fills**: gold, chrome, sunset, ice. A spoken or key word in a colour of its own keeps that colour.
+- **Twelve new templates**, 48 in all: Clear glass, Stacked punch, Paper sticker, Speech bubble, Letter wave, Code breaker,
+  Soft focus, Gold letters, Chrome, Sunset, Ice cold, Yellow classic.
+- **Template, motion and effect cards show the captions themselves**, drawn by the renderer that makes your Shorts; they move
+  under the pointer. After changing a look, run `scripts/make_caption_previews.py` (names or prefixes make only those).
+- **Hinglish captions**: Hindi speech written the way people type it, for all videos or one clip.
+- **Two people**: the picture follows who is talking, see [Visual editing](VISUAL.md#split-screen).
+
 ## What's new in 0.8.3
 
 - **The edit looks at the picture, not only at the words**: a speaker, a still picture (a slide behind a talk), a screen
