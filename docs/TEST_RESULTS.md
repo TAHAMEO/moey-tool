@@ -4,6 +4,28 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Assistant, voices, the picture follows who talks, new captions (2026-12-25, 0.8.4)
+
+Whole backend suite, slow media tests included: **928 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.
+
+- **The same 12 videos as in 0.8.3** through the running app, everything on Auto: 12 of 12 Shorts, every quality check passed,
+  all looked at. The video call changed most: longest stretch without a larger change 29.5 to 5.0 s, changes per minute 2 to 18.
+  The other ten that were measured have the same numbers as in 0.8.3; the Hindi one was looked at, not measured.
+- **Eight orders to the assistant**, without an AI model: English 8, Hinglish 8, Hindi 8 (0.8.3: 8, 1, 0).
+- **Voice-over** in Urdu on a video without speech, **Hinglish captions** on a Hindi talk, two new templates on made clips: all
+  through the running app. The voice was checked by letting a speech model write down what it hears.
+- **Dubbing** without an AI model stops with the reason and what to connect. The translation itself was tested with prepared answers.
+- **WhatsApp and Telegram** against stand-in servers: number, first message, two-way talk, 24 hours, too large a video.
+- **Voices on Windows**: the separate voice program with a real Windows Python under Wine, also from a folder named in Hindi letters.
+- **Crash checks**: 433 broken requests (one server error found and fixed, none in the second run); the worker killed in the
+  middle of a Short: picked up again by itself and finished.
+- **Browser**: every new page and setting, computer and phone width, no errors, nothing wider than the screen.
+- **Faults found by this and fixed before release**: "I would love to" drew a heart; the "boxed" captions never had their band;
+  Inter came out thin on computers without it; "padhaee" for "padhai"; a description ending its sentence twice.
+
+Not tested: a real Windows PC, a graphics card, real accounts and phones, a real AI model for translation and for finding
+scenes, a microphone in a noisy room, how the voices sound to a person.
+
 ## Twelve kinds of video, compared with 0.8.2 (2026-12-23, 0.8.3)
 
 Whole backend suite, slow media tests included: **828 passed, 0 failed, 6 skipped**. Frontend type check and production build pass.

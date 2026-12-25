@@ -38,6 +38,11 @@ Instagram accounts, then learns from the results.
   "karaoke captions on all clips", "why is clip 1 weak?" — with a free **local AI** model on your
   own PC (Ollama; set up in one card with download progress) the assistant reads each clip's scores
   and quality checks, decides the change and re-renders. Specific edits work without any model.
+- **A small character that talks with you (0.8.4).** Chiku or Mishti sits anywhere on the screen, comes when called by name,
+  understands English, Hindi, Urdu and Hinglish, says what is done and what is running, and answers aloud in English. It can
+  also write to your phone over WhatsApp or Telegram.
+- **Voices and dubbing (0.8.4).** A voice-over for videos without speech, or the speaker's words in English, Hindi or Urdu, made
+  on your computer. In a video call the picture follows who talks. Hindi speech can have Hinglish captions.
 - **Links in, clips out.** YouTube long-form videos, YouTube livestreams, Instagram Reels and
   Instagram video posts, plus TikTok, Facebook, Twitch (past broadcasts and clips), Pinterest, X,
   Vimeo, Reddit and Dailymotion — up to Full HD. Public videos are downloaded with yt-dlp when your own copy isn't
