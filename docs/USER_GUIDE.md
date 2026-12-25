@@ -323,6 +323,12 @@ A small character lives on every page. Drag it anywhere; it stays where you put 
 - **Its name, look and voice** are in *Settings → Assistant and phone*. Listening happens on your PC; no sound is sent out.
 - Your browser asks for the microphone the first time. The name is only heard while CLIPFORGE is open in a browser tab.
 
+### A scene, asked for in words
+
+“Make 2 Shorts of the car scene”, “car wala scene nikalo”. In a video where people talk, CLIPFORGE looks for what is said about it. In
+a video without speech, a connected AI model that can see pictures looks through it (up to 16 parts, three small pictures
+each).
+
 ### Messages on your phone
 
 *Settings → Assistant and phone*:

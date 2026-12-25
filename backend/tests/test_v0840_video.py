@@ -7,7 +7,8 @@ from itertools import pairwise
 import numpy as np
 import pytest
 
-from clipforge.media import caption_styles, render
+from clipforge.brain import desi, intents
+from clipforge.media import caption_styles, highlights, render
 from clipforge.speech import hinglish, narration, tts
 from clipforge.styles import PRESETS as STYLES
 from clipforge.styles import look_of
@@ -243,3 +244,56 @@ def test_every_look_has_its_picture():
     assert not missing, "run scripts/make_caption_previews.py"
     for t in TEMPLATES.values():
         render.apply_caption_look(vc.get_style(t.style.caption_style or "signature"), look_of(t.style))
+
+
+# ------------------------------------------------------------------ a scene asked for in words
+@pytest.mark.parametrize(("said", "focus"), [
+    ("make 2 shorts of the car scene from this video", "car"), ("find the part where a dog jumps and make a short", "dog jumps"),
+    ("make a short showing the sunset", "sunset"), ("car wala scene nikalo", "car"), ("गाड़ी वाला सीन निकालो", "gadi"),
+    ("sirf goal wale hisse ki 2 clips banao", "goal"), ("make 3 shorts from the best parts", None), ("sabse acha wala part nikalo", None),
+    ("make 2 clips of the funny moments", None), ("make 1 short from this video", None)])
+def test_a_scene_is_asked_for_in_words(said, focus):
+    assert intents.scene_named(desi.to_english(said)[0]) == focus
+
+
+def _silent_source():
+    looks = [{"t": n / 2, "faces": [], "motion": 30.0 if 60 <= n / 2 < 90 else 2.0, "sharpness": 300.0, "brightness": 120.0} for n in range(360)]
+    return highlights.SourceSignals(duration=180.0, visual=looks, scenes=[{"start": float(s)} for s in range(0, 180, 30)], levels_db=[-30.0] * 360)
+
+
+def test_the_scene_asked_for_comes_before_the_liveliest():
+    req = highlights.SelectionRequest(count=2, min_s=15, max_s=30, focus="car")
+    plain, _ = highlights.from_pictures(_silent_source(), highlights.SelectionRequest(count=1, min_s=15, max_s=30))
+    assert plain[0].start == 60.0
+    asked = []
+
+    def look_for(spans):
+        asked.extend(spans)
+        return {k: (9, "a red car drives by") if 118 <= a <= 122 else (1, "a wall") for k, (a, _b) in enumerate(spans)}
+    chosen, stats = highlights.from_pictures(_silent_source(), req, look_for)
+    assert stats["wanted"] == "found" and [c.start for c in chosen] == [120.0] and chosen[0].llm["title"] == "A red car drives by"
+    assert len(asked) <= 16 and max(b for _a, b in asked) > 150        # looked all over the video
+    for answer, told in ((None, "blind"), ({0: (2, "a wall")}, "missing")):
+        chosen, stats = highlights.from_pictures(_silent_source(), req, lambda _s, answer=answer: answer)
+        assert stats["wanted"] == told and chosen[0].start == 60.0
+
+
+def test_strips_go_to_a_model_that_can_see(tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    from clipforge.providers.hub import hub
+
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=10:d=12", str(video)], check=True)
+    sent = []
+
+    def answer(task, messages, schema):
+        sent.append((task, messages[-1]))
+        return schema(parts=[{"number": 1, "fits": 2}, {"number": 2, "fits": 8, "what": "colours"}, {"number": 9, "fits": 9}]), None
+    monkeypatch.setattr(hub, "candidates", lambda *_a, **_k: ([SimpleNamespace()], []))
+    monkeypatch.setattr(hub, "complete_json", answer)
+    assert watch.find(video, [(0, 6), (6, 12)], "car") == {0: (2, ""), 1: (8, "colours")}
+    assert sent[0][0].needs_vision and len(sent[0][1].images) == 2 and "car" in sent[0][1].content
+    monkeypatch.setattr(hub, "candidates", lambda *_a, **_k: ([], []))
+    assert watch.find(video, [(0, 6)], "car") is None

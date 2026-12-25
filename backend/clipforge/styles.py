@@ -362,7 +362,7 @@ def auto_pick(text: str, *, duration_s: float, scores: dict | None = None, mode:
         return "storytime", "a personal story"
     if about(_MOTIVATION_WORDS, _DRIVE_SOUTH_ASIA, least=2, per_100=1.0):
         return "rise_up", "motivation and mindset"
-    return "signature", "a typical talking clip"
+    return "signature", "a typical talking clip" if words >= 5 else "a clip without speech"
 
 
 def video_pick(text: str, *, duration_s: float, speakers: int = 1) -> tuple[str, str] | None:

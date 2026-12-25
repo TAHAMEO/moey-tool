@@ -159,7 +159,9 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **0.8.4 dubbing** is a new voice, without voice cloning or lip-sync, in English, Hindi and Urdu. The translation is as good as
   the connected AI model; a much longer translation is spoken faster, and what still doesn't fit is reported on the clip.
 - **0.8.4 Hinglish** follows common spelling rules and a word list; rare names can come out differently from how you type them.
-- **0.8.4 looking at the clip** needs a connected model that accepts pictures. Without one the clip is only measured.
+- **0.8.4 looking at the clip**, and finding a named scene in a video without speech, need a connected model that accepts
+  pictures. Without one the clip is only measured and the liveliest parts are used; the project says so. Tested with recorded
+  answers, not with a live model.
 - **0.8.4 assistant** answers in English only. It hears its name only while CLIPFORGE is open in a tab, and noise can hide it.
 - **0.8.4 WhatsApp and Telegram** were tested against recorded answers, not with a real phone. WhatsApp: 24 hours after your
   last message, 50 messages a day, videos up to 16 MB on the free connection.

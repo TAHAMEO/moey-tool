@@ -116,6 +116,22 @@ FORCE_TOGGLE_RE = re.compile(rf"\b(turn|switch|set)\s+(on|off)\s+{_FORCE_NAME}|\
 FORCE_NEGATED_RE = re.compile(r"\b(don'?t|do not|doesn'?t|never|stop|no need( to)?|not|without|no)\b[^.!?]{0,20}\bforc")
 
 
+#: 0.8.4: a scene named by what is seen: "the car scene", "the part where a dog jumps", "a short showing the sunset"
+_SCENE_RE = (
+    re.compile(r"\b(?:of|from|with|find|only|just)\s+(?:the\s+|an?\s+)?((?:[\w'-]+\s+){0,3}[\w'-]+)\s+(?:scenes?|parts?|moments?|bits?)\b", re.IGNORECASE),
+    re.compile(r"\b(?:scenes?|parts?|moments?|bits?)\s+(?:where|when|with|showing)\s+(?:the\s+|an?\s+)?([\w\s'-]{2,60}?)(?=[.,;!?]|$|\s+(?:and|from|in this|then|as)\b)", re.IGNORECASE),
+    re.compile(r"\b(?:showing|that shows?)\s+(?:the\s+|an?\s+)?([\w\s'-]{2,60}?)(?=[.,;!?]|$|\s+(?:and|from|in this|then)\b)", re.IGNORECASE))
+_NO_SCENE = re.compile(r"^(the|an?)$|\b(best|good|great|top|strong\w*|funn\w+|viral|interesting|exciting|highlights?|all|every|main|important|key|first|last|other|another|some|any|"
+                       r"this|that|it|he|she|they|talks?|says?|said|speaks?|clips?|shorts?|video|\d+)\b", re.IGNORECASE)
+
+
+def scene_named(text: str) -> str | None:
+    for pattern in _SCENE_RE:
+        if (m := pattern.search(text)) and not _NO_SCENE.search(m.group(1)):
+            return m.group(1).strip()
+    return None
+
+
 @dataclass
 class ParsedRequest:
     intent: str
@@ -362,6 +378,7 @@ def parse(text: str, *, has_attachments: bool = False) -> ParsedRequest:
         candidate = m.group(1).strip()
         if not re.search(r"(youtube|instagram|http|www\.)", candidate, re.IGNORECASE) and len(candidate.split()) <= 8:
             focus = candidate
+    focus = focus or scene_named(plain)
     caption_style = None
     for style, pattern in STYLE_PATTERNS:
         if re.search(pattern, lower) and re.search(r"caption|subtitle", lower):

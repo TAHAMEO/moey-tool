@@ -294,7 +294,21 @@ def select_node(state: VideoState, config) -> VideoState:
     if words:
         chosen, stats = highlights.select(words, sigs, req)
     else:  # 0.8.3: nobody speaks (scenery, music, a craft)
-        chosen, stats = highlights.from_pictures(sigs, req)
+        from ..visual import watch
+        from .media_jobs import _source_paths
+
+        def look_for(spans):
+            return watch.find(_source_paths(source_id)["mezzanine"], spans, req.focus, job_id=ctx.job_id, project_id=req.project_id)
+
+        chosen, stats = highlights.from_pictures(sigs, req, look_for if req.focus else None)
+        told = {"found": f"Found “{req.focus}” in the picture.",
+                "missing": f"I looked for “{req.focus}” and didn't see it; the liveliest parts were used instead.",
+                "blind": f"Nobody speaks in this video, so finding “{req.focus}” needs an AI model that can see pictures "
+                         "(AI Connections). The liveliest parts were used instead."}.get(stats.get("wanted"))
+        if told:
+            ctx.event(told, stage="select")
+            if stats["wanted"] != "found":
+                _note_limitation(state["project_id"], told)
     if not chosen:
         _fail(state, "I couldn't find complete, self-contained moments in this source.", code="no_highlights")
     if words and editorial_cfg.chapters and not existing_ids:

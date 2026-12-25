@@ -74,6 +74,56 @@ def look(video: Path, start: float, end: float, said: str, *, job_id=None, proje
         return None
 
 
+class _Fits(BaseModel):
+    number: int
+    fits: int = Field(0, ge=0, le=10)
+    what: str = Field("", max_length=120)
+
+
+class _Found(BaseModel):
+    parts: list[_Fits] = Field(default_factory=list, max_length=40)
+
+
+def find(video: Path, spans: list[tuple[float, float]], wanted: str, *, job_id=None, project_id=None) -> dict[int, tuple[int, str]] | None:
+    """Which stretches of a video show ``wanted`` ("the car scene"): number -> (0 to 10, what is seen there). None when no
+    connected model can see, or it failed. Every stretch goes as one strip of three small pictures."""
+    from PIL import Image
+
+    from ..db.base import session_scope
+    from ..providers.base import ChatMessage, ImagePart
+    from ..providers.hub import TaskSpec, hub
+
+    task = TaskSpec("find_scene", quality=2, needs_vision=True, needs_json=True, temperature=0.0, max_tokens=60 + 45 * len(spans), timeout_s=180,
+                    max_providers=1, cache_ttl_s=30 * 24 * 3600, job_id=job_id, project_id=project_id)
+    try:
+        with session_scope() as db:
+            if not hub.candidates(db, task, 300 * len(spans) + 500)[0]:
+                return None
+        strips = []
+        for start, end in spans:
+            shots = [Image.open(io.BytesIO(p.data)) for p in pictures(video, start, end, count=3, side=320)]
+            if not shots:
+                return None
+            strip = Image.new("RGB", (sum(s.width for s in shots), shots[0].height))
+            x = 0
+            for shot in shots:
+                strip.paste(shot, (x, 0))
+                x += shot.width
+            data = io.BytesIO()
+            strip.save(data, "JPEG", quality=78)
+            strips.append(ImagePart(data.getvalue()))
+        found, _ = hub.complete_json(task, [
+            ChatMessage("system", f"You get {len(strips)} numbered picture strips, in order from 1. Each shows one part of a video. The owner looks for a "
+                                  "certain scene, named in English, Hindi, Urdu or Hinglish. For every strip say from 0 (not at all) to 10 (exactly) how well it "
+                                  "shows that scene, and in a few words what is seen. Judge only by what is visible. Never guess who a person is. "
+                                  f"Return JSON only. {GUARD_INSTRUCTION}"),
+            ChatMessage("user", fence("scene wanted", wanted, 200), images=strips)], _Found)
+    except Exception as exc:  # noqa: BLE001 - then the liveliest parts are used, and the owner is told
+        log.warning("Looking for a scene failed: %s", exc)
+        return None
+    return {p.number - 1: (p.fits, p.what.strip()) for p in found.parts if 1 <= p.number <= len(spans)} or None
+
+
 def steer(decisions: dict, seen: Seen) -> list[str]:
     """Change the planned edit by what was seen; returns what was changed, for the owner."""
     notes = [f"seen: {seen.what.strip()}"] if seen.what.strip() else []

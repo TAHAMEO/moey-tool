@@ -152,6 +152,25 @@ def _raw(text: str) -> list[str]:
     return re.findall(r"\d{1,2}:\d{2}|\d+|[^\W\d_]+(?:[\u0900-\u097f\u0600-\u06ff'’]+[^\W\d_]*)*", text)
 
 
+_SCENE = frozenset(["scene", "scenes", "seen", "part", "hissa", "hisse", "moment", "shot", "सीन", "हिस्सा", "हिस्से", "पार्ट", "मोमेंट", "शॉट", "سین", "حصہ", "حصے", "پارٹ", "شاٹ"])
+_BEFORE_SCENE = frozenset(["sirf", "bas", "mujhe", "hamen", "humein", "us", "uss", "wo", "woh", "jo", "aur", "best", "acha", "acche", "ache", "sabse", "zyada", "funny", "mazedar", "pehla", "pehle", "aakhri", "doosra", "सिर्फ", "बस", "मुझे", "हमें", "उस", "वो", "वह", "जो", "और", "अच्छा", "अच्छे", "सबसे", "ज्यादा", "मजेदार", "पहला", "पहले", "आखिरी", "दूसरा", "صرف", "بس", "مجھے", "ہمیں", "اس", "وہ", "جو", "اور", "اچھا", "اچھے", "سب"])
+
+
+def scene(raw: list[str], t: list[str]) -> str:
+    """"car wala scene nikalo" -> "car": what is to be seen in the part that is asked for (Hindi and Urdu letters come out in Latin ones)."""
+    from ..speech import hinglish
+
+    for i in range(1, len(t) - 1):
+        if t[i] == "wala" and raw[i + 1] in _SCENE:
+            named: list[str] = []
+            for k in range(i - 1, max(-1, i - 4), -1):
+                if t[k] in _DESI or t[k] in ("video", "clip", "clips", "shorts", "reels", "is", "tak") or raw[k] in _BEFORE_SCENE or raw[k].isdigit():
+                    break
+                named.insert(0, raw[k])
+            return hinglish.text(" ".join(named))
+    return ""
+
+
 def to_english(text: str) -> tuple[str, bool]:
     """(the order in plain English, a time was named but not understood). Unchanged when it is not Hindi/Urdu/Hinglish,
     or names no order this module knows (an AI model may still read it)."""
@@ -206,6 +225,8 @@ def to_english(text: str) -> tuple[str, bool]:
     # --- a link: make something from it
     if links:
         order = f"make {count + ' ' if count else ''}{kind if count else 'shorts'}{on.replace(' to ', ' for ')}"
+        if named := scene(raw, t):
+            order += f" of the {named} scene,"
         if seconds:
             order += f" under {seconds} seconds"
         if "karaoke" in has:
@@ -265,7 +286,8 @@ def to_english(text: str) -> tuple[str, bool]:
         if has & {"kaato", "hatao"}:
             return give(f"cut the {'last' if 'aakhri' in has else 'first'} {seconds} seconds of {subject}")
     if making:
-        return give(f"make {count + ' ' if count else ''}{kind if count else 'shorts'}{on.replace(' to ', ' for ')}")
+        named = scene(raw, t)
+        return give(f"make {count + ' ' if count else ''}{kind if count else 'shorts'}{on.replace(' to ', ' for ')}" + (f" of the {named} scene" if named else ""))
     # --- hello
     if has & {"namaste", "suprabhat"} or (raw and raw[0] == "good"):
         return give("what happened today?" if has & {"kaam", "tasks"} else "hello")

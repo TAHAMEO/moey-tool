@@ -568,9 +568,12 @@ def _near_duplicate_test(shortlist: list[Candidate]):
     return same
 
 
-def from_pictures(sigs: SourceSignals, req: SelectionRequest) -> tuple[list[Candidate], dict]:
+def from_pictures(sigs: SourceSignals, req: SelectionRequest, look_for=None) -> tuple[list[Candidate], dict]:
     """0.8.3: clips of a video where nobody speaks: the stretches where most happens (movement, new shots, people,
-    louder sound), from the start of a shot to the end of one. Before, such a video failed: "no speech"."""
+    louder sound), from the start of a shot to the end of one. Before, such a video failed: "no speech".
+
+    0.8.4: ``look_for([(start, end), ...])`` answers how well each stretch shows the scene the owner asked for (visual/watch.py):
+    those come first. ``stats["wanted"]``: "found", "missing" (nothing shows it) or "blind" (no model that can see)."""
     looks = [v for v in sigs.visual if isinstance(v, dict) and "t" in v]
     if not looks or sigs.duration < 2:
         return [], {"candidates": 0, "llm_model": None}
@@ -616,11 +619,30 @@ def from_pictures(sigs: SourceSignals, req: SelectionRequest) -> tuple[list[Cand
                                features={"duration": round(b - a, 2), "words": 0, "wps": 0.0, "sentences": 0, "shots": shots + 1,
                                          "face_ratio": round(float(people[inside].mean()), 2)}, method="pictures"))
     found.sort(key=lambda c: c.total, reverse=True)
+    wanted = None
+    if req.focus and look_for is not None and found:
+        spread: list[Candidate] = []
+        for cand in found:  # stretches from all over the video, not twelve times its liveliest minute
+            if len(spread) < 16 and all(_overlap(cand, kept) < 0.35 for kept in spread):
+                spread.append(cand)
+        fits = look_for([(c.start, c.end) for c in spread])
+        if fits is None:
+            wanted = "blind"
+        else:
+            hits = [(fits[k][0], c, fits[k][1]) for k, c in enumerate(spread) if fits.get(k, (0, ""))[0] >= 5]
+            wanted = "found" if hits else "missing"
+            for score, cand, what in hits:
+                cand.total = round(_clip01(0.25 * cand.total + 0.075 * score), 4)
+                cand.reasons = [f"It shows what you asked for: {what or req.focus}"]
+                if what:
+                    cand.llm = {"title": what[:1].upper() + what[1:80]}
+            if hits:
+                found = sorted((c for _, c, _ in hits), key=lambda c: c.total, reverse=True)
     chosen: list[Candidate] = []
     for cand in found:
         if len(chosen) < req.count and all(_overlap(cand, kept) < 0.1 for kept in chosen):
             chosen.append(cand)
-    return chosen, {"candidates": len(found), "llm_model": None, "shortlist": len(chosen)}
+    return chosen, {"candidates": len(found), "llm_model": None, "shortlist": len(chosen), "wanted": wanted}
 
 
 def padded_bounds(cand: Candidate, words: list[dict], duration: float) -> tuple[float, float]:
