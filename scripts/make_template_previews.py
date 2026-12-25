@@ -86,7 +86,9 @@ def render(folder: Path, base: str, only: list[str]) -> None:
             if mine:
                 projects[name] = mine[0]["id"]
         known.write_text(json.dumps(projects))
-    made = {}
+    before = folder / "made.json"
+    made = {c: v for c, v in json.loads(before.read_text()).items() if v[0] not in only} if only and before.exists() else {}
+    asked = 0
     for key, t in templates.PRESETS.items():
         if only and key not in only:
             continue
@@ -97,8 +99,9 @@ def render(folder: Path, base: str, only: list[str]) -> None:
             print(key, r.text[:200])
             continue
         made[r.json()["clip_id"]] = (key, projects[name])
+        asked += 1
     (folder / "made.json").write_text(json.dumps(made))
-    print(len(made), "asked for")
+    print(asked, "asked for")
 
 
 def fetch(folder: Path, base: str) -> int:

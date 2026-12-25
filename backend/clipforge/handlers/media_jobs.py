@@ -645,6 +645,8 @@ def _render_job(ctx: JobContext) -> dict:
         visual_request = dict(project.request.get("visual") or {})
         if template and template[1].layout in ("split", "headline", "stack", "fill", "fit", "card", "title", "explain"):
             visual_request["split"] = template[1].layout == "split"
+            if template[1].layout == "split":  # 0.8.5: this template promises both people, all the time
+                visual_cfg = visual_cfg.model_copy(update={"split_follow": False})
         broll_library = _broll_library(db) if (visual_cfg.broll or visual_request.get("broll")) else []
         stack_library = _broll_library(db) if template and template[1].layout == "stack" else []
         stock_key = None

@@ -745,6 +745,19 @@ def _hide_source_subtitles(mezzanine: Path, path: CropPath, plan: EditPlan) -> N
                           f"{changed} shot(s) framed above them so only CLIPFORGE's captions show")
 
 
+def _people_on_screen(mezzanine: Path, plan: EditPlan) -> bool:
+    """0.8.5: somebody is seen in most of the clip. Two people sitting still before a plain wall, with moving mouths and
+    hands, looked like changing words on a card, and their picture was replaced by a waveform."""
+    from ..visual import split
+
+    try:
+        looks = split.sample_faces(mezzanine, [(plan.clip_start, plan.clip_end)], fps=0.5, max_samples=8)
+    except Exception as exc:  # noqa: BLE001 - without the check it stays what the card check said
+        log.warning("Looking for people failed (%s)", exc)
+        return False
+    return bool(looks) and sum(any(f["area"] > 0.008 for f in s["faces"]) for s in looks) >= 0.6 * len(looks)
+
+
 def _skip_captions_on_text_card(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
     """0.7.15: a video whose picture is the spoken words (an audio interview published as a text
     card, no person in it) already shows every word; CLIPFORGE's captions only repeated it."""
@@ -757,6 +770,8 @@ def _skip_captions_on_text_card(mezzanine: Path, path: CropPath, plan: EditPlan)
         card = source_subtitles.detect_text_card(mezzanine, plan.clip_start, plan.clip_end)
     except Exception as exc:  # noqa: BLE001 - a detection problem must never block a render
         log.warning("Text card detection failed (%s)", exc)
+        return
+    if card and _people_on_screen(mezzanine, plan):
         return
     if card and plan.text_card_audiogram and plan.aspect == "9:16":
         # 0.7.60: the cards shrunk into a Short were small grey words on black. The sound is the content:
@@ -1272,6 +1287,18 @@ def split_view(plan: EditPlan, start_s: float, end_s: float) -> dict:
     middle = plan.clip_start + (start_s + end_s) / 2
     views = (split_layout(plan) or {}).get("views") or []
     return next((v for v in views if v["start"] <= middle < v["end"]), {"kind": "half", "person": None})
+
+
+def view_spans(plan: EditPlan, path: CropPath) -> list[tuple[float, float, float, float]]:
+    """Like :func:`obstacle_spans` while the picture follows who talks: the face when one person fills the frame
+    (speakers.person_box puts the eyes at 38 % of the height)."""
+    spans, done = [], 0.0
+    pieces = _pieces(plan, path)
+    for (pa, pb, _seg), count in zip(pieces, piece_frames(pieces, plan.fps), strict=True):
+        if split_view(plan, pa, pb)["kind"] in ("full", "close"):
+            spans.append((done, done + count / plan.fps, 0.2, 0.62))
+        done += count / plan.fps
+    return spans
 
 
 def split_caption_placement(plan: EditPlan, path: CropPath, usual: float):
@@ -2181,7 +2208,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             import pysubs2
 
             subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path is not None and ass_path.exists() else None
-            near = obstacle_spans(plan, path) if not plan.panel and split_layout(plan) is None else []
+            near = [] if plan.panel else view_spans(plan, path) if split_layout(plan) is not None else obstacle_spans(plan, path)
             for icon in chosen:
                 top = caption_top_during(subs, icon.at, icon.at + icon_mod.SHOW_S, out_h) if subs else None
                 top = top if top is not None else out_h * 0.66
@@ -2198,7 +2225,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                      level=plan.animations, kinds=plan.animation_kinds or None, busy=busy,
                                      power=plan.caption_power)
         # 0.8.3: a burst is a ring around a word: with the face right above the captions it was drawn on the chin
-        near = obstacle_spans(plan, path) if chosen_anims else []
+        near = [] if not chosen_anims else view_spans(plan, path) if split_layout(plan) is not None else obstacle_spans(plan, path)
         chosen_anims = [a for a in chosen_anims if a.kind != "burst" or not any(
             f[0] < a.at + anim_mod.SHOW_S and f[1] > a.at and f[3] > 0.56 for f in near)]
         if chosen_anims:
