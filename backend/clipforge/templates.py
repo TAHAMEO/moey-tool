@@ -291,26 +291,35 @@ _STORY = re.compile(r"\b(when i was|one day|i remember|my (mother|father|mom|dad
 _DRIVE = re.compile(r"\b(discipline|dream|never give up|hard work|success|believe|pain|fear|winner|champion)\b", re.IGNORECASE)
 
 
-def auto_pick(text: str, *, speakers: int = 1) -> tuple[str, str]:
-    """(template id, why) for one clip."""
+def auto_pick(text: str, *, speakers: int = 1, recent: list[str] | None = None, avoid: str | None = None, scene=None) -> tuple[str, str]:
+    """(template id, why) for one clip. 0.8.5: several templates suit each kind; the last clips' ones step back."""
+    from . import director
+
+    found = {"list": len(_LIST.findall(text)), "money": len(_MONEY.findall(text)),
+             "story": len(_STORY.findall(text)), "motivation": len(_DRIVE.findall(text))}
+    kind = max(found, key=lambda k: found[k])
     if speakers >= 2:
-        return "podcast_split", "two people talking"
-    found = {"list_countdown": len(_LIST.findall(text)), "bold_money": len(_MONEY.findall(text)),
-             "storytime": len(_STORY.findall(text)), "motivation_dark": len(_DRIVE.findall(text))}
-    key = max(found, key=lambda k: found[k])
-    if found[key] >= 2:
-        return key, {"list_countdown": "a list of points", "bold_money": "money and business", "storytime": "a personal story",
-                     "motivation_dark": "a motivating speech"}[key]
-    return "hook_teach", "one person explaining"
+        kind, why = "conversation", "two people talking"
+    elif found[kind] >= 2:
+        why = {"list": "a list of points", "money": "money and business", "story": "a personal story", "motivation": "a motivating speech"}[kind]
+    else:
+        kind, why = "talk", "one person explaining"
+    scene = scene or director.Scene(kind, why)
+    scene.kind, scene.why = kind, why
+    pick = director.choose(scene, recent=recent, avoid=avoid, only=set(PRESETS), table=director.TEMPLATES)
+    return pick.key, why + (f"; {'; '.join(pick.because)}" if pick.because else "")
 
 
-def resolve(choice: str | None, custom: list[dict] | None = None, *, text: str = "", speakers: int = 1) -> tuple[str, Template, str] | None:
+def resolve(choice: str | None, custom: list[dict] | None = None, *, text: str = "", speakers: int = 1, recent: list[str] | None = None,
+            kept: str | None = None, avoid: str | None = None, scene=None) -> tuple[str, Template, str] | None:
     """(key, template, why), or None when no template is chosen (or it was deleted)."""
     if not choice or choice == "none":
         return None
     templates = all_templates(custom)
     if choice == "auto":
-        key, why = auto_pick(text, speakers=speakers)
+        if kept in PRESETS and kept != avoid:
+            return kept, templates[kept], "Auto: the look this clip already has"
+        key, why = auto_pick(text, speakers=speakers, recent=recent, avoid=avoid, scene=scene)
         return key, templates[key], f"Auto: {why}"
     return (choice, templates[choice], "chosen") if choice in templates else None
 

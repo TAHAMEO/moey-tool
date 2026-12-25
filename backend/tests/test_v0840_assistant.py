@@ -77,7 +77,7 @@ def test_it_has_its_own_name_and_greets_by_the_clock(owner_client):
     assert "Mishti" in _say(owner_client, "tum kaun ho?")["content"] or "Mishti" in _say(owner_client, "who are you?")["content"]
     owner_client.patch("/api/settings/companion", json={"name": "Golu"})
     with session_scope() as db:
-        assert companion.names(db) == ["Golu", "Mishti"]
+        assert companion.names(db) == ["Golu"]
         zone = ZoneInfo(ZONE)
         for hour, words in ((8, "Good morning"), (14, "Good afternoon"), (19, "Good evening"), (1, "night owl")):
             text = companion.greeting(db, zone=zone, now=datetime(2026, 12, 25, hour, 0, tzinfo=zone))

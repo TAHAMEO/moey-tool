@@ -69,8 +69,8 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
             </button>
           ))}
         </div>
-        <Field label="What do you call it?" hint="This is also the name it listens for">
-          <Input key={s.name + s.character} defaultValue={s.name} maxLength={24} disabled={!editable} placeholder={s.character === "mishti" ? "Mishti" : "Chiku"} className="max-w-xs"
+        <Field label="What do you call it?" hint="Any name you like. Write it anywhere, or say it, and it comes to you">
+          <Input data-name="it" key={s.name + s.character} defaultValue={s.name} maxLength={24} disabled={!editable} placeholder={s.character === "mishti" ? "Mishti" : "Chiku"} className="max-w-xs"
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { if (e.target.value.trim() !== s.name) void set({ name: e.target.value.trim() }); }} />
         </Field>
       </Row>

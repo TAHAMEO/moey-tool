@@ -93,7 +93,7 @@ def speak(body: Say, db: Session = Depends(get_db, scope="function"), _: Princip
     sound = _spoken.get(key)
     if sound is None:
         try:
-            audio, rate = tts.speak(body.text, voice, speed=s.voice_speed)
+            audio, rate = tts.speak(tts.for_english(body.text), voice, speed=s.voice_speed)
         except tts.SpeechUnavailable as exc:
             raise HTTPException(503, {"code": "voice_unavailable", "message": str(exc)}) from exc
         if not len(audio):

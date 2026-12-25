@@ -51,6 +51,13 @@ def editing_styles(db: Session = Depends(get_db, scope="function"), _: Principal
     }
 
 
+@router.get("/settings/auto")
+def what_auto_means(_: Principal = Depends(viewer)) -> dict:
+    """0.8.5: for each section of Video editing, the settings that Auto takes over, with the value that means Auto."""
+    auto = app_settings.auto_values()
+    return {name: {k: auto[k] for k in names} for name, names in app_settings.AUTO_FIELDS.items()}
+
+
 @router.get("/settings/templates")
 def ready_templates(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     """0.8.0: the ready-made templates (built-in and the owner's) and which one new clips use."""

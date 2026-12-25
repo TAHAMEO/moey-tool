@@ -28,9 +28,31 @@ def name(db: Session) -> str:
 
 
 def names(db: Session) -> list[str]:
-    """What it answers to: its own name first; the character's name also works when it was renamed."""
-    s = app_settings.get_section(db, "companion")
-    return list(dict.fromkeys([name(db), NAMES[s.character]]))
+    """What it answers to: the name the owner gave it (0.8.5: only that one), else its character's."""
+    return [name(db)]
+
+
+_NAMING = [re.compile(p, re.IGNORECASE) for p in (
+    (r"^(?:ok(?:ay)?,? |now |so )*(?:your (?:new )?name (?:is|will be)(?: now)?|i(?:'ll| will)? (?:call|name) you|i(?:'m| am) (?:calling|naming) you|"
+    r"(?:change|set) your name to|rename (?:yourself|you) (?:to|as)|you are called)\s+(?P<n>.+)$"),
+    r"^(?:aaj se |ab se |ab )*(?:tum(?:hara|hari|ara)|aap ?ka|ter[ai]|apna) (?:naya )?na+m (?P<n>.+?)(?: (?:hai|he|h|hoga|rakh\w*|kar ?do|karo|ho ?ga))+(?: .{0,12})?$",
+    r"^(?:आज से |अब से |अब )*(?:तुम्हारा|आपका|तेरा|अपना) (?:नया )?नाम (?P<n>.+?)(?: (?:है|होगा|रख\S*|कर दो|दो|लो|दिया))+$",
+    r"^(?:آج سے |اب سے |اب )*(?:تمہارا|آپ کا|تیرا|اپنا) (?:نیا )?نام (?P<n>.+?)(?: (?:ہے|ہوگا|رکھ\S*|کر دو|دو|لو|دیا))+$")]
+_NO_NAME = re.compile(r"^(what|who|kya|kia|kaun|kon|क्या|कौन|کیا|کون|not|nice|good|cute|bad|great|funny|the|a|an|bohat|bahut|acc?ha|mujhe|bata\w*)(?=\s|$)", re.IGNORECASE)
+
+
+def new_name(text: str) -> str | None:
+    """"Your name is Raja now", "tumhara naam Raja hai" -> "Raja"; None when it is no naming."""
+    text = " ".join((text or "").split()).strip(" .!।۔")
+    if len(text) > 90 or "?" in text or "؟" in text:
+        return None
+    for form in _NAMING:
+        found = form.match(text)
+        if found:
+            given = re.sub(r"\s+(now|from now on|from today|ab se|aaj se|okay|ok|please)$", "", found["n"].strip(" .!,:;\"“”'‘’"), flags=re.IGNORECASE).strip(" .!,:;\"“”'‘’")
+            if 1 < len(given) <= 24 and len(given.split()) <= 3 and re.search(r"[^\W\d_]", given) and not _NO_NAME.match(given) and not re.search(r"[<>{}\n]", given):
+                return given if any(c.isupper() for c in given) or not given.isascii() else given.title()
+    return None
 
 
 def gender(db: Session) -> str:
@@ -355,9 +377,36 @@ def person_name(user) -> str:
     return given if re.fullmatch(r"[^\W\d_]{2,20}", given) and given.lower() not in ("owner", "admin", "user", "me", "you", "local") else ""
 
 
+_CALL = {"hey", "hi", "hello", "ok", "okay", "oh", "oye", "oy", "o", "are", "arre", "arey", "suno", "sun", "salam", "namaste", "yaar", "dear", "yo",
+         "अरे", "ओए", "सुनो", "हाय", "हेलो", "नमस्ते", "ارے", "اوئے", "سنو", "سلام", "ہیلو"}
+
+
 def without_name(text: str, names: list[str]) -> str:
-    """"Chiku, what are you doing?" -> "what are you doing?"."""
+    """"Chiku, what are you doing?" -> "what are you doing?"; only the name -> "". A name inside a sentence stays
+    ("make a Short about Raja")."""
     from ..speech.hear import after_name
 
     rest = after_name(text, names)
-    return text if rest is None or len(rest) < 2 and len(text) > 30 else rest
+    if rest is None:
+        return text
+    before = re.findall(r"[^\s,.!?।؟،۔:;-]+", text[:len(text) - len(rest)] if rest else text)
+    longest = max(len(n.split()) for n in names) + 1  # "Chi ku" is one name in two words
+    return rest if any(all(w.lower() in _CALL for w in before[:len(before) - k]) for k in range(1, longest + 1)) else text
+
+
+def called(user_role: str, text: str) -> dict | None:
+    """0.8.5: what needs no understanding: a new name for it, or only its name."""
+    from ..db.base import session_scope
+    from ..services import auth
+
+    with session_scope() as db:
+        said = without_name(text, names(db))
+        given = new_name(said)
+        if given:
+            if not auth.role_at_least(user_role, "admin"):
+                return {"text": "Only an admin of this CLIPFORGE can change my name.", "intent": "rename"}
+            app_settings.update_section(db, "companion", {"name": given})
+            return {"text": f"I like it! I'm {given} now. Write or say “{given}” and I'll come.", "intent": "rename", "renamed": given}
+        if text and not said:
+            return {"text": "Yes? I'm here. What shall we do?", "intent": "called"}
+    return None

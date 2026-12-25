@@ -126,6 +126,8 @@ def _sound(word: str) -> str:
 
 def _is_name(word: str, names: list[str]) -> bool:
     heard = _sound(word)
+    if any(word.casefold() == name.replace(" ", "").casefold() for name in names):  # also a name in letters this module can't sound out
+        return True
     urdu = any("\u0600" <= c <= "\u06ff" for c in word)
     for name in names:
         wanted = _sound(name)

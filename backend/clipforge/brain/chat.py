@@ -220,7 +220,9 @@ def _act_process(state: ChatState) -> ChatState:
     wanted, tzname, time_problem = _wanted_time(state) if parsed.get("publish") else (None, "", None)
     with session_scope() as db:
         clips = app_settings.get_section(db, "clips")
-        if clips.adapt_to_habits:
+        if clips.full_auto:  # 0.8.5; and what this message asks for goes over it
+            clips = app_settings.in_force(clips).model_copy(update={"full_auto": False})
+        elif clips.adapt_to_habits:
             from ..learning import habits
 
             clips = habits.adapt_clip_settings(db, clips)
@@ -1154,6 +1156,14 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         if conversation.title == "New conversation" and text:
             conversation.title = text[:60] + ("…" if len(text) > 60 else "")
         conversation.updated_at = utcnow()
+    from . import companion
+
+    short = companion.called(user.role, text) if len(text) <= 90 and not attachments else None
+    if short:
+        meta = {"intent": short["intent"], "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "renamed": short.get("renamed")}
+        return _keep_reply(conversation_id, short["text"], meta)
+    with session_scope() as db:
+        text = companion.without_name(text, companion.names(db)) or text
     state = get_graph().invoke(
         {"conversation_id": str(conversation_id), "user_id": str(user.id), "user_role": user.role, "text": text,
          "timezone": timezone or "", "template": template or "", "attachments": attachments or [], "actions": [], "cards": [], "facts": {}, "plan": []},
@@ -1162,10 +1172,14 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
     meta = {"intent": state["parsed"]["intent"], "understood_by": state["parsed"].get("understood_by"),
             "actions": state.get("actions", []), "cards": state.get("cards", []),
             "memories_used": len(state.get("memories", []))}
+    return _keep_reply(conversation_id, state["reply"], meta)
+
+
+def _keep_reply(conversation_id: uuid.UUID, reply: str, meta: dict) -> dict[str, Any]:
     with session_scope() as db:
-        message = Message(conversation_id=conversation_id, role="assistant", content=state["reply"], meta=meta)
+        message = Message(conversation_id=conversation_id, role="assistant", content=reply, meta=meta)
         db.add(message)
         db.flush()
         message_id = message.id
-    return {"id": str(message_id), "role": "assistant", "content": state["reply"], "meta": meta}
+    return {"id": str(message_id), "role": "assistant", "content": reply, "meta": meta}
 

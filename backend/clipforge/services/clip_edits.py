@@ -40,6 +40,7 @@ def snapshot(db: Session, clip: Clip) -> dict:
     db.flush()
     return {"start_s": clip.start_s, "end_s": clip.end_s, "title": clip.title, "editorial": clip.editorial,
             "transcript_text": clip.transcript_text, "adjust": (clip.features or {}).get("adjust"),
+            "auto_look": (clip.features or {}).get("auto_look"),
             "renders": [str(r) for r in db.execute(select(Render.id).where(Render.clip_id == clip.id, Render.status == "done")
                                                    .order_by(Render.created_at)).scalars()]}
 
@@ -92,10 +93,16 @@ def step_version(db: Session, clip: Clip, *, redo: bool = False, user_id: uuid.U
     features.pop("adjust", None)
     if wanted.get("adjust"):
         features["adjust"] = wanted["adjust"]
+    if "auto_look" in wanted:
+        features.pop("look_sent_back", None)
+        features.pop("auto_look", None)
+        if wanted["auto_look"]:
+            features["auto_look"] = wanted["auto_look"]
     clip.features = features
     for name in ("start_s", "end_s", "title", "editorial", "transcript_text"):
         setattr(clip, name, wanted[name])
-    if {k: now[k] for k in now if k not in ("title", "renders")} == {k: wanted[k] for k in now if k not in ("title", "renders")} \
+    looked_at = [k for k in now if k in wanted and k not in ("title", "renders")]
+    if all(now[k] == wanted[k] for k in looked_at) \
             and now["renders"] == wanted["renders"]:
         return None  # only the title changed
     old = [r for r in (db.get(Render, uuid.UUID(i)) for i in wanted["renders"]) if r is not None]
@@ -192,6 +199,12 @@ def edit_clip(db: Session, clip: Clip, *, start_s: float | None = None, end_s: f
         clip.editorial = {"superseded": clip.editorial, "reason": "bounds changed by hand"}
     if title is not None:
         clip.title = title
+    if adjust and adjust.pop("another_look", None):  # 0.8.5: "try another look": Auto chooses again, not the same one
+        worn = (clip.features or {}).get("auto_look") or {}
+        clip.features = {**{k: v for k, v in (clip.features or {}).items() if k != "auto_look"},
+                         "look_sent_back": worn.get("style") or worn.get("template")}
+        if not worn.get("template"):
+            adjust = {**adjust, "edit_style": "auto"}
     if adjust is not None:
         # 0.7.40: this clip's own editing (style, camera, add-ons) over the project's; None = as the project
         if adjust.get("edit_style"):

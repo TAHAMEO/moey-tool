@@ -31,6 +31,7 @@ class Picture:
     motion: float = 0.0         # the middle one of the changes between looks
     brightness: float = 0.0
     cuts_per_min: float = 0.0   # of the source itself
+    pair_share: float = 0.0     # 0.8.5: of the looks, how many showed two people or more (a call, an interview)
 
     def to_dict(self) -> dict:
         return {k: round(v, 3) if isinstance(v, float) else v for k, v in asdict(self).items()}
@@ -47,6 +48,13 @@ def _frozen(looks: list[dict]) -> bool:
     at = [max(v["faces"], key=lambda f: f.get("area", 0)) for v in looks if v.get("faces")]
     steps = [abs(a.get("cx", 0) - b.get("cx", 0)) + abs(a.get("cy", 0) - b.get("cy", 0)) for a, b in itertools.pairwise(at)]
     return len(steps) >= 5 and _middle(steps) < 0.002
+
+
+def _two(faces: list[dict]) -> bool:
+    """Two people of about the same size beside or above each other (a badge or a poster is much smaller,
+    and four or more "faces" at once are mostly folds and cables taken for faces, or a crowd)."""
+    sizes = sorted((f.get("area", 0) for f in faces), reverse=True)
+    return 2 <= len([a for a in sizes if a >= 0.004]) <= 3 and sizes[1] >= max(0.004, sizes[0] * 0.3)
 
 
 def read(visual: list[dict] | None, keep: list[tuple[float, float]], scene_cuts: list[float] | None = None) -> Picture | None:
@@ -69,4 +77,5 @@ def read(visual: list[dict] | None, keep: list[tuple[float, float]], scene_cuts:
         kind = "scenery"
     else:
         kind = "mixed"
-    return Picture(kind, faces, motion, _middle([float(v.get("brightness") or 0.0) for v in looks]), cuts)
+    pairs = sum(_two(v.get("faces") or []) for v in looks) / len(looks) if faces else 0.0
+    return Picture(kind, faces, motion, _middle([float(v.get("brightness") or 0.0) for v in looks]), cuts, pairs)

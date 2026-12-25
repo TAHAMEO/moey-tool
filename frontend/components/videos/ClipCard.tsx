@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, Mic2, Redo2, Scissors, SlidersHorizontal, Undo2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, Mic2, Redo2, Scissors, Shuffle, SlidersHorizontal, Undo2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { ClipAdjustPanel } from "./ClipAdjust";
 import { Badge } from "@/components/status";
@@ -150,6 +150,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
               {render.edits.removed_silence_s ? <Badge>{render.edits.removed_silence_s.toFixed(1)}s dead air removed</Badge> : null}
               {render.edits.crop_strategies?.includes("track") && <Badge>Face-tracked framing</Badge>}
               {render.edits.edit_style_reason && <Badge tone="primary">Style: {render.edits.edit_style_reason}</Badge>}
+              {can("editor") && <AnotherLook clipId={clip.id} onDone={onChanged} />}
             </div>
           )}
 
@@ -287,6 +288,30 @@ function ShortsStatus({ clip }: { clip: Clip }) {
 
 /** Ranked title / first-frame options; "Use" puts that title, description and hashtags on the
  *  clip's posts (anything not yet published). */
+/** 0.8.5: Auto chooses this clip's look again, and not the one it has. */
+function AnotherLook({ clipId, onDone }: { clipId: string; onDone: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function again() {
+    setBusy(true);
+    try {
+      await api(`/clips/${clipId}`, { method: "PATCH", body: { adjust: { another_look: true } } });
+      toast("success", "Making this clip again with another look. Undo brings the old one back.");
+      onDone();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not change the look");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button type="button" disabled={busy} onClick={() => void again()} title="Auto picks a different look that suits this clip"
+      className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-0.5 font-medium text-muted transition-colors hover:border-primary/50 hover:text-text disabled:opacity-60">
+      <Shuffle className="size-3" /> Another look
+    </button>
+  );
+}
+
 function Variants({ clip, onChanged }: { clip: Clip; onChanged: () => void }) {
   const toast = useToast();
   const { can } = useAuth();

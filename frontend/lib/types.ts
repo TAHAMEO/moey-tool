@@ -68,7 +68,7 @@ export type Message = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  meta: { intent?: string; actions?: { step: string; detail: string }[]; cards?: Card[]; attachments?: string[] };
+  meta: { intent?: string; actions?: { step: string; detail: string }[]; cards?: Card[]; attachments?: string[]; renamed?: string | null };
   created_at?: string;
 };
 
@@ -402,6 +402,8 @@ export type ClipSettings = {
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; adapt_to_habits?: boolean; use_gpu: boolean;
   prepare_mode: "smart" | "full"; smooth_camera: boolean; caption_face_aware?: boolean; hide_source_subtitles?: boolean; text_card_audiogram?: boolean; close_framing?: boolean; voice_leveling?: boolean; sharpen_upscale?: boolean; voice_cleanup?: boolean; edit_copy_max?: 1080 | 1440; progress_bar?: boolean; render_quality: "best" | "balanced"; batched_speech: boolean;
   /** 0.7.20: editing style ("auto", a preset key or "custom:<id>") and the owner's caption look. */
+  /** 0.8.5: every look is chosen for each clip by looking at it. */
+  full_auto?: boolean;
   edit_style?: string; caption_animation?: "style" | ClipSettings["caption_style"];
   caption_font?: string; caption_text_color?: string; caption_highlight_color?: string; caption_keyword_color?: string;
   caption_effect?: "style" | "none" | "shadow" | "glow" | "neon" | "lightning" | "glass" | "gold" | "chrome" | "sunset" | "ice"; caption_script?: "spoken" | "latin"; watch_video?: boolean;
@@ -697,7 +699,7 @@ export type ClipSpeech = { mode: "over" | "dub"; language: "en" | "hi" | "ur"; g
 
 export type ClipAdjust = {
   speech?: ClipSpeech; caption_script?: "spoken" | "latin";
-  edit_style?: string; template?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
+  another_look?: boolean; edit_style?: string; template?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
   text_behind?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off"; keyword_icons?: "auto" | "on" | "off";
   explainer_cards?: "auto" | "on" | "off"; sound_effects?: "auto" | "full" | "soft" | "transitions" | "off";
   transitions?: "auto" | "off" | "flash" | "dip" | "blur"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";

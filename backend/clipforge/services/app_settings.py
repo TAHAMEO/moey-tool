@@ -12,7 +12,7 @@ import uuid
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy.orm import Session
 
 from ..db.models import AppSetting
@@ -141,6 +141,37 @@ def check_background(value: str) -> str:
     return value or "off"
 
 
+#: 0.8.5: what "Auto" means in each section of Video editing: these settings at their defaults.
+AUTO_FIELDS: dict[str, tuple[str, ...]] = {
+    "style": ("edit_style", "template"),
+    "captions": ("caption_style", "caption_font", "caption_text_color", "caption_highlight_color", "caption_keyword_color", "caption_effect",
+                 "caption_size", "caption_case"),
+    "motion": ("caption_animation",),
+    "background": ("text_behind", "behind_text_color", "bottom_blur", "bottom_fade", "camera_moves", "focus_blur", "focus_look", "focus_span"),
+    "swap": ("background_swap",),
+    "decoration": ("decoration", "frame"),
+    "color": ("color_correct", "color_look", "color_look_strength", "color_lut", "color_exposure", "color_contrast", "color_saturation",
+              "color_temperature", "color_tint", "color_per_shot", "color_boost", "auto_sharpen"),
+    "animations": ("animations", "animation_kinds", "keyword_icons", "explainer_cards"),
+    "scenes": ("animated_scenes", "scene_layout", "scene_palette"),
+    "sound": ("sound_effects", "sfx_volume_db", "transitions"),
+    "memes": ("memes", "meme_kinds", "meme_sounds"),
+    "moments": ("eye_focus", "word_zoom", "reactions", "reaction_look"),
+    "clips": ("length_mode",),
+}
+
+
+def auto_values(model: Any = None) -> dict[str, Any]:
+    """Every setting of ``AUTO_FIELDS`` with the value that means Auto."""
+    fields = (model or ClipSettings).model_fields
+    return {k: fields[k].get_default(call_default_factory=True) for names in AUTO_FIELDS.values() for k in names}
+
+
+def in_force(clips: ClipSettings) -> ClipSettings:
+    """The clip settings an edit is made with: with everything on Auto, the owner's saved choices rest."""
+    return clips.model_copy(update=auto_values()) if clips.full_auto else clips
+
+
 class ClipSettings(_Section):
     default_count: int = Field(5, ge=1, le=30)
     min_seconds: float = Field(15, ge=3, le=180)
@@ -157,6 +188,10 @@ class ClipSettings(_Section):
     #: ("signature", "bold_creator", "high_energy", "clean_podcast", "apple_glow", "lightning_neon")
     #: or "custom:<id>" for an uploaded one.
     edit_style: str = Field("auto", max_length=80)
+    #: 0.8.5: everything Auto: every choice in ``AUTO_FIELDS`` is made for each clip by looking at it (director.py).
+    #: The owner's own choices stay saved underneath and count again when this is switched off. On when nothing was
+    #: chosen yet; choosing one thing ends it, and everything else stays on Auto.
+    full_auto: bool = True
     #: 0.7.20: the owner's own caption look over the style ("style" / "" = the style decides).
     caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
                                "word_pop", "highlight", "smooth", "rise", "bounce", "typewriter", "one_word",
@@ -252,6 +287,15 @@ class ClipSettings(_Section):
     custom_templates: list[dict] = Field(default_factory=list, max_length=50)
     #: 0.7.20: editing styles the owner uploaded (styles.StyleSpec fields).
     custom_styles: list[dict] = Field(default_factory=list, max_length=30)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _was_it_auto(cls, data: Any) -> Any:
+        """Settings saved before 0.8.5: whoever chose something keeps it."""
+        if isinstance(data, dict) and "full_auto" not in data:
+            chosen = any(k in data and data[k] != v for k, v in auto_values(cls).items())
+            return {**data, "full_auto": not chosen}
+        return data
 
     @field_validator("caption_font")
     @classmethod
@@ -622,6 +666,10 @@ def update_section(db: Session, name: str, patch: dict[str, Any], *, user_id: uu
         raise SettingsError(f"Unknown settings section {name!r}")
     current = get_section(db, name).model_dump()
     merged = {**current, **patch}
+    if name == "clips" and "full_auto" not in patch:  # choosing something yourself ends "everything on Auto"
+        auto = auto_values()
+        if current["full_auto"] and any(k in auto and v != auto[k] for k, v in patch.items()):
+            merged = {**current, **auto, **patch, "full_auto": False}  # only this changes, the rest stays on Auto
     try:
         validated = SECTIONS[name](**merged)
     except ValidationError as exc:
@@ -646,6 +694,7 @@ SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok
 def caption_request(clips: ClipSettings) -> dict:
     """0.8.0: the caption style a new project asks for: only one the owner chose. (The default was
     written into every project before, so the editing style's own captions were never used.)"""
+    clips = in_force(clips)
     default = ClipSettings.model_fields["caption_style"].default
     chosen = clips.caption_style != default and clips.caption_animation == "style" and not clips.template
     return {"caption_style": clips.caption_style} if chosen else {}
@@ -656,7 +705,7 @@ def length_request(clips: ClipSettings, platforms: list[str] | None = None, *, m
     """0.7.40: the clip-length part of a project's request. Asked lengths (from the chat) win."""
     if min_s or max_s:
         return {"min_seconds": min_s or clips.min_seconds, "max_seconds": max_s or clips.max_seconds, "length_mode": "custom"}
-    mode = clips.length_mode
+    mode = in_force(clips).length_mode
     if mode == "auto":
         limit = min((SHORTS_LIMIT_S.get(p, 179.0) for p in (platforms or ["youtube"])), default=179.0)
         return {"min_seconds": 20.0, "max_seconds": limit, "length_mode": "auto"}

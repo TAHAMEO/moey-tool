@@ -43,6 +43,8 @@ class ClipAdjust(BaseModel):
     """0.7.40: one clip's own editing, over the project's (Adjust on the clip). None = as the project."""
     model_config = {"extra": "forbid"}
     edit_style: str | None = Field(None, max_length=80)
+    #: 0.8.5: Auto chooses this clip's look again, and not the one it has
+    another_look: bool | None = None
     #: 0.8.0: a ready-made template for this clip ("none": without the project's template)
     template: str | None = Field(None, max_length=80)
     camera_moves: Literal["auto", "podcast", "still"] | None = None

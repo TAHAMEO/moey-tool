@@ -50,7 +50,7 @@ def test_auto_weighs_words_by_how_often_they_come():
     from clipforge import styles
 
     long_talk = "and then the people came to the hall and sat down to hear it " * 40 + " these steps are business"
-    assert styles.video_pick(long_talk, duration_s=300) is None  # two words in 500 are not "how-to talk"
+    assert styles.video_kind(long_talk, duration_s=300) is None  # two words in 500 are not "how-to talk"
     war = "The war took my brother. Everyone was afraid and many people died that winter in the city."
     pick = styles.resolve("auto", [], text=war, duration_s=12)
     assert pick.key == "documentary" and "serious" in pick.reason

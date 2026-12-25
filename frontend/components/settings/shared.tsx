@@ -1,10 +1,31 @@
 "use client";
 
-import type { ReactNode } from "react";
+import clsx from "clsx";
+import { Wand2 } from "lucide-react";
+import { createContext, useContext, type ReactNode } from "react";
 import { useToast } from "@/components/toast";
 import { Card } from "@/components/ui";
 import { api } from "@/lib/api";
-import type { AllSettings } from "@/lib/types";
+import type { AllSettings, ClipSettings } from "@/lib/types";
+
+/** 0.8.5: what "Auto" means in each section of Video editing (from /settings/auto): its settings and their Auto values. */
+export type AutoMap = Record<string, Partial<ClipSettings>>;
+export const SectionAuto = createContext<{ map: AutoMap; clips: ClipSettings; editable: boolean; set: (patch: Partial<ClipSettings>) => void } | null>(null);
+
+function AutoButton({ id }: { id: string }) {
+  const auto = useContext(SectionAuto);
+  const values = auto?.map[id];
+  if (!auto || !values) return null;
+  const on = (Object.keys(values) as (keyof ClipSettings)[]).every((k) => JSON.stringify(auto.clips[k] ?? values[k]) === JSON.stringify(values[k]));
+  return (
+    <button type="button" aria-pressed={on} disabled={!auto.editable} onClick={() => { if (!on) auto.set(values); }}
+      title={on ? "CLIPFORGE chooses this for every clip" : "Let CLIPFORGE choose this for every clip"}
+      className={clsx("flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition-colors disabled:opacity-60",
+        on ? "cursor-default border-primary bg-primary-soft text-primary" : "border-border text-muted hover:border-primary/50 hover:text-text")}>
+      <Wand2 className="size-3.5" />{on ? "Auto" : "Set to Auto"}
+    </button>
+  );
+}
 
 export type SectionProps = {
   settings: AllSettings;
@@ -31,9 +52,12 @@ export function useSettingsSaver(reload: () => void) {
 export function SettingsSection({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
     <section id={id} className="scroll-mt-24">
-      <div className="mb-3">
-        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-        {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+          {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
+        </div>
+        <AutoButton id={id} />
       </div>
       <Card className="divide-y divide-border">{children}</Card>
     </section>

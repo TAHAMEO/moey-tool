@@ -155,6 +155,17 @@ def spoken(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"\s*\n+\s*", ". ", text)).replace(". .", ".").strip()
 
 
+def for_english(text: str) -> str:
+    """An English voice reads a name written in Hindi or Urdu letters as nothing, or letter by letter: say it by its sound."""
+    from . import hinglish
+    from .hear import _LATIN
+
+    def sound(m: re.Match) -> str:
+        w = m.group()
+        return hinglish.text(w) if any("\u0900" <= c <= "\u097f" for c in w) else re.sub(r"(?<=[bcdfghjklmnpqrstvz])(?=[bcdfghjklmnpqrstvz])", "a", "".join(_LATIN.get(c, c) for c in w))
+    return re.sub(r"[\u0900-\u097f\u0600-\u06ff]+", sound, text)
+
+
 def sentences(text: str, longest: int = 220) -> list[str]:
     out: list[str] = []
     for part in re.split(r"(?<=[.!?।۔؟…])\s+", text):

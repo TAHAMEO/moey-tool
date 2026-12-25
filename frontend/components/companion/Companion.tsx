@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowUp, Bell, BellRing, Mic, MicOff, Minus, Volume2, VolumeX } from "lucide-react";
+import { ArrowUp, Bell, BellRing, Mic, MicOff, Minus, Pencil, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -63,6 +63,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
   const ears = useRef<Ears | null>(null);
   const mode = useRef<Listening>("off");
   const settings = useRef<Settings | null>(null);
+  const nameNow = useRef("");
   const openNow = useRef(false);
   const busyNow = useRef(false);
   const quietTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -161,6 +162,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       const links = (reply.meta?.cards ?? []).flatMap((c) => c.type === "link" ? [{ href: c.href, label: c.label }]
         : c.type === "job" && c.project_id ? [{ href: `/videos/${c.project_id}`, label: "Open the video" }] : []).slice(0, 2);
       add("it", answer, links);
+      if (reply.meta?.renamed) window.dispatchEvent(new CustomEvent(COMPANION_CHANGED));
       window.dispatchEvent(new CustomEvent("cf-chat-changed"));
     } catch (err) {
       answer = err instanceof Error ? err.message : "Something went wrong. Please try again.";
@@ -185,6 +187,45 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     setPos(fit({ x: window.innerWidth / 2 - size() / 2 + 60, y: window.innerHeight * 0.62 }));
     touched.current = Date.now();
   }, [fit]);
+
+  /** Its name was typed: it hops next to where you write (your words and your place in the text stay yours). */
+  const hop = useCallback((near?: DOMRect) => {
+    setAway(false);
+    store.set("cf-companion-away", "0");
+    touched.current = Date.now();
+    showFlash("happy", 2600);
+    if (!near) { come(); setTimeout(() => input.current?.focus({ preventScroll: true }), 60); return; }
+    setPos(fit({ x: near.right - size() - 12, y: near.top - size() - 8 }));
+    showTip(HERE, undefined, undefined, 3500);
+  }, [come, fit, showFlash, showTip]);
+
+  // Typing its name brings it: in any text box when the text starts with it, or anywhere on the page without one.
+  const calledAs = state?.settings.enabled ? state.name : "";
+  useEffect(() => {
+    const plain = (t: string) => t.normalize("NFC").toLocaleLowerCase();
+    const wanted = plain(calledAs).trim();
+    if (wanted.length < 2) return;
+    let keys = "", last = 0, before = "";
+    const typed = (e: Event) => {
+      const box = e.target as HTMLInputElement | HTMLTextAreaElement;
+      if (!(box instanceof HTMLTextAreaElement || (box instanceof HTMLInputElement && box.type === "text")) || box === input.current || box.dataset.name === "it") return; // where its name is being given
+      const now = plain(box.value).trimStart().replace(/^(hey|hi|hello|ok|oye|arre|suno)[\s,]+/, "");
+      const starts = (t: string) => t.startsWith(wanted) && !/^[\p{L}\p{M}\p{N}]/u.test(t.slice(wanted.length));
+      if (starts(now) && !starts(before)) hop(box.getBoundingClientRect());
+      before = now;
+    };
+    const pressed = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 2 || at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)) return;
+      if (Date.now() - last > 2500) keys = "";
+      last = Date.now();
+      keys = (keys + plain(e.key)).slice(-60);
+      if (keys.endsWith(wanted)) { keys = ""; hop(); }
+    };
+    document.addEventListener("input", typed);
+    document.addEventListener("keydown", pressed);
+    return () => { document.removeEventListener("input", typed); document.removeEventListener("keydown", pressed); };
+  }, [calledAs, hop]);
 
   const heard = useCallback(async (wav: Blob) => {
     const byName = mode.current === "name";
@@ -244,6 +285,20 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     }
   }, [add]);
 
+  const [naming, setNaming] = useState(false);
+  async function rename(to: string) {
+    setNaming(false);
+    const given = to.trim();
+    if (!state || given === state.name) return;
+    nameNow.current = ""; // it says so itself, below
+    await save({ name: given });
+    const next = await refresh(true).catch(() => null);
+    const hello = `I'm ${next?.name ?? given} now. Write or say my name and I'll come.`;
+    showFlash("happy", 3000);
+    add("it", hello);
+    void say(hello);
+  }
+
   async function toggleVoice() {
     const on = !settings.current?.voice;
     speaker.current?.stop();
@@ -286,6 +341,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     const next = await api<State>(`/companion?${query}`);
     since.current = next.now;
     settings.current = next.settings;
+    nameNow.current = next.name;
     setState((s) => ({ ...s, ...next, greeting: next.greeting ?? s?.greeting, tasks: next.tasks ?? s?.tasks }));
     const fresh = next.news.filter((n) => !told.current.has(n.id));
     fresh.forEach((n) => told.current.add(n.id));
@@ -339,7 +395,12 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       timer = setTimeout(loop, document.hidden ? 20000 : 6000);
     };
     void first().then(() => { timer = setTimeout(loop, 6000); });
-    const changed = () => { void refresh(true).catch(() => undefined); getSpeech().then((x) => { speech.current = x; }).catch(() => undefined); };
+    const changed = () => {
+      const before = nameNow.current;
+      void refresh(true).then((s) => {
+        if (before && s.name !== before) { showFlash("happy", 3000); showTip(`I'm ${s.name} now. Write or say my name and I'll come.`); }
+      }).catch(() => undefined);
+      getSpeech().then((x) => { speech.current = x; }).catch(() => undefined); };
     window.addEventListener(COMPANION_CHANGED, changed);
     const undo = wakeSound();
     return () => {
@@ -436,9 +497,15 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
         <section aria-label={`Talk with ${name}`} className="cf-comp cf-comp-panel fixed z-[45] flex flex-col overflow-hidden rounded-3xl border border-border bg-surface text-text shadow-pop"
           style={{ left, width: w, maxHeight: Math.max(220, Math.min(520, room)), ...side }}>
           <header className="flex items-center gap-1 border-b border-border py-2 pl-4 pr-2">
-            <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{name}
+            {naming ? (
+              <input autoFocus data-name="it" defaultValue={state.settings.name || name} maxLength={24} aria-label="Its name" placeholder={name}
+                onFocus={(e) => e.target.select()} onBlur={(e) => void rename(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); else if (e.key === "Escape") { e.currentTarget.value = name; setNaming(false); } }}
+                className="h-8 min-w-0 flex-1 rounded-full border border-primary/60 bg-bg px-3 text-[14px] font-semibold outline-none" />
+            ) : <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{name}
+              {canEdit && <button type="button" onClick={() => setNaming(true)} aria-label="Change its name" title="Give it your own name" className="ml-1 inline-grid size-6 place-items-center rounded-full align-middle text-faint hover:bg-surface-2 hover:text-text"><Pencil className="size-3" /></button>}
               <span className="ml-2 text-[12px] font-normal text-muted">{speaking ? "talking…" : busy ? "thinking…" : hears ? "hearing you…" : listening === "talk" ? "listening…" : listening === "name" ? `say “${name}”` : work ? `${Math.round(work.progress * 100)}% done` : "online"}</span>
-            </span>
+            </span>}
             {canEdit && <>
               <IconButton on={alerts} label={alerts ? "Stop notifications on this computer" : "Notify me on this computer"} onClick={() => void toggleAlerts()}>{alerts ? <BellRing /> : <Bell />}</IconButton>
               <IconButton on={state.settings.voice} label={state.settings.voice ? "Voice on: press to mute" : "Speak aloud"} onClick={() => void toggleVoice()}>{state.settings.voice ? <Volume2 /> : <VolumeX />}</IconButton>

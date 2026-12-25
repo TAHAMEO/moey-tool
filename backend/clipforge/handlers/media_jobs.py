@@ -16,9 +16,10 @@ import uuid
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy import text as sql
 
 from ..config import get_settings
-from ..db.base import session_scope
+from ..db.base import session_scope, utcnow
 from ..db.models import (
     Analysis,
     Clip,
@@ -567,6 +568,13 @@ def speakers_in(words: list[dict], start: float, end: float) -> int:
     return len({w.get("speaker") for w in words if w.get("speaker") is not None and start <= w["start"] < end}) or 1
 
 
+def recent_looks(db, clip_id: uuid.UUID, of: str, limit: int = 24) -> list[str]:
+    """0.8.5: the looks Auto gave the latest other clips, newest first (``of``: "style" or "template")."""
+    rows = db.execute(select(Clip.features).where(Clip.id != clip_id).order_by(Clip.created_at.desc()).limit(120)).scalars()
+    looks = sorted((x for f in rows if (x := (f or {}).get("auto_look")) and x.get(of)), key=lambda x: x.get("at", ""), reverse=True)
+    return [x[of] for x in looks[:limit]]
+
+
 def _render_job(ctx: JobContext) -> dict:
     clip_id = uuid.UUID(ctx.payload["clip_id"])
     options = ctx.payload.get("options", {})
@@ -580,7 +588,8 @@ def _render_job(ctx: JobContext) -> dict:
         timeline = (clip.editorial or {}).get("segments") or None
         clip_text, clip_mode = clip.transcript_text or clip.hook or "", (clip.editorial or {}).get("mode") or "standard"
         clips_cfg = app_settings.get_section(db, "clips")
-        if clips_cfg.adapt_to_habits:  # 0.7.71: the caption / editing style the owner keeps choosing
+        clips_cfg = app_settings.in_force(clips_cfg)  # 0.8.5: with everything on Auto the owner's saved choices rest
+        if clips_cfg.adapt_to_habits and not clips_cfg.full_auto:  # 0.7.71: the caption / editing style the owner keeps choosing
             from ..learning import habits
 
             clips_cfg = habits.adapt_clip_settings(db, clips_cfg)
@@ -590,9 +599,12 @@ def _render_job(ctx: JobContext) -> dict:
         # 0.8.0: a ready-made template: the clip's, the project's, or the one in Settings
         from .. import templates
 
+        own_look = dict((clip.features or {}).get("auto_look") or {})  # 0.8.5: what Auto chose for this clip before
+        sent_back = (clip.features or {}).get("look_sent_back")
         template = templates.resolve(
             adjust.get("template") or project.request.get("template") or clips_cfg.template, clips_cfg.custom_templates,
-            text=clip_text, speakers=speakers_in(load_words(source_id), start, end))
+            text=clip_text, speakers=speakers_in(load_words(source_id), start, end), recent=recent_looks(db, clip_id, "template"),
+            kept=own_look.get("template"), avoid=sent_back)
         if template:
             clips_cfg = clips_cfg.model_copy(update=templates.settings_over(template[1]))
         overrides = {k: v for k, v in adjust.items() if k not in ("edit_style", "template") and k in type(clips_cfg).model_fields}
@@ -709,15 +721,30 @@ def _render_job(ctx: JobContext) -> dict:
 
     seen = pictures.read(looks, [(start, end)], scene_cuts) if paths["has_video"] else None
 
-    style = edit_styles.resolve(options.get("edit_style") or adjust.get("edit_style") or project.request.get("edit_style")
-                                or clips_cfg.edit_style,
-                                clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
-                                mode=clip_mode, picture=seen,
-                                speakers=len({w.get("speaker") for w in words
-                                              if w.get("speaker") is not None and start <= w["start"] < end}) or 1,
-                                video=edit_styles.video_pick(
-                                    " ".join(w["text"] for w in words), duration_s=(words[-1]["end"] if words else 60.0),
-                                    speakers=len({w.get("speaker") for w in words if w.get("speaker") is not None}) or 1))
+    looked = None
+    if clips_cfg.watch_video and paths["has_video"]:  # first look, then decide
+        from ..visual import watch
+
+        looked = watch.look(paths["mezzanine"], start, end, " ".join(w["text"] for w in words if start <= w["start"] < end),
+                            job_id=ctx.job_id, project_id=project_id)
+    wanted_style = (options.get("edit_style") or adjust.get("edit_style") or project.request.get("edit_style") or clips_cfg.edit_style)
+    with session_scope() as db:
+        if wanted_style == "auto" or template:  # one clip chooses at a time, so clips made side by side see each other's looks
+            db.execute(sql("select pg_advisory_xact_lock(850001)"))
+        style = edit_styles.resolve(wanted_style, clips_cfg.custom_styles, text=clip_text, duration_s=end - start, scores=scores,
+                                    mode=clip_mode, picture=seen, mood=looked.mood if looked else "",
+                                    speakers=speakers_in(words, start, end),
+                                    video=edit_styles.video_kind(
+                                        " ".join(w["text"] for w in words), duration_s=(words[-1]["end"] if words else 60.0),
+                                        speakers=len({w.get("speaker") for w in words if w.get("speaker") is not None}) or 1),
+                                    recent=recent_looks(db, clip_id, "style"), kept=own_look.get("style"), avoid=sent_back,
+                                    latin=True if clips_cfg.caption_script == "latin" else None)
+        by_template = bool(template) and not (options.get("edit_style") or adjust.get("edit_style"))
+        if by_template and template[2].startswith("Auto") or style.kind and not by_template:
+            row = db.get(Clip, clip_id)
+            row.features = {**{k: v for k, v in (row.features or {}).items() if k != "look_sent_back"},
+                            "auto_look": {"template" if by_template else "style": template[0] if by_template else style.key,
+                                          "at": utcnow().isoformat()}}
     if template and not (options.get("edit_style") or adjust.get("edit_style")):
         style = edit_styles.StyleChoice(key=f"template:{template[0]}", spec=template[1].style,
                                         reason=f"{template[1].name} template ({template[2]})",
@@ -740,13 +767,8 @@ def _render_job(ctx: JobContext) -> dict:
         words, start, end, events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [],
         style=style.key, style_spec=spec, cuts=len([c for c in scene_cuts if start < c < end]),
         power=_power_words(words, start, end), picture=seen))
-    if clips_cfg.watch_video and paths["has_video"]:
-        from ..visual import watch
-
-        looked = watch.look(paths["mezzanine"], start, end, " ".join(w["text"] for w in words if start <= w["start"] < end),
-                            job_id=ctx.job_id, project_id=project_id)
-        if looked is not None:
-            edit_plan.review += watch.steer(edit_plan.decisions, looked)
+    if looked is not None:
+        edit_plan.review += watch.steer(edit_plan.decisions, looked)
     ctx.event(f"Clip {rank} plan reviewed: " + "; ".join(edit_plan.review)[:400], stage="plan")
     shorts_plan["record"]["production_plan"] = edit_plan.to_dict()
     decided = edit_plan.decisions
@@ -836,6 +858,8 @@ def _render_job(ctx: JobContext) -> dict:
         plan.screen_focus = clips_cfg.screen_focus and (seen is None or seen.kind in ("screen", "mixed"))
         _grade(plan, clips_cfg, spec, paths, scene_cuts, looks)
         plan.notes.append(f"editing style: {style.reason}")
+        if style.considered:
+            plan.notes.append(f"other looks that suit this clip: {', '.join(style.considered)}")
         if no_free_picture:
             plan.notes.append("free photos: none found that fits what is said (or the photo collections did not answer)")
         plan.caption_hide_hesitations = bool(options.get("remove_filler_words", clips_cfg.remove_filler_words))
