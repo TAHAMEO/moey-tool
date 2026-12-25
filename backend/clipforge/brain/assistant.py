@@ -115,7 +115,7 @@ Rules: only make changes the owner asked for (or that their goal clearly needs �
 ones are the clip's weak points (hook = first 3 seconds, completeness, emotion, clarity, novelty, ...). Good Shorts \
 are 20-45 seconds with a strong first line. Never mention clips that are not listed. \
 When the owner speaks about one clip that exists, use clip_look, edit_clip or set_title for it, not a setting; trim only when they ask for another length. \
-Example: "clip 2 is too noisy" → {"action": "clip_look", "clip": 2, "look": {"sound_effects": "off", "memes": "off"}}. If there is no project, help \
+Example: "clip 2 is too noisy" → {"action": "clip_look", "clip": 2, "look": {"sound_effects": "off", "memes": "off"}}: only the keys the wish is about, nothing else changes. If there is no project, help \
 the owner start one (paste a YouTube or Instagram link, or attach a video). """ + GUARD_INSTRUCTION
 
 
@@ -296,7 +296,9 @@ def settings_context(text: str, *, extra: list[str] | None = None) -> str:
     the rest, for the model."""
     from ..services import settings_catalog
 
-    sections = list(dict.fromkeys([*(extra or []), *settings_catalog.relevant_sections(text)]))[:4]
+    # An order about one clip needs no list of settings: on a PC without a graphics card reading it takes a minute.
+    about_a_clip = bool(clip_refs(text)) and not extra
+    sections = [] if about_a_clip else list(dict.fromkeys([*(extra or []), *settings_catalog.relevant_sections(text)]))[:4]
     with session_scope() as db:
         listed = settings_catalog.describe(db, sections) if sections else ""
     return ("Settings (section.key = current value (type) — what it does):\n" + (listed or "(none matched)")
@@ -313,7 +315,8 @@ def model_plan(text: str, facts: dict, *, memories: list[dict], turns: list[dict
             + f"Owner's request: {text}")
     house_rules = _skills_prompt(text)
     plan, result = hub.complete_json(
-        TaskSpec("assistant", quality=1, temperature=0.2, max_tokens=1200, timeout_s=180,
+        TaskSpec("assistant", quality=1, temperature=0.2, max_tokens=700, timeout_s=120, max_providers=1, waiting=True, repair_json=False,
+                 prefer_models=("qwen3.5:9b", "qwen2.5:7b", "gemma3:4b"),  # the 3B models describe the change instead of making it
                  project_id=uuid.UUID(project_id) if project_id else None),
         [ChatMessage("system", SYSTEM + "".join(house_rules)), ChatMessage("user", user)], Plan)
     from .. import skills

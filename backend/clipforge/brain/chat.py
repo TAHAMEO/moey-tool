@@ -101,14 +101,16 @@ class LLMIntent(BaseModel):
 
 # --------------------------------------------------------------------- nodes
 def understand(state: ChatState) -> ChatState:
+    from . import smalltalk
+
     command, time_unread = desi.to_english(state["text"])
     parsed = intents.parse(command, has_attachments=bool(state.get("attachments")))
     data = parsed.to_dict()
     data["understood_by"] = "local_parser"
-    if parsed.confidence < 0.6 and parsed.intent in ("chat",):
+    if parsed.confidence < 0.6 and parsed.intent in ("chat",) and smalltalk.about_work(state["text"]):  # plain talk goes straight to its answer
         try:
             refined, result = hub.complete_json(
-                TaskSpec("intent", quality=1, temperature=0.0, max_tokens=200, cache_ttl_s=7 * 24 * 3600),
+                TaskSpec("intent", quality=1, temperature=0.0, max_tokens=200, cache_ttl_s=7 * 24 * 3600, timeout_s=25, max_providers=1, waiting=True),
                 [ChatMessage("system", "Classify the user's request for a video-production assistant. "
                                        "Return JSON only. " + GUARD_INSTRUCTION),
                  ChatMessage("user", state["text"][:2000])],
@@ -747,6 +749,7 @@ def _about_my_clips(text: str) -> bool:
 
 def _act_edit(state: ChatState) -> ChatState:
     """Change or judge existing clips, or control the app, through the assistant (brain/assistant.py)."""
+    from ..providers import local_ai
     from . import assistant
 
     if state["parsed"].get("force_switch") is not None:
@@ -765,7 +768,8 @@ def _act_edit(state: ChatState) -> ChatState:
         info.update(reply=plan.reply.strip(), done=outcome["done"], problems=outcome["problems"])
         actions, cards = list(outcome["done"]), outcome["cards"]
     if via is None:
-        info["no_model"] = True
+        with session_scope() as db:
+            info["no_model"], info["slow"] = not local_ai.chat_model_ready(db), local_ai.chat_model_ready(db)
         if asks_advice:
             info["advice"] = assistant.advice(facts)
     else:
@@ -846,7 +850,7 @@ def _converse(state: ChatState) -> ChatState | None:
     if history and history[-1].role == "user":
         history.pop()  # this same message
     try:
-        result = hub.complete(TaskSpec("chat_reply", quality=1, temperature=0.7, max_tokens=160, timeout_s=40, prefer_models=_TALKERS if hindi else (),
+        result = hub.complete(TaskSpec("chat_reply", quality=1, temperature=0.7, max_tokens=160, timeout_s=40, max_providers=1, waiting=True, prefer_models=_TALKERS if hindi else (),
                                        exclude_models=_NO_HINDI if hindi else frozenset()), [ChatMessage("system", system), *history, ChatMessage("user", state["text"][:2000])])
     except NoProviderAvailable:
         with session_scope() as db:
@@ -894,7 +898,7 @@ def _act_conversation(state: ChatState) -> ChatState:
     history = "\n".join(f"{t['role']}: {t['text']}" for t in (state.get("turns") or [])[-6:])
     try:
         result = hub.complete(
-            TaskSpec("chat_reply", quality=1, temperature=0.4, max_tokens=400),
+            TaskSpec("chat_reply", quality=1, temperature=0.4, max_tokens=400, timeout_s=90, max_providers=1, waiting=True),
             [ChatMessage("system", "You are CLIPFORGE, a concise assistant that turns long videos into Shorts and Reels "
                                    "and publishes them. Be brief and practical. Known owner preferences:\n" + (memories or "- none") +
                                    "\n" + GUARD_INSTRUCTION),
@@ -1179,6 +1183,8 @@ def _reply_edit(state: ChatState) -> str:
         parts.append("I can change clips without AI when you're specific — for example “make clip 2 5 seconds shorter”, "
                      "“cut the first 3 seconds of clip 1”, “use karaoke captions on all clips” or "
                      "“rename clip 3 to \"My best tip\"”.")
+    if a.get("slow") and not done:
+        parts.append("The AI on this PC did not answer in time (it is slow while a video is being made). Try again later, or say exactly what to change.")
     if a.get("no_model") and not done:
         parts.append(LOCAL_AI_HINT)
     return "\n\n".join(p for p in parts if p).strip()

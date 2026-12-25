@@ -82,7 +82,7 @@ _FEATURE = (
     (r"\bcaptions\b", {"burn_captions": (False, True, True)}, "captions", "कैप्शन"),
     (r"\bsplit screen\b", {"visual.split_screen": ("off", "auto", "on")}, "the split screen", "स्प्लिट स्क्रीन"),
 )
-_COLOURS = {"cinematic": ("cinematic", "सिनेमैटिक"), "warm": ("warm", "गर्म"), "warmer": ("warm", "गर्म"), "cool": ("cool", "ठंडे"), "garam": ("warm", "गर्म"), "गर्म": ("warm", "गर्म"), "गरम": ("warm", "गर्म"), "thande": ("cool", "ठंडे"), "thanda": ("cool", "ठंडे"), "ठंडे": ("cool", "ठंडे"), "cooler": ("cool", "ठंडे"), "moody": ("moody", "मूडी"), "vivid": ("vivid", "चटक"), "vintage": ("vintage", "पुराने"), "bw": ("bw", "ब्लैक एंड वाइट"), "सिनेमैटिक": ("cinematic", "सिनेमैटिक"), "विंटेज": ("vintage", "पुराने")}
+_COLOURS = {"cinematic": ("cinematic", "सिनेमैटिक"), "dull": ("vivid", "चटक"), "feeka": ("vivid", "चटक"), "feeke": ("vivid", "चटक"), "pheeke": ("vivid", "चटक"), "फीके": ("vivid", "चटक"), "फीका": ("vivid", "चटक"), "colourful": ("vivid", "चटक"), "colorful": ("vivid", "चटक"), "warm": ("warm", "गर्म"), "warmer": ("warm", "गर्म"), "cool": ("cool", "ठंडे"), "garam": ("warm", "गर्म"), "गर्म": ("warm", "गर्म"), "गरम": ("warm", "गर्म"), "thande": ("cool", "ठंडे"), "thanda": ("cool", "ठंडे"), "ठंडे": ("cool", "ठंडे"), "cooler": ("cool", "ठंडे"), "moody": ("moody", "मूडी"), "vivid": ("vivid", "चटक"), "vintage": ("vintage", "पुराने"), "bw": ("bw", "ब्लैक एंड वाइट"), "सिनेमैटिक": ("cinematic", "सिनेमैटिक"), "विंटेज": ("vintage", "पुराने")}
 _CAPTION_COLOUR = {"peele": ("#FFD60A", "yellow", "पीले"), "safed": ("#FFFFFF", "white", "सफ़ेद"), "laal": ("#FF3B30", "red", "लाल"), "hare": ("#34C759", "green", "हरे"), "neele": ("#38BDF8", "blue", "नीले")}
 _PAGES = (("settings", "/settings", "Settings", "सेटिंग्स"), ("template", "/templates", "Templates", "टेम्पलेट्स"), ("schedule", "/schedule", "Schedule", "शेड्यूल"), ("editing", "/editing", "Video editing", "वीडियो एडिटिंग"),
           ("connections", "/connections", "Connections", "कनेक्शन"), ("connect", "/connections", "Connections", "कनेक्शन"), ("skills", "/skills", "Skills", "स्किल्स"), ("learning", "/learning", "Learning", "लर्निंग"), ("today", "/today", "Today", "आज"),
@@ -128,6 +128,8 @@ def read(text: str, *, custom_templates: list | None = None, custom_styles: list
     refs = _refs(t)
     if not t or len(t) > 18:
         return None
+    if words & {"remember", "yaad", "forget", "prefer", "audience", "याद", "یاد"}:
+        return None  # something to keep in mind, not to do now
     if words & {"publish", "post", "upload", "schedule"} and "kholo" not in words:
         return None  # posting has its own rules
     if ("ollama" in words or re.search(r"\b(local|lokal) (ai|model)\b", said)) and words & {"connect", "karo", "chalu", "on", "use", "lagao", "enable"} and not words & _OFF:
@@ -202,6 +204,9 @@ def read(text: str, *, custom_templates: list | None = None, custom_styles: list
 _JOIN = re.compile(r"\s*(?:,|،|;|\b(?:and then|and also|then|and|phir|uske baad|aur phir|aur)\b|(?<!\S)(?:और|फिर|और फिर|اور|پھر)(?!\S))\s*", re.IGNORECASE)
 
 
+_FILLER = {"kuch", "karo", "please", "zara", "jaldi", "thoda", "do", "something", "plz", "yaar", "bhai", "thanks", "shukriya"}
+
+
 def read_all(text: str, *, custom_templates: list | None = None, custom_styles: list | None = None) -> tuple[list[Order], bool]:
     """Every order in one message ("clip 1 ke memes hata do aur rang garam kar do"), and whether all of it was understood. A part
     without a clip number means the clip named before it."""
@@ -220,7 +225,7 @@ def read_all(text: str, *, custom_templates: list | None = None, custom_styles: 
         off = bool(said & _OFF or "mat" in said) or off and not said & _ACTS
         if order is None:
             mood = " ".join(_tokens(part))  # "make clip 1 calmer and less busy": the same wish twice
-            complete = complete and (len(_tokens(part)) < 2 or bool(found and len(mood.split()) < 4 and "title" not in mood and (_CALM.search(mood) or _LIVELY.search(mood))))
+            complete = complete and (len(_tokens(part)) < 2 or bool(found) and set(mood.split()) <= _FILLER or bool(found and len(mood.split()) < 4 and "title" not in mood and (_CALM.search(mood) or _LIVELY.search(mood))))
             clips = _refs(_tokens(part)) or clips
             continue
         if order.kind in ("look", "undo", "redo", "another_look"):

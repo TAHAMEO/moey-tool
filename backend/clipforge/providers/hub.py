@@ -60,6 +60,8 @@ class TaskSpec:
     #: Model ids preferred for this task, best first (e.g. ("qwen3.5:9b", "qwen2.5:7b")); a
     #: preferred model that is connected and allowed wins over the usual ranking.
     prefer_models: tuple[str, ...] = ()
+    #: Someone is waiting for the answer (chat, a call): ``timeout_s`` holds for a model on this PC too.
+    waiting: bool = False
     #: Ask the same model once more with the validation error when its JSON does not fit.
     repair_json: bool = True
 
@@ -384,7 +386,7 @@ class ModelHub:
         # limit and may think first (Settings → AI). A cloud model keeps the task's own limit.
         # Easy jobs skip thinking when fast easy jobs are on: a title doesn't need minutes of reasoning.
         think = ai.local_thinking and not (ai.fast_easy_jobs and is_easy(task.name))
-        local_params = ChatParams(**{**params.__dict__, "timeout_s": max(task.timeout_s, float(ai.local_timeout_s)),
+        local_params = ChatParams(**{**params.__dict__, "timeout_s": task.timeout_s if task.waiting else max(task.timeout_s, float(ai.local_timeout_s)),
                                      "think": think, "thinking_budget": ai.thinking_budget_tokens})
         for cand in candidates[: task.max_providers]:
             try:
@@ -400,7 +402,8 @@ class ModelHub:
                 result = adapter.chat(messages, cand.model_id, local_params if cand.is_local else params)
             except ProviderError as exc:
                 attempts.append({"provider": cand.connection_name, "model": cand.model_id, "ok": False, "error": exc.kind})
-                self._record_failure(cand, task, exc)
+                if not (task.waiting and cand.is_local and exc.kind == "timeout"):
+                    self._record_failure(cand, task, exc)  # a busy PC that is too slow for a chat is not a broken connection: videos go on using it
                 continue
             cost = (result.input_tokens * cand.price_in + result.output_tokens * cand.price_out) / 1_000_000
             attempts.append({"provider": cand.connection_name, "model": cand.model_id, "ok": True})

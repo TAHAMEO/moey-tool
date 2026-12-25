@@ -31,7 +31,7 @@ def test_clear_orders_are_read(said, kind, clips, values):
 
 @pytest.mark.parametrize("said", ["band karo", "clip 2 kal 6 baje post karo", "memes kya hote hain", "make 3 shorts from this", "clip 1 ko 5 second chhota karo", "kya tum zoom kar sakte ho?", "sab roko",
                                   "mujhe memes pasand hain", "how do I turn off memes?", "memes band mat karo", "ek aur joke sunao", "yaad rakhna mujhe chai pasand hai", "resume everything",
-                                  "sab kuch bhool jao", "you are cool", "make me a video about dogs", "clip 1 delete kar do"])
+                                  "sab kuch bhool jao", "you are cool", "make me a video about dogs", "clip 1 delete kar do", "remember that my audience likes fast zooms, use captions", "yaad rakhna memes band karo"])
 def test_anything_else_is_left_alone(said):
     assert orders.read(said) is None
 
@@ -43,6 +43,7 @@ def test_anything_else_is_left_alone(said):
     ("clip 1 ko warm karo aur clip 2 ko cinematic karo", [([1], {"color_look": "warm"}), ([2], {"color_look": "cinematic"})], True),
     ("clip 1 ke memes hata do, phir title bhi mazedaar rakho", [([1], {"memes": "off"})], False),
     ("ek aur joke sunao", [], False), ("make 3 funny clips from this", [], False), ("clip 1 ka title mazedaar rakho", [], False),
+    ("stage clip 1 ke colours bahut dull hain, kuch karo", [([1], {"color_look": "vivid"})], True),
     ("make clip 1 of the kitchen video feel calmer and less busy", [([1], orders._CALM_LOOK)], True),
     ("kitchen clip 1 thodi boring lag rahi hai, isko mazedaar bana do", [([1], orders._LIVELY_LOOK)], True),
 ])
@@ -184,3 +185,31 @@ def test_quiet_styles_have_quiet_cards():
         plan = SimpleNamespace()
         _extras_onto(plan, ClipSettings(), PRESETS[style], text="", style=style)
         assert plan.scene_palette == wanted
+
+
+def test_a_chat_timeout_does_not_switch_the_local_ai_off(monkeypatch):
+    from clipforge.providers import hub as hub_mod
+    from clipforge.providers.base import ChatMessage, ProviderError
+    from clipforge.providers.hub import Candidate, NoProviderAvailable, TaskSpec
+
+    with session_scope() as db:
+        conn, _ = local_ai.connect(db, "ollama", test=False)
+        ident = conn.id
+    cand = Candidate.__new__(Candidate)
+    cand.__dict__.update(connection_id=ident, connection_name="Ollama", model_id="m", is_local=True, provider_type="ollama", price_in=0, price_out=0, price_estimated=False)
+    limits, failed = [], []
+
+    class Slow:
+        def chat(self, _messages, _model, params):
+            limits.append(params.timeout_s)
+            raise ProviderError("timeout", "slow")
+    hub = hub_mod.ModelHub() if hasattr(hub_mod, "ModelHub") else type(hub_mod.hub)()
+    monkeypatch.setattr(hub, "candidates", lambda *_a, **_k: ([cand], []))
+    monkeypatch.setattr(hub, "_record_failure", lambda *_a: failed.append(1))
+    monkeypatch.setattr(hub_mod, "build_adapter", lambda *_a, **_k: Slow())
+    for waiting in (True, False):
+        with pytest.raises(NoProviderAvailable):
+            hub.complete(TaskSpec("chat_reply", timeout_s=40, waiting=waiting), [ChatMessage("user", "hi")])
+    assert limits[0] == 40
+    assert limits[1] >= 60
+    assert failed == [1]  # only the job in the background counts
