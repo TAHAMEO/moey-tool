@@ -103,7 +103,7 @@ Instagram accounts, then learns from the results.
 
 ## Windows 10 and 11
 
-Run **ClipForge-Setup-&lt;version&gt;.exe** (the newest: [0.8.5](releases/ClipForge-Setup-0.8.5.exe); all in [releases](releases/README.md)).
+Run **ClipForge-Setup-&lt;version&gt;.exe** (the newest: [0.8.6](releases/ClipForge-Setup-0.8.6.exe); all in [releases](releases/README.md)).
 CLIPFORGE installs as an ordinary Windows app — no Docker, no Linux, no administrator rights, no
 sign-in — shows its progress, adds Start menu shortcuts and opens in your browser. See
 [docs/WINDOWS.md](docs/WINDOWS.md) (including *Local AI*). The installer is built with

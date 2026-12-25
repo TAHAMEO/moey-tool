@@ -4,6 +4,45 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Everybody in the picture, the assistant switched by word, own fonts, pictures (2026-12-25, 0.8.6)
+
+Whole backend suite, slow media tests included: **1267 passed, 0 failed, 6 skipped**. Frontend type check passes; the production build is
+part of the installer.
+
+**Faces.** The same 10 videos through 0.8.5 and 0.8.6 (tables with 3 to 6 people, two hosts, a couple in a car, a walk through a city, a
+reaction, a game, and a game and a film with a camera picture in the corner, those two put together for this test). 2013 faces were found in the
+originals and looked for in the 9:16 picture:
+
+| | 0.8.5 | 0.8.6 |
+|---|---|---|
+| Face is in the picture | 67.7 % | **85.6 %** |
+| and large enough to be seen clearly | 56.4 % | **75.4 %** |
+| Cut by the edge | 3.8 % | **1.8 %** |
+
+| In the picture / clearly, % | 0.8.5 | 0.8.6 | | 0.8.5 | 0.8.6 |
+|---|---|---|---|---|---|
+| Game with a camera corner | 68 / 51 | 100 / 95 | Reaction | 76 / 74 | 97 / 97 |
+| Film with a camera corner | 59 / 49 | 89 / 78 | Two hosts | 78 / 78 | 84 / 83 |
+| Table of five or six | 43 / 25 | 72 / 47 | Couple in a car | 90 / 87 | 95 / 91 |
+| Three on a sofa | 56 / 53 | 95 / 95 | **Walk through a city** | 77 / 41 | **68 / 41** |
+| Podcast of five | 83 / 72 | 90 / 90 | Game without a camera (8 faces) | 62 / 0 | 62 / 0 |
+
+The walk got worse in the first number: faces are nearly twice as large (218 instead of 117 pixels), so fewer of the passers-by fit.
+
+- **Through the running app**: Shorts of ten videos and two memes, every quality check passed, all looked at. A meme without sound is
+  refused with the reason.
+- **The assistant, typed**, in English, Hinglish, Hindi and Urdu, without an AI model: a set of 110 sentences 37 to 110; a second set of 120,
+  written apart and never read while working, **22 to 96 (18 to 80 %)**. The first set was used while working and says less.
+- **The assistant, spoken** by computer voices and heard by its own ear: 28 fresh Hindi tries 15 to 20; English 20 of 20 with both; Urdu
+  weak (2 of 5). Heard in 1.5 to 2.1 seconds.
+- **Pictures with words**: ten photos, English, Hindi and Urdu, four shapes, 35 pictures looked at.
+- **Own fonts**: TTF, OTF, ZIP and fonts of variable weight; broken files, WOFF2 and TTC are refused with the reason.
+- **Faults found by this and fixed before release**: a camera corner that was never put on top in the running app; a title cut at both sides;
+  opening text over a chin; a face that jumped aside cut in half; white letters on a white card; two people framed for where they had sat before.
+
+Not tested: a real Windows PC, a person's voice in a room, YouTube and Pexels themselves (not reachable from the test machine: videos and
+photos came from public collections), real accounts and phones.
+
 ## Auto on different videos, orders to the assistant, Ollama, memory, templates (2026-12-25, 0.8.5)
 
 Whole backend suite, slow media tests included: **1102 passed, 1 failed, 6 skipped**. The one failure expected an English answer to
