@@ -13,7 +13,7 @@ the assistant were made; the test files they touch were run again and pass, the 
 - **Auto on 12 kinds of video** through the running app: 12 of 12 Shorts, every quality check passed, all looked at, 11 different
   looks: a video call got the two-speaker style, serious talks documentary and typewriter, a kitchen film paper stickers, a screen
   recording a minimal one, a game no jokes and a cool look. The *Auto* switch on *Video editing* was pressed in a browser.
-- **Orders without a model**: 26 in four spellings are read, 19 sentences that are no orders are left alone; on real clips: memes off
+- **Orders without a model**: 24 in four spellings are read, 19 sentences that are no orders are left alone; on real clips: memes off
   and warm colours, another look, a template, "calmer", one more clip.
 - **A real Ollama on a processor without a graphics card** (4 cores): connecting by word; open talk in 9 to 13 seconds; an unusual
   order in 45 to 57 seconds. `qwen2.5:3b` answered Hindi in made-up words, `gemma3:4b` in sentences: the assistant now prefers the
