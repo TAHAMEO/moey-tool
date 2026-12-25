@@ -27,7 +27,7 @@ CONCEPTS: dict[str, tuple[str, str]] = {
     "up": ("1f4c8", r"grow(?:th|ing)?|increase[ds]?|doubled?|tripled?|more and more|gains?"),
     "down": ("1f4c9", r"decrease[ds]?|dropped|declined?|crash(?:ed)?|lost|losing"),
     "warning": ("26a0", r"warning|careful|danger(?:ous)?|mistakes?|avoid|never do"),
-    "love": ("2764", r"love|loved|heart|family|kids?|mother|mom|father|dad"),
+    "love": ("2764", r"love(?![,.]? (?:to|for you)\b)|loved(?! to\b)|heart|family|kids?|mother|mom|father|dad"),
     "brain": ("1f9e0", r"brain|mind|smart|intelligen(?:t|ce)|psychology|mindset"),
     "learn": ("1f4da", r"books?|read(?:ing)?|study|school|college|learn(?:ed|ing)?|education"),
     "yes": ("2705", r"correct|exactly|works|done|right way|the answer"),

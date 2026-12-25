@@ -297,3 +297,12 @@ def test_strips_go_to_a_model_that_can_see(tmp_path, monkeypatch):
     assert sent[0][0].needs_vision and len(sent[0][1].images) == 2 and "car" in sent[0][1].content
     monkeypatch.setattr(hub, "candidates", lambda *_a, **_k: ([], []))
     assert watch.find(video, [(0, 6)], "car") is None
+
+
+def test_would_love_to_is_not_about_love():
+    from clipforge.media import icons
+
+    def drawn(text):
+        words = [vc.Word(text=w, start=1 + k * 0.4, end=1.3 + k * 0.4) for k, w in enumerate(text.split())]
+        return [i.concept for i in icons.plan_icons(words, 30.0)]
+    assert "love" not in drawn("I would love to, now pass the microphone") and "love" in drawn("She told him that love wins")
