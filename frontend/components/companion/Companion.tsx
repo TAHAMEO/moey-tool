@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { ArrowUp, Bell, BellRing, Mic, MicOff, Minus, Pencil, Phone, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { browserZone } from "@/components/schedule";
 import { api, ApiError, apiRaw } from "@/lib/api";
@@ -60,6 +60,9 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
   const [said, setSaid] = useState({ you: "", it: "" });
   const [feels, setFeels] = useState("");
   const pathname = usePathname();
+  const router = useRouter();
+  const goTo = useRef(router.push);
+  goTo.current = router.push;
 
   const inCall = useRef(false);
   const callId = useRef(0); // a call that was hung up while something was loading stays hung up
@@ -224,6 +227,8 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       const links = (reply.meta?.cards ?? []).flatMap((c) => c.type === "link" ? [{ href: c.href, label: c.label }]
         : c.type === "job" && c.project_id ? [{ href: `/videos/${c.project_id}`, label: "Open the video" }] : []).slice(0, 2);
       add("it", answer, links);
+      const there = (reply.meta?.cards ?? []).find((c) => c.type === "link" && c.go);
+      if (there?.type === "link") goTo.current(there.href); // "settings kholo"
       if (reply.meta?.renamed) window.dispatchEvent(new CustomEvent(COMPANION_CHANGED));
       window.dispatchEvent(new CustomEvent("cf-chat-changed"));
     } catch (err) {

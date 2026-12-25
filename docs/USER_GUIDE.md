@@ -329,6 +329,21 @@ A small character lives on every page. Drag it anywhere; it stays where you put 
   "sab bhool jao" everything. A name heard wrongly: "nahi, Babar Azam".
   The list is in *Settings → Assistant and phone*: read, add, delete, or switch it off. It stays on your PC, separately for each
   user; passwords, codes and card numbers are not kept. A connected AI model is told these notes when you just talk with it.
+- **It does things in the app (0.8.5)**, at once and without an AI model, in English, Hindi, Urdu or Hinglish:
+
+  | Say | What happens |
+  |---|---|
+  | "sab kuch auto kar do", "set everything to auto" | Auto looks after the whole edit |
+  | "memes band karo", "turn off sound effects and zoom" | for the videos to come |
+  | "clip 1 ke memes hata do aur rang garam kar do" | that clip is made again |
+  | "kitchen clip 1 par breaking news template lagao" | the clip of the video with that name |
+  | "clip 1 ka look badlo", "undo clip 1" | another look, or the one before |
+  | "isi video se 2 aur shorts banao" | more clips from the same video |
+  | "video cancel karo", "sab roko", "phir se shuru" | stops, pauses or goes on |
+  | "settings kholo", "panda ban jao", "wapas karo" | opens a page, changes the character, takes back its last change of a setting |
+  | "ollama connect karo" | connects the free AI on this PC |
+
+  Longer or unusual orders go to a connected AI model. Deleting a clip or a video stays yours, by hand; posting, sources and money ask first.
 - **Any name**: write one in the settings, or tell it: "tumhara naam Sheru hai".
 - **It works while you do something else**: it says what it is going to do, keeps a list of the running work and tells you
   when a Short is ready.
@@ -392,7 +407,7 @@ Once a model is connected, the card also sets how it works:
 
 LM Studio, Jan and a llama.cpp server are found too (*Use it*). On the Windows app a running
 Ollama that already has a model is connected automatically the first time CLIPFORGE needs AI —
-choosing clips, writing titles and chapters, or Brain Chat — with no restart.
+choosing clips, writing titles and chapters, Brain Chat, a talk or a call with the assistant — with no restart.
 Docker installs: start the optional server with `docker compose --profile local-ai up -d`
 (`CLIPFORGE_OLLAMA_URL` points elsewhere if you run Ollama yourself).
 

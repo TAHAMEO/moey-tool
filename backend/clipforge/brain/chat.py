@@ -812,13 +812,19 @@ def _companion(state: ChatState) -> ChatState | None:
     return {"facts": {"companion": found["text"]}, "cards": found.get("cards") or [], "actions": []}
 
 
+#: written questions about facts keep the checked answer (knowledge/engine.py); the rest is talk
+_FACT = re.compile(r"\b(who (is|was|invented|wrote|won|made)|when (did|was|is)|which (country|city|year|company)|how (many|much|old|tall|far)|what year|capital of|population|founded|invented|define|meaning of|verify|"
+                   r"fact ?check|sources?|statistics|algorithm|rules?|policy|limit|laws?)\b", re.IGNORECASE)
+
+
 def _converse(state: ChatState) -> ChatState | None:
     """0.8.5: open talk with a connected model, as the character: warm, short, in the owner's language. None: not talk, or no model."""
+    from ..providers import local_ai
     from . import companion, notes, smalltalk
 
-    if smalltalk.about_work(state["text"]) or not (state.get("spoken") or state["parsed"]["intent"] == "chat"):
-        return None
     hindi = state.get("lang") == "hi"
+    if smalltalk.about_work(state["text"]) or not (state.get("spoken") or state["parsed"]["intent"] == "chat" or hindi or not _FACT.search(state["text"])):
+        return None
     with session_scope() as db:
         s = app_settings.get_section(db, "companion")
         who, person, female = companion.name(db), s.person, companion.gender(db) == "female"
@@ -839,7 +845,12 @@ def _converse(state: ChatState) -> ChatState | None:
     try:
         result = hub.complete(TaskSpec("chat_reply", quality=1, temperature=0.7, max_tokens=160, timeout_s=40), [ChatMessage("system", system), *history, ChatMessage("user", state["text"][:2000])])
     except NoProviderAvailable:
-        return None
+        with session_scope() as db:
+            if not local_ai.chat_model_ready(db):
+                return None
+        # connected, but no answer in time (a small PC that is making a video): say so, rather than ask again and keep them waiting
+        return {"facts": {"companion": "वीडियो भी बन रही है और सोचने में देर लग रही है। थोड़ी देर बाद फिर पूछिए, काम के ऑर्डर मैं अभी भी तुरंत कर दूँगा।" if hindi and doing else
+                          "सोचने में ज़्यादा देर लग रही है। थोड़ी देर बाद फिर पूछिए।" if hindi else "My thinking part is slow right now. Ask me again in a moment; orders still work at once."}, "cards": [], "actions": []}
     text = re.sub(r"<think>.*?</think>|[*_`#]", "", result.text, flags=re.DOTALL).strip()
     return {"facts": {"companion": text}, "cards": [], "actions": [{"step": "Replied", "detail": f"via {result.connection_name}"}]} if text else None
 
@@ -1252,8 +1263,9 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         if conversation.title == "New conversation" and text:
             conversation.title = text[:60] + ("…" if len(text) > 60 else "")
         conversation.updated_at = utcnow()
+    from ..providers import local_ai
     from ..services import daily_report
-    from . import companion, notes, smalltalk
+    from . import companion, notes, orders, smalltalk
 
     with session_scope() as db:
         before = db.execute(select(Message.meta).where(Message.conversation_id == conversation_id, Message.role == "assistant").order_by(Message.created_at.desc()).limit(1)).scalar() or {}
@@ -1263,6 +1275,20 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
     if short:
         meta = {"intent": short["intent"], "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "renamed": short.get("renamed"), **kept}
         return _keep_reply(conversation_id, short["text"], meta)
+    if not attachments:
+        with session_scope() as db:  # 0.8.5: a clear order is done at once, with or without a model
+            text = companion.without_name(text, companion.names(db)) or text
+            clips = app_settings.get_section(db, "clips")
+            found, complete = orders.read_all(text, custom_templates=clips.custom_templates, custom_styles=clips.custom_styles)
+            if found and not complete and local_ai.chat_model_ready(db):
+                found = []  # part of it needs the model: it reads the whole order
+            results = [orders.carry_out(db, o, user_id=user.id, role=user.role, conversation_id=str(conversation_id), hindi=lang == "hi", female=companion.gender(db) == "female") for o in found]
+        if results:
+            did = {"text": " ".join(r["text"] for r in results), "actions": [a for r in results for a in r["actions"]],
+                   "cards": [c for i, c in enumerate(c for r in results for c in r["cards"]) if c not in [c for r in results for c in r["cards"]][:i]]}
+            if not complete:
+                did["text"] += " बाक़ी बात समझ नहीं आई, उसे अलग से बोलिए।" if lang == "hi" else " I didn't get the rest; please say it on its own."
+            return _keep_reply(conversation_id, did["text"], {"intent": "order", "understood_by": "local_parser", "actions": did["actions"], "cards": did["cards"], "memories_used": 0, "mood": "happy", "renamed": any(o.kind in ("character", "voice") for o in found) or None, **kept})
     with session_scope() as db:
         text = companion.without_name(text, companion.names(db)) or text
         about_clips = notes.told(text)
@@ -1277,6 +1303,8 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         meta = {"intent": "talk", "understood_by": "local_parser", "actions": [], "cards": [], "memories_used": 0, "mood": chat["mood"],
                 "lang": chat["lang"], "talk": {"topic": chat["topic"], "said": chat["said"]}, "asked": kept["asked"]}
         return _keep_reply(conversation_id, chat["text"], meta)
+    with session_scope() as db:
+        local_ai.auto_connect(db)  # Ollama running on this PC: connected by itself, for talk too
     state = get_graph().invoke(
         {"conversation_id": str(conversation_id), "user_id": str(user.id), "user_role": user.role, "text": text,
          "timezone": timezone or "", "template": template or "", "lang": lang, "spoken": spoken, "talk": before.get("talk") or {}, "attachments": attachments or [], "actions": [], "cards": [], "facts": {}, "plan": []},

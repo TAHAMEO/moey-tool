@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from ...brain import companion, notes, smalltalk
 from ...db.base import get_db, session_scope, utcnow
 from ...db.models import User
+from ...providers import local_ai
 from ...publishing import best_time
 from ...services import app_settings, daily_report
 from ...speech import hear, tts
@@ -47,6 +48,8 @@ def state(since: datetime | None = None, tz: str | None = None, full: bool = Fal
 def call(lang: str = "", hello: bool = False, tz: str | None = None, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     """What it says when a call begins, waits and ends (0.8.5)."""
     person = companion.person_name(db.get(User, principal.id))
+    if hello:
+        local_ai.wake(db)
     asks = {"en": "", "hi": ""}
     s = app_settings.get_section(db, "companion")
     if hello and s.remember and s.ask_back:  # "yesterday was your exam, how did it go?"

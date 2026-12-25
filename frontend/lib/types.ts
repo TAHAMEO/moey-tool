@@ -62,13 +62,13 @@ export type Card =
   | { type: "settings_suggestion"; section: string; patch: Record<string, unknown>; reason?: string }
   | { type: "settings_changed"; section: string; patch: Record<string, unknown>; undo: Record<string, unknown> }
   | { type: "memory_matches"; items: { id: string; memory: string }[] }
-  | { type: "link"; href: string; label: string };
+  | { type: "link"; href: string; label: string; go?: boolean };
 
 export type Message = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  meta: { intent?: string; actions?: { step: string; detail: string }[]; cards?: Card[]; attachments?: string[]; renamed?: string | null; speak?: string; mood?: string; lang?: string };
+  meta: { intent?: string; actions?: { step: string; detail: string }[]; cards?: Card[]; attachments?: string[]; renamed?: string | boolean | null; speak?: string; mood?: string; lang?: string };
   created_at?: string;
 };
 

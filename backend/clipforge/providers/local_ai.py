@@ -239,6 +239,27 @@ def auto_connect(db: Session, *, every_s: float = 60.0) -> bool:
     return bool(report and report.get("ok"))
 
 
+def wake(db: Session) -> bool:
+    """A call begins: have the connected Ollama load its model now, in the background, so that the first answer does not wait for it."""
+    auto_connect(db)
+    for conn in db.execute(select(ProviderConnection).where(ProviderConnection.enabled.is_(True), ProviderConnection.provider_type == "ollama")).scalars():
+        model = next((m.model_id for m in conn.models if m.enabled and m.capabilities.get("chat", True)), None)
+        if not model or conn.status in ("error", "invalid_credentials"):
+            continue
+        url = (conn.base_url or "").rstrip("/").removesuffix("/v1") + "/api/chat"
+
+        def load(url: str = url, model: str = model) -> None:
+            try:
+                with _client(httpx.Timeout(120.0, connect=2.0)) as client:
+                    client.post(url, json={"model": model, "messages": [], "keep_alive": get_settings().ollama_keep_alive or "10m"})
+            except httpx.HTTPError:
+                log.debug("The local model could not be loaded ahead", exc_info=True)
+
+        threading.Thread(target=load, name="wake-local-model", daemon=True).start()
+        return True
+    return False
+
+
 def pull(name: str, *, on_progress: Callable[[int, int, str], None] | None = None,
          cancelled: Callable[[], bool] | None = None) -> None:
     """Download ``name`` into the local Ollama (``ollama pull``). ``on_progress(done, total, status)``

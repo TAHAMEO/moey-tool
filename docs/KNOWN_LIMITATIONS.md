@@ -165,6 +165,9 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Assistant** (0.8.5): it hears its name only while CLIPFORGE is open in a tab, and noise can hide it. Calls were tested with
   computer voices played into the browser, not in a real room. Short words are sometimes misheard; it then asks again. Without
   an AI model it knows small talk and CLIPFORGE's own tasks, nothing more.
+- **0.8.5 orders to the assistant**: clear orders are understood without a model; a sentence it cannot read goes to the connected
+  model, and a small one (3 billion parameters) can misread long orders. On a PC without a graphics card an answer in open talk takes
+  many seconds, longer while a video is being made; orders stay immediate. The assistant deletes nothing.
 - **0.8.5 memory of the assistant**: without an AI model it understands clear sentences about birthdays, dates, family, likes, home,
   work, channel and goals, and "remember …"; other things said in passing are not noticed. In a call a name can be written down
   the way it was heard. Reminders are mentioned when you talk to it, they do not ring.
