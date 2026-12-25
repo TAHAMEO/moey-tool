@@ -165,6 +165,9 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Assistant** (0.8.5): it hears its name only while CLIPFORGE is open in a tab, and noise can hide it. Calls were tested with
   computer voices played into the browser, not in a real room. Short words are sometimes misheard; it then asks again. Without
   an AI model it knows small talk and CLIPFORGE's own tasks, nothing more.
+- **0.8.5 memory of the assistant**: without an AI model it understands clear sentences about birthdays, dates, family, likes, home,
+  work, channel and goals, and "remember …"; other things said in passing are not noticed. In a call a name can be written down
+  the way it was heard. Reminders are mentioned when you talk to it, they do not ring.
 - **0.8.5 templates**: files of CapCut and other apps can't be opened. A template measured from a video gets its layout, caption
   colours, pace and colours; the font is not recognised, and a caption box can be missed. Your own font files can't be added yet.
 - **0.8.4 WhatsApp and Telegram** were tested against recorded answers, not with a real phone. WhatsApp: 24 hours after your

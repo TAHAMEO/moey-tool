@@ -43,6 +43,8 @@ Instagram accounts, then learns from the results.
   also write to your phone over WhatsApp or Telegram.
 - **64 templates that are whole edits (0.8.5)**, with sixteen formats that do well now; make your own from a sentence, a finished
   Short or a file.
+- **An assistant that remembers (0.8.5).** Call it by the name you gave it and talk back and forth. It keeps what you tell it about
+  yourself on your computer, and asks how the exam went.
 - **Voices and dubbing (0.8.4).** A voice-over for videos without speech, or the speaker's words in English, Hindi or Urdu, made
   on your computer. In a video call the picture follows who talks. Hindi speech can have Hinglish captions.
 - **Links in, clips out.** YouTube long-form videos, YouTube livestreams, Instagram Reels and

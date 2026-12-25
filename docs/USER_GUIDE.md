@@ -322,6 +322,13 @@ A small character lives on every page. Drag it anywhere; it stays where you put 
   cut in while it talks. "Band karo", "bye", "khuda hafiz" or "hang up" ends the call. Typing and voice messages work as before.
 - **Small talk** (how are you, jokes, stories, riddles, the time, sums) works without anything connected. To talk about
   anything at all it needs an AI model: *Connections → Local AI on this PC* is free.
+- **It remembers (0.8.5)**: tell it "mera birthday 5 march ko hai", "mujhe cricket pasand hai", "kal mera exam hai", "meri behen ka
+  naam Sara hai" or "my channel is about travel", written or said, in any chat. It asks on ("who is your favourite player?"),
+  and after the exam it asks how it went. "Yaad rakhna kal doodh lana hai" comes back the next day when you greet or call it (it is
+  no alarm: it does not ring by itself). "Mere baare mein kya yaad hai?" reads it out, "mera birthday bhool jao" deletes one,
+  "sab bhool jao" everything. A name heard wrongly: "nahi, Babar Azam".
+  The list is in *Settings → Assistant and phone*: read, add, delete, or switch it off. It stays on your PC, separately for each
+  user; passwords, codes and card numbers are not kept. A connected AI model is told these notes when you just talk with it.
 - **Any name**: write one in the settings, or tell it: "tumhara naam Sheru hai".
 - **It works while you do something else**: it says what it is going to do, keeps a list of the running work and tells you
   when a Short is ready.

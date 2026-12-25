@@ -173,6 +173,11 @@ TOPICS: tuple[Topic, ...] = (
         पहली दस कोशिशें कोई नहीं देखता, ग्यारहवीं सब देखते हैं। तो एक और!
         दिन परफ़ेक्ट होना ज़रूरी नहीं, बस एक छोटा क़दम काफ़ी है। बताइए, अभी कौन सा उठाएँ?
         हर बड़ा चैनल कभी ज़ीरो पर था, बस कोई एक था जो रुका नहीं। आप भी मत रुकिए!""", "happy"),
+    _t("memory", r"(can|do|will|could) you (really )?(remember|forget)( (things|stuff|me|anything|everything|what i (say|tell you|said)))?|(do you have|have you got) (a )?memory|how is your memory", r"(kya )?(tum )?(?!.*\b(main|kal|aaj)\b)(\w+ ){0,3}yaad (rakh|rakhte|rakhti|rehta|rahta)\w*( (sakte|sakti|ho|hai|loge|logi|tum))*|(tumhara |tum )?(yaad\w*|memory) (kaise|kaisi|kitni|theek|hai)( hai)?", """
+        I do! Tell me your birthday, what you like, what's happening tomorrow, and I'll remember, and ask you about it. “What do you know about me?” reads it back.
+        Yes, everything you tell me about yourself stays here on this computer. Try me: what do you have coming up this week?""", """
+        जी हाँ! अपना जन्मदिन, पसंद, या कल का कोई काम बता दीजिए, मैं याद भी {रखूँगा|रखूँगी} और बाद में {पूछूँगा|पूछूँगी} भी।
+        बिल्कुल! आप जो अपने बारे में बताते हैं, वो इसी कंप्यूटर पर याद रहता है। बताइए, इस हफ़्ते क्या ख़ास है?""", "happy"),
     _t("love", r"(i (really )?(love|like|miss(ed)?|adore) (you|u)( so much| a lot| too)?)|(do you (love|like|miss) me)|(will you )?marry me|be my (girl|boy) ?friend", r".*\b(tum|tumhe|tumhara)\b.*\b(pyar|yaad|shaadi)\b.*|.*\b(pyar|shaadi)\b.*\b(tum|tumhe)\b.*|i love you", """
         Aww! I like you too. I'm a program, so no wedding, but the best helper you'll ever have.
         That's so sweet. You make my circuits warm!
@@ -224,7 +229,7 @@ TOPICS: tuple[Topic, ...] = (
         Already forgotten. Where were we?""", """
         अरे, कोई बात नहीं!
         छोड़िए, हो जाता है। हाँ तो, कहाँ थे हम?""", "happy"),
-    _t("laugh", r"(ha|he|hi|lol|lmao|haha\w*|hehe\w*)( (ha|he|lol|haha\w*))*( (good|nice|funny|very funny|that s funny)( one)?)?|that s funny|(very )?funny", r"hahaha( .*)?", """
+    _t("laugh", r"(?!(hi|he|ha)$)(ha|he|hi|lol|lmao|haha\w*|hehe\w*)( (ha|he|lol|haha\w*))*( (good|nice|funny|very funny|that s funny)( one)?)?|that s funny|(very )?funny", r"hahaha( .*)?", """
         Ha! Want another one?
         I love it when you laugh. One more?""", """
         हाहा! एक और सुनाऊँ?
@@ -566,6 +571,8 @@ def reply(text: str, *, lang: str, now: datetime, name: str, person: str = "", f
     topic = topic_of(text)
     if topic is None and re.search(r"^(mera naam|my name)\b", desi) and re.search(r"[?؟]\s*$", text) and len(desi.split()) <= 5:
         topic = _BY_KEY["name_me"]
+    if topic is None and before and re.fullmatch(r"(no|nope|nah|nothing|not really|nothing much|no thanks)( (no|thanks|thank you|nothing))*", low) or topic is None and before and re.fullmatch(r"(nahi|kuch|bas)( (nahi|kuch|bas|khaas|hai))*", desi):
+        return out(random.choice(("ठीक है! जब मन हो बोलिए, मैं यहीं हूँ।", "अच्छा, कोई बात नहीं। मैं यहीं हूँ।") if lang == "hi" else ("Okay! I'm right here whenever you like.", "Alright. Just say the word.")), "ok")
     if topic is None:
         # It asked how you are, what happened…: whatever comes back is an answer, not an order.
         if before in _ASKED and len(low.split()) >= 2 and not re.search(r"[?؟]\s*$", text) and not re.match(r"(what|who|how|why|when|where|can|could|do|does|is|are|will)\b|kya\b|kaun|kab\b|kahan", low + " "):

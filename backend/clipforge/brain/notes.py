@@ -281,6 +281,9 @@ def learn(text: str, today: date, now: datetime) -> dict | None:
     x = m(r"(?:mujhe|mujhko|hume|hamen) (.{2,50}?) (?:bahut |sabse zyada |zyada |bilkul )*(nahi )?(?:pasand|achh[aie] lagt[aie])( nahi)?(?: hai| hain)?")
     if x and x[1].lower() not in _NOT_LIKED and x[1].lower().split()[0] not in _NOT_LIKED:
         return _new("dislike" if x[2] or x[3] or re.search(r"\bnahi$", x[1], re.IGNORECASE) else "like", _tidy(re.sub(r"\s+(nahi|bahut|bilkul|sabse)$", "", x[1], flags=re.IGNORECASE)), now=now)
+    x = m(r"i play (?:the )?([\w ]{3,25})") or m(r"main (\w+) (?:khelta|khelti|bajata|bajati) hoon")
+    if x and x[1].lower().split()[0] not in _NOT_LIKED:
+        return _new("like", _tidy(x[1]), now=now)
     x = m(r"i (?:really |just |also |absolutely )*(like|love|enjoy|adore|hate|don't like|do not like|don't enjoy|can't stand) (.{2,50})")
     if x and x[2].lower().split()[0] not in _NOT_LIKED:
         return _new("like" if x[1].lower() in ("like", "love", "enjoy", "adore") else "dislike", _tidy(x[2]), now=now)
@@ -298,6 +301,8 @@ _NOT_LIKED = {"tum", "tumhari", "tumhara", "aap", "aapki", "aapka", "ye", "yeh",
 def told(text: str) -> str | None:
     """"yaad rakhna ke …", "remember that …": the thing itself, or None when it isn't put like that."""
     said = plain(text)
+    if re.search(r"[?؟]\s*$", text) or re.search(r"\b(?:sakte|sakti|sakta) (?:ho|hai|hain)\b", said, re.IGNORECASE):
+        return None  # "can you remember things?"
     x = re.fullmatch(r"(?:\w+ )?(?:ye |yeh |ye baat |mera |meri )?yaad (?:rakhna|kar lo|rehna chahiye|dilana|dila dena|dilao)(?: na)?(?: (?:ke|ki|ye|yeh))? (.{4,200})", said, re.IGNORECASE) or re.fullmatch(r"(?:please |can you |could you )*remind me (?:to |that |about )?(.{4,200})", said, re.IGNORECASE) or re.fullmatch(r"mujhe (.{4,200}?)(?: ka| ke liye| ki)? yaad (?:dilana|dila dena|dila do)", said, re.IGNORECASE) or re.fullmatch(
         r"(?:please |can you |could you )*(?:remember|note(?: down)?|don't forget|do not forget|keep in mind)(?: that| this| for me)*:? (.{4,200})", said, re.IGNORECASE) or re.fullmatch(
         r"(.{4,200}?)(?: ye| yeh| isko| ise)? yaad (?:rakhna|kar lo)", said, re.IGNORECASE) or re.fullmatch(r"(.{4,200}?)(?: ye| yeh)? (?:mat bhoolna|bhoolna mat|note kar lo)", said, re.IGNORECASE)
