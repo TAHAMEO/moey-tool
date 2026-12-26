@@ -213,6 +213,15 @@ def picture_in_picture(visual: list[dict], keep: list[tuple[float, float]], *, m
     return steady >= 0.8 * len(corners)
 
 
+def corner_is_a_face(video: Path, keep: list[tuple[float, float]], *, samples: int = 10) -> bool:
+    """0.8.7: the small face in the corner is one when looked at from close up. A patch of leaves behind a speaker had passed
+    for a second face, and an ordinary video of one person was shown as a strip a third of the screen high."""
+    seen = sample_faces(video, keep, max_samples=samples, check=True)
+    sure = sum(any(f.get("sure") and (f["cx"] < 0.25 or f["cx"] > 0.75) and (f["cy"] < 0.32 or f["cy"] > 0.68)
+                   for f in s["faces"]) for s in seen)
+    return sure >= max(1, 0.3 * len(seen))
+
+
 def _key_frames(video: Path, start_s: float, end_s: float, *, width: int, most: int) -> list[np.ndarray]:
     """Only the keyframes of a stretch (decoding them alone is a small fraction of decoding it all)."""
     import subprocess

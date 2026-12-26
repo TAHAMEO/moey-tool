@@ -661,6 +661,13 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
         return path
     if plan.aspect == "9:16" and not plan.picture_in_picture and src_ratio > 1.2:
         found = getattr(path, "picture_in_picture", False)
+        if found and not _somebody_large(path):
+            from ..visual import split as vsplit
+
+            try:
+                found = vsplit.corner_is_a_face(mezzanine, [(plan.clip_start, plan.clip_end)])
+            except Exception as exc:  # noqa: BLE001 - then what the first look said stays
+                log.debug("The second look at the corner was skipped: %s", exc)
         if not found:
             try:  # a facecam too small for the face detector still has a frame of its own
                 from ..visual import split as vsplit
@@ -1218,6 +1225,20 @@ def set_panel(plan: EditPlan, panel: dict) -> None:
         plan.hook_text = None  # the headline already says it
 
 
+def title_band(faces: list[tuple[float, float, float, float]], caption_top: float) -> tuple[float, float] | None:
+    """0.8.7: where the headline over a full-screen picture goes when a face is where it usually is: on the chest, between
+    the chin and the captions; over the head, smaller, when only there is room. None: at the top, as usual. All in shares
+    of the height; ``faces``: :func:`obstacle_spans`."""
+    held = [f for f in faces if f[1] - f[0] > 0.05]
+    if not held or min(f[2] for f in held) >= TITLE_BAND - 0.01:
+        return None
+    first, last = max(f[3] for f in held) + 0.05, caption_top - 0.02
+    if last - first >= 0.10:
+        return first, min(last, first + 0.15)
+    over = min(f[2] for f in held) - 0.03  # the hair begins above the face that was found
+    return (0.07, over) if over >= 0.15 else None
+
+
 def set_title(plan: EditPlan, title: dict) -> None:
     """The headline over a full-screen picture; the opening words on the screen would say the same twice."""
     plan.top_title, plan.hook_text = title, None
@@ -1342,7 +1363,7 @@ def add_headline(ass_path: Path, panel: dict, seconds: float, *, width: int, hei
         lines = [*lines[:2], " ".join(lines[2:])]
         lines[2] = lines[2] if len(lines[2]) <= limit + 4 else lines[2][:limit].rsplit(" ", 1)[0] + "…"
     widest = max(vcaptions.line_width(line, file) for line in lines) * 1.03  # of the font size
-    band_top, band_bottom = 0.095 * height, panel["y"] * height - 0.012 * height
+    band_top, band_bottom = (v * height for v in panel.get("band") or (0.095, panel["y"] - 0.012))
     bar = 0.026 * height if look == "question" else 0.0  # the card's coloured top
     size = min(height * 0.05, width * (0.83 if look == "question" else 0.84) / widest,
                (band_bottom - band_top - bar) / (len(lines) * 1.08 + (0.5 if look == "question" else 0.3)))
@@ -2399,6 +2420,17 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                     avoid=faces_during(overlay["start"], overlay["start"] + overlay["seconds"]))
     if not plan.panel and split_layout(plan) is not None:
         plan.top_title = None
+    low = None  # the band of a headline that went down onto the chest
+    if plan.top_title:
+        import pysubs2
+
+        words_shown = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path is not None and ass_path.exists() else None
+        floor = caption_top_during(words_shown, 0.0, 1e9, out_h) if words_shown is not None else None
+        band = title_band(obstacle_spans(plan, path) if has_video and not all_scenes else [], (floor if floor is not None else out_h * 0.8) / out_h)
+        if band:
+            plan.top_title = {**plan.top_title, "band": band}
+            low = band if band[0] > TITLE_BAND else None
+            plan.notes.append("headline: " + ("on the chest" if low else "over the head") + ", so the face stays clear")
     if headline := plan.panel if plan.panel and plan.panel.get("title") else plan.top_title:
         ass_path = add_headline(ass_path or workspace / "captions.ass", headline, output_length(plan, path) + 1.0,
                                 width=out_w, height=out_h, font=str(plan.caption_look.get("font") or ""),
@@ -2414,11 +2446,12 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
     def meme_floor(m) -> float:
         top = caption_top_during(meme_subs, m.at, m.at + m.seconds, out_h) if meme_subs is not None else None
-        return (top if top is not None else out_h * 0.72) / out_h
+        floor = (top if top is not None else out_h * 0.72) / out_h
+        return min(floor, low[0] - 0.01) if low else floor
 
     headline = plan.top_title or (plan.panel if plan.panel and plan.panel.get("title") else None)
     for m in extras.memes:
-        m.top = float(headline["y"]) if headline else 0.0  # nothing lands on the headline
+        m.top = float(headline["y"]) if headline and not low else 0.0  # nothing lands on the headline
     extras_mod.after_captions(plan, extras, mezzanine, workspace, work_dir / "decoration", caption_top=meme_floor, faces=faces,
                               simple=simple, has_video=has_video, width=out_w, height=out_h)
     card_plan: list = []
@@ -2451,10 +2484,11 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
             subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path is not None and ass_path.exists() else None
             near = [] if plan.panel else view_spans(plan, path) if split_layout(plan) is not None else obstacle_spans(plan, path)
+            near += [(0.0, 1e9, *low)] if low else []
             for icon in chosen:
                 top = caption_top_during(subs, icon.at, icon.at + icon_mod.SHOW_S, out_h) if subs else None
                 top = top if top is not None else out_h * 0.66
-                icon_plan.append((icon, top, mark_place(near, icon.at, icon.at + icon_mod.SHOW_S, top / out_h, 0.12, title=bool(plan.top_title))))
+                icon_plan.append((icon, top, mark_place(near, icon.at, icon.at + icon_mod.SHOW_S, top / out_h, 0.12, title=bool(plan.top_title) and not low)))
             plan.icons_used = [{"at": i.at, "concept": i.concept} for i, *_ in icon_plan]
     if has_video and plan.animations in ("auto", "more") and out_words and not plan.source_shows_words:
         from . import animations as anim_mod
@@ -2468,6 +2502,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                      power=plan.caption_power)
         # 0.8.3: a burst is a ring around a word: with the face right above the captions it was drawn on the chin
         near = [] if not chosen_anims else view_spans(plan, path) if split_layout(plan) is not None else obstacle_spans(plan, path)
+        near += [(0.0, 1e9, *low)] if low and chosen_anims else []
         chosen_anims = [a for a in chosen_anims if a.kind != "burst" or not any(
             f[0] < a.at + anim_mod.SHOW_S and f[1] > a.at and f[3] > 0.56 for f in near)]
         if chosen_anims:
@@ -2479,8 +2514,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             for a in chosen_anims:
                 top = caption_top_during(subs, a.at, a.at + anim_mod.SHOW_S, out_h) if subs else None
                 bottoms.append((top if top is not None else out_h * 0.66) - out_h * 0.015)
-                spot = mark_place(near, a.at, a.at + anim_mod.SHOW_S, bottoms[-1] / out_h, 0.10, title=bool(plan.top_title)) if not plan.panel else None
-                centres.append((out_w // 2, round(out_h * 0.15)) if spot and a.kind == "counter" and not plan.top_title  # a wide number: over the head
+                spot = mark_place(near, a.at, a.at + anim_mod.SHOW_S, bottoms[-1] / out_h, 0.10, title=bool(plan.top_title) and not low) if not plan.panel else None
+                centres.append((out_w // 2, round(out_h * 0.15)) if spot and a.kind == "counter" and (low or not plan.top_title)  # a wide number: over the head
                                else (round(spot[0] * out_w), round(spot[1] * out_h)) if spot and a.kind != "counter" else None)
             anim_mod.add_to_ass(ass_path, chosen_anims, width=out_w, height=out_h, bottoms=bottoms,
                                 accent=plan.caption_accent or "#FFE500",

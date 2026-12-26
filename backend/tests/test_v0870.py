@@ -120,3 +120,25 @@ def test_a_card_without_room_becomes_a_sticker(tmp_path):
     m.eyes = [Eyes(2.0, 0.5, 0.35, 0.3)]
     out = memes._draw_one(m, SimpleNamespace(out_w=540, out_h=960), tmp_path / "m.mkv", 30, 0.62, [])
     assert m.kind == "sticker" and m.card is None and Path(out.path).exists()
+
+
+def test_a_headline_never_lies_on_the_face():
+    from clipforge.media.render import title_band
+
+    assert title_band([], 0.7) is None and title_band([(0, 9, 0.30, 0.50)], 0.7) is None      # room at the top, as before
+    top, bottom = title_band([(0, 9, 0.18, 0.42)], 0.7)                                       # a close-up: on the chest
+    assert top >= 0.46 and bottom <= 0.69 and bottom - top >= 0.10
+    assert title_band([(0, 9, 0.20, 0.62)], 0.7)[1] < 0.18                                    # no room under the chin: over the head
+    assert title_band([(0, 9, 0.10, 0.62)], 0.7) is None                                      # nowhere at all
+
+
+def test_leaves_behind_a_speaker_are_no_second_face(monkeypatch):
+    from clipforge.visual import split
+
+    def seen(sure):
+        return [{"t": t, "faces": [{"cx": 0.5, "cy": 0.3, "area": 0.05, "sure": True}, {"cx": 0.17, "cy": 0.81, "area": 0.02, "sure": sure}]}
+                for t in range(10)]
+    for sure in (True, False):
+        monkeypatch.setattr(split, "sample_faces", lambda *a, sure=sure, **k: seen(sure))
+        assert split.picture_in_picture(seen(sure), [(0, 10)])                                 # from afar both look the same
+        assert split.corner_is_a_face(Path("x.mp4"), [(0, 10)]) is sure
