@@ -144,6 +144,8 @@ def build(plan, words: list[dict], analyses: dict, cfg, *, segments: list[dict] 
             out.picture_in_picture = True
         if layout is not None and getattr(plan, "group_framing", False) and (share := vsplit.held(layout, faces, keep, *src_size)) < HELD:
             layout, why = None, f"two fixed boxes would show only {share:.0%} of the faces: each shot is framed for the people in it"
+        if layout is not None and not vsplit.both_are_faces(video, keep, layout, src_size[0]):
+            layout, why = None, "one of the two is no face when looked at from close up"
         out.layout = layout
         if layout is None and vsplit.picture_in_picture(faces, keep) and vsplit.corner_is_a_face(video, keep):
             out.picture_in_picture = True

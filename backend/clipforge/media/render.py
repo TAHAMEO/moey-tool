@@ -1225,16 +1225,16 @@ def set_panel(plan: EditPlan, panel: dict) -> None:
         plan.hook_text = None  # the headline already says it
 
 
-def title_band(faces: list[tuple[float, float, float, float]], caption_top: float) -> tuple[float, float] | None:
+def title_band(faces: list[tuple[float, float, float, float]], caption_top: float, least: float = 0.10) -> tuple[float, float] | None:
     """0.8.7: where the headline over a full-screen picture goes when a face is where it usually is: on the chest, between
     the chin and the captions; over the head, smaller, when only there is room. None: at the top, as usual. All in shares
-    of the height; ``faces``: :func:`obstacle_spans`."""
+    of the height; ``faces``: :func:`obstacle_spans`; ``least``: the lowest band that still reads well."""
     held = [f for f in faces if f[1] - f[0] > 0.05]
     # a face is found from the brows down: the forehead is a fifth more
     if not held or min(f[2] - 0.2 * (f[3] - f[2]) for f in held) >= TITLE_BAND - 0.01:
         return None
     first, last = max(f[3] for f in held) + 0.02, caption_top - 0.02  # (the span ends well under the chin)
-    if last - first >= 0.10:
+    if last - first >= least:
         return first, min(last, first + 0.15)
     over = min(f[2] for f in held) - 0.03  # the hair begins above the face that was found
     return (0.07, over) if over >= 0.15 else None
@@ -2437,7 +2437,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
 
         words_shown = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path is not None and ass_path.exists() else None
         floor = caption_top_during(words_shown, 0.0, 1e9, out_h) if words_shown is not None else None
-        band = title_band(obstacle_spans(plan, path) if has_video and not all_scenes else [], (floor if floor is not None else out_h * 0.8) / out_h)
+        band = title_band(obstacle_spans(plan, path) if has_video and not all_scenes else [], (floor if floor is not None else out_h * 0.8) / out_h,
+                          least=0.10 if plan.top_title.get("title_style") == "question" else 0.07)
         if band:
             plan.top_title = {**plan.top_title, "band": band}
             low = band if band[0] > TITLE_BAND else None

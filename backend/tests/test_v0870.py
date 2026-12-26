@@ -129,6 +129,7 @@ def test_a_headline_never_lies_on_the_face():
     assert title_band([(0, 9, 0.25, 0.44)], 0.7)[0] > 0.44                                    # the forehead counts too
     top, bottom = title_band([(0, 9, 0.18, 0.42)], 0.7)                                       # a close-up: on the chest
     assert top >= 0.44 and bottom <= 0.69 and bottom - top >= 0.10
+    assert title_band([(0, 9, 0.07, 0.53)], 0.66) is None and title_band([(0, 9, 0.07, 0.53)], 0.66, least=0.07)[0] > 0.5  # a card needs more room
     assert title_band([(0, 9, 0.20, 0.62)], 0.7)[1] < 0.18                                    # no room under the chin: over the head
     assert title_band([(0, 9, 0.10, 0.62)], 0.7) is None                                      # nowhere at all
 
@@ -158,3 +159,19 @@ def test_an_icon_stays_off_the_chin_of_a_picture_over_a_game():
     assert render.mark_place(near, 1, 2, 0.47, 0.12, title=False) == (0.13, 0.2)
     plan.panel = {"y": 0.3, "h": 0.5}
     assert render.panel_spans(plan, path) == []
+
+
+def test_a_plant_gets_no_half_of_the_screen(monkeypatch):
+    from clipforge.visual import groups, split
+
+    def seen(sure, area=0.02):
+        return [{"t": t, "faces": [{"cx": 0.7, "cy": 0.3, "area": 0.05, "sure": True}, {"cx": 0.2, "cy": 0.4, "area": area, "sure": t < sure}]}
+                for t in range(10)]
+    assert len(groups.people(seen(3), (1920, 1080))) == 1 and len(groups.people(seen(8), (1920, 1080))) == 2
+    far = [{"t": t, "faces": [{"cx": 0.15 + 0.2 * n, "cy": 0.3, "area": 0.004, "sure": n > 0 or t < 2} for n in range(4)]} for t in range(10)]
+    assert len(groups.people(far, (1920, 1080))) == 4                       # a far face at a long table is hard to be sure of
+    layout, _why = split.detect(seen(9), [(0, 10)], 1920, 1080)
+    assert layout is not None
+    for sure, ok in ((3, False), (8, True)):
+        monkeypatch.setattr(split, "sample_faces", lambda *a, sure=sure, **k: seen(sure))
+        assert split.both_are_faces(Path("x.mp4"), [(0, 10)], layout, 1920) is ok

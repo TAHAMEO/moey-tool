@@ -69,6 +69,12 @@ class Person:
 
 
 # ------------------------------------------------------------------ who is there
+def sure_enough(width: float) -> float:
+    """The share of the second looks that must have seen a face (``width``: of the picture). 0.8.7: a near face shows its eyes, nose
+    and mouth (75 to 100 % of the looks at real people, a plant behind a speaker 29 %); a far one often does not (17 % at a long table)."""
+    return 0.45 if width >= 0.09 else 0.15
+
+
 def people(samples: list[dict], src: tuple[int, int], shift: float = 0.0) -> list[Person]:
     """The faces of :func:`split.sample_faces`, joined into people; only those there for most of the shot."""
     found: list[Person] = []
@@ -85,7 +91,7 @@ def people(samples: list[dict], src: tuple[int, int], shift: float = 0.0) -> lis
             else:
                 found.append(Person([(s["t"] - shift, x, y, side)], sure=int(bool(f.get("sure", True)))))
     need = max(1, round(0.5 * len(samples)))
-    there = [p for p in found if len(p.seen) >= need and p.w >= FACE_MIN * src[0] and p.sure >= max(1, 0.15 * len(p.seen))]
+    there = [p for p in found if len(p.seen) >= need and p.w >= FACE_MIN * src[0] and p.sure >= max(1, sure_enough(p.w / src[0]) * len(p.seen))]
     largest = max((p.w for p in there), default=0.0)
     return [p for p in there if p.w >= FACE_SHARE * largest]
 

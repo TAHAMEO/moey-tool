@@ -213,6 +213,18 @@ def picture_in_picture(visual: list[dict], keep: list[tuple[float, float]], *, m
     return steady >= 0.8 * len(corners)
 
 
+def both_are_faces(video: Path, keep: list[tuple[float, float]], layout: SplitLayout, src_w: int, *, samples: int = 10) -> bool:
+    """0.8.7: a second look at the two people of a split screen: a plant had got half of the screen."""
+    from .groups import sure_enough
+
+    seen = sample_faces(video, keep, max_samples=samples, check=True)
+    for x, _y, side in layout.heads or []:
+        here = [near for s in seen if (near := [f for f in s["faces"] if abs(f["cx"] * src_w - x) < 1.2 * side])]
+        if here and sum(any(f.get("sure") for f in near) for near in here) < sure_enough(side / src_w) * len(here):
+            return False
+    return True
+
+
 def corner_is_a_face(video: Path, keep: list[tuple[float, float]], *, samples: int = 10) -> bool:
     """0.8.7: the small face in the corner is one when looked at from close up. A patch of leaves behind a speaker had passed
     for a second face, and an ordinary video of one person was shown as a strip a third of the screen high."""

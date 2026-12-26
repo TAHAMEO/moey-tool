@@ -4,6 +4,19 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Templates shown on people, sounds on words, headlines off the face (2026-12-26, 0.8.7)
+
+SUITE_LINE
+
+- **All 68 template cards** were made again through the running app, with twelve scenes: eleven with people who do not exist (made by
+  open image and video models) and one drawn screen. Five moments of each were looked at.
+- **Faults this found in the app, fixed before release**: a plant behind a speaker passed for a second face, and an ordinary video of one
+  person was shown as a strip a third of the screen high (a reaction with a real small camera picture is still recognised: checked with one
+  put together for this); a joke card lay on the face because the chin was reckoned too low; the headline of the full-screen templates
+  covered the eyes of a close speaker; an icon landed on the chin over a game.
+
+Not tested: a real Windows PC with this version, and the new sounds on real accounts. The people's lips do not follow the words exactly.
+
 ## Everybody in the picture, the assistant switched by word, own fonts, pictures (2026-12-25, 0.8.6)
 
 Whole backend suite, slow media tests included: **1267 passed, 0 failed, 6 skipped**. Frontend type check passes; the production build is
