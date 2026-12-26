@@ -7,7 +7,7 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 ## Everybody in the picture, the assistant switched by word, own fonts, pictures (2026-12-25, 0.8.6)
 
 Whole backend suite, slow media tests included: **1267 passed, 0 failed, 6 skipped**. Frontend type check passes; the production build is
-part of the installer. It was run again after 16 functions that nothing used, the old plans and the old installers were removed.
+part of the installer. It was run again after 16 functions that nothing used and the old installers were removed.
 
 **Faces.** The same 10 videos through 0.8.5 and 0.8.6 (tables with 3 to 6 people, two hosts, a couple in a car, a walk through a city, a
 reaction, a game, and a game and a film with a camera picture in the corner, those two put together for this test). 2013 faces were found in the
@@ -885,7 +885,7 @@ Full backend suite: **347 passed, 0 failed, 6 skipped** (same environment skips)
 editing (12 — incl. a dot-tracking jitter measurement of the eased zoom, a split-screen render checked
 with the face detector on each half, a B-roll render checked by frame colour), captions (10 — incl.
 libass renders of the new presets) and an end-to-end run with motion, pacing and library B-roll
-switched on in Settings.
+switched on in Settings. Details: [plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md](plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md).
 
 ## CLIPFORGE 2.0, Stages 1–2 (2026-11-28)
 
@@ -896,7 +896,7 @@ added afterwards pass in the follow-up run of the affected files, 104 passed) an
 one end-to-end run — chat link → Perfect 30 clips rendered with real FFmpeg, YAMNet and MediaPipe;
 speech recognition replaced by a labelled reference-script stand-in. Real faster-whisper
 `large-v3-turbo` and Qwen 3.5 9B / 2.5 7B were **not** run (Hugging Face and the Ollama registry were
-unreachable).
+unreachable). Details: [plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md](plans/CLIPFORGE_2_IMPLEMENTATION_REPORT.md).
 
 ## How to read this report
 
