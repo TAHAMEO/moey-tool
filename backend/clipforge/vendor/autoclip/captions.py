@@ -769,6 +769,10 @@ def _add_gradient(subs: pysubs2.SSAFile, events: list[pysubs2.SSAEvent], style: 
         size = base.fontsize
         bottom = height - (event.marginv or base.marginv) - 0.16 * size
         top = bottom - 0.74 * size - (rows - 1) * size * (style.scale_percent / 100 if style.animation == "stack" else 1.0)
+        # 0.8.7: every slice is pinned to the line's own place: libass moved lines of one layer out of each other's way, so the
+        # slices stood above one another as stripes, over the face
+        placed = "\\pos(" in event.text or "\\move(" in event.text
+        pin = "" if placed else f"\\an2\\pos({width // 2},{height - (event.marginv or base.marginv)})"
         for k in range(slices):
             at = k / (slices - 1) * (len(stops) - 1)
             i = min(int(at), len(stops) - 2)
@@ -785,7 +789,7 @@ def _add_gradient(subs: pysubs2.SSAFile, events: list[pysubs2.SSAEvent], style: 
             copy.style, copy.layer = name, 2
             # white words are filled too; a spoken or key word in a colour of its own keeps it
             colour = f"&H{fill_colour(a, b, at - i)}&"
-            copy.text = f"{{\\clip(0,{y0},{width},{y1})}}" + event.text.replace("\\c&HFFFFFF&", f"\\c{colour}").replace("\\1c&HFFFFFF&", f"\\1c{colour}")
+            copy.text = f"{{{pin}\\clip(0,{y0},{width},{y1})}}" + event.text.replace("\\c&HFFFFFF&", f"\\c{colour}").replace("\\1c&HFFFFFF&", f"\\1c{colour}")
             subs.events.append(copy)
 
 

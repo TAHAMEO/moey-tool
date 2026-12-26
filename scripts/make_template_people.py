@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import gc
 import hashlib
+import gc
 import json
 import subprocess
 import sys
@@ -29,6 +30,31 @@ PEOPLE = json.loads((Path(__file__).parent / "template_people.json").read_text()
 WIDTH, HEIGHT, FRAMES, STEPS, SHIFT = 1088, 640, 49, 4, 5.0
 
 
+def wall_above(picture: Image.Image, down: int, beside: float, left: float, right: float, crop: list[int]) -> Image.Image:
+    """The person lower in the picture, for words behind the head: the plain wall goes on ``down`` pixels further up. Above the head
+    (``left`` to ``right``, shares of the width) it is copied from ``beside`` the person. ``crop``: x, y, width, height."""
+    a = np.asarray(picture.convert("RGB")).astype(np.float32)
+    height, width, _ = a.shape
+
+    def soft(x: np.ndarray, sigma: float) -> np.ndarray:
+        far = int(3 * sigma)
+        bell = torch.exp(-torch.arange(-far, far + 1).float() ** 2 / (2 * sigma ** 2))
+        t = torch.from_numpy(x.copy()).permute(2, 0, 1)[:, None]
+        for way, pad in ((bell[None, None, None] / bell.sum(), (far, far, 0, 0)), (bell[None, None, :, None] / bell.sum(), (0, 0, far, far))):
+            t = torch.nn.functional.conv2d(torch.nn.functional.pad(t, pad, mode="replicate"), way)
+        return t[:, 0].permute(1, 2, 0).numpy()
+
+    tone = soft(a[:6].mean(0)[None], 40)
+    top = a[:down][::-1].copy()
+    clean = np.roll(top, int(beside * width), axis=1)
+    top, clean = (x - soft(x, 35) + tone for x in (top, clean))
+    x = np.arange(width) / width
+    mix = np.clip(np.minimum((x - left) / 0.04, (right - x) / 0.04), 0, 1)[None, :, None]
+    whole = np.concatenate([top * (1 - mix) + clean * mix, a[:height - down]])
+    x0, y0, w, h = crop
+    return Image.fromarray(np.clip(whole, 0, 255).astype(np.uint8)).crop((x0, y0, x0 + w, y0 + h)).resize((width, height), Image.LANCZOS)
+
+
 def still(folder: Path, names: list[str]) -> None:
     from diffusers import DPMSolverMultistepScheduler, StableDiffusionXLPipeline
 
@@ -37,12 +63,22 @@ def still(folder: Path, names: list[str]) -> None:
     pipe.unet.to(memory_format=torch.channels_last)
     pipe.vae.to(torch.float32)
     (folder / "still").mkdir(exist_ok=True)
+    drawn = {}
     for name in names:
         scene = PEOPLE["scenes"][name]
-        latents = pipe(prompt=f"{scene['look']}, {PEOPLE['still_end']}", negative_prompt=PEOPLE["never"], width=1280, height=736, num_inference_steps=6,
+        drawn[name] = pipe(prompt=f"{scene['look']}, {PEOPLE['still_end']}", negative_prompt=PEOPLE["never"], width=1280, height=736, num_inference_steps=6,
                        guidance_scale=1.5, generator=torch.Generator().manual_seed(scene["seed"]), output_type="latent").images
-        picture = pipe.vae.decode(latents.float() / pipe.vae.config.scaling_factor).sample
-        pipe.image_processor.postprocess(picture)[0].save(folder / f"still/{name}.png")
+        print(name, "drawn", flush=True)
+    vae, processor = pipe.vae, pipe.image_processor
+    del pipe  # both together need more than 16 GB
+    gc.collect()
+    for name, latents in drawn.items():
+        with torch.no_grad():
+            picture = vae.decode(latents.float() / vae.config.scaling_factor).sample
+        done = processor.postprocess(picture)[0]
+        if "wall" in PEOPLE["scenes"][name]:
+            done = wall_above(done, **PEOPLE["scenes"][name]["wall"])
+        done.save(folder / f"still/{name}.png")
         print(name, "still", flush=True)
 
 

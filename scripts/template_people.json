@@ -9,6 +9,14 @@
       "voice": "am_michael", "seed": 107,
       "says": ["This one mistake cost me five thousand dollars!", "Number one, I never checked the price.", "Number two, I trusted the wrong app.", "Now I check everything twice, and my sales doubled in ten days."]
     },
+    "speaker": {
+      "look": "wide photo of a cheerful Latina woman in her thirties with short straight dark hair, mustard yellow sweater, sitting on a stool in the lower half of the picture, very tall empty plain light grey wall high above her head, lots of empty space above, far from the camera",
+      "move": "A woman with short dark hair sits in front of a plain wall",
+      "voice": "af_nova",
+      "seed": 22,
+      "wall": {"down": 170, "beside": 0.4, "left": 0.3, "right": 0.62, "crop": [63, 50, 1000, 575]},
+      "says": ["Your habits decide your future.", "Not your talent, not your luck.", "Change one habit this week.", "That is how every winner starts."]
+    },
     "founder": {
       "look": "photo of a confident Black woman in her forties, cream blazer over a dark top, in a bright modern office with large windows and plants softly out of focus behind her, waist up",
       "move": "A woman in a cream blazer stands in an office",
@@ -76,9 +84,10 @@
     }
   },
   "templates": {
+    "speaker": ["words_behind"],
     "screen": ["screen_demo"],
     "coach": ["double_screen", "hook_teach", "bold_money", "stacked_punch", "yellow_classic", "hot_take", "native_clean", "one_take", "fast_cuts"],
-    "founder": ["founder_note", "proof_numbers", "post_video", "studio_swap", "glass_talk", "clean_interview", "words_behind", "colour_card", "shiny_words", "red_carpet"],
+    "founder": ["founder_note", "proof_numbers", "post_video", "studio_swap", "glass_talk", "clean_interview", "colour_card", "shiny_words", "red_carpet"],
     "teacher": ["green_explainer", "list_countdown", "whiteboard", "question_card", "animated_explainer", "faceless_facts", "animated_story"],
     "athlete": ["motivation_dark", "golden_quote", "eye_lock", "gold_letters", "chrome_drive", "rolling_words"],
     "gamer": ["neon_gamer", "gameplay_stack", "alert_overload", "manga_shock", "retro_vhs", "ice_cold", "code_breaker", "boss_moment"],

@@ -175,3 +175,31 @@ def test_a_plant_gets_no_half_of_the_screen(monkeypatch):
     for sure, ok in ((3, False), (8, True)):
         monkeypatch.setattr(split, "sample_faces", lambda *a, sure=sure, **k: seen(sure))
         assert split.both_are_faces(Path("x.mp4"), [(0, 10)], layout, 1920) is ok
+
+
+def test_a_big_word_never_stands_on_the_mouth():
+    import numpy as np
+
+    from clipforge.media import behind_text as b
+
+    person = np.zeros((b.MASK_H, b.MASK_W))
+    person[:round(0.35 * b.MASK_H), 20:270] = 1.0                 # hair and face fill the top; the neck is narrow
+    person[round(0.35 * b.MASK_H):, 110:180] = 1.0
+    tight = b.spot(person, "CUSTOMERS", 3.6, 1080, 1920, face_top=0.0)      # 0.0: the face reaches the top, it is not "unknown"
+    assert tight["cut"] < 0.2 and b._with_room([(1.0, "CUSTOMERS")], [tight]) == ([], [])
+    roomy = np.zeros_like(person)
+    roomy[round(0.3 * b.MASK_H):, 90:200] = 1.0
+    good = b.spot(roomy, "CUSTOMERS", 3.6, 1080, 1920, face_top=0.33)
+    assert b._with_room([(1.0, "CUSTOMERS")], [good])[0] == [(1.0, "CUSTOMERS")]
+
+
+def test_gradient_slices_stay_on_their_line():
+    """libass stacked the ten slices of a line up the screen, over the face."""
+    import dataclasses
+
+    from clipforge.vendor.autoclip import captions as vc
+
+    for name in ("one_word", "bold_pop", "signature"):
+        subs = vc.build_ass([vc.Word(text="gold", start=0, end=0.5)], dataclasses.replace(vc.PRESETS[name], effect="ice"), width=1080, height=1920)
+        slices = [e for e in subs.events if "Fill" in e.style]
+        assert slices and all("\\pos(" in e.text or "\\move(" in e.text for e in slices), name

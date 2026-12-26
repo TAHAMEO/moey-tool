@@ -2717,6 +2717,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                                      font_file=file, colour=plan.behind_color,
                                                      face_top=face_top_out(plan, path), encode=same, focus=focus)
                 layered.replace(out_path)
+                if plan.behind_used.get("no_room"):
+                    plan.notes.append(f"{plan.behind_used['no_room']} big word(s) behind the speaker left out: no room above the head")
             except Exception as exc:  # noqa: BLE001 - the layered words are polish; the Short is already made
                 log.warning("Text behind the speaker failed (%s); the Short is kept without it", exc)
                 plan.notes.append("text behind the speaker was skipped (the person could not be cut out)")

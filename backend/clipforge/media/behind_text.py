@@ -36,6 +36,8 @@ CENTRE_Y = 0.30  # when no person is found
 SAFE_TOP = 0.06
 #: Share of the letters' height tucked behind the head when it reaches into the words.
 TUCK = 0.15
+#: 0.8.7: a word with more of its letters than this drawn over the person stands behind nobody: left out.
+MOST_OVER = 0.5
 
 
 def pick_words(words: list, power: dict | None, total_s: float,
@@ -133,7 +135,7 @@ def spot(person: np.ndarray, word: str, wide: float, width: int, height: int, fa
         left, right = round((0.5 - half) * MASK_W), round((0.5 + half) * MASK_W)
         for top in np.arange(SAFE_TOP, 0.42, 0.006):
             bottom, cut = top + cap, top + cap * (1 - TUCK)
-            if face_top and cut > face_top - 0.015:
+            if face_top is not None and cut > face_top - 0.015:  # 0.8.7: 0.0 is a face at the very top, not an unknown one
                 break
             first, last = round(top * MASK_H), round(bottom * MASK_H)
             area = person[first:max(first + 1, last), left:right]
@@ -141,11 +143,13 @@ def spot(person: np.ndarray, word: str, wide: float, width: int, height: int, fa
             # letters drawn over the hair look stuck on; a little of the head in front of them is the effect
             score = 3.0 * float(over.mean()) + 0.25 * abs(float(area.mean()) - 0.08) + 0.5 * (1 - scale)
             if best is None or score < best["score"]:
-                best = {"score": score, "centre": float(top + cap / 2 - under), "scale": scale, "cut": float(cut), "covered": float(area.mean())}
+                best = {"score": score, "centre": float(top + cap / 2 - under), "scale": scale, "cut": float(cut), "covered": float(area.mean()), "over": float(over.mean())}
     if best is None:  # the face reaches the top: a small word at the very top
         size = _letters(word, wide, 0.42, width, height)[0]
         cap, under = capitals[0] * size / height, capitals[1] * size / height
-        best = {"score": 9.0, "centre": SAFE_TOP + cap / 2 - under, "scale": 0.42, "cut": SAFE_TOP + cap * (1 - TUCK), "covered": 1.0}
+        over = person[round(SAFE_TOP * MASK_H):max(1, round((SAFE_TOP + cap) * MASK_H)), round(0.25 * MASK_W):round(0.75 * MASK_W)]
+        best = {"score": 9.0, "centre": SAFE_TOP + cap / 2 - under, "scale": 0.42, "cut": SAFE_TOP + cap * (1 - TUCK), "covered": 1.0,
+                "over": float(over.mean())}
     return best
 
 
@@ -155,6 +159,12 @@ def _spots(items: list[tuple[float, str]], masks: list[tuple[Path, float]], font
         person = _persons(masks, at)
         found.append(spot(person if person is not None else np.zeros((MASK_H, MASK_W)), word, _advance(word, font_file), width, height, face_top, _capitals(font_file)))
     return found
+
+
+def _with_room(items: list[tuple[float, str]], spots: list[dict]) -> tuple[list[tuple[float, str]], list[dict]]:
+    """The words that have room behind the person (0.8.7: with a head that fills the picture they stood on the hair or the mouth)."""
+    kept = [(i, s) for i, s in zip(items, spots, strict=True) if s["over"] <= MOST_OVER]
+    return [i for i, _ in kept], [s for _, s in kept]
 
 
 def _tucks(items: list[tuple[float, str]], spots: list[dict], height: int) -> str:
@@ -424,6 +434,7 @@ def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Pat
         cut.append(src)
         masks.append(mask)
     spots = _spots(items, [(mask, a) for mask, (a, _b) in zip(masks, spans, strict=True)], font_file, width, height, face_top)
+    asked, (items, spots) = len(items), _with_room(items, spots)
     centre = float(np.median([x["centre"] for x in spots])) if spots else CENTRE_Y
     colour = colour if colour and colour != "auto" else word_colour(cut[0], masks[0], centre)
     ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, font_file=font_file, spots=spots)
@@ -472,7 +483,7 @@ def _in_pieces(video: Path, items: list[tuple[float, str]], out: Path, work: Pat
         return None
     return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3),
             "covered": round(max(x["covered"] for x in spots), 3) if spots else None, "spots": [[round(x["centre"], 3), x["scale"]] for x in spots],
-            "colour": colour, "redrawn_s": round(sum(b - a for a, b in spans), 2), "focus": focus or []}
+            "no_room": asked - len(items), "colour": colour, "redrawn_s": round(sum(b - a for a, b in spans), 2), "focus": focus or []}
 
 
 def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *, font: str = "Anton",
@@ -496,6 +507,7 @@ def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *,
     mask = work / "person_mask.mkv"
     found = person_mask(video, mask)
     spots = _spots(items, [(mask, 0.0)], font_file, width, height, face_top)
+    asked, (items, spots) = len(items), _with_room(items, spots)
     centre = float(np.median([x["centre"] for x in spots])) if spots else CENTRE_Y
     colour = colour if colour and colour != "auto" else word_colour(video, mask, centre)
     ass = write_ass(work / "behind.ass", items, width=width, height=height, font=font, colour=colour, font_file=font_file, spots=spots)
@@ -511,4 +523,4 @@ def apply(video: Path, items: list[tuple[float, str]], out: Path, work: Path, *,
                       str(out.resolve())], duration_s=info.duration_s, cwd=cwd)
     return {"words": [w for _, w in items], "frames_with_person": found, "centre_y": round(centre, 3),
             "covered": round(max(x["covered"] for x in spots), 3) if spots else None, "spots": [[round(x["centre"], 3), x["scale"]] for x in spots],
-            "colour": colour}
+            "no_room": asked - len(items), "colour": colour}
