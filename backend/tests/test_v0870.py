@@ -126,6 +126,7 @@ def test_a_headline_never_lies_on_the_face():
     from clipforge.media.render import title_band
 
     assert title_band([], 0.7) is None and title_band([(0, 9, 0.30, 0.50)], 0.7) is None      # room at the top, as before
+    assert title_band([(0, 9, 0.25, 0.44)], 0.7)[0] > 0.44                                    # the forehead counts too
     top, bottom = title_band([(0, 9, 0.18, 0.42)], 0.7)                                       # a close-up: on the chest
     assert top >= 0.46 and bottom <= 0.69 and bottom - top >= 0.10
     assert title_band([(0, 9, 0.20, 0.62)], 0.7)[1] < 0.18                                    # no room under the chin: over the head

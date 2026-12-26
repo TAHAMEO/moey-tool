@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Screen for the "screen_demo" template preview</title>
+<!-- A drawn spreadsheet that fills itself in. scripts/make_template_previews.py films it: at(seconds) shows one moment. -->
+<style>
+*{box-sizing:border-box;margin:0}body{width:1920px;height:1080px;background:#dfe5ee;font:30px Inter,"Plus Jakarta Sans",system-ui,sans-serif;color:#1d2738;overflow:hidden}
+#win{position:absolute;inset:44px 60px;background:#fff;border-radius:22px;box-shadow:0 30px 80px #2b3a5533;overflow:hidden}
+#bar{height:78px;background:#f3f5f9;border-bottom:2px solid #dde3ec;display:flex;align-items:center;gap:14px;padding:0 28px;font-weight:700}
+#bar i{width:20px;height:20px;border-radius:50%}#bar span{margin-left:20px}
+#fx{height:74px;border-bottom:2px solid #dde3ec;display:flex;align-items:center;padding:0 28px;gap:26px;font-size:32px;color:#66728a}#fx b{color:#1d2738;font-weight:600}
+table{border-collapse:collapse;position:absolute;left:0;top:152px;width:1060px}td,th{border:2px solid #e3e8f0;height:92px;padding:0 26px;text-align:left;font-size:36px}
+th{background:#f3f5f9;color:#66728a;font-size:28px;height:62px}td:nth-child(3),th:nth-child(3){text-align:right;width:330px}td:first-child,th:first-child{width:80px;color:#66728a;text-align:center;background:#f3f5f9;font-size:28px}
+tr.sum td{font-weight:800}td.on{outline:5px solid #1a73e8;outline-offset:-3px}td.sel{background:#e3eefd}
+#chart{position:absolute;left:1130px;top:240px;width:600px;height:600px;border:2px solid #e3e8f0;border-radius:20px;padding:30px;font-weight:700}
+#chart div{position:absolute;bottom:90px;width:90px;border-radius:12px 12px 0 0;background:#1a73e8}#chart em{position:absolute;bottom:34px;width:110px;text-align:center;font:600 24px Inter,sans-serif;color:#66728a}
+#cur{position:absolute;width:54px;filter:drop-shadow(0 3px 5px #0006)}
+</style>
+<div id="win"><div id="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>Monthly budget</span></div>
+<div id="fx">fx <b id="f"></b></div><table id="t"></table><div id="chart">Where it goes</div></div>
+<svg id="cur" viewBox="0 0 24 24"><path d="M5 2l14 11-6.2.8 3.4 6.9-2.8 1.3-3.3-7L5 19z" fill="#111" stroke="#fff" stroke-width="1.6"/></svg>
+<script>
+const rows=[["Rent",1200],["Food",480],["Travel",210],["Phone",60],["Fun",150]],total=rows.reduce((a,r)=>a+r[1],0),$=q=>document.querySelector(q)
+const money=n=>"$"+Math.round(n).toLocaleString("en-US"),ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
+$("#t").innerHTML="<tr><th></th><th>What</th><th>Cost</th></tr>"+rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r[0]}</td><td id=c${i}>${money(r[1])}</td></tr>`).join("")+`<tr class=sum><td>6</td><td>Total</td><td id=c5></td></tr>`
+rows.forEach((r,i)=>$("#chart").insertAdjacentHTML("beforeend",`<div id=b${i} style="left:${30+i*108}px"></div><em style="left:${20+i*108}px">${r[0]}</em>`))
+// times: the mouse goes to the cell, clicks, types the formula, enter, then the chart
+const way=[[0,1500,900],[1.6,1320,640],[3.2,960,850],[7.6,960,850],[9.2,1560,900],[30,1560,900]],typed="=SUM(C1:C5)"
+window.at=t=>{const k=Math.max(0,way.findIndex((w,i)=>way[i+1]&&t<way[i+1][0])),[a,b]=[way[k],way[k+1]],e=ease((t-a[0])/(b[0]-a[0]))
+$("#cur").style.left=a[1]+(b[1]-a[1])*e+"px";$("#cur").style.top=a[2]+(b[2]-a[2])*e+"px";$("#cur").style.transform=t>3.2&&t<3.4?"scale(.82)":""
+const s=typed.slice(0,Math.max(0,Math.floor((t-3.9)*6))),done=t>6.6;$("#c5").className=t>3.3?"on":"";$("#f").textContent=s
+for(let i=0;i<5;i++)$("#c"+i).className=s.length>5&&!done?"sel":""
+$("#c5").textContent=done?money(total*ease((t-6.6)/.6)):s;rows.forEach((r,i)=>$("#b"+i).style.height=8+400*r[1]/1200*ease((t-7.4-i*.12)/.7)+"px")}
+at(0)
+</script>

@@ -122,4 +122,4 @@ def move(folder: Path, names: list[str]) -> None:
 
 if __name__ == "__main__":
     with torch.inference_mode():
-        {"still": still, "move": move}[sys.argv[1]](Path(sys.argv[2]).resolve(), sys.argv[3:] or list(PEOPLE["scenes"]))
+        {"still": still, "move": move}[sys.argv[1]](Path(sys.argv[2]).resolve(), sys.argv[3:] or [n for n, s in PEOPLE["scenes"].items() if "look" in s])

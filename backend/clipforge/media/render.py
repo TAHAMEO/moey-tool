@@ -1230,7 +1230,8 @@ def title_band(faces: list[tuple[float, float, float, float]], caption_top: floa
     the chin and the captions; over the head, smaller, when only there is room. None: at the top, as usual. All in shares
     of the height; ``faces``: :func:`obstacle_spans`."""
     held = [f for f in faces if f[1] - f[0] > 0.05]
-    if not held or min(f[2] for f in held) >= TITLE_BAND - 0.01:
+    # a face is found from the brows down: the forehead is a fifth more
+    if not held or min(f[2] - 0.2 * (f[3] - f[2]) for f in held) >= TITLE_BAND - 0.01:
         return None
     first, last = max(f[3] for f in held) + 0.05, caption_top - 0.02
     if last - first >= 0.10:

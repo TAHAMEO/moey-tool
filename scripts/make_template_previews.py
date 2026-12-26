@@ -42,12 +42,28 @@ def host(folder: Path, only: list[str]) -> None:
         audio = np.concatenate(sound)
         seconds = len(audio) / rate
         (folder / f"{name}.wav").write_bytes(tts.wav(audio, rate))
+        if "page" in s:
+            film(folder, name, s["page"], seconds)
+            continue
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(folder / "vid" / f"{name}.mp4"), "-i", str(folder / f"{name}.wav"), "-filter_complex",
                         f"[0:v]trim=start_frame={s.get('from', 1)},setpts=PTS-STARTPTS,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1,"
                         f"loop=loop=-1:size=400,setpts=N/24/TB,trim=duration={seconds:.3f},fps={FPS},scale=1920:-2:flags=lanczos,crop=1920:1080,unsharp=5:5:0.5[v]",
                         "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-crf", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
                         str(folder / f"template-{name}.mp4")], check=True)
         print(name, f"{seconds:.1f} s", flush=True)
+
+
+def film(folder: Path, name: str, page: str, seconds: float) -> None:
+    """A drawn screen (no person), one picture after the other, with the scene's voice. Needs Node with Playwright."""
+    shots = """const {chromium}=require('playwright');(async()=>{const [url,n]=process.argv.slice(1),b=await chromium.launch();
+const p=await b.newPage({viewport:{width:1920,height:1080}});await p.goto(url);for(let i=0;i<+n;i++){await p.evaluate(t=>at(t),i/15);
+const j=await p.screenshot({type:'jpeg',quality:95});if(!process.stdout.write(j))await new Promise(r=>process.stdout.once('drain',r))}await b.close()})()"""
+    camera = subprocess.Popen(["node", "-e", shots, (Path(__file__).parent / page).as_uri(), str(round(seconds * 15))], stdout=subprocess.PIPE)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-framerate", "15", "-c:v", "mjpeg", "-i", "-", "-i", str(folder / f"{name}.wav"),
+                    "-vf", f"fps={FPS}", "-c:v", "libx264", "-crf", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
+                    str(folder / f"template-{name}.mp4")], stdin=camera.stdout, check=True)
+    camera.wait()
+    print(name, f"{seconds:.1f} s", flush=True)
 
 
 def render(folder: Path, base: str, only: list[str]) -> None:
