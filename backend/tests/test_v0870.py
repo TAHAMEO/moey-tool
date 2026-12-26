@@ -203,3 +203,22 @@ def test_gradient_slices_stay_on_their_line():
         subs = vc.build_ass([vc.Word(text="gold", start=0, end=0.5)], dataclasses.replace(vc.PRESETS[name], effect="ice"), width=1080, height=1920)
         slices = [e for e in subs.events if "Fill" in e.style]
         assert slices and all("\\pos(" in e.text or "\\move(" in e.text for e in slices), name
+
+
+def test_the_opening_text_goes_under_a_low_face(tmp_path):
+    """The captions had moved up over the head, and the opening text between them lay on the eyes."""
+    import re
+
+    import pysubs2
+
+    from clipforge.media.render import add_overlay_text
+    from clipforge.vendor.autoclip import captions as vc
+
+    def middle(margin: float, face: tuple[float, float]) -> float:
+        subs = vc.build_ass([vc.Word(text="hello", start=0, end=2)], vc.PRESETS["signature"], width=1080, height=1920, placement=lambda *a: margin)
+        subs.save(str(tmp_path / "x.ass"))
+        add_overlay_text(tmp_path / "x.ass", "Change one habit this week", 0.0, 2.0, width=1080, height=1920, accent="#FFE500", avoid=[face])
+        event = pysubs2.load(str(tmp_path / "x.ass")).events[-1]
+        return int(re.search(r"\\pos\(\d+,(\d+)\)", event.text)[1]) / 1920
+    assert middle(0.78, (0.24, 0.6)) > 0.62          # captions over the head
+    assert 0.5 < middle(0.28, (0.05, 0.45)) < 0.68   # captions in their usual place: between the face and them, as before

@@ -2190,7 +2190,19 @@ def add_overlay_text(ass_path: Path, text: str, start_s: float, seconds: float, 
     if avoid:
         # 0.7.40: never on the speaker's face (it was kept in the middle third, where a close-up's face is)
         limit = (caption_top - 0.015 * height) if caption_top is not None else 0.7 * height
-        y = height * free_text_y(y / height, half_block / height, avoid, top=0.1, bottom=limit / height)
+        share = half_block / height
+        place = free_text_y(y / height, share, avoid, top=0.1, bottom=limit / height)
+        if caption_top is not None and any(min(place + share, b) - max(place - share, t) > 0.01 for t, b in avoid):
+            # 0.8.7: the captions moved up over the head (a low face): the text goes on the chest, a little smaller if it must
+            first = max(b for _, b in avoid) + 0.012
+            fits = min(1.0, (0.8 - first) / (2 * share))
+            if caption_top / height < first and fits >= 0.6:
+                style = style.copy()
+                style.fontsize = round(style.fontsize * fits)
+                name = f"{HOOK_STYLE}{style.fontsize}"
+                subs.styles[name] = style
+                place = first + share * fits
+        y = height * place
     body = r"\N".join(lines)
     # 0.7.15: the text pops in (92 % -> 100 % in 160 ms) instead of standing still; frame one, which
     # is the thumbnail on Shorts, already shows every word, nearly full size.

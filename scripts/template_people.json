@@ -14,8 +14,8 @@
       "move": "A woman with short dark hair sits in front of a plain wall",
       "voice": "af_nova",
       "seed": 22,
-      "wall": {"down": 170, "beside": 0.4, "left": 0.3, "right": 0.62, "crop": [63, 50, 1000, 575]},
-      "says": ["Your habits decide your future.", "Not your talent, not your luck.", "Change one habit this week.", "That is how every winner starts."]
+      "wall": {"down": 110, "beside": 0.4, "left": 0.3, "right": 0.62, "crop": [0, 0, 1280, 736]},
+      "says": ["I was scared to start.", "The truth is, fear never leaves.", "You just start with it.", "That is the secret of every winner."]
     },
     "founder": {
       "look": "photo of a confident Black woman in her forties, cream blazer over a dark top, in a bright modern office with large windows and plants softly out of focus behind her, waist up",
