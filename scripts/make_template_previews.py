@@ -126,7 +126,7 @@ def fetch(folder: Path, base: str) -> int:
         full = folder / f"{key}.mp4"
         if not full.exists():
             full.write_bytes(c.get(done["video_url"].removeprefix("/api")).content)
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(full), "-vf", "scale=360:640:flags=lanczos,fps=30", "-c:v", "libx264", "-crf", "28", "-preset", "slow",
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(full), "-vf", "scale=360:640:flags=lanczos,fps=30", "-c:v", "libx264", "-crf", "31", "-preset", "veryslow", "-tune", "film",
                             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "48k", "-ac", "1", "-movflags", "+faststart", str(OUT / f"{key}.mp4")], check=True)
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "2.6", "-i", str(full), "-frames:v", "1", "-vf", "scale=360:640:flags=lanczos", str(folder / f"{key}.png")], check=True)
             from PIL import Image

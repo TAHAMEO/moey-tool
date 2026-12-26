@@ -6,8 +6,9 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 
 ## Templates shown on people, sounds on words, headlines off the face (2026-12-26, 0.8.7)
 
-Whole backend suite, slow media tests included: **1300 passed, 0 failed, 6 skipped**. Frontend type check passes. The Windows installer of this
-version has not been built yet.
+Whole backend suite, slow media tests included: **1300 passed, 0 failed, 6 skipped**. Frontend type check passes. On real Windows
+(Server 2022 and 2025) the *Windows installer* workflow installed, started, updated and removed the app from this version's code ([run
+51989569065](https://github.com/TAHAMEO/moey-tool/actions/runs/51989569065)); after it only the template videos were made smaller.
 
 - **All 68 template cards** were made again through the running app, with thirteen scenes: twelve with people who do not exist (made by
   open image and video models) and one drawn screen. Five moments of each were looked at.
@@ -21,7 +22,7 @@ version has not been built yet.
   covered the eyes of a low face when the captions had moved up over the head
   (its last small change, a smaller text when there is little room under the chin, came after the cards were made).
 
-Not tested: a real Windows PC with this version, and the new sounds on real accounts. The people's lips do not follow the words exactly.
+Not tested: a home PC with Windows 10 or 11, and the new sounds on real accounts. The people's lips do not follow the words exactly.
 
 ## Everybody in the picture, the assistant switched by word, own fonts, pictures (2026-12-25, 0.8.6)
 
