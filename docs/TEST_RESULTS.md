@@ -6,14 +6,20 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 
 ## Templates shown on people, sounds on words, headlines off the face (2026-12-26, 0.8.7)
 
-SUITE_LINE
+Whole backend suite, slow media tests included: **1300 passed, 0 failed, 6 skipped**. Frontend type check passes. The Windows installer of this
+version has not been built yet.
 
-- **All 68 template cards** were made again through the running app, with twelve scenes: eleven with people who do not exist (made by
+- **All 68 template cards** were made again through the running app, with thirteen scenes: twelve with people who do not exist (made by
   open image and video models) and one drawn screen. Five moments of each were looked at.
 - **Faults this found in the app, fixed before release**: a plant behind a speaker passed for a second face, and an ordinary video of one
   person was shown as a strip a third of the screen high (a reaction with a real small camera picture is still recognised: checked with one
   put together for this); a joke card lay on the face because the chin was reckoned too low; the headline of the full-screen templates
-  covered the eyes of a close speaker; an icon landed on the chin over a game.
+  covered the eyes of a close speaker; an icon landed on the chin over a game; the same plant got half of a split screen (now both people
+  must be confirmed from close up: real people in the test videos are in 75 to 100 % of the looks, the plant in 29 %); the four colour-fade
+  caption looks (gold, chrome, sunset, ice) left stripes of their letters up the screen; a big word "behind you" landed on the mouth when
+  the head reaches the top of the picture (without room above the head it is left out now, and the Short's notes say so); the opening text
+  covered the eyes of a low face when the captions had moved up over the head
+  (its last small change, a smaller text when there is little room under the chin, came after the cards were made).
 
 Not tested: a real Windows PC with this version, and the new sounds on real accounts. The people's lips do not follow the words exactly.
 
