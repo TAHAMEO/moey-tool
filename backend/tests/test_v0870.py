@@ -88,3 +88,35 @@ def test_every_template_has_its_scene_and_its_picture():
 @pytest.mark.parametrize(("said", "motion"), [("chamakte shabd", "shine"), ("ghoomte hue words", "roll")])
 def test_the_look_maker_knows_the_new_motions(said, motion):
     assert next(m for rx, m in look_maker.MOTIONS if re.search(rx, said)) == motion
+
+
+def test_a_joke_card_never_covers_the_face_or_the_captions():
+    from clipforge.media import memes
+
+    head = (0.5, 0.30, 0.52)
+    assert memes.card_place(None, 0.18, 0.7) == 0.10                       # nobody in the picture
+    assert memes.card_place((0.5, 0.35, 0.6), 0.18, 0.7) == 0.10           # room over the head
+    top = memes.card_place((0.5, 0.12, 0.42), 0.18, 0.7)                   # none there: between chin and captions
+    assert top >= 0.42 and top + 0.18 <= 0.7
+    assert memes.card_place(head, 0.18, 0.62, under=0.25) is None          # a headline, a face and captions fill it
+
+
+def test_the_chin_is_where_the_eyes_say():
+    from clipforge.media import memes
+    from clipforge.media.moments import Eyes
+
+    _x, top, bottom = memes._face([Eyes(0.0, 0.5, 0.3, 0.2)], [], 0, 1, 1080 / 1920)
+    assert 0.05 < top < 0.12 and 0.48 < bottom < 0.56
+
+
+def test_a_card_without_room_becomes_a_sticker(tmp_path):
+    from types import SimpleNamespace
+
+    from clipforge.media import memes
+    from clipforge.media.moments import Eyes
+
+    m = memes.Meme(at=2.0, kind="alert", word="money", topic="money", seconds=1.6)
+    m.card, m.picture, m.top = ("phone", "Your bank", "We would like to be friends again"), str(memes.MEME_DIR / "emoji_u1f60e.png"), 0.25
+    m.eyes = [Eyes(2.0, 0.5, 0.35, 0.3)]
+    out = memes._draw_one(m, SimpleNamespace(out_w=540, out_h=960), tmp_path / "m.mkv", 30, 0.62, [])
+    assert m.kind == "sticker" and m.card is None and Path(out.path).exists()

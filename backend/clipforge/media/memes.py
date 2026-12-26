@@ -235,13 +235,24 @@ def _lerp(points: list[tuple[float, float]]) -> str:
     return _along(points, "t")
 
 
-def _face(eyes: list[Eyes], faces: list[tuple[float, float, float, float]], a: float, b: float) -> tuple[float, float, float] | None:
-    """(x, top, bottom) of the head around then, in shares of the frame."""
+def _face(eyes: list[Eyes], faces: list[tuple[float, float, float, float]], a: float, b: float, shape: float = 9 / 16) -> tuple[float, float, float] | None:
+    """(x, top, bottom) of the head around then, in shares of the frame. ``shape``: the frame's width over its height
+    (0.8.7: the distance of the eyes is a share of the width; read as one of the height, the chin was far too low)."""
     if eyes:
         e = eyes[len(eyes) // 2]
-        return e.x, e.y - 1.1 * e.dist, e.y + 1.5 * e.dist
+        return e.x, e.y - 2.0 * e.dist * shape, e.y + 1.9 * e.dist * shape
     near = [(t, bt) for s, f, t, bt in faces if s < b and f > a]
     return (0.5, min(t for t, _ in near), max(bt for _, bt in near)) if near else None
+
+
+def card_place(head: tuple[float, float, float] | None, tall: float, caption_top: float, under: float = 0.0) -> float | None:
+    """0.8.7: the top of a card (``tall``: its height) that covers neither the face nor the captions, all in shares of the
+    height: over the head, or between chin and captions. None: there is no room. ``under``: a headline that stays."""
+    first = max(0.10, under + 0.01 if under else 0.0)
+    if head is None or first + tall <= head[1] + 0.03:     # a little hair may go under it
+        return first
+    low, high = max(first, head[2] + 0.005), caption_top - tall - 0.01
+    return low + (high - low) / 2 if high >= low else None
 
 
 def _corner(head: tuple[float, float, float] | None, size_x: float, size_y: float, caption_top: float, seed: int, top: float = 0.0) -> tuple[float, float]:
@@ -291,14 +302,15 @@ def draw(memes: list[Meme], out: OutMap, video: Path, work: Path, *, fps: float,
 def _draw_one(m: Meme, out: OutMap, path: Path, fps: float, caption_top: float, faces) -> Overlay:
     w, h = out.out_w, out.out_h
     seed = _seed(m.word, m.at)
-    head = _face(m.eyes, faces, m.at, m.at + m.seconds)
+    head = _face(m.eyes, faces, m.at, m.at + m.seconds, w / h)
     if m.kind == "alert":
-        card = sprites.alert_card(*m.card, Path(m.picture), round(min(w * 0.84, h * 0.5)))
-        _p, sw, sh = sprites.alert(path, card, seconds=m.seconds, fps=fps)
-        top = round(h * max(0.10, m.top + 0.01 if m.top else 0.0))
-        if head and head[1] * h < top + sh and caption_top * h - sh > head[2] * h:
-            top = round(max(head[2] * h, caption_top * h - sh - h * 0.02))  # no headroom: under the chin
-        return Overlay(str(path), m.at, m.seconds, f"{(w - sw) // 2}", f"{top}")
+        for size in (1.0, 0.82, 0.66):
+            card = sprites.alert_card(*m.card, Path(m.picture), round(min(w * 0.84, h * 0.5) * size))
+            top = card_place(head, card.height / h, caption_top, m.top)
+            if top is not None:
+                _p, sw, sh = sprites.alert(path, card, seconds=m.seconds, fps=fps)
+                return Overlay(str(path), m.at, m.seconds, f"{(w - sw) // 2}", f"{max(0, round(top * h - (sh - card.height) / 2))}")
+        m.kind, m.card, m.move = "sticker", None, "drop"  # no room for a card: its picture beside the head says it too
     if m.kind == "shades":
         e = m.eyes[0]
         width = round(e.dist * w / 0.46)
