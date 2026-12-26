@@ -12,7 +12,7 @@
     "founder": {
       "look": "photo of a confident Black woman in her forties, cream blazer over a dark top, in a bright modern office with large windows and plants softly out of focus behind her, waist up",
       "move": "A woman in a cream blazer stands in an office",
-      "voice": "af_sarah", "seed": 11,
+      "voice": "af_sarah", "from": 26, "seed": 11,
       "says": ["We started with zero customers and one idea.", "In six months, sales went up by three hundred percent.", "The secret? We called every single customer.", "Do that first, before you spend money on ads."]
     },
     "screen": {
@@ -53,7 +53,7 @@
     "reporter": {
       "look": "photo of a news presenter, an East Asian woman in her thirties, dark red blazer, in a television studio with blue blurred screens behind her, waist up",
       "move": "A news presenter in a dark red blazer in a television studio",
-      "voice": "bf_emma", "seed": 71,
+      "voice": "bf_emma", "from": 12, "seed": 71,
       "says": ["Breaking news this morning.", "Prices fell by twenty percent in one day.", "Millions of people are asking one question.", "What happens next?"]
     },
     "cook": {
@@ -65,7 +65,7 @@
     "artist": {
       "look": "photo of a woman in her thirties with curly hair, colourful patterned shirt, in a bright art studio with paintings and brushes softly out of focus behind her, waist up",
       "move": "A woman with curly hair and a colourful shirt stands in an art studio, smiling",
-      "voice": "af_bella", "seed": 91,
+      "voice": "af_bella", "from": 33, "seed": 91,
       "says": ["Everybody told me art is not a real job.", "So I posted one picture every day.", "After ninety days, my phone did not stop.", "Start today, even if it is ugly."]
     },
     "podcast": {
