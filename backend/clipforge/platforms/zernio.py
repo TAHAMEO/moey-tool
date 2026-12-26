@@ -536,10 +536,6 @@ def post(post_id: str) -> dict:
     return call("GET", f"/posts/{post_id}")
 
 
-def retry_post(post_id: str) -> None:
-    call("POST", f"/posts/{post_id}/retries")
-
-
 def parse_time(value: str | None) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(value) if value else None

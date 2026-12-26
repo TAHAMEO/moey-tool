@@ -104,33 +104,6 @@ export async function apiRaw(path: string, body: BodyInit, type: string, signal?
   return response;
 }
 
-export function uploadWithProgress<T>(path: string, form: FormData, onProgress: (fraction: number) => void): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api${path}`);
-    if (csrfToken) xhr.setRequestHeader("x-csrf-token", csrfToken);
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(event.loaded / event.total);
-    };
-    xhr.onload = () => {
-      let data: any = null;
-      try {
-        data = JSON.parse(xhr.responseText);
-      } catch {
-        /* ignore */
-      }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
-      else {
-        const error = errorFrom(xhr.status, data, "Upload failed");
-        void sessionEnded(path, error);
-        reject(error);
-      }
-    };
-    xhr.onerror = () => reject(new ApiError(0, "network", "Network error during upload"));
-    xhr.send(form);
-  });
-}
-
 type UploadSession = { upload_id: string; chunk_size: number; received: number; size: number };
 
 function sendPiece(path: string, piece: Blob, onProgress: (loaded: number) => void, signal?: AbortSignal): Promise<UploadSession> {

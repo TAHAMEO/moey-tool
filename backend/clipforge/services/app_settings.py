@@ -423,7 +423,7 @@ class ClipSettings(_Section):
 
 
 class ShortsSettings(_Section):
-    """First-3-seconds hook and loop stages (docs/plans/SHORTS_RETENTION_PLAN.md). All off by
+    """First-3-seconds hook and loop stages. All off by
     default: existing projects render and publish exactly as before until switched on."""
 
     hook_scorer: bool = False          # score the first 0-3 s of every clip

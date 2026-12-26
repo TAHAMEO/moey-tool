@@ -201,9 +201,3 @@ def get_memory() -> MemoryService:
         if _service is None:
             _service = MemoryService()
         return _service
-
-
-def reset_memory() -> None:
-    global _service
-    with _service_lock:
-        _service = None

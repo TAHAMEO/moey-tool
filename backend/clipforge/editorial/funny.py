@@ -15,7 +15,7 @@ the threshold rises with it, so a constantly laughing audience does not make eve
 A connected language model may verify each candidate (is it comedy? how funny? does the setup
 start earlier?); its verdicts are validated and only re-rank or move the setup start within the
 shown context. With no laughter in the audio Funny mode says so instead of guessing (finding
-jokes from the transcript alone is on the roadmap: docs/plans/CLIPFORGE_2_CONTINUATION.md).
+jokes from the transcript alone is not built).
 """
 
 from __future__ import annotations

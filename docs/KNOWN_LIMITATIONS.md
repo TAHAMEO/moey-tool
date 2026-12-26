@@ -43,8 +43,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **CLIPFORGE 2.0 (Stages 1–2)**: faster-whisper `large-v3-turbo`/`medium` and the Qwen 3.5 9B /
   Qwen 2.5 7B editorial models were **not run** in the build environment (Hugging Face and the
   Ollama registry were unreachable). Their integration is covered by tests with stand-ins (a
-  recording model object, a fake Ollama server, a reference-script ASR for the end-to-end run). See
-  [plans/CLIPFORGE_2_CONTINUATION.md](plans/CLIPFORGE_2_CONTINUATION.md#0-before-anything-else-verify-with-real-models-blocked-in-the-build-environment).
+  recording model object, a fake Ollama server, a reference-script ASR for the end-to-end run).
 - **Editorial rules** (Perfect 30, Funny, chapters) were tuned on synthetic and text-to-speech
   recordings only; their thresholds need checking on real podcasts, interviews and comedy.
 

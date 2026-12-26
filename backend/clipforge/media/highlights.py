@@ -102,10 +102,6 @@ def _clip01(x: float) -> float:
     return max(0.0, min(1.0, x))
 
 
-def _span_values(times_values: list[tuple[float, Any]], start: float, end: float) -> list[Any]:
-    return [v for t, v in times_values if start <= t <= end]
-
-
 class _Index:
     """Precomputed per-sentence features so thousands of windows score fast."""
 

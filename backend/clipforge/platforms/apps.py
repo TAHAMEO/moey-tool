@@ -30,7 +30,6 @@ import logging
 import re
 import threading
 import time
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -306,10 +305,6 @@ def status(db: Session, origin: str | None = None) -> dict:
                       "https": public_origin().startswith("https://"), "shared_relay_url": shared_relay()},
         **social_status(db, origin),
     }
-
-
-def new_state_id() -> str:
-    return uuid.uuid4().hex
 
 
 # ------------------------------------------------- TikTok, Facebook

@@ -24,7 +24,6 @@ import os
 import secrets
 import signal
 import subprocess
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -236,9 +235,3 @@ def build_replay(segments: list[Path], dest: Path) -> Path:
                       "-movflags", "+faststart", str(dest)])
     listing.unlink(missing_ok=True)
     return dest
-
-
-def run_in_thread(target: Callable[[], None]) -> threading.Thread:
-    thread = threading.Thread(target=target, daemon=True)
-    thread.start()
-    return thread

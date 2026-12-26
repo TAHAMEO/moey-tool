@@ -25,12 +25,12 @@ from datetime import UTC, datetime, time, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db.base import utcnow
-from ..db.models import Batch, BatchItem, Clip, MediaAsset, OutputPackage, Project, Source, WatchFolder
+from ..db.models import Batch, BatchItem, MediaAsset, OutputPackage, Project, Source, WatchFolder
 from ..jobs import queue
 from .recipe import Recipe
 
@@ -41,7 +41,6 @@ SKIP_DIRS = {"processed", "@eadir", "$recycle.bin", "system volume information",
 STABLE_AFTER_S = 120  # a file untouched this long is complete even on the first look
 MAX_NEW_PER_SCAN = 50
 BATCH_PRIORITY = 110  # just behind interactive chat requests (100)
-ACTIVE_PROJECT = ("queued", "running", "waiting", "publishing", "created")
 
 
 class BatchError(ValueError):
@@ -520,18 +519,3 @@ def ingest_file(db: Session, item_id: uuid.UUID, *, cancelled=None) -> dict[str,
         except OSError as exc:
             log.warning("Could not move %s to Processed: %s", file, exc)
     return {"item": str(item.id), "status": item.status, "project_id": str(project.id) if project else None}
-
-
-def stats_for_projects(db: Session, project_ids: list[uuid.UUID]) -> dict[str, str]:
-    """batch id per project (for project lists)."""
-    rows = db.execute(select(BatchItem.project_id, BatchItem.batch_id).where(BatchItem.project_id.in_(project_ids))).all()
-    return {str(p): str(b) for p, b in rows}
-
-
-def count_open(db: Session) -> int:
-    return db.execute(select(func.count()).select_from(Batch).where(Batch.status.in_(("open", "running")))).scalar_one()
-
-
-def clip_rank(db: Session, package: OutputPackage) -> int:
-    clip = db.get(Clip, package.clip_id)
-    return clip.rank if clip else 0

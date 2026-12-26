@@ -125,7 +125,3 @@ def describe_with_llm(table: SentenceTable, chapters: list[Chapter], *, job_id=N
         if info and info.title.strip():
             ch.title, ch.summary, ch.method = info.title.strip(), info.summary.strip(), f"llm:{result.model}"
     return result.model
-
-
-def chapter_of(chapters: list[Chapter], sentence: int) -> Chapter | None:
-    return next((c for c in chapters if c.first <= sentence <= c.last), None)

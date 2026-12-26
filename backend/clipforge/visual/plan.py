@@ -13,7 +13,7 @@ import numpy as np
 from . import broll as vbroll
 from . import motion as vmotion
 from . import split as vsplit
-from .contracts import BrollPlacement, VisualPlan
+from .contracts import VisualPlan
 
 log = logging.getLogger(__name__)
 
@@ -183,8 +183,3 @@ def apply(plan, visual: VisualPlan) -> None:
     plan.layout = visual.layout.model_dump() if visual.layout else None
     plan.picture_in_picture = bool(visual.picture_in_picture)
     plan.broll = [p.model_dump() for p in visual.broll]
-
-
-def placements_with_paths(placements: list[BrollPlacement], library: list[vbroll.LibraryClip]) -> list[BrollPlacement]:
-    paths = {c.id: c.path for c in library}
-    return [p.model_copy(update={"path": paths.get(p.library_item_id, p.path)}) for p in placements]

@@ -19,7 +19,6 @@ import itertools
 import json
 import logging
 import re
-import shutil
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -553,10 +552,6 @@ def restore_punctuation(words: list[dict], *, long_pause: float = 0.6, short_pau
         elif gap >= 0.25 and length >= 6 and not re.search(r"[,.!?]$", word["text"]):
             word["text"] += ","
     return out
-
-
-def has_ffmpeg() -> bool:
-    return shutil.which("ffmpeg") is not None
 
 
 def _speech_threads() -> int:

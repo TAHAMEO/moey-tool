@@ -16,8 +16,7 @@ from __future__ import annotations
 
 import logging
 import threading
-import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -53,15 +52,6 @@ def get_checkpointer() -> PostgresSaver:
             saver.setup()
             _saver = saver
         return _saver
-
-
-def reset_checkpointer() -> None:
-    global _pool, _saver
-    with _lock:
-        if _pool is not None:
-            _pool.close()
-        _pool = None
-        _saver = None
 
 
 def thread_config(thread_id: str) -> dict[str, Any]:
@@ -137,11 +127,6 @@ def await_approval(payload: dict[str, Any], *, label: str = "Waiting for your ap
     return interrupt({"type": "approval", "label": label, **payload})
 
 
-@dataclass
-class GraphRun:
-    values: dict[str, Any] = field(default_factory=dict)
-
-
 def _pending_interrupts(snapshot) -> list[Any]:
     interrupts = list(getattr(snapshot, "interrupts", ()) or ())
     if not interrupts:
@@ -176,7 +161,3 @@ def run_graph_job(ctx: JobContext, compiled_graph, initial_state: dict[str, Any]
         return dict(snapshot.values)
     finally:
         _contexts.pop(thread_id, None)
-
-
-def new_thread_id(prefix: str) -> str:
-    return f"{prefix}:{uuid.uuid4()}"

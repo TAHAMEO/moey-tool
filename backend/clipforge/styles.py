@@ -415,14 +415,6 @@ def _template_looks() -> dict[str, tuple[str, StyleSpec]]:
     return {f"t:{k}": (t.name, t.style) for k, t in templates.PRESETS.items() if k in wanted}
 
 
-def style_name(key: str, custom: list[dict] | None = None) -> str:
-    if key.startswith("t:"):
-        found = _template_looks().get(key)
-        return found[0] if found else key[2:]
-    spec = all_styles(custom).get(key)
-    return spec.name if spec else key
-
-
 def _latin(text: str) -> bool:
     letters = [c for c in text if c.isalpha()]
     return sum(c < "\u0250" for c in letters) >= len(letters) * 0.5
