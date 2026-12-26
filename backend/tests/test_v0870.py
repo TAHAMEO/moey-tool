@@ -221,4 +221,5 @@ def test_the_opening_text_goes_under_a_low_face(tmp_path):
         event = pysubs2.load(str(tmp_path / "x.ass")).events[-1]
         return int(re.search(r"\\pos\(\d+,(\d+)\)", event.text)[1]) / 1920
     assert middle(0.78, (0.24, 0.6)) > 0.62          # captions over the head
-    assert 0.5 < middle(0.28, (0.05, 0.45)) < 0.68   # captions in their usual place: between the face and them, as before
+    assert 0.5 < middle(0.28, (0.05, 0.45)) < 0.6    # captions in their usual place: between the chin and them, smaller
+    assert 0.42 < middle(0.28, (0.05, 0.3)) < 0.5    # with room, as before
