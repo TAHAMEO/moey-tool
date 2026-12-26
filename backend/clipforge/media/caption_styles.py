@@ -8,7 +8,7 @@ from typing import Literal
 CaptionStyleName = Literal["signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic", "word_pop", "highlight",
                            "smooth", "rise", "bounce", "typewriter", "one_word", "hollow",
                            "word_box", "lyrics", "glow_word", "flip", "zoom_line", "editorial",
-                           "stack", "sticker", "wave", "decode", "focus", "bubble", "glass"]
+                           "stack", "sticker", "wave", "decode", "focus", "bubble", "glass", "shine", "roll"]
 CAPTION_STYLES: tuple[str, ...] = CaptionStyleName.__args__
 #: Plain-language names (Brain Chat, assistant).
 STYLE_NAMES = {"signature": "signature", "bold_pop": "bold pop", "karaoke_fill": "karaoke", "clean_lower": "clean lower-third", "boxed": "boxed",
@@ -16,7 +16,7 @@ STYLE_NAMES = {"signature": "signature", "bold_pop": "bold pop", "karaoke_fill":
                "smooth": "smooth (Apple-style)", "rise": "rise", "bounce": "bounce", "typewriter": "typewriter",
                "one_word": "one word", "hollow": "hollow fill", "word_box": "word box", "lyrics": "lyrics",
                "glow_word": "glow word", "flip": "flip", "zoom_line": "zoom line", "editorial": "editorial serif",
-               "stack": "stack", "sticker": "sticker", "wave": "wave", "decode": "decode", "focus": "focus", "bubble": "speech bubble", "glass": "glass"}
+               "stack": "stack", "sticker": "sticker", "wave": "wave", "decode": "decode", "focus": "focus", "bubble": "speech bubble", "glass": "glass", "shine": "shine", "roll": "rolling words"}
 #: Chat phrases -> style, most specific first.
 STYLE_PATTERNS: tuple[tuple[str, str], ...] = (
     ("signature", r"\bsignature\b|house style|clipforge style"),
@@ -29,6 +29,8 @@ STYLE_PATTERNS: tuple[tuple[str, str], ...] = (
     ("stack", r"\bstack(ed)?\b"),
     ("sticker", r"\bstickers? (captions?|words?|style|text)\b|paper cut"),
     ("wave", r"\bwav(e|y)\b"),
+    ("shine", r"\bshin(y|e|ing)\b"),
+    ("roll", r"\b(roll|rotat)(s|e|ing)?\b"),
     ("decode", r"\bdecod(e|ing)\b|\bhacker\b|scrambl"),
     ("focus", r"\bfocus (captions?|words?|style|text)\b"),
     ("bubble", r"\bbubble\b"),

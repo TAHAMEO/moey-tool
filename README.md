@@ -47,7 +47,10 @@ Instagram accounts, then learns from the results.
   Story, a post or a thumbnail.
 - **An assistant you can switch by word (0.8.6).** "Chup raho", "bolkar jawab do", "so jao": quiet, aloud, off. It reaches every
   setting by its everyday name and tells you where you left off.
-- **64 templates that are whole edits (0.8.5)**, with sixteen formats that do well now; make your own from a sentence, a finished
+- **Templates shown on people (0.8.7).** Every template card plays its real edit on a talking person in a real-looking place (made by AI,
+  nobody real). Four new ones: Red carpet, Shiny words, Rolling words, Neon drama. Two new caption motions, camera flashes, and twelve
+  sounds that play when their word is said.
+- **68 templates that are whole edits (0.8.5)**, with sixteen formats that do well now; make your own from a sentence, a finished
   Short or a file.
 - **An assistant that remembers (0.8.5).** Call it by the name you gave it and talk back and forth. It keeps what you tell it about
   yourself on your computer, and asks how the exam went.

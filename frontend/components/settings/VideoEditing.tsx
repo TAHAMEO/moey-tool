@@ -372,7 +372,7 @@ export function PictureSoundSection({ settings, save, editable, hardwareNote }: 
           <Field label="Transitions" hint="only where a clip skips ahead">
             <Select value={c.transitions ?? "auto"} onChange={(v) => set({ transitions: v as ClipSettings["transitions"] })} options={[
               { value: "auto", label: "Auto — the editing style's" }, { value: "flash", label: "White flash" },
-              { value: "dip", label: "Quick dip to black" }, { value: "blur", label: "Soft blur" }, { value: "off", label: "Off — plain cuts" }]} />
+              { value: "dip", label: "Quick dip to black" }, { value: "blur", label: "Soft blur" }, { value: "paparazzi", label: "Camera flashes" }, { value: "off", label: "Off — plain cuts" }]} />
           </Field>
         </div>
         <Field label="Keyword icons" hint="motion graphics that explain what is said">
@@ -450,6 +450,8 @@ const MOTIONS: { value: NonNullable<ClipSettings["caption_animation"]>; label: s
   { value: "sticker", label: "Sticker", description: "Cut-out words stuck on a little crooked." },
   { value: "wave", label: "Wave", description: "A wave runs through the letters of the spoken word." },
   { value: "decode", label: "Decode", description: "Letters scramble like a code and lock into the word." },
+  { value: "shine", label: "Shine", description: "A light runs through the spoken word, letter by letter." },
+  { value: "roll", label: "Roll", description: "One word at a time rolls into place, like a counter wheel." },
   { value: "focus", label: "Focus", description: "Only the spoken word is sharp." },
   { value: "bubble", label: "Bubble", description: "The line sits in a round speech bubble." },
   { value: "glass", label: "Glass", description: "The line sits on a clear pane of glass." },

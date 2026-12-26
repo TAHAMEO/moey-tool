@@ -21,7 +21,8 @@ anywhere in CLIPFORGE.
 | Sound effects "Interface Sounds" by Kenney (`backend/clipforge/assets/sfx/`) | CC0 1.0 (public domain) | `Kenney-LICENSE.txt`; www.kenney.nl |
 | Noto Emoji 3D images, Google LLC (`backend/clipforge/assets/icons/`, from github.com/googlefonts/noto-emoji) | Apache License 2.0 (images) / SIL OFL 1.1 (font) | `LICENSE.txt` in that folder |
 | Style preview pictures (`frontend/public/style-previews/`) | Public domain (US National Park Service interview footage) | Frames rendered by CLIPFORGE; `podcast_cinema.webp` is put together from such a frame |
-| Template preview pictures and clips (`frontend/public/template-previews/`) | Public domain (the same interview); the game in "Gameplay stack" is drawn by CLIPFORGE's own code | Rendered by CLIPFORGE |
+| Template preview pictures and clips (`frontend/public/template-previews/`) | made for CLIPFORGE | The people in them do not exist: pictures by RealVisXL V5 Lightning (CreativeML Open RAIL++-M), movement by Wan 2.2 TI2V 5B Turbo (Apache-2.0), voices by Kokoro; edited by CLIPFORGE (`scripts/make_template_previews.py`, `scripts/template_people.json`). The models themselves are not included |
+| Word sounds added in 0.8.7 (`assets/sfx/`: cash, camera, typing, applause, phone, page, rewind, braam, sparkle, glass, thunder, siren) | CC0 1.0 | From the Free SFX Library (github.com/Robj1925/free-sfx-library): sfx-kit by Wyzowl, SoundKit by Soundza, plinkfx by Maximilian Feix; cut and levelled |
 | caniuse-lite (browser data used by Next.js) | CC-BY-4.0 | Attribution: Alexis Deveria and contributors, caniuse.com |
 | Test image `backend/tests/fixtures/astronaut.jpg` | Public domain (NASA) | See `backend/tests/fixtures/NOTICE.md` |
 
@@ -293,3 +294,7 @@ libass caption builder.
 ViralMint and Postiz (AGPL-3.0) were studied as architecture references only; no code from them is
 included. See [`docs/REPOSITORY_INTEGRATION_REPORT.md`](docs/REPOSITORY_INTEGRATION_REPORT.md) for
 every evaluated project and the decision taken.
+
+OpenEffect (MIT), React Bits (MIT with the Commons Clause) and OpenTV (Apache-2.0) gave ideas for the templates "Red carpet",
+"Shiny words", "Rolling words" and "Neon drama" (0.8.7). They are drawn by CLIPFORGE's own caption renderer and FFmpeg; no code, picture or sound
+of these projects is included.

@@ -175,6 +175,24 @@ BUILTIN: tuple[Template, ...] = (
        "pacing": True, "sfx": "full"}, layout="title", title="box", title_color=_WHITE, title_box="#E11D2E",
        settings={"reactions": "on", "reaction_look": "alarm", "eye_focus": "on", "word_zoom": "on", "text_behind": "off"}, length="30"),
     # ---------------------------------------------------------------- podcast / interview
+    # 0.8.7: ideas from the open-source collections the owner chose (OpenEffect, React Bits, OpenTV), made with CLIPFORGE's own means
+    _t("red_carpet", "Red carpet", "viral",
+       "Photographers flash around you as you start and on your strong words, with the sound of their cameras.",
+       "Fashion, launches, big announcements", {"caption_style": "shine", "font": "poppins", "case": "upper", "highlight_color": "#FFD166",
+       "keyword_color": _WHITE, "look": "vivid", "motion": "normal", "punch_in": True, "sfx": "soft", "transition": "paparazzi"}, length="30"),
+    _t("shiny_words", "Shiny words", "business",
+       "A light runs through every spoken word, on a clean picture.",
+       "Brands, offers, product talk", {"caption_style": "shine", "font": "outfit", "case": "sentence", "highlight_color": "#7DD3FC",
+       "keyword_color": "#FDE68A", "motion": "subtle", "sfx": "soft"}, length="30"),
+    _t("rolling_words", "Rolling words", "motivation",
+       "One big word at a time rolls into the same place, like a counter wheel.",
+       "Quick lines, lists, energy", {"caption_style": "roll", "font": "montserrat", "highlight_color": _WHITE, "keyword_color": _YELLOW,
+       "motion": "normal", "pacing": True, "sfx": "soft"}, length="30"),
+    _t("neon_drama", "Neon drama", "story",
+       "Cold film colours, cinema bars, soft lights in the air and quiet words: a scene from a night film.",
+       "Short dramas, confessions, night stories", {"caption_style": "editorial", "font": "dm_serif", "case": "sentence", "highlight_color": _WHITE,
+       "keyword_color": "#FF5CA8", "effect": "shadow", "look": "cinematic", "camera": "drift", "motion": "off", "decoration": "bokeh", "frame": "cinema",
+       "transition": "dip", "sfx": "soft"}, length="45"),
     _t("podcast_split", "Podcast split", "podcast", "Both people on screen, one above the other, captions on the line between them.",
        "Interviews and two-person podcasts", {"caption_style": "bold_pop", "font": "montserrat", "highlight_color": _YELLOW,
        "keyword_color": _GREEN, "motion": "off", "sfx": "soft"}, layout="split", length="60"),
@@ -436,7 +454,7 @@ def parts(t: Template) -> list[dict]:
     out.append({"what": "Captions", "how": ", ".join(v for v in (names.get(s.caption_style or "") or STYLE_NAMES.get(s.caption_style or "signature", ""), font) if v)})
     cuts = ["pauses go"] if x.get("remove_silences", True) else ["pauses stay"]
     cuts += ["something changes every few seconds"] if s.pacing else []
-    cuts += {"flash": ["white flashes"], "dip": ["dips to black"], "blur": ["soft blurs"]}.get(s.transition or "", [])
+    cuts += {"flash": ["white flashes"], "dip": ["dips to black"], "blur": ["soft blurs"], "paparazzi": ["camera flashes"]}.get(s.transition or "", [])
     out.append({"what": "Cuts", "how": ", ".join(cuts).capitalize()})
     camera = "A slow push in" if s.camera == "drift" or x.get("camera_moves") == "podcast" else _PACE.get(s.motion or "", "Decided for each clip")
     camera += ", moves to the eyes" if x.get("eye_focus") == "on" else ""

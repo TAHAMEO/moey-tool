@@ -474,6 +474,18 @@ PRESETS: dict[str, CaptionStyle] = {
         font="Lilita One", font_file="LilitaOne-Regular.ttf", size_ratio=0.062, primary="#FFFFFF",
         accent="#38E1FF", outline_width=5.0, shadow=3.0, bold=False, all_caps=False, margin_v_ratio=0.25,
         animation="wave", scale_percent=128, max_words=4),
+    "shine": CaptionStyle(
+        key="shine", label="Shine",
+        description="A light runs through the spoken word, letter by letter, like light on metal.",
+        font="Poppins ExtraBold", font_file="Poppins-ExtraBold.ttf", size_ratio=0.056, primary="#FFFFFF",
+        accent="#FFC93C", outline_width=3.5, shadow=4.0, bold=False, all_caps=False, margin_v_ratio=0.25,
+        animation="shine", scale_percent=106, max_words=4),
+    "roll": CaptionStyle(
+        key="roll", label="Roll",
+        description="One word at a time rolls into the same place, like a counter wheel.",
+        font="Montserrat ExtraBold", font_file="Montserrat-ExtraBold.ttf", size_ratio=0.082, primary="#FFFFFF",
+        accent="#FFFFFF", outline_width=4.0, shadow=4.0, bold=False, all_caps=True, margin_v_ratio=0.25,
+        animation="roll", scale_percent=100, max_words=2),
     "decode": CaptionStyle(
         key="decode", label="Decode",
         description="Letters scramble like a code and lock into the word as it is spoken. Tech and mystery.",
@@ -1273,6 +1285,42 @@ def _wave_events(group: CaptionGroup, style: CaptionStyle, offset: float, power:
     return _word_events(group, style, offset, render)
 
 
+def _shine_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.7 ("shine"): a light runs once through the spoken word, letter by letter; what was said keeps the colour."""
+    accent = ass_colour_override(style.accent or style.primary)
+    emphasis = ass_colour_override(style.emphasis_colour) if style.emphasis_colour else accent
+
+    def render(index: int, active: int, text: str) -> str:
+        if index > active:
+            return text
+        colour = emphasis if index in power else accent
+        if index < active:
+            return f"{{\\c{colour}}}{text}{{\\r}}"
+        grow = f"\\fscx{style.scale_percent}\\fscy{style.scale_percent}"
+        if not text.isascii():  # joined scripts are drawn whole
+            return f"{{{grow}\\c&HFFFFFF&\\blur4\\t(0,260,\\c{colour}\\blur0)}}{text}{{\\r}}"
+        word = group.words[active]
+        step = max(14, min(45, round((word.end - word.start) * 500 / max(1, len(text)))))
+        return "".join(f"{{{grow}\\c{colour}\\t({k * step},{k * step + 60},\\c&HFFFFFF&\\blur3)\\t({k * step + 60},{k * step + 200},\\c{colour}\\blur0)}}{ch}"
+                       for k, ch in enumerate(text)) + "{\\r}"
+
+    return _word_events(group, style, offset, render)
+
+
+def _roll_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
+    """CLIPFORGE 0.8.7 ("roll"): one word at a time in the same place, turning in from below like a counter wheel."""
+    accent = ass_colour_override(style.accent or style.primary)
+    emphasis = ass_colour_override(style.emphasis_colour) if style.emphasis_colour else accent
+    events = []
+    for index, word in enumerate(group.words):
+        until = max(group.words[index + 1].start if index + 1 < len(group.words) else group.end, word.start + 0.05)
+        ms = round((until - word.start) * 1000)
+        away = f"\\t({ms - 70},{ms},\\frx70\\alpha&H90&)" if ms > 320 and index + 1 < len(group.words) else ""
+        events.append(_event(word.start, until, f"{{\\c{emphasis if index in power else accent}\\frx-85\\fscy60\\alpha&H60&"
+                             f"\\t(0,130,0.6,\\frx0\\fscy100\\alpha&H00&){away}}}{_text_of(word, style)}", offset))
+    return events
+
+
 def _decode_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:
     """CLIPFORGE 0.8.4 ("decode"): the spoken word starts as other signs and locks in from the left within
     240 ms; the words to come are not there yet."""
@@ -1415,9 +1463,9 @@ _WORD_MAKERS = {"bounce": _bounce_events, "typewriter": _typewriter_events, "hol
                 "word_box": _word_box_events, "lyrics": _lyrics_events, "glow_word": _glow_word_events,
                 "flip": _flip_events, "zoom_line": _zoom_line_events, "editorial": _editorial_events,
                 "stack": _stack_events, "sticker": _sticker_events, "wave": _wave_events, "decode": _decode_events,
-                "focus": _focus_events, "bubble": _bubble_events, "glass": _bubble_events}
+                "shine": _shine_events, "roll": _roll_events, "focus": _focus_events, "bubble": _bubble_events, "glass": _bubble_events}
 #: Animations whose own look a gradient would spoil (paper, panels, soft words, a filled or drawn word).
-_NO_GRADIENT = frozenset({"sticker", "bubble", "glass", "focus", "karaoke", "hollow", "word_box", "highlight"})
+_NO_GRADIENT = frozenset({"shine", "roll", "sticker", "bubble", "glass", "focus", "karaoke", "hollow", "word_box", "highlight"})
 
 
 def _smooth_events(group: CaptionGroup, style: CaptionStyle, offset: float, power: set[int]) -> list[pysubs2.SSAEvent]:

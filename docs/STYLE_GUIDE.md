@@ -79,6 +79,18 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.8.7
+
+| Template | What it does | Good for |
+|---|---|---|
+| Red carpet | Camera flashes with their shutter sound at the start and on strong words; shining gold words | Launches, fashion, announcements |
+| Shiny words | A light runs through every spoken word | Brands, offers |
+| Rolling words | One big word at a time rolls into place | Lists, quick lines |
+| Neon drama | Night-film colours, cinema bars, lights in the air, quiet words | Short dramas, confessions |
+
+New caption motions: **Shine** and **Roll**. New transition: **Camera flashes**. With full sound effects, twelve things are heard when
+they are said (money, a photo, an email, a phone call, a book, a storm ...), at most three in a Short, each once.
+
 ## What's new in 0.8.5
 
 - **A template is the whole edit**: the screen, a headline, a second video, captions, cuts, camera, what appears on the screen,

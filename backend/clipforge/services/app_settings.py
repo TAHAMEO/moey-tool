@@ -196,7 +196,7 @@ class ClipSettings(_Section):
     caption_animation: Literal["style", "signature", "bold_pop", "karaoke_fill", "clean_lower", "boxed", "kinetic",
                                "word_pop", "highlight", "smooth", "rise", "bounce", "typewriter", "one_word",
                                "hollow", "word_box", "lyrics", "glow_word", "flip", "zoom_line",
-                               "editorial", "stack", "sticker", "wave", "decode", "focus", "bubble", "glass"] = "style"
+                               "editorial", "stack", "sticker", "wave", "decode", "focus", "bubble", "glass", "shine", "roll"] = "style"
     caption_font: str = Field("", max_length=40)
     caption_text_color: str = Field("", max_length=7)
     caption_highlight_color: str = Field("", max_length=7)
@@ -215,7 +215,7 @@ class ClipSettings(_Section):
     sound_effects: Literal["auto", "full", "soft", "transitions", "off"] = "auto"
     sfx_volume_db: float = Field(-16.0, ge=-30, le=-6)
     #: 0.7.20: transitions where a clip skips content: "auto" (the editing style's), "off", or one kind.
-    transitions: Literal["auto", "off", "flash", "dip", "blur"] = "auto"
+    transitions: Literal["auto", "off", "flash", "dip", "blur", "paparazzi"] = "auto"
     #: 0.7.20: keyword icons (media/icons.py): "auto" (the editing style's), "on" or "off".
     keyword_icons: Literal["auto", "on", "off"] = "auto"
     # 0.7.20: 2D animations that follow the dialogue (counters, ticks/crosses, arrows, step badges, bursts)

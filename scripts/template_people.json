@@ -1,0 +1,86 @@
+{
+  "still_end": "talking to the camera, mouth open mid word, real skin texture, soft key light, blurred background",
+  "never": "cartoon, drawing, 3d render, cgi, plastic skin, airbrushed, deformed hands, extra fingers, crossed eyes, text, letters, watermark, logo, frame, border",
+  "move_end": "speaking continuously to the camera, the lips move with every word, blinking, small nods, natural hand gesture, realistic, static camera",
+  "scenes": {
+    "coach": {
+      "look": "photo of a friendly South Asian man in his thirties with a short beard, navy blue shirt, sitting at a wooden desk in a cosy home studio, warm lamp and bookshelf softly out of focus behind him, waist up",
+      "move": "A man with a short beard sits at a desk",
+      "voice": "am_michael", "seed": 7,
+      "says": ["This one mistake cost me five thousand dollars!", "Number one, I never checked the price.", "Number two, I trusted the wrong app.", "Now I check everything twice, and my sales doubled in ten days."]
+    },
+    "founder": {
+      "look": "photo of a confident Black woman in her forties, cream blazer over a dark top, in a bright modern office with large windows and plants softly out of focus behind her, waist up",
+      "move": "A woman in a cream blazer stands in an office",
+      "voice": "af_heart", "seed": 11,
+      "says": ["We started with zero customers and one idea.", "In six months, sales went up by three hundred percent.", "The secret? We called every single customer.", "Do that first, before you spend money on ads."]
+    },
+    "teacher": {
+      "look": "photo of a cheerful woman in her thirties wearing round glasses, mustard yellow sweater, sitting at a tidy desk with books and a green plant, a light coloured wall behind her, waist up",
+      "move": "A woman with round glasses and a yellow sweater sits at a desk",
+      "voice": "af_heart", "seed": 21,
+      "says": ["Three ways to remember everything you read.", "Number one, close the book and say it out loud.", "Number two, teach it to a friend.", "Number three, sleep eight hours. Your brain saves it at night."]
+    },
+    "athlete": {
+      "look": "photo of an athletic man in his thirties, black training t-shirt, standing in a dark gym with weights and one hard side light behind him, waist up",
+      "move": "An athletic man in a black t-shirt stands in a dark gym",
+      "voice": "am_michael", "seed": 31,
+      "says": ["Nobody is coming to save you.", "Discipline is doing it when you hate it.", "I failed one hundred times, and I came back.", "So get up, and never give up on your dream!"]
+    },
+    "gamer": {
+      "look": "photo of a young adult man aged twenty five with a headset around his neck, dark hoodie, sitting in a gaming chair in a dark room with purple and cyan LED light and blurred monitors behind him, waist up",
+      "move": "A young man in a hoodie sits in a gaming room with purple and cyan light, excited",
+      "voice": "am_michael", "seed": 41,
+      "says": ["Wait, what just happened?", "I was at one percent, and there were five of them!", "No way. That is unbelievable!", "Best moment of my life, I am not joking."]
+    },
+    "traveller": {
+      "look": "photo of a smiling woman in her late twenties, denim jacket, standing on a hill above the sea at golden hour, mountains and warm sunset light softly out of focus behind her, waist up",
+      "move": "A woman in a denim jacket stands above the sea at sunset, wind moves her hair",
+      "voice": "af_heart", "seed": 51,
+      "says": ["One day I sold everything and bought a ticket.", "I remember that night, I was so afraid.", "And then I saw this place for the first time.", "I never went back."]
+    },
+    "detective": {
+      "look": "photo of a serious man in his fifties with grey hair, dark coat, sitting in a dim room with one desk lamp and old files on a shelf behind him, moody shadows, waist up",
+      "move": "A serious man with grey hair sits in a dim room with a desk lamp",
+      "voice": "am_michael", "seed": 61,
+      "says": ["Years ago, a letter arrived with no name on it.", "It had only one number, nineteen eighty four.", "Nobody knew what it meant.", "Until that night, when the phone rang."]
+    },
+    "reporter": {
+      "look": "photo of a news presenter, an East Asian woman in her thirties, dark red blazer, in a television studio with blue blurred screens behind her, waist up",
+      "move": "A news presenter in a dark red blazer in a television studio",
+      "voice": "af_heart", "seed": 71,
+      "says": ["Breaking news this morning.", "Prices fell by twenty percent in one day.", "Millions of people are asking one question.", "What happens next?"]
+    },
+    "cook": {
+      "look": "photo of a cheerful man in his forties with a moustache, white t-shirt and green apron, in a sunny home kitchen with herbs and copper pans softly out of focus behind him, waist up",
+      "move": "A cheerful man in a green apron stands in a sunny kitchen, laughing",
+      "voice": "am_michael", "seed": 81,
+      "says": ["Stop cooking your pasta like this!", "Number one, more salt. No, more than that.", "Number two, never put oil in the water.", "My mother would cry. Unbelievable, right?"]
+    },
+    "artist": {
+      "look": "photo of a woman in her thirties with curly hair, colourful patterned shirt, in a bright art studio with paintings and brushes softly out of focus behind her, waist up",
+      "move": "A woman with curly hair and a colourful shirt stands in an art studio, smiling",
+      "voice": "af_heart", "seed": 91,
+      "says": ["Everybody told me art is not a real job.", "So I posted one picture every day.", "After ninety days, my phone did not stop.", "Start today, even if it is ugly."]
+    },
+    "podcast": {
+      "look": "wide photo of two people at a podcast table, on the left a man in his forties with a grey sweater, on the right a woman in her thirties wearing a burgundy hijab and beige jacket, each with a microphone on a stand, facing each other, far apart, dark studio wall with warm lamps",
+      "move": "Two people talk at a podcast table, the man on the left and the woman on the right take turns speaking and nod",
+      "voice": "am_michael", "voice_b": "af_heart", "seed": 101,
+      "says": ["b:So how did you grow so fast?", "I stopped guessing, and I asked my customers.", "b:Really? Just that?", "Just that. Sales doubled in ten days.", "b:That is unbelievable!"]
+    }
+  },
+  "templates": {
+    "coach": ["double_screen", "hook_teach", "bold_money", "stacked_punch", "yellow_classic", "hot_take", "native_clean", "one_take", "fast_cuts"],
+    "founder": ["founder_note", "proof_numbers", "post_video", "studio_swap", "glass_talk", "clean_interview", "words_behind", "colour_card", "shiny_words", "red_carpet"],
+    "teacher": ["green_explainer", "list_countdown", "whiteboard", "screen_demo", "question_card", "animated_explainer", "faceless_facts", "animated_story"],
+    "athlete": ["motivation_dark", "golden_quote", "eye_lock", "gold_letters", "chrome_drive", "boss_moment", "rolling_words"],
+    "gamer": ["neon_gamer", "gameplay_stack", "alert_overload", "manga_shock", "retro_vhs", "ice_cold", "code_breaker"],
+    "traveller": ["phone_cinema", "cozy_diary", "storytime", "sunset_vibe", "soft_focus", "satisfying_split"],
+    "detective": ["typewriter_case", "plot_twist", "dusty_film", "documentary", "video_essay", "neon_drama"],
+    "reporter": ["breaking_news", "post_video_dark", "top_ranking"],
+    "cook": ["comic_react", "meme_reaction", "meme_classic", "wait_for_it"],
+    "artist": ["paper_sticker", "wave_fun", "lyric_flow", "white_card"],
+    "podcast": ["podcast_split", "podcast_headline", "podcast_cinema", "chat_bubble"]
+  }
+}

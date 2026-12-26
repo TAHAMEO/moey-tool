@@ -58,7 +58,7 @@ class StyleSpec(BaseModel):
     progress_bar: bool | None = None
     #: 0.7.20: what happens where the clip jumps over skipped content: a white flash, a quick dip to
     #: black, a soft blur, or nothing (jump cuts on removed pauses always stay plain cuts).
-    transition: Literal["none", "flash", "dip", "blur"] | None = None
+    transition: Literal["none", "flash", "dip", "blur", "paparazzi"] | None = None
     #: 0.7.20: a soft whoosh under each transition.
     transition_sound: bool | None = None
     #: 0.7.20: sound effects with "auto": "none", "soft" (whoosh on transitions, pop on the hook text)

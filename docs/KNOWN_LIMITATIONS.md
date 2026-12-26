@@ -165,6 +165,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Assistant** (0.8.5): it hears its name only while CLIPFORGE is open in a tab, and noise can hide it. Calls were tested with
   computer voices played into the browser, not in a real room. Short words are sometimes misheard; it then asks again. Without
   an AI model it knows small talk and CLIPFORGE's own tasks, nothing more.
+- **0.8.7 template pictures**: the people are made by AI and their lips do not follow the words exactly; your own video keeps yours.
 - **0.8.6 commands by voice**: English is heard best, then Hindi. Urdu sentences spoken by the computer voice we test with were mostly
   heard wrongly; how well a person's Urdu is heard was not tested. A misheard Hindi command is compared by its sound with what the
   assistant can do; when that fails, say it another way or type it.

@@ -1,11 +1,16 @@
-"""Makes the pictures of the templates (0.8.5): a drawn speaker (scripts/template_host.html, nobody real) talks, and the app
-itself edits that video with every template. What the card shows is therefore the whole edit: layout, cuts, zooms, colours,
-captions, scenes, sound.
+"""Makes the pictures of the templates (0.8.7): people who do not exist, made by open image and video models, talk, and the
+app itself edits that video with every template. What the card shows is therefore the whole edit: layout, cuts, zooms,
+colours, captions, scenes, sound. Who is where, what is said and which template shows whom: scripts/template_people.json.
 
-    host:     backend/.venv/bin/python scripts/make_template_previews.py host FOLDER
-    render:   backend/.venv/bin/python scripts/make_template_previews.py render FOLDER http://127.0.0.1:8000 [template ...]
+    still:    scripts/make_template_previews.py still FOLDER [scene ...]        a picture of each person (RealVisXL V5 Lightning)
+    move:     scripts/make_template_previews.py move FOLDER [scene ...]         the picture talks (Wan 2.2 TI2V 5B Turbo)
+    host:     scripts/make_template_previews.py host FOLDER [scene ...]         the voice, and the talking picture as long as the voice
+    render:   scripts/make_template_previews.py render FOLDER http://127.0.0.1:8000 [template ...]
+    fetch:    scripts/make_template_previews.py fetch FOLDER http://127.0.0.1:8000
 
-``render`` needs a running app (API and worker) in local mode, empty or not; it adds two videos and one clip per template.
+(with backend/.venv/bin/python). ``still`` and ``move`` need FOLDER/sd (the program of stable-diffusion.cpp) and the models
+in FOLDER/models, see MODELS; without a graphics card a scene takes about a quarter of an hour. ``render`` needs a running
+app (API and worker) in local mode, empty or not; it adds one video per scene and one clip per template.
 """
 from __future__ import annotations
 
@@ -18,49 +23,65 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 OUT = ROOT / "frontend" / "public" / "template-previews"
+PEOPLE = json.loads((Path(__file__).parent / "template_people.json").read_text())
 FPS = 30
-#: What is said: numbers, a list, a question, a surprise, so that every template has something to show.
-SOLO = [("a", "This one mistake cost me five thousand dollars!"), ("a", "Number one, I never checked the price."), ("a", "Number two, I trusted the wrong app."),
-        ("a", "Unbelievable, right?"), ("a", "Now I check everything twice, and my sales doubled in ten days.")]
-DUO = [("b", "So how did you grow so fast?"), ("a", "I stopped guessing, and I asked my customers."), ("b", "Really? Just that?"),
-       ("a", "Just that. Sales doubled in ten days."), ("b", "That is unbelievable!")]
-VOICES = {"a": "am_michael", "b": "af_heart"}
+#: File in FOLDER/models -> where it is from.
+MODELS = {"realvis.safetensors": "SG161222/RealVisXL_V5.0_Lightning (RealVisXL_V5.0_Lightning_fp16.safetensors)",
+          "taesdxl.safetensors": "madebyollin/taesdxl (diffusion_pytorch_model.safetensors)",
+          "wan5b.gguf": "hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF (Wan2_2-TI2V-5B-Turbo-Q8_0.gguf)",
+          "umt5.gguf": "city96/umt5-xxl-encoder-gguf (umt5-xxl-encoder-Q5_K_M.gguf)",
+          "taew2_2.safetensors": "lightx2v/Autoencoders (taew2_2.safetensors)"}
+WIDE, TALL, MOVING = 1088, 640, 49
 
 
-def host(folder: Path) -> None:
+def _sd(folder: Path, log: str, *args) -> None:
+    with open(folder / f"{log}.log", "w") as out:
+        subprocess.run([str(folder.resolve() / "sd"), *map(str, args)], cwd=folder, check=True, stdout=out, stderr=out)
+
+
+def still(folder: Path, only: list[str]) -> None:
+    (folder / "still").mkdir(parents=True, exist_ok=True)
+    for name in only or PEOPLE["scenes"]:
+        s = PEOPLE["scenes"][name]
+        _sd(folder, f"still-{name}", "-m", "models/realvis.safetensors", "--taesd", "models/taesdxl.safetensors", "-p", f"{s['look']}, {PEOPLE['still_end']}",
+            "-n", PEOPLE["never"], "-W", WIDE, "-H", TALL, "--steps", 5, "--cfg-scale", 1.0, "--sampling-method", "dpm++2m", "--scheduler", "karras",
+            "-s", s["seed"], "--diffusion-fa", "--diffusion-conv-direct", "-o", f"still/{name}.png")
+        print(name, "still", flush=True)
+
+
+def move(folder: Path, only: list[str]) -> None:
+    (folder / "vid").mkdir(parents=True, exist_ok=True)
+    for name in only or PEOPLE["scenes"]:
+        s = PEOPLE["scenes"][name]
+        _sd(folder, f"move-{name}", "-M", "vid_gen", "--diffusion-model", "models/wan5b.gguf", "--tae", "models/taew2_2.safetensors", "--t5xxl", "models/umt5.gguf",
+            "-p", f"{s['move']}, {PEOPLE['move_end']}", "--cfg-scale", 1.0, "--sampling-method", "euler", "--steps", 4, "--flow-shift", 5.0,
+            "-W", WIDE, "-H", TALL, "--video-frames", MOVING, "--fps", 24, "--diffusion-fa", "-i", f"still/{name}.png", "-s", s["seed"], "-o", f"vid/{name}.avi")
+        print(name, "moves", flush=True)
+
+
+def host(folder: Path, only: list[str]) -> None:
+    """The voice of every scene, and its picture going forwards and backwards (no jump) for as long as the voice."""
     import numpy as np
 
     from clipforge.speech import tts
 
-    folder.mkdir(parents=True, exist_ok=True)
-    page = (Path(__file__).parent / "template_host.html").as_uri()
-    for name, lines in (("solo", SOLO), ("duo", DUO)):
-        voices = {k: next(v for v in tts.VOICES.values() if v.name == key) for k, key in VOICES.items()}
-        sound, who, rate = [np.zeros(4800, np.float32)], [], 24000
-        for speaker, text in lines:
+    for name in only or PEOPLE["scenes"]:
+        s = PEOPLE["scenes"][name]
+        voices = {k: next(v for v in tts.VOICES.values() if v.name == s[key]) for k, key in (("a", "voice"), ("b", "voice_b")) if key in s}
+        sound, rate = [np.zeros(4800, np.float32)], 24000
+        for line in s["says"]:
+            speaker, text = ("b", line[2:]) if line.startswith("b:") else ("a", line)
             audio, rate = tts.speak(text, voices[speaker])
-            start = sum(map(len, sound))
             sound += [np.asarray(audio, np.float32), np.zeros(int(rate * 0.28), np.float32)]
-            who.append((start / rate, (start + len(audio)) / rate, speaker))
         audio = np.concatenate(sound)
         seconds = len(audio) / rate
-        n = int(seconds * FPS)
-        step = rate / FPS
-        loud = np.array([np.sqrt(np.mean(audio[int(i * step):int((i + 1) * step)] ** 2) + 1e-9) for i in range(n)])
-        loud = np.clip(loud / np.percentile(loud, 95), 0, 1)
-        loud = np.convolve(loud, [0.25, 0.5, 0.25], "same")
-        frames = [[i / FPS, round(float(loud[i]), 3), next((w for a, b, w in who if a - 0.05 <= i / FPS <= b + 0.1), "")] for i in range(n)]
         (folder / f"{name}.wav").write_bytes(tts.wav(audio, rate))
-        (folder / f"{name}.json").write_text(json.dumps(frames))
-        script = folder / f"{name}.js"
-        script.write_text("""const {chromium}=require('playwright'),fs=require('fs'),cp=require('child_process');
-const [page,frames,out,duo]=process.argv.slice(2);(async()=>{const all=JSON.parse(fs.readFileSync(frames)),parts=4,b=await chromium.launch();
-fs.mkdirSync(out,{recursive:true});await Promise.all([...Array(parts).keys()].map(async k=>{const p=await b.newPage({viewport:{width:1920,height:1080}});await p.goto(page);
-for(let i=k;i<all.length;i+=parts){const [t,a,w]=all[i];await p.evaluate(([t,a,w,d])=>frame(t,a,w,d),[t,a,w,duo==='duo']);await p.screenshot({path:`${out}/${String(i).padStart(5,'0')}.jpg`,type:'jpeg',quality:95})}}));await b.close()})()""")
-        subprocess.run(["node", str(script), page, str(folder / f"{name}.json"), str(folder / name), name], check=True)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", str(folder / name / "%05d.jpg"), "-i", str(folder / f"{name}.wav"),
-                        "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", str(folder / f"template-{name}.mp4")], check=True)
-        print(name, f"{seconds:.1f} s")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(folder / "vid" / f"{name}.avi"), "-i", str(folder / f"{name}.wav"), "-filter_complex",
+                        "[0:v]trim=start_frame=1,setpts=PTS-STARTPTS,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1,"
+                        f"loop=loop=-1:size=400,setpts=N/24/TB,trim=duration={seconds:.3f},fps={FPS},scale=1920:-2:flags=lanczos,crop=1920:1080,unsharp=5:5:0.5[v]",
+                        "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-crf", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                        str(folder / f"template-{name}.mp4")], check=True)
+        print(name, f"{seconds:.1f} s", flush=True)
 
 
 def render(folder: Path, base: str, only: list[str]) -> None:
@@ -73,7 +94,8 @@ def render(folder: Path, base: str, only: list[str]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     known = folder / "projects.json"
     projects = json.loads(known.read_text()) if known.exists() else {}
-    for name in ("solo", "duo"):
+    scene_of = {t: scene for scene, group in PEOPLE["templates"].items() for t in group}
+    for name in dict.fromkeys(scene_of[t] for t in only or templates.PRESETS):
         if name in projects:
             continue
         with open(folder / f"template-{name}.mp4", "rb") as f:
@@ -89,10 +111,10 @@ def render(folder: Path, base: str, only: list[str]) -> None:
     before = folder / "made.json"
     made = {c: v for c, v in json.loads(before.read_text()).items() if v[0] not in only} if only and before.exists() else {}
     asked = 0
-    for key, t in templates.PRESETS.items():
+    for key in templates.PRESETS:
         if only and key not in only:
             continue
-        name = "duo" if t.layout == "split" or t.category == "podcast" else "solo"
+        name = scene_of[key]
         words = c.get(f"/projects/{projects[name]}/transcript").json()["words"]
         r = c.post(f"/projects/{projects[name]}/clips", json={"start_s": max(0, words[0][0] - 0.1), "end_s": words[-1][1] + 0.3, "adjust": {"template": key}})
         if r.status_code != 200:
@@ -133,8 +155,8 @@ def fetch(folder: Path, base: str) -> int:
 
 if __name__ == "__main__":
     what, where = sys.argv[1], Path(sys.argv[2])
-    if what == "host":
-        host(where)
+    if what in ("still", "move", "host"):
+        {"still": still, "move": move, "host": host}[what](where, sys.argv[3:])
     elif what == "render":
         render(where, sys.argv[3], sys.argv[4:])
     else:

@@ -54,7 +54,7 @@ class ClipAdjust(BaseModel):
     keyword_icons: Literal["auto", "on", "off"] | None = None
     explainer_cards: Literal["auto", "on", "off"] | None = None
     sound_effects: Literal["auto", "full", "soft", "transitions", "off"] | None = None
-    transitions: Literal["auto", "off", "flash", "dip", "blur"] | None = None
+    transitions: Literal["auto", "off", "flash", "dip", "blur", "paparazzi"] | None = None
     bottom_blur: Literal["auto", "on", "off"] | None = None
     bottom_fade: Literal["auto", "on", "off"] | None = None
     focus_look: Literal["auto", "blur", "dim", "mono", "dream", "warm", "cool"] | None = None

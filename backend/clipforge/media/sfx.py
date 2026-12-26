@@ -30,6 +30,26 @@ BUNDLED |= {name: f"{name}.wav" for name in MEME_SOUNDS}
 BUNDLED_LEVEL = {"pop": (-4.0, 0.0), "ding": (-8.0, 0.0), "click": (-8.0, 0.0), "swish": (-4.0, 0.12),
                  "glitch": (-6.0, 0.0), "question": (-9.0, 0.0), "drop": (-5.0, 0.0)}
 BUNDLED_LEVEL |= {name: (-3.0, 0.0) for name in MEME_SOUNDS} | {"boom": (0.0, 0.0), "suspense": (-5.0, 0.0), "crickets": (-7.0, 0.0)}
+#: 0.8.7: the sound of the thing that is said, for clips with full sound effects. From the Free SFX Library (CC0 and public
+#: domain; THIRD_PARTY_NOTICES.md), cut and levelled. Name -> the words, found in every spelling (memes.tag_spots).
+TOPIC_SOUNDS: dict[str, tuple[str, ...]] = {
+    "cash": ("money", "dollars", "dollar", "rupees", "sales", "profit", "revenue", "paisa", "paise", "rupaye", "kamai"),
+    "camera": ("photo", "photos", "picture", "pictures", "camera", "selfie", "tasveer"),
+    "typing": ("typing", "typed", "email", "keyboard", "password", "website"),
+    "applause": ("applause", "congratulations", "well done", "standing ovation", "mubarak", "taliyan"),
+    "phone": ("phone rang", "phone call", "called me", "calling", "phone"),
+    "page": ("book", "books", "chapter", "kitab", "kitaab"),
+    "rewind": ("go back", "years ago", "back then", "rewind", "saal pehle"),
+    "sparkle": ("magic", "beautiful", "perfect", "jadu", "khoobsurat"),
+    "glass": ("broke", "broken", "shattered", "smashed", "toot gaya"),
+    "thunder": ("storm", "thunder", "lightning", "toofan"),
+    "siren": ("police", "emergency", "ambulance", "danger", "khatra"),
+    "braam": ("the end", "never again", "everything changed", "sab badal gaya"),
+}
+BUNDLED |= {name: f"{name}.wav" for name in TOPIC_SOUNDS}
+BUNDLED_LEVEL |= {name: (-6.0, 0.0) for name in TOPIC_SOUNDS} | {"braam": (-8.0, 0.0), "applause": (-9.0, 0.0), "thunder": (-8.0, 0.0), "siren": (-10.0, 0.0)}
+#: How many of them a clip gets, each at most once, this far apart.
+TOPIC_MAX, TOPIC_SPACING_S = 3, 4.0
 #: At least this long between two of them.
 MEME_SPACING_S = 1.2
 
@@ -53,6 +73,8 @@ RECIPES: dict[str, tuple[str, float, float, float]] = {
     "click": ("anoisesrc=c=white:r=48000:a=0.6:d=0.04,highpass=f=2000,afade=t=out:d=0.04", 0.04, 0.0, -8.0),
 }
 NAMES = tuple(RECIPES) + tuple(k for k in BUNDLED if k not in RECIPES)
+#: The names that mark an own sound as a replacement; an own sound called "Phone" keeps playing when its words are said.
+_REPLACED = tuple(n for n in NAMES if n not in TOPIC_SOUNDS)
 #: At most one effect every this many seconds, and this many per clip.
 SPACING_S = 2.5
 MAX_PER_CLIP = 6
@@ -64,7 +86,7 @@ LEVELS = {"none": set(), "transitions": {"transition"}, "soft": {"transition", "
 KIND_FOR = {"transition": "whoosh", "hook": "pop", "rehook": "ding", "emphasis": "impact", "number": "drop",
             "question": "riser"}
 #: The transition sound per transition kind (a white flash gets a brighter swish).
-TRANSITION_SOUND = {"flash": "swish", "dip": "whoosh", "blur": "whoosh"}
+TRANSITION_SOUND = {"flash": "swish", "dip": "whoosh", "blur": "whoosh", "paparazzi": "camera"}
 
 
 @dataclass
@@ -86,7 +108,7 @@ def said_sounds(items: list[tuple[str, str, list[str]]], words: list) -> list[tu
     found: list[tuple[float, str]] = []
     for path, title, tags in items:
         tags = list(tags or [])
-        if WHEN_SAID not in tags and any(n in f"{title} {' '.join(tags)}".lower() for n in NAMES):
+        if WHEN_SAID not in tags and any(n in f"{title} {' '.join(tags)}".lower() for n in _REPLACED):
             continue
         spots = sorted({at for tag in tags if tag != WHEN_SAID for at in tag_spots(tag, words)})
         last, used = -99.0, 0
@@ -95,6 +117,19 @@ def said_sounds(items: list[tuple[str, str, list[str]]], words: list) -> list[tu
                 found.append((at, f"own:{path}"))
                 last, used = at, used + 1
     return sorted(found)
+
+
+def topic_sounds(words: list, taken: list[float] | None = None) -> list[tuple[float, str]]:
+    """0.8.7: a cash register where money is said, a shutter where a photo is: the first time only, never near ``taken``."""
+    from .memes import tag_spots
+
+    first = sorted((spots[0], name) for name, tags in TOPIC_SOUNDS.items() if (spots := sorted({at for tag in tags for at in tag_spots(tag, words)})))
+    placed: list[tuple[float, str]] = []
+    for at, name in first:
+        if len(placed) < TOPIC_MAX and all(abs(at - other) >= TOPIC_SPACING_S for other, _ in placed) \
+                and all(abs(at - other) >= MEME_SPACING_S for other in taken or []):
+            placed.append((at, name))
+    return placed
 
 
 def plan_effects(*, level: str, total_s: float, transitions: list[float], hook: bool,
@@ -160,10 +195,10 @@ def filter_parts(effects: list[Effect], volume_db: float, input_index: dict[str,
     return parts, labels
 
 
-def bundled_paths(extra: list[tuple[float, str]] | None = None) -> list[str]:
+def bundled_paths(extra: list[tuple[float, str]] | None = None, transition_kind: str = "") -> list[str]:
     """The bundled sound files (added as inputs when effects are on); a meme sound only when it is used."""
-    used = {name for _, name in extra or []}
-    return [str(SFX_DIR / f) for name, f in BUNDLED.items() if (name not in MEME_SOUNDS or name in used) and (SFX_DIR / f).exists()]
+    used = {name for _, name in extra or []} | {TRANSITION_SOUND.get(transition_kind, "")}
+    return [str(SFX_DIR / f) for name, f in BUNDLED.items() if (name not in MEME_SOUNDS and name not in TOPIC_SOUNDS or name in used) and (SFX_DIR / f).exists()]
 
 
 def library_sounds(items: list[tuple[str, str, list[str]]]) -> dict[str, str]:
@@ -174,7 +209,7 @@ def library_sounds(items: list[tuple[str, str, list[str]]]) -> dict[str, str]:
         if WHEN_SAID in (tags or []):
             continue
         words = f"{title} {' '.join(tags or [])}".lower()
-        for name in NAMES:
+        for name in _REPLACED:
             if name in words and name not in found:
                 found[name] = path
     return found
@@ -187,7 +222,10 @@ USED_FOR = {"whoosh": "a jump in time (transitions)", "swish": "a white-flash tr
             "question": "a question", "boom": "a shocked moment", "scratch": "a sudden stop", "fail": "something went wrong",
             "rimshot": "a joke", "horn": "a boss moment", "boing": "a silly moment", "alert": "a phone alert on screen",
             "error": "an error box on screen", "win": "a win", "suspense": "a secret, a slow reveal", "crickets": "an awkward silence",
-            "heartbeat": "a tense moment", "snap": "comic speed lines"}
+            "heartbeat": "a tense moment", "snap": "comic speed lines", "cash": "money is said", "camera": "a photo is said",
+            "typing": "an email or a website is said", "applause": "a congratulation", "phone": "a phone call is said", "page": "a book is said",
+            "rewind": "going back in time", "sparkle": "something beautiful", "glass": "something breaks", "thunder": "a storm is said",
+            "siren": "danger or the police is said", "braam": "everything changes"}
 
 
 def preview_file(name: str, cache_dir: Path) -> Path | None:

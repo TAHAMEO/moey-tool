@@ -101,7 +101,7 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
         {pick("sound_effects", "Sound effects", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
           { value: "full", label: "Full" }, { value: "soft", label: "Soft" }, { value: "transitions", label: "Transitions only" }, { value: "off", label: "Off" }])}
         {pick("transitions", "Transitions", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
-          { value: "flash", label: "White flash" }, { value: "dip", label: "Dip to black" }, { value: "blur", label: "Soft blur" }, { value: "off", label: "Off" }])}
+          { value: "flash", label: "White flash" }, { value: "dip", label: "Dip to black" }, { value: "blur", label: "Soft blur" }, { value: "paparazzi", label: "Camera flashes" }, { value: "off", label: "Off" }])}
         {pick("bottom_fade", "Dark fade at the bottom", ONOFF)}
         </div>
       </details>

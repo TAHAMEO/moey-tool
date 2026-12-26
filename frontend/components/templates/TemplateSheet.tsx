@@ -30,6 +30,7 @@ export function TemplateSheet({ template: t, used, editable, onUse, onEdit, onCl
         <div>
           <p className="text-[14px] leading-relaxed">{t.description}</p>
           {t.best_for && <p className="mt-1 text-[13px] text-muted">Good for: {t.best_for}</p>}
+          {t.builtin && <p className="mt-1 text-[12px] text-muted">The person in this example is made by AI. In your Short it is you.</p>}
           <dl className="mt-4 divide-y divide-border border-y border-border">
             {(t.parts ?? []).map((p) => (
               <div key={p.what} className="grid grid-cols-[92px_1fr] gap-3 py-2 text-[13px]"><dt className="text-muted">{p.what}</dt><dd>{p.how}</dd></div>

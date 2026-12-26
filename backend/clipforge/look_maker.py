@@ -39,7 +39,7 @@ FONTS = (
 MOTIONS = (
     (r"one word|single word|ek ek (shabd|lafz|word)|ek (shabd|lafz|word)|word by word|aik aik", "one_word"), (r"typewriter|type ho|letter by letter|harf", "typewriter"),
     (r"karaoke|fill\w*|bharta|bharte", "karaoke_fill"), (r"bounc\w*|uchhal\w*|uchal\w*|jump\w*", "bounce"), (r"bubble|chat|message", "bubble"), (r"glass|sheesh\w*|shish\w*|transparent box", "glass"),
-    (r"sticker|cut ?out|paper", "sticker"), (r"wav(e|y)|lehar|lahar", "wave"), (r"hack\w*|decod\w*|scrambl\w*|matrix", "decode"), (r"highlighter|marker pen|underline", "highlight"),
+    (r"sticker|cut ?out|paper", "sticker"), (r"wav(e|y)|lehar|lahar", "wave"), (r"shin(y|e|ing)|chamakt\w*", "shine"), (r"roll\w*|rotat\w*|ghoom\w*|ghum\w*", "roll"), (r"hack\w*|decod\w*|scrambl\w*|matrix", "decode"), (r"highlighter|marker pen|underline", "highlight"),
     (r"box around|word box|box on (the |each |every )?word|har (word|shabd|lafz) (pe|par|ke peeche) box", "word_box"), (r"box|dabba|dabbe|dibba|dibbe|patti|strip", "boxed"),
     (r"stack\w*|line by line|ek ke neeche", "stack"), (r"lyric\w*|gaan\w*|song", "lyrics"), (r"focus|blurr?y words", "focus"), (r"flip\w*|palat\w*", "flip"),
     (r"pop\w*", "word_pop"), (r"smooth\w*|aaram|gentle|calm|slow|dheem\w*|dhim\w*|shaant|shant", "smooth"), (r"glow\w*|chamak\w*|neon", "glow_word"), (r"serif|elegant|magazine", "editorial"),

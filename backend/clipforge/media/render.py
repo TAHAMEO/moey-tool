@@ -100,7 +100,7 @@ class EditPlan:
     caption_look: dict = field(default_factory=dict)
     #: 0.7.20: the editing style used (styles.resolve), for the clip's details.
     edit_style: str = ""
-    #: 0.7.20: transition where the clip jumps over skipped content: "none", "flash", "dip", "blur".
+    #: 0.7.20: transition where the clip jumps over skipped content: "none", "flash", "dip", "blur", "paparazzi" (0.8.7).
     transition: str = "none"
     #: 0.7.20: a soft synthesized whoosh under each transition (kept for older callers: same as
     #: sfx_level "transitions").
@@ -1606,7 +1606,11 @@ TRANSITIONS = {
     "flash": ("drawbox=x=0:y=0:w=iw:h=ih:color=white@0.75:t=fill", 0.0, 0.07),
     "dip": ("drawbox=x=0:y=0:w=iw:h=ih:color=black@0.55:t=fill", 0.04, 0.06),
     "blur": ("boxblur=luma_radius=14:luma_power=1:chroma_radius=10:chroma_power=1", 0.06, 0.1),
+    # 0.8.7: photographers: three flashes, one after the other
+    "paparazzi": ("drawbox=x=0:y=0:w=iw:h=ih:color=white@0.85:t=fill", 0.0, 0.05),
 }
+#: When the flashes of a transition go off, after the cut (seconds).
+FLASHES = {"paparazzi": (0.0, 0.13, 0.31)}
 #: A transition only where the clip skips at least this much of the source (a removed pause stays a
 #: plain cut), and at most one every this many seconds, never in the first or last second.
 TRANSITION_MIN_SKIP_S = 1.2
@@ -1676,12 +1680,21 @@ def transition_times(pieces: list, frames: list[int], fps: float) -> list[float]
     return times
 
 
+def flash_moments(cuts: list[float], strong: list[float], total: float) -> list[float]:
+    """0.8.7: when the photographers flash: as the Short opens, on its jumps and on its strong words, never close together."""
+    times: list[float] = []
+    for at in [0.4, *cuts, *sorted(strong)]:
+        if 0.3 <= at <= total - 1.0 and all(abs(at - other) >= 3.5 for other in times):
+            times.append(round(at, 3))
+    return sorted(times)
+
+
 def transition_chain(parts: list[str], current: str, times: list[float], kind: str) -> str:
     """0.7.20: a short flash, dip to black or blur around each cut in ``times``."""
     if not times:
         return current
     effect, before, after = TRANSITIONS[kind]
-    window = "+".join(f"between(t,{max(0.0, c - before):.3f},{c + after:.3f})" for c in times)
+    window = "+".join(f"between(t,{max(0.0, c - before):.3f},{c + after:.3f})" for cut in times for c in (cut + late for late in FLASHES.get(kind, (0.0,))))
     parts.append(f"{current}{effect}:enable='{window}'[vtr]")
     return "[vtr]"
 
@@ -1911,6 +1924,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         current = motion_chain(parts, current, [m for m in plan.motion if not any(float(m.get("start", 0)) < b and float(m.get("end", 0)) > a for a, b, _s in rows)],
                                out_w, out_h, total, fps=plan.fps)
     cut_times = transition_times(pieces, frames, plan.fps) if has_video and plan.transition in TRANSITIONS else []
+    if has_video and plan.transition == "paparazzi":
+        cut_times = flash_moments(cut_times, [float(m.get("start", 0.0)) for m in plan.motion or [] if m.get("kind") == "punch_in"], total)
     if cut_times:
         current = transition_chain(parts, current, cut_times, plan.transition)
     if still_at is not None:
@@ -2302,6 +2317,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         from . import sfx as own_sfx
 
         extras.sounds += own_sfx.said_sounds(plan.sfx_said, cap_words)
+    if plan.sfx_level == "full" and cap_words:
+        from . import sfx as topic_sfx
+
+        extras.sounds += topic_sfx.topic_sounds(cap_words, [at for at, _ in extras.sounds])
     all_scenes = plan.scenes == "full" and bool(plan.scenes_used)
     subtitle_name = None
     cwd = None
@@ -2547,7 +2566,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if has_audio and (plan.sfx_level != "none" or plan.transition_sound):
         from . import sfx as sfx_mod
 
-        for sound in sorted({name[4:] for _at, name in extras.sounds if name.startswith("own:")} | set(plan.sfx_library.values()) | set(sfx_mod.bundled_paths(extras.sounds))):
+        for sound in sorted({name[4:] for _at, name in extras.sounds if name.startswith("own:")} | set(plan.sfx_library.values()) | set(sfx_mod.bundled_paths(extras.sounds, plan.transition))):
             if Path(sound).exists():
                 inputs += ["-i", sound]
                 sfx_inputs[sound] = next_index

@@ -388,7 +388,7 @@ export type EditStyle = {
   text_color?: string; highlight_color?: string; keyword_color?: string; glow_color?: string;
   effect?: string; size?: "small" | "medium" | "large"; case?: "upper" | "sentence";
   punch_in?: boolean; motion?: "off" | "subtle" | "normal" | "strong"; pacing?: boolean; progress_bar?: boolean;
-  transition?: "none" | "flash" | "dip" | "blur"; transition_sound?: boolean; box_color?: string;
+  transition?: "none" | "flash" | "dip" | "blur" | "paparazzi"; transition_sound?: boolean; box_color?: string;
   sfx?: "none" | "soft" | "full"; icons?: boolean; text_behind?: boolean; bottom_blur?: boolean; bottom_fade?: boolean; look?: string; camera?: "drift" | "still";
 };
 /** 0.8.0: a ready-made template: layout, captions, colours, pacing and sound in one choice (backend/clipforge/templates.py). */
@@ -408,7 +408,7 @@ export type StyleCatalog = {
 
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial" | "stack" | "sticker" | "wave" | "decode" | "focus" | "bubble" | "glass"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial" | "stack" | "sticker" | "wave" | "decode" | "focus" | "bubble" | "glass" | "shine" | "roll"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; adapt_to_habits?: boolean; use_gpu: boolean;
@@ -423,7 +423,7 @@ export type ClipSettings = {
   custom_styles?: EditStyle[]; color_boost?: boolean;
   /** 0.8.0: the ready-made template new clips use: "" none, "auto", a key or "custom:<id>". */
   template?: string; custom_templates?: Template[];
-  sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur";
+  sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur" | "paparazzi";
   keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool"; focus_span?: "moments" | "whole"; explainer_cards?: "auto" | "on" | "off";
   color_correct?: boolean; color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
   color_look_strength?: number; color_lut?: string; color_exposure?: number; color_contrast?: number; color_saturation?: number;
@@ -714,7 +714,7 @@ export type ClipAdjust = {
   another_look?: boolean; edit_style?: string; template?: string; camera_moves?: "auto" | "podcast" | "still"; focus_blur?: "auto" | "on" | "off";
   text_behind?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off"; keyword_icons?: "auto" | "on" | "off";
   explainer_cards?: "auto" | "on" | "off"; sound_effects?: "auto" | "full" | "soft" | "transitions" | "off";
-  transitions?: "auto" | "off" | "flash" | "dip" | "blur"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";
+  transitions?: "auto" | "off" | "flash" | "dip" | "blur" | "paparazzi"; bottom_blur?: "auto" | "on" | "off"; bottom_fade?: "auto" | "on" | "off";
   focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool";
   color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
   /** 0.8.2 */
