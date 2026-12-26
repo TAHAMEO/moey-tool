@@ -1252,6 +1252,16 @@ def _fit_place(plan: EditPlan, width: int, height: int) -> tuple[float, float]:
     return y + (h - shown) / 2, shown
 
 
+def panel_spans(plan: EditPlan, path: CropPath) -> list[tuple[float, float, float, float]]:
+    """0.8.7: the faces of a picture that has the upper part of the screen for itself (over a game, say): an icon landed on
+    the chin there. In the other layouts the words stand well clear of the picture."""
+    if plan.panel["y"] > 0.02:
+        return []
+    h = plan.panel["h"]
+    # (a fitted picture is already placed inside the panel)
+    return obstacle_spans(plan, path) if any(s.fit for s in path.segments) else [(a, b, t * h, bt * h) for a, b, t, bt in obstacle_spans(plan, path)]
+
+
 def apply_panel(path: CropPath, plan: EditPlan) -> None:
     """Every shot through a window of the panel's shape, still following the speaker's face."""
     out_w, out_h = RATIOS[plan.aspect]
@@ -2483,7 +2493,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             import pysubs2
 
             subs = pysubs2.load(str(ass_path), encoding="utf-8") if ass_path is not None and ass_path.exists() else None
-            near = [] if plan.panel else view_spans(plan, path) if split_layout(plan) is not None else obstacle_spans(plan, path)
+            near = panel_spans(plan, path) if plan.panel else view_spans(plan, path) if split_layout(plan) is not None else obstacle_spans(plan, path)
             near += [(0.0, 1e9, *low)] if low else []
             for icon in chosen:
                 top = caption_top_during(subs, icon.at, icon.at + icon_mod.SHOW_S, out_h) if subs else None

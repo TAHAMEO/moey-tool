@@ -4,7 +4,7 @@
   "move_end": "speaking continuously to the camera, the lips move with every word, blinking, small nods, natural hand gesture, realistic, static camera",
   "scenes": {
     "coach": {
-      "look": "photo of a friendly South Asian man in his thirties with a short beard, navy blue shirt, sitting at a wooden desk in a cosy home studio, warm lamp and bookshelf softly out of focus behind him, waist up",
+      "look": "wide shot, photo of a friendly South Asian man in his thirties with a short beard, navy blue shirt, sitting far behind a wooden desk in a cosy home studio, warm lamp, bookshelf, empty wall above his head",
       "move": "A man with a short beard sits at a desk",
       "voice": "am_michael", "seed": 7,
       "says": ["This one mistake cost me five thousand dollars!", "Number one, I never checked the price.", "Number two, I trusted the wrong app.", "Now I check everything twice, and my sales doubled in ten days."]
@@ -42,7 +42,7 @@
     "detective": {
       "look": "photo of a serious man in his fifties with grey hair, dark coat, sitting in a dim room with one desk lamp and old files on a shelf behind him, moody shadows, waist up",
       "move": "A serious man with grey hair sits in a dim room with a desk lamp",
-      "voice": "bm_george", "seed": 61,
+      "voice": "bm_george", "from": 18, "seed": 61,
       "says": ["Years ago, a letter arrived with no name on it.", "It had only one number, nineteen eighty four.", "Nobody knew what it meant.", "Until that night, when the phone rang."]
     },
     "reporter": {

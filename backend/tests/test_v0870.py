@@ -142,3 +142,18 @@ def test_leaves_behind_a_speaker_are_no_second_face(monkeypatch):
         monkeypatch.setattr(split, "sample_faces", lambda *a, sure=sure, **k: seen(sure))
         assert split.picture_in_picture(seen(sure), [(0, 10)])                                 # from afar both look the same
         assert split.corner_is_a_face(Path("x.mp4"), [(0, 10)]) is sure
+
+
+def test_an_icon_stays_off_the_chin_of_a_picture_over_a_game():
+    from types import SimpleNamespace
+
+    from clipforge.media import render
+
+    seg = SimpleNamespace(start_s=0.0, end_s=5.0, width=1080, height=960, fit=False, subject_top=0.2, subject_bottom=0.8, tiles=None, keyframes=[])
+    path = SimpleNamespace(source_width=1920, source_height=1080, segments=[seg])
+    plan = render.EditPlan(clip_start=0, clip_end=5, keep=[(0, 5)], panel={"y": 0.0, "h": 0.5})
+    near = render.panel_spans(plan, path)
+    assert near == [(0.0, 5.0, 0.1, 0.4)]
+    assert render.mark_place(near, 1, 2, 0.47, 0.12, title=False) == (0.13, 0.2)
+    plan.panel = {"y": 0.3, "h": 0.5}
+    assert render.panel_spans(plan, path) == []

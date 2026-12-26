@@ -43,7 +43,7 @@ def host(folder: Path, only: list[str]) -> None:
         seconds = len(audio) / rate
         (folder / f"{name}.wav").write_bytes(tts.wav(audio, rate))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(folder / "vid" / f"{name}.mp4"), "-i", str(folder / f"{name}.wav"), "-filter_complex",
-                        "[0:v]trim=start_frame=1,setpts=PTS-STARTPTS,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1,"
+                        f"[0:v]trim=start_frame={s.get('from', 1)},setpts=PTS-STARTPTS,split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1,"
                         f"loop=loop=-1:size=400,setpts=N/24/TB,trim=duration={seconds:.3f},fps={FPS},scale=1920:-2:flags=lanczos,crop=1920:1080,unsharp=5:5:0.5[v]",
                         "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-crf", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
                         str(folder / f"template-{name}.mp4")], check=True)
