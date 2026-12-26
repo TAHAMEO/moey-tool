@@ -49,7 +49,7 @@ Instagram accounts, then learns from the results.
   setting by its everyday name and tells you where you left off.
 - **Templates shown on people (0.8.7).** Every template card plays its real edit on a talking person in a real-looking place (made by AI,
   nobody real). Four new ones: Red carpet, Shiny words, Rolling words, Neon drama. Two new caption motions, camera flashes, and twelve
-  sounds that play when their word is said.
+  sounds that play when their word is said. Headlines, joke cards and icons keep off the speaker's face.
 - **68 templates that are whole edits (0.8.5)**, with sixteen formats that do well now; make your own from a sentence, a finished
   Short or a file.
 - **An assistant that remembers (0.8.5).** Call it by the name you gave it and talk back and forth. It keeps what you tell it about

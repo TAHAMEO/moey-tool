@@ -91,11 +91,15 @@ words stay sharp. The text hook uses the same font as the captions.
 New caption motions: **Shine** and **Roll**. New transition: **Camera flashes**. With full sound effects, twelve things are heard when
 they are said (money, a photo, an email, a phone call, a book, a storm ...), at most three in a Short, each once.
 
+Also better: a headline over a full-screen picture goes onto the chest when a close face is where it usually stands; joke cards never
+cover the face or the captions (without room they become a small sticker); an icon stays off the chin in the layouts with a game below;
+a plant behind a speaker is no longer taken for a second face, which had shown an ordinary video as a narrow strip.
+
 ## What's new in 0.8.5
 
 - **A template is the whole edit**: the screen, a headline, a second video, captions, cuts, camera, what appears on the screen,
-  colour, sound and length. Click a template to read all of it in words. Its picture is a real edit made by CLIPFORGE (of a
-  drawn speaker), with sound.
+  colour, sound and length. Click a template to read all of it in words. Its picture is a real edit made by CLIPFORGE with
+  sound (0.8.7: of people made by AI).
 - **Sixteen "Viral now" templates**, 64 in all: Green-screen explainer, Double screen, Satisfying split, Question card, Post
   video (white and dark), Colour card, Wait for it, Top ranking, Video essay, Faceless facts, Fast cuts, One take, Phone
   cinema, Cozy diary, Hot take. They are our own recipes for formats that several published trend reports name; no template

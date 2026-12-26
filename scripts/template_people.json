@@ -4,9 +4,9 @@
   "move_end": "speaking continuously to the camera, the lips move with every word, blinking, small nods, natural hand gesture, realistic, static camera",
   "scenes": {
     "coach": {
-      "look": "wide shot, photo of a friendly South Asian man in his thirties with a short beard, navy blue shirt, sitting far behind a wooden desk in a cosy home studio, warm lamp, bookshelf, empty wall above his head",
+      "look": "photo of a friendly South Asian man in his thirties with a short beard, navy blue shirt, sitting behind a large wooden desk with a laptop, hands on the desk, whole desk in view, bookshelf and warm lamp far behind him, waist up",
       "move": "A man with a short beard sits at a desk",
-      "voice": "am_michael", "seed": 7,
+      "voice": "am_michael", "seed": 107,
       "says": ["This one mistake cost me five thousand dollars!", "Number one, I never checked the price.", "Number two, I trusted the wrong app.", "Now I check everything twice, and my sales doubled in ten days."]
     },
     "founder": {
