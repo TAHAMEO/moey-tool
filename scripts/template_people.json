@@ -28,9 +28,9 @@
       "says": ["Nobody is coming to save you.", "Discipline is doing it when you hate it.", "I failed one hundred times, and I came back.", "So get up, and never give up on your dream!"]
     },
     "gamer": {
-      "look": "photo of a young adult man aged twenty five with a headset around his neck, dark hoodie, sitting in a gaming chair in a dark room with purple and cyan LED light and blurred monitors behind him, waist up",
-      "move": "A young man in a hoodie sits in a gaming room with purple and cyan light, excited",
-      "voice": "am_michael", "seed": 41,
+      "look": "photo of a thirty five year old man with a full beard and a gaming headset, black hoodie, sitting in a gaming chair in a dark room with strong purple and cyan LED light, blurred monitors behind him, waist up",
+      "move": "A bearded man in a black hoodie sits in a gaming room with purple and cyan light, excited",
+      "voice": "am_michael", "seed": 42,
       "says": ["Wait, what just happened?", "I was at one percent, and there were five of them!", "No way. That is unbelievable!", "Best moment of my life, I am not joking."]
     },
     "traveller": {
