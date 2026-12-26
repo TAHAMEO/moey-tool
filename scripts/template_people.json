@@ -36,7 +36,7 @@
       "look": "photo of a thirty five year old man with a full beard and a gaming headset, black hoodie, sitting in a gaming chair in a dark room with strong purple and cyan LED light, blurred monitors behind him, waist up",
       "move": "A bearded man in a black hoodie sits in a gaming room with purple and cyan light, excited",
       "voice": "am_puck", "seed": 42,
-      "says": ["Wait, what just happened?", "I was at one percent, and there were five of them!", "No way. That is unbelievable!", "Best moment of my life, I am not joking."]
+      "says": ["Wait, what just happened?", "I was at one percent, and there were five of them!", "No way, that is insane!", "Finally, I won! Too easy. I am a legend."]
     },
     "traveller": {
       "look": "photo of a smiling woman in her late twenties, denim jacket, standing on a hill above the sea at golden hour, mountains and warm sunset light softly out of focus behind her, waist up",
@@ -60,7 +60,7 @@
       "look": "photo of a cheerful man in his forties with a moustache, white t-shirt and green apron, in a sunny home kitchen with herbs and copper pans softly out of focus behind him, waist up",
       "move": "A cheerful man in a green apron stands in a sunny kitchen, laughing",
       "voice": "am_puck", "seed": 81,
-      "says": ["Stop cooking your pasta like this!", "Number one, more salt. No, more than that.", "Number two, never put oil in the water.", "My mother would cry. Unbelievable, right?"]
+      "says": ["Stop cooking your pasta like this!", "It is a terrible mistake, and it costs you money.", "My neighbour says he is a genius. Please, do not laugh.", "He puts oil in the water. My mother is so angry!"]
     },
     "artist": {
       "look": "photo of a woman in her thirties with curly hair, colourful patterned shirt, in a bright art studio with paintings and brushes softly out of focus behind her, waist up",
@@ -80,8 +80,8 @@
     "coach": ["double_screen", "hook_teach", "bold_money", "stacked_punch", "yellow_classic", "hot_take", "native_clean", "one_take", "fast_cuts"],
     "founder": ["founder_note", "proof_numbers", "post_video", "studio_swap", "glass_talk", "clean_interview", "words_behind", "colour_card", "shiny_words", "red_carpet"],
     "teacher": ["green_explainer", "list_countdown", "whiteboard", "question_card", "animated_explainer", "faceless_facts", "animated_story"],
-    "athlete": ["motivation_dark", "golden_quote", "eye_lock", "gold_letters", "chrome_drive", "boss_moment", "rolling_words"],
-    "gamer": ["neon_gamer", "gameplay_stack", "alert_overload", "manga_shock", "retro_vhs", "ice_cold", "code_breaker"],
+    "athlete": ["motivation_dark", "golden_quote", "eye_lock", "gold_letters", "chrome_drive", "rolling_words"],
+    "gamer": ["neon_gamer", "gameplay_stack", "alert_overload", "manga_shock", "retro_vhs", "ice_cold", "code_breaker", "boss_moment"],
     "traveller": ["phone_cinema", "cozy_diary", "storytime", "sunset_vibe", "soft_focus", "satisfying_split"],
     "detective": ["typewriter_case", "plot_twist", "dusty_film", "documentary", "video_essay", "neon_drama"],
     "reporter": ["breaking_news", "post_video_dark", "top_ranking"],
