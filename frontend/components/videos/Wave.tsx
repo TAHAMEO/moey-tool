@@ -47,7 +47,7 @@ export function Wave({ projectId, a, b, query = "", pull = false, pictures = tru
     g.scale(k, k);
     g.fillStyle = getComputedStyle(c).color;
     const step = wide / Math.max(1, peaks.length);
-    peaks.forEach((p, i) => { const y = Math.max(1, p * (h - 4)); g.fillRect(i * step, (h - y) / 2, Math.max(1, step - 1), y); });
+    peaks.forEach((p, i) => { const y = Math.max(1, (p / 100) * (h - 4)); g.fillRect(i * step, (h - y) / 2, Math.max(1, step - 1), y); });
   }, [peaks, wide]);
   const frames = count ?? Math.max(4, Math.min(60, Math.round(wide / 80)));
   return (

@@ -27,7 +27,9 @@ export function WordEditor({ clip, projectId, video, onDone }: { clip: Clip; pro
   const toast = useToast();
   const { data, error, reload } = useResource<{ words: Word[] }>(`/projects/${projectId}/transcript`);
   const player = useRef<HTMLVideoElement>(null);
-  const kept0 = useMemo(() => piecesOf(clip), [clip]);
+  // By value: the page reads the clip again every few seconds, and that must not throw unsaved cuts away.
+  const saved = JSON.stringify(piecesOf(clip));
+  const kept0 = useMemo(() => JSON.parse(saved) as ReturnType<typeof piecesOf>, [saved]);
   const reordered = kept0.some(([a], i) => i > 0 && a < kept0[i - 1][1] - 0.05);
   const words = useMemo(() => {
     const from = Math.min(...kept0.map(([a]) => a)) - AROUND, to = Math.max(...kept0.map(([, b]) => b)) + AROUND;

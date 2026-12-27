@@ -54,7 +54,7 @@ export function TextPart({ adj, set, clip, seconds }: Part & { clip: Clip; secon
 /** The shape of the clip and what is cut out of it. */
 export function CutPart({ adj, set }: Part) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-3 sm:grid-cols-2">
       <Field label="Shape"><Select value={adj.aspect ?? ""} onChange={(v) => set({ aspect: (v || undefined) as ClipAdjust["aspect"] })}
         options={[ASIS, { value: "9:16", label: "Upright 9:16" }, { value: "1:1", label: "Square 1:1" }, { value: "16:9", label: "Wide 16:9" }]} /></Field>
       <Tri label="Cut out failed tries" value={adj.remove_retakes} onChange={(v) => set({ remove_retakes: v })} />
@@ -105,7 +105,7 @@ export function SoundPart({ adj, set }: Part) {
   const { data: settings } = useResource<AllSettings>("/settings");
   const kits = settings?.brand.kits ?? [];
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2">
       <MusicChoice value={adj.music ?? ""} empty="As the project" onChange={(v) => set({ music: v || undefined })} />
       <LanguageChoice value={adj.caption_language ?? ""} empty="The spoken language" onChange={(v) => set({ caption_language: v || undefined })} />
       {kits.length > 0 && <Field label="Look of a client"><Select value={adj.brand ?? ""} onChange={(v) => set({ brand: v || undefined })}

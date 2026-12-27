@@ -124,7 +124,7 @@ export function FixWords({ clip, projectId, video, onDone }: { clip: Clip; proje
             );
           })}
         </div>
-        {source && <video ref={player} src={source} preload="metadata" playsInline className="aspect-video w-full rounded-lg bg-black object-contain" />}
+        {source && <video ref={player} src={source} preload="metadata" playsInline onLoadedMetadata={(e) => { e.currentTarget.currentTime = stretches(clip)[0]?.[0] ?? 0; }} className="aspect-video w-full rounded-lg bg-black object-contain" />}
       </div>
       {open !== null && (
         <form className="mt-3 space-y-3 rounded-lg bg-surface-2 p-3" onSubmit={(e) => { e.preventDefault(); keep(text.trim()); }}>

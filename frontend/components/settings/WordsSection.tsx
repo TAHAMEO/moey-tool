@@ -36,8 +36,8 @@ export function WordsSection({ settings, save, editable }: SectionProps) {
         )}
         {editable && (
           <form className="grid gap-3 sm:grid-cols-[1fr_1.4fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-            <Field label="Right spelling"><Input value={word} maxLength={80} dir="auto" placeholder="Taha Amin" onChange={(e) => setWord(e.target.value)} /></Field>
-            <Field label="Often written wrong as" hint="separate with commas, may stay empty"><Input value={heard} maxLength={400} dir="auto" placeholder="Taa Ameen, Tahameen" onChange={(e) => setHeard(e.target.value)} /></Field>
+            <Field label="Right spelling"><Input value={word} maxLength={80} dir="auto" placeholder="Nova Coffee" onChange={(e) => setWord(e.target.value)} /></Field>
+            <Field label="Often written wrong as" hint="separate with commas, may stay empty"><Input value={heard} maxLength={400} dir="auto" placeholder="Nowa Cofee, No vacancy" onChange={(e) => setHeard(e.target.value)} /></Field>
             <Button type="submit" variant="secondary" disabled={!word.trim()} icon={<Plus className="size-4" />}>Add</Button>
           </form>
         )}

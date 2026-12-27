@@ -74,6 +74,8 @@ export default function ProjectPage() {
   }
   const workflow = project.jobs.find((j) => j.type === "workflow.video");
   const running = workflow && ["queued", "running", "waiting", "paused"].includes(workflow.status);
+  // 0.9.0: clips being joined, parts, a trailer …: made by jobs of their own
+  const making = project.jobs.filter((j) => j.type === "media.result" && ["queued", "running", "waiting", "paused"].includes(j.status));
   const access = project.access;
 
   // Clips that can still go out (a package not yet published, nor waiting in the TikTok inbox).
@@ -201,6 +203,8 @@ export default function ProjectPage() {
 
       {running && workflow && <div className="mb-6"><JobCard jobId={workflow.id} projectId={project.id} /></div>}
 
+      {!project.source_video && making.map((j) => <div key={j.id} className="mb-6"><JobCard jobId={j.id} projectId={project.id} /></div>)}
+
       {project.source_video && (
         <div className="mt-6">
           <Timeline projectId={project.id} video={project.source_video.url} duration={project.source_video.duration_s ?? 0}
@@ -235,7 +239,7 @@ export default function ProjectPage() {
             selected={picked.has(clip.id)}
             onSelect={canForce && clip.packages.some((p) => !wentOut(p.status)) ? (v) => pick(clip.id, v) : undefined} />
         ))}
-        {!running && project.clips.length === 0 && project.errors.length === 0 && (
+        {!running && !making.length && project.clips.length === 0 && project.errors.length === 0 && (
           <p className="text-sm text-muted">No clips were produced for this project.</p>
         )}
       </div>

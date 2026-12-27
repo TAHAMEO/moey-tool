@@ -26,7 +26,9 @@ export function CutTimeline({ clip, projectId, video, onDone }: { clip: Clip; pr
   const source = clip.own_source ? data?.video?.url : video;
   const most = clip.result?.kind === "whole" || clip.result?.kind === "mix" ? 1200 : 180;
   const next = useRef(1000);
-  const initial = useMemo(() => stretches(clip).map(([a, b], id) => ({ id, a, b })), [clip]);
+  // By value: the page reads the clip again while other clips are made, and that must not throw unsaved cuts away.
+  const saved = JSON.stringify(stretches(clip));
+  const initial = useMemo(() => (JSON.parse(saved) as [number, number][]).map(([a, b], id) => ({ id, a, b })), [saved]);
   const [pieces, setPieces] = useState<Piece[]>(initial);
   const [history, setHistory] = useState<Piece[][]>([]);
   const [chosen, setChosen] = useState<number>(initial[0]?.id ?? 0);
@@ -37,7 +39,7 @@ export function CutTimeline({ clip, projectId, video, onDone }: { clip: Clip; pr
   const lane = useRef<HTMLDivElement>(null);
   const seconds = total(pieces);
   const same = pieces.length === initial.length && pieces.every((p, i) => Math.abs(p.a - initial[i].a) < 0.02 && Math.abs(p.b - initial[i].b) < 0.02);
-  useEffect(() => { setPieces(initial); setHistory([]); setAt(0); }, [initial]);
+  useEffect(() => { setPieces(initial); setHistory([]); setAt(0); setChosen(initial[0]?.id ?? 0); }, [initial]);
 
   const change = useCallback((list: Piece[]) => { setHistory((h) => [...h.slice(-59), pieces]); setPieces(list); }, [pieces]);
   /** Which piece plays at a moment of the clip, and where in the source that is. */
@@ -170,7 +172,7 @@ export function CutTimeline({ clip, projectId, video, onDone }: { clip: Clip; pr
     <div className="mt-3 rounded-xl border border-border p-4 outline-none" tabIndex={0} onKeyDown={key} aria-label="Timeline of the clip. S splits, Delete takes a piece out, Space plays.">
       <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
         <div>
-          {source ? <video ref={player} src={source} preload="metadata" playsInline className="aspect-video w-full rounded-lg bg-black object-contain" />
+          {source ? <video ref={player} src={source} preload="metadata" playsInline onLoadedMetadata={(e) => { e.currentTarget.currentTime = stretches(clip)[0]?.[0] ?? 0; }} className="aspect-video w-full rounded-lg bg-black object-contain" />
             : <div className="grid aspect-video place-items-center rounded-lg bg-surface-2 p-3 text-center text-[12px] text-muted">The source video isn&apos;t stored any more.</div>}
           <Button size="sm" variant="secondary" className="mt-2 w-full" icon={<Play className="size-3.5" />} disabled={!source} onClick={play}>{playing ? "Stop" : "Play"}</Button>
         </div>
