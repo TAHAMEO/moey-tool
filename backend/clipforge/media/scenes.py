@@ -176,6 +176,8 @@ def _readable_on(card: str) -> str:
 
 
 def _icon_for(text: str) -> str:
+    # 0.9.0: "of all time", "this time": a clock says nothing there
+    text = re.sub(r"\b(?:of all|all the|this|that|last|next|first|second|every|any|same|long|for the|at the|some|no|in|on|one|each) times?\b", " ", text, flags=re.IGNORECASE)
     for _concept, code, rx in icons._PATTERNS:
         if rx.search(text) and icons.path_for(code).exists():
             return str(icons.path_for(code))
@@ -207,6 +209,12 @@ def _number_label(words: list, i: int, unit: str, power: dict | None) -> str:
     begin = next((k + 1 for k in range(i - 1, a - 1, -1) if digits(words[k])), a)
     after = [x for x in words[i + 1:stop] if _core(x.text) != unit][:6]
     before = [x for x in words[begin:i] if _core(x.text) != unit][-4:]
+    # 0.9.0: only up to the comma: "for over 10 years, thought I'd take some time" said "10 YEARS THOUGHT I'D TAKE SOME TIME"
+    comma = next((k for k in range(i + 1, stop) if words[k].text.strip().endswith((",", ";", ":", "،"))), None)
+    if comma is not None:
+        after = [x for x in words[i + 1:comma + 1] if _core(x.text) != unit][:6]
+    if not named(after) and comma is not None and named(before):
+        return _key_words(before, 3, power)
     if words[i].text.strip().endswith((",", ".", "!", "?", ";")):
         after, before = [], before or after  # "when I turned 15, it was ...": the number closes its own thought
     if named(after):
@@ -343,6 +351,14 @@ def plan(words: list, total_s: float, *, mode: str = "mix", busy: list[tuple[flo
     for s, worth in sorted(options, key=lambda o: (-o[1], o[0].start)):
         s.end = round(min(max(s.end + 0.15, s.start + 1.4), s.start + high), 3)
         s.start = round(s.start, 3)
+        # 0.9.0: the card comes with its number: it stood empty for a second and more until the number was said
+        early = float((s.data or {}).get("at") or 0.0) - 0.35
+        if early > 0.3 and s.kind in ("number", "ring", "year", "chart", "place"):
+            begin = round(s.start + early, 3)
+            s.end = round(max(s.end, min(begin + 1.8, s.start + high + 0.6)), 3)
+            begin = min(begin, round(s.end - 1.4, 3))
+            s.data = {**s.data, "at": round(s.data["at"] - (begin - s.start), 3)}
+            s.start = begin
         if len(chosen) >= most or worth < needed:
             break
         if not _says_something(s) or (calm and s.kind not in CALM) or (s.kind == "icon" and icons_left <= 0) or (s.kind == "quote" and len(s.text.split()) < 2):

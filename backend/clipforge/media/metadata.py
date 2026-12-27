@@ -122,6 +122,38 @@ def whole_words(text: str, most: int = 8) -> str:
     return " ".join(cut).rstrip(",;:،- ")
 
 
+def title_line(clip_text: str, hook: str, keywords: list[str]) -> str:
+    """0.9.0: the line of the clip that says best what it is about, as it was said. The first sentence was always taken, so titles
+    read "Quest?", "I'm Mika Burton" or "Finally, number three, and potentially most importantly"."""
+    lines = [s.strip() for s in re.split(r"(?<=[.!?।۔؟])\s+", clip_text) if s.strip()]
+    named = {t for k in keywords[:4] for t in tu.tokens(k)}
+    best, most = "", 0.0
+    options = []
+    for i, said in enumerate(lines):
+        options.append((i, said, 0.0))
+        if len(said) > 88:  # a long sentence: up to a comma, when that part stands alone
+            stop = max((m.start() for m in re.finditer(r"[,;:]\s", said[:80]) if m.start() >= 24), default=0)
+            if stop and not re.match(r"(?:and |but |so |now )*(?:if|when|while|because|although|since|after|before|as|that|now that|whether|considering)\b", said, re.IGNORECASE):
+                options.append((i, said[:stop], 0.4))
+    for i, said, less in options:
+        line = _clean_sentence(re.sub(r"^(?:(?:and|so|but|well)?,?\s*(?:uh+|um+|er+m*),?\s+)+", "", said, flags=re.IGNORECASE)).rstrip(".।۔ ")
+        toks = tu.tokens(line)
+        plain = said.strip()
+        if not (14 <= len(line) <= 88) or len(toks) < 4 or tu.is_stub(plain) or tu.SELF_INTRO.match(plain) or tu.REPLY_START.match(plain) or tu.CTA_RE.search(line):
+            continue
+        content = tu.content_words(line)
+        if len(content) < 2 or toks[-1] in _HANGING and not line.endswith(("?", "؟")):
+            continue
+        worth = 1.0 + 1.3 * bool(tu.HOOK_OPENERS.search(line)) + 0.9 * line.endswith(("?", "؟")) + 0.35 * min(2, sum(t in tu.HOOK_WORDS for t in toks)) \
+            + 0.5 * bool(re.search(r"\d", line)) + 0.4 * min(3, len(set(toks) & named)) + 0.5 * max([tu.EMOTION.get(t, 0.0) for t in toks] or [0.0]) \
+            - 1.0 * (toks[0] == "if" and len(toks) < 8) - 1.2 * (toks[0] in tu.DANGLING_START) - 0.8 * (toks[0] in tu.START_FILLERS) - 0.5 * bool(tu.CALLBACK_RE.search(line)) - 0.5 * i / max(1, len(lines)) + 0.25 * (i == 0) - less - 0.4 * (toks[0] in ("it's", "that's", "he's", "she's", "they're"))
+        if worth > most + 1e-9:
+            best, most = line, worth
+    opening = hook.strip()
+    says_nothing = tu.is_stub(opening) or bool(tu.SELF_INTRO.match(opening)) or bool(tu.LIST_LEAD.match(opening))
+    return best if most >= (0.7 if says_nothing else 1.2) else ""
+
+
 def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: str | None = None,
                source_url: str | None = None, owned_source: bool = True, llm_title: str | None = None,
                credit_text: str | None = None) -> PlatformCopy:
@@ -131,7 +163,9 @@ def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: st
     first = hook_clean if hook_clean.endswith(("?", "!", "؟", "…")) else hook_clean + _full_stop(hook_clean)
     if llm_title:
         title = llm_title.strip().rstrip(".")
-    elif 12 <= len(hook_clean) <= 70:
+    elif line := title_line(clip_text, hook, keywords):
+        title = line
+    elif 12 <= len(hook_clean) <= 70 and not tu.is_stub(hook) and not tu.SELF_INTRO.match(hook.strip()):
         title = hook_clean
     else:
         lead = tu.title_case(keywords[0]) if keywords else "Watch This"

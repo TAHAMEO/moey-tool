@@ -307,7 +307,7 @@ def select_node(state: VideoState, config) -> VideoState:
         explanation = run.stats.get("explanation") or f"The {mode} editor found no moment that passes its rules."
         ctx.event(f"{explanation} Standard clips were made instead.", stage="select")
         _note_limitation(state["project_id"], f"{explanation} Standard clips were made instead.")
-    if words:
+    if words and not highlights.hardly_spoken(words, sigs):
         chosen, stats = highlights.select(words, sigs, req)
     else:  # 0.8.3: nobody speaks (scenery, music, a craft)
         from ..visual import watch

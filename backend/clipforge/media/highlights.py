@@ -150,6 +150,9 @@ class _Index:
             "filler_start": bool(toks) and toks[0] in tu.START_FILLERS,
             "cta": bool(tu.CTA_RE.search(s.text)),
             "transition": bool(tu.TRANSITION_RE.search(s.text)),
+            # 0.9.0: a start that says nothing by itself: "Quest?", "I'm Mika Burton.", "Yeah, I would agree", "And finally, number three"
+            "weak_start": 1.0 if tu.is_stub(s.text) or tu.SELF_INTRO.match(s.text.strip()) or tu.REPLY_START.match(s.text.strip()) else
+            0.6 if tu.LIST_LEAD.match(s.text.strip()) else 0.0,
         }
 
     def levels_between(self, start: float, end: float) -> np.ndarray:
@@ -171,7 +174,7 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
 
     scores["hook"] = _clip01(0.45 * first["hook_open"] + 0.15 * first["question"] + 0.15 * min(1.0, first["hook_words"] / 2)
                              + 0.10 * (first["numbers"] > 0) + 0.15 * (first["n"] <= 14)
-                             - 0.45 * first["filler_start"] - 0.30 * first["dangling"])
+                             - 0.45 * first["filler_start"] - 0.30 * first["dangling"] - 0.5 * first["weak_start"])
     filler_ratio = sum(f["fillers"] for f in feats) / max(1, n_words)
     wps_fit = math.exp(-((wps - 2.7) ** 2) / (2 * 0.8 ** 2))
     conf = float(np.average([f["conf"] for f in feats], weights=[f["n"] for f in feats]))
@@ -251,6 +254,7 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     total = sum(weights[k] * scores[k] for k in SCORE_KEYS) / max(1e-9, sum(weights.values()))
     top = sorted(SCORE_KEYS, key=lambda k: weights[k] * scores[k], reverse=True)
     reasons = [REASONS[k] for k in top if scores[k] >= 0.6][:3]
+    total -= 0.06 * first["weak_start"]  # another start in the same minute is nearly always there
     again = max((v * min(1.0, max(0.0, min(b, end) - max(a, start)) / max(0.5, b - a)) for a, b, v in idx.sigs.replayed), default=0.0)
     if again >= 0.3:  # viewers have already shown that they like it
         total += 0.2 * again
@@ -322,8 +326,12 @@ def generate(words: list[dict], sigs: SourceSignals, req: SelectionRequest, *, m
             if duration >= req.min_s:
                 out.append(_window(idx, i, j, req, focus_vec, interest_vecs, avoid_vecs))
     if not out:
-        # Source shorter than the minimum: offer the whole thing as one clip.
-        out.append(_window(idx, 0, len(idx.sents) - 1, req, focus_vec, interest_vecs, avoid_vecs))
+        # Source shorter than the minimum: offer the whole thing as one clip. 0.9.0: never longer than was asked for (a
+        # sentence with a hole in it made a clip of 110 seconds where 45 was the most).
+        last = max((j for j in range(len(idx.sents)) if idx.sents[j].end - idx.sents[0].start <= req.max_s), default=0)
+        whole = _window(idx, 0, last, req, focus_vec, interest_vecs, avoid_vecs)
+        whole.end = min(whole.end, whole.start + req.max_s)
+        out.append(whole)
     return out
 
 
@@ -568,6 +576,12 @@ def _near_duplicate_test(shortlist: list[Candidate]):
         return len(wa & wb) / max(1, len(wa | wb)) > 0.5
 
     return same
+
+
+def hardly_spoken(words: list[dict], sigs: SourceSignals) -> bool:
+    """0.9.0: a word here and there in a video of pictures (a game, a trailer, music): what is said can't choose the clip."""
+    spoken = sum(min(1.0, max(0.0, w["end"] - w["start"])) for w in words)
+    return sigs.has_video and sigs.duration > 20 and spoken < 0.06 * sigs.duration and len(words) < 0.25 * sigs.duration
 
 
 def from_pictures(sigs: SourceSignals, req: SelectionRequest, look_for=None) -> tuple[list[Candidate], dict]:

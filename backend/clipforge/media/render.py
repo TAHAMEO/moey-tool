@@ -226,6 +226,8 @@ class EditPlan:
     #: 0.8.3 the sound of the next moment starts a little before its picture (see sound_leads)
     sound_leads: bool = False
     leads_used: int = 0
+    #: 0.9.0: where the source shows words to read (a slide, a title), clip time
+    reading: list = field(default_factory=list)
     screen_focus: bool = False  # follow what changes on a screen recording (media/screen_focus.py)
     scenes_auto: bool = False  # the edit plan asked for the scenes, not the owner
     picture: dict = field(default_factory=dict)
@@ -710,6 +712,10 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
                 plan.notes.append(note)
         except Exception as exc:  # noqa: BLE001 - the framing before stays
             log.warning("Framing the people of each shot failed: %s", exc)
+    try:
+        _part_from_slides(mezzanine, path, plan)
+    except Exception as exc:  # noqa: BLE001 - the framing before stays
+        log.warning("Looking for slides inside the shots failed: %s", exc)
     _protect_offscreen_content(mezzanine, path, plan)
     if plan.screen_focus and plan.aspect in ("9:16", "1:1") and not plan.panel:
         from . import screen_focus
@@ -920,6 +926,49 @@ def _camera_on_top(mezzanine: Path, plan: EditPlan, path: CropPath, out: tuple[i
     return True
 
 
+def _part_from_slides(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
+    """0.9.0: a person fades into a slide: that is no cut, so the slide stayed in the person's shot and was cropped to where the
+    face had been ("cing / ws" for three seconds). Where nobody is seen any more and the picture is another one, a new shot begins."""
+    import cv2
+    import numpy as np
+
+    from ..vendor.autoclip.reframe.croppath import Strategy
+
+    out: list[CropSegment] = []
+    for seg in path.segments:
+        out.append(seg)
+        seen = sorted(t for t, _cx, _w in path.faces if seg.start_s <= t < seg.end_s)
+        if seg.strategy == Strategy.GENERAL or seg.fit or seg.duration_s < 1.6 or not seen:
+            continue
+        ends = seg.end_s - seen[-1] >= 1.2
+        if not ends and seen[0] - seg.start_s < 1.2:
+            continue
+        looks = [(t - plan.clip_start, cv2.resize(cv2.cvtColor(f, cv2.COLOR_RGB2GRAY), (64, 36), interpolation=cv2.INTER_AREA).astype(np.int16))
+                 for t, f in ffmpeg_tools.sample_frames(mezzanine, fps=6, width=160, start_s=plan.clip_start + seg.start_s + 0.05, end_s=plan.clip_start + seg.end_s - 0.05)]
+        if len(looks) < 6:
+            continue
+        person = min(looks, key=lambda x: abs(x[0] - (seen[-1] if ends else seen[0])))[1]
+        slide = looks[-1 if ends else 0][1]
+        apart = float(np.abs(person - slide).mean())
+        if apart < 28:
+            continue  # the same picture with the person turned away
+        like = [t for t, look in looks if float(np.abs(look - slide).mean()) < 0.45 * apart]
+        at = round(min(like) if ends else max(like) + 1 / 6, 4)
+        if not seg.start_s + 0.3 < at < seg.end_s - 0.5 and ends or not ends and not seg.start_s + 0.5 < at < seg.end_s - 0.3:
+            continue
+        other = CropSegment(start_s=at if ends else seg.start_s, end_s=seg.end_s if ends else at, width=seg.width, height=seg.height)
+        other.keyframes = [CropKeyframe(t=other.start_s, x=(path.source_width - seg.width) / 2, y=0.0)]
+        moves = [k for k in seg.keyframes if (k.t < at if ends else k.t >= at)] or [seg.keyframes[-1 if ends else 0]] if seg.keyframes else []
+        if ends:
+            seg.end_s, seg.keyframes = at, moves
+            out.append(other)
+        else:
+            seg.start_s = at
+            seg.keyframes = [CropKeyframe(t=at, x=moves[0].x, y=moves[0].y), *[k for k in moves if k.t > at]] if moves else moves
+            out.insert(-1, other)
+    path.segments = out
+
+
 def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, *, threshold: float = 0.3) -> None:
     """Switch no-face shots to the blurred 'fit' layout when cropping would cut text or graphics.
 
@@ -934,7 +983,7 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
     from ..vendor.autoclip.reframe.croppath import Strategy
 
     for seg in path.segments:
-        if seg.fit or seg.strategy != Strategy.GENERAL or seg.duration_s < 0.5:
+        if seg.fit or seg.strategy != Strategy.GENERAL or seg.duration_s < 0.15:
             continue
         times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.1, 0.3, 0.5, 0.7, 0.88)]
         outside_share, columns, lit, grays, calm = [], [], [], [], []
@@ -966,6 +1015,8 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
             # (much moves from one look to the next: a game with its numbers around it, not a page to read)
             lively = len(grays) > 2 and float(np.median([np.abs(a.astype(np.int16) - b).mean() for a, b in itertools.pairwise(grays)])) > 12
             title = _standing_title(grays) if lively else []
+            if letters or title:
+                plan.reading.append((seg.start_s, seg.end_s))  # nothing is put over words somebody has to read
             loose = not letters and not title and (plan.picture or {}).get("kind") != "screen" and (lively or _is_scenery(mezzanine, plan, seg))
             if loose and len(grays) > 1:  # where things move, not where the most lines are (a timer beside a game)
                 moved = [np.abs(a.astype(np.int16) - b).mean(axis=0) for a, b in itertools.pairwise(grays)]
@@ -975,7 +1026,7 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
                 # high between two blurs
                 x, seg.width = _liveliest(columns, path, [(cx, w) for t, cx, w in path.faces if seg.start_s <= t < seg.end_s])
             else:
-                x, seg.width = _tight_window(title or columns, path, edge=0.10 if loose else 0.012) or (0, path.source_width)
+                x, seg.width = _tight_window(title or columns, path, edge=0.10 if loose else 0.004 if letters or title else 0.012, air=0.05 if letters or title else 0.02) or (0, path.source_width)
             top, seg.height = _without_bars(lit, path.source_height)
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=float(x), y=float(top))]
             plan.notes.append(f"kept full frame for a {seg.duration_s:.1f}s shot with text/graphics outside the crop")
@@ -1051,7 +1102,7 @@ def _without_bars(lit: list, height: int) -> tuple[int, int]:
     return first, min(height - first, round((bottom - top) * height / 2) * 2)
 
 
-def _tight_window(columns: list, path: CropPath, edge: float = 0.012) -> tuple[int, int] | None:
+def _tight_window(columns: list, path: CropPath, edge: float = 0.012, air: float = 0.02) -> tuple[int, int] | None:
     """0.8.3: (x, width) of the narrowest window that holds nearly all the detail of a shot that is kept whole,
     or None when that is (almost) the whole picture. A screen in a dark hall was a third of the frame between
     two blurred bars; without the empty walls beside it, it is shown a good deal larger. Never narrower than 4:5."""
@@ -1063,7 +1114,7 @@ def _tight_window(columns: list, path: CropPath, edge: float = 0.012) -> tuple[i
     share = np.cumsum(detail) / detail.sum()
     n = len(detail)
     x0, x1 = int(np.searchsorted(share, edge)) / n, (int(np.searchsorted(share, 1 - edge)) + 1) / n
-    x0, x1 = max(0.0, x0 - 0.02), min(1.0, x1 + 0.02)
+    x0, x1 = max(0.0, x0 - air), min(1.0, x1 + air)
     width = max((x1 - x0) * path.source_width, path.source_height * 0.8)
     if width > 0.88 * path.source_width:
         return None
@@ -1091,6 +1142,49 @@ def _pieces(plan: EditPlan, path: CropPath) -> list[tuple[float, float, CropSegm
             if pb - pa > 0.05:
                 pieces.append((round(pa, 4), round(pb, 4), seg))
     return pieces
+
+
+#: how much of the making goes into the pictures when they are made in groups
+GROUPS_SHARE = 0.55
+
+
+def _in_groups(plan: EditPlan, path: CropPath, pieces: list, source: Path, shift: float, workspace: Path, words, size: int, *,
+               source_fps: float | None, cancelled, on_progress) -> Path:
+    """The pictures of all pieces, ``size`` pieces at a time, as files next to each other; gives the list FFmpeg reads them from."""
+    frames = piece_frames(pieces, plan.fps)
+    folder = workspace / "groups"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    if plan.grade_lut and Path(plan.grade_lut).exists():
+        shutil.copyfile(plan.grade_lut, folder / Path(plan.grade_lut).name)
+    voiced = sound_leads(plan, pieces, frames, words)
+    plan.leads_used = len(voiced)
+    count = max(1, -(-len(pieces) // size))
+    edges = [round(k * len(pieces) / count) for k in range(count + 1)]
+    names, total, done = [], sum(frames), 0
+    for k in range(count):
+        first, last = edges[k], edges[k + 1]
+        inputs: list[str] = []
+        for pa, pb, _seg in pieces[first:last]:
+            inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pa - shift:.4f}", "-t", f"{pb - pa + 0.25:.4f}", "-an", "-i", str(source)]
+        leads, index = {}, last - first
+        for n, many in voiced.items():
+            if first <= n < last:
+                inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pieces[n - 1][1] - shift:.4f}", "-t", f"{many / plan.fps + 0.25:.4f}", "-an", "-i", str(source)]
+                leads[n] = {"index": index, "frames": many}
+                index += 1
+        graph, _sound = build_filtergraph(plan, path, has_video=True, has_audio=False, subtitle_name=None, watermark_index=None, music_index=None,
+                                          source_fps=source_fps, piece_inputs=True, leads=leads, only=(first, last))
+        many, begun, name = sum(frames[first:last]), done, f"g{k:03d}.mkv"
+        # nearly without loss and quick: the finished Short is made from it, and it is thrown away
+        ffmpeg_tools.run([*inputs, "-filter_complex", graph, "-map", "[vcat]", "-r", _rate(plan.fps), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8",
+                          "-pix_fmt", "yuv420p", "-frames:v", str(many), str(folder / name)], duration_s=many / plan.fps, cancelled=cancelled, cwd=folder,
+                         on_progress=lambda f, b=begun, m=many: on_progress((b + f * m) / total))
+        done += many
+        names.append(name)
+    listing = folder / "all.txt"
+    listing.write_text("".join(f"file '{n}'\n" for n in names), encoding="utf-8")
+    return listing
 
 
 def snap_to_frames(plan: EditPlan, info) -> None:
@@ -1830,7 +1924,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None, page_index: int | None = None, sound_index: int | None = None, voice_index: int | None = None,
                       sfx_inputs: dict[str, int] | None = None, icons: list | None = None,
                       cards: list | None = None, extras=None, leads: dict[int, dict] | None = None,
-                      ads: list | None = None, ad_indices: list[int] | None = None) -> tuple[str, str]:
+                      ads: list | None = None, ad_indices: list[int] | None = None,
+                      only: tuple[int, int] | None = None, joined: int | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it).
@@ -1838,7 +1933,10 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
     ``piece_inputs`` (0.7.15): input ``n`` is piece ``n`` already cut out of the source (``-ss``/``-t``
     per piece, see :func:`render`). Before, every piece was trimmed out of one shared input: FFmpeg
     then keeps every decoded frame that a later piece still needs, and memory grew with every cut
-    (20 cuts took 8 GB, 40 crashed). Per-piece inputs keep it flat (40 cuts: 2.6 GB)."""
+    (20 cuts took 8 GB, 40 crashed). Per-piece inputs keep it flat (40 cuts: 2.6 GB).
+
+    ``only`` (0.9.0): just the pictures of the pieces ``only[0]`` up to ``only[1]`` as ``[vcat]`` (input 0 is the first of
+    them). ``joined``: the input that already holds the pictures of all pieces, made that way (see :func:`_in_groups`)."""
     out_w, out_h = RATIOS[plan.aspect]
     fps = _rate(plan.fps)
     pieces = _pieces(plan, path)
@@ -1919,11 +2017,14 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         parts.append(f"[v{k}]tpad=stop_mode=clone:stop=3,trim={f'start_frame={first}:' if first else ''}end_frame={last},"
                      f"setpts=PTS-STARTPTS[vx{k}]")
 
+    base = only[0] if only else 0
     for n, (pa, pb, seg) in enumerate(pieces):
         exact = frames[n] / plan.fps
-        if has_video:
+        if only and not only[0] <= n < only[1]:
+            continue
+        if has_video and joined is None:
             lead = leads.get(n)
-            picture(n, n, pa, pb, seg, punched[n], lead["frames"] if lead else 0, frames[n],
+            picture(n, n - base, pa, pb, seg, punched[n], lead["frames"] if lead else 0, frames[n],
                     piece_grade(plan, pa, pb, plan.fps))
             if lead:
                 # 0.8.3 J-cut: this piece's sound starts over the last picture of the piece before it
@@ -1945,6 +2046,12 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             parts.append(f"{source},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,"
                          f"afade=t=in:d={fade:.3f},afade=t=out:st={max(0.0, exact - fade):.4f}:d={fade:.3f}[a{n}]")
             alabels.append(f"[a{n}]")
+    if only:
+        parts.append(f"{''.join(vlabels)}concat=n={len(vlabels)}:v=1:a=0[vcat]")
+        return ";".join(parts), ""
+    if joined is not None:
+        parts.append(f"[{joined}:v]setpts=N/({fps})/TB,fps=fps={fps},settb=AVTB,setsar=1,format=yuv420p[vjoin]")
+        vlabels = ["[vjoin]"]
     if not has_video:
         # Audiogram for audio-only sources: brand background + waveform.
         parts.append(f"color=c=0x101820:s={out_w}x{out_h}:r={fps}:d={total:.3f}[bgc]")
@@ -1952,7 +2059,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
         # 0.7.60: louder-looking (square-root scale) and a little higher, so the captions have the middle
         parts.append(f"[awave]showwaves=s={out_w}x{out_h // 4}:mode=cline:scale=sqrt:draw=full:colors=0xFFD400:rate={fps}[wave]")
         parts.append(f"[bgc][wave]overlay=0:{round(out_h * 0.26)},format=yuv420p[vcat]")
-    elif has_audio and len(vlabels) > 1:
+    elif has_audio and len(vlabels) > 1 and joined is None:
         # Picture and sound joined in ONE concat (0.7.15): with two separate ones the sound raced
         # ahead through the pieces and FFmpeg had to hold every decoded picture it had read on the
         # way, which is most of the memory a long edit used.
@@ -2144,6 +2251,31 @@ def progress_bar_chain(parts: list[str], current: str, out_w: int, out_h: int, t
 #: unchanged (-10.7 dB); on the clean interview 2 dB lower.
 VOICE_CLEANUP = "highpass=f=80,afftdn=nr=12:nf=-40:tn=1"
 VOICE_LEVELER = "acompressor=threshold=-24dB:ratio=3:attack=10:release=150:makeup=1"
+
+def _reach_loudness(out_path: Path, target: float, workspace: Path, cancelled=None) -> dict | None:
+    """0.9.0: the finished clip is measured. One loud laugh kept a whole clip at -16.2 instead of -14 (loudnorm lowers everything so
+    the peak fits): then it is lifted, and only the peaks are held back. The picture is copied, so this takes a second or two."""
+    from . import sound_check
+
+    level = sound_check.integrated(out_path)
+    if level is None or not 0.7 < target - level < 12:
+        return None
+    before, other, gain, now = level, workspace / f"louder{out_path.suffix}", target - level, None
+    for _round in range(3):
+        gain = min(14.0, gain)
+        ffmpeg_tools.run(["-i", str(out_path), "-map", "0:v?", "-map", "0:a:0", "-c:v", "copy", "-af",
+                          f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.80:attack=4:release=60:level=disabled,aresample=48000",
+                          "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-movflags", "+faststart", str(other)], cancelled=cancelled)
+        now = sound_check.integrated(other)
+        if now is None or abs(target - now) < 0.5:
+            break
+        gain += 1.25 * (target - now)
+    if now is None or abs(target - now) >= abs(target - before):
+        other.unlink(missing_ok=True)
+        return None
+    shutil.move(str(other), str(out_path))
+    return {"was": round(before, 1), "is": round(now, 1)}
+
 
 HOOK_STYLE = "TextHook"
 
@@ -2566,6 +2698,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         m.top = float(headline["y"]) if headline and not low else 0.0  # nothing lands on the headline
     extras_mod.after_captions(plan, extras, mezzanine, workspace, work_dir / "decoration", caption_top=meme_floor, faces=faces,
                               simple=simple, has_video=has_video, width=out_w, height=out_h)
+    extras.busy += [span for a, b in plan.reading for span in on_output(plan, a, b)]
     card_plan: list = []
     if has_video and plan.explainer_cards and out_words and not plan.source_shows_words and split_layout(plan) is None:
         from . import explainer
@@ -2649,9 +2782,21 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     # same graph with the sound apart stays flat and is about a third faster.
     apart = bool(piece_inputs and has_video and has_audio and len(pieces) > 1)
     sound_index = None
+    grouped = None
+    size = machine.profile().piece_group
+    if has_video and len(pieces) > size * 1.5:
+        # 0.9.0: many shots: their pictures are made a few at a time and laid in one file, then everything else goes over
+        # it. In one pass every shot keeps a decoder and its enlarged pictures: 63 shots took 4.4 GB, a laptop has 4 to 8.
+        grouped = _in_groups(plan, path, pieces, source, shift, workspace, words, size, source_fps=ffmpeg_tools.probe(mezzanine).fps if plan.interpolate else None,
+                             cancelled=cancelled, on_progress=lambda f: report(prepared + f * GROUPS_SHARE * (0.99 - prepared)))
+        prepared += GROUPS_SHARE * (0.99 - prepared)
+        piece_inputs, apart = True, has_audio
     at = ["-itsoffset", f"{max(0.0, shift - plan.clip_start):.4f}"] if shift else ["-ss", f"{plan.clip_start:.4f}"]
     whole = [*at, "-t", f"{plan.clip_end - plan.clip_start + 0.25:.4f}", "-i", str(source)]
-    if piece_inputs:
+    if grouped:
+        inputs = ["-f", "concat", "-safe", "0", "-i", str(grouped)]
+        next_index = 1
+    elif piece_inputs:
         inputs = []
         for pa, pb, _seg in pieces:
             # Two decoding threads per piece: only one piece decodes at a time, and each extra
@@ -2668,7 +2813,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         sound_index = next_index
         next_index += 1
     leads: dict[int, dict] = {}
-    if piece_inputs and has_video:
+    if piece_inputs and has_video and not grouped:
         for n, count in sound_leads(plan, pieces, piece_frames(pieces, plan.fps), words).items():
             inputs += ["-threads", "2", "-ss", f"{plan.clip_start + pieces[n - 1][1] - shift:.4f}", "-t", f"{count / plan.fps + 0.25:.4f}",
                        "-an", "-i", str(source)]
@@ -2746,7 +2891,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            piece_inputs=piece_inputs, second_index=second_index, page_index=page_index, sound_index=sound_index, voice_index=voice_index, sfx_inputs=sfx_inputs,
                                            icons=[(i, idx, top, place) for (i, top, place), idx in zip(icon_plan, icon_indices, strict=True)],
                                            cards=list(zip(card_plan, card_indices, strict=True)), extras=extras, leads=leads,
-                                           ads=ads, ad_indices=ad_indices)
+                                           ads=ads, ad_indices=ad_indices, joined=0 if grouped else None)
     length = output_length(plan, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
@@ -2776,6 +2921,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                   on_progress=lambda f: report(prepared + 0.02 + f * (encode_end - prepared - 0.02)))
     if cwd is not None:
         shutil.rmtree(cwd, ignore_errors=True)
+    if grouped:
+        shutil.rmtree(grouped.parent, ignore_errors=True)
     if source != mezzanine:
         source.unlink(missing_ok=True)  # a large copy, only needed for this encode
     if (has_video and (plan.text_behind or plan.focus_blur) and not plan.source_shows_words
@@ -2832,6 +2979,12 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                 log.warning("Text behind the speaker failed (%s); the Short is kept without it", exc)
                 plan.notes.append("text behind the speaker was skipped (the person could not be cut out)")
     report(1.0)
+    if has_audio and not plan.plain_sound and out_path.exists():
+        try:
+            if lifted := _reach_loudness(out_path, plan.loudness_lufs, workspace, cancelled):
+                plan.notes.append(f"sound lifted from {lifted['was']} to {lifted['is']} LUFS (one loud moment had kept everything quiet)")
+        except ffmpeg_tools.MediaError as exc:
+            log.warning("Lifting the loudness failed, the clip stays as it was: %s", exc)
     return {
         "aspect": plan.aspect,
         "output_size": [out_w, out_h],

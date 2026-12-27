@@ -31,6 +31,9 @@ def key(text: str) -> str:
 
 
 # ------------------------------------------------------------------ one word that came in two pieces
+_ENDED = re.compile(r"[.!?…۔؟।॥]['\"”’»)]*$")
+
+
 def join_split(words: list[dict]) -> list[dict]:
     """``$40`` ``,000`` is one word, and so are ``3`` ``.5``, ``20`` ``%`` and ``it`` ``'s`` (the speech model writes them apart)."""
     out: list[dict] = []
@@ -267,10 +270,39 @@ def beeps(words: list[dict], keep: list[tuple[float, float]]) -> list[tuple[floa
     return merged
 
 
+# ------------------------------------------------------------------ a word far away from its sentence
+#: a sentence with a hole this long after its first word or two: the speech model put them where nobody speaks yet
+FAR_S = 2.5
+
+
+def together(words: list[dict]) -> list[dict]:
+    """0.9.0: "With … (15 seconds of laughing) … us, me and the Roots tonight": the first word stood at the end of the sentence
+    before, so a clip began with 15 seconds in which nobody spoke. It moves to the words it was said with."""
+    out: list[dict] | None = None
+    for i in range(len(words) - 1):
+        now = out or words
+        if now[i + 1]["start"] - now[i]["end"] < FAR_S or _ENDED.search(str(now[i]["text"]).strip()):
+            continue
+        first = i
+        while first > 0 and i - first < 2 and not _ENDED.search(str(now[first - 1]["text"]).strip()):
+            first -= 1
+        if first > 0 and not _ENDED.search(str(now[first - 1]["text"]).strip()):
+            continue  # in the middle of a sentence: a real pause for thought
+        if i - first > 1 or first == 0 and i > 1:
+            continue
+        out = list(now)
+        at = now[i + 1]["start"]
+        for k in range(i, first - 1, -1):
+            long = min(0.6, max(0.08, now[k]["end"] - now[k]["start"]))
+            out[k] = {**now[k], "start": round(max(0.0, at - long), 3), "end": round(at, 3)}
+            at = out[k]["start"]
+    return out or words
+
+
 # ------------------------------------------------------------------ all of it
 def care(words: list[dict], *, fixes: list[dict] | None = None, names: list[dict] | None = None, clean: str = "off",
          extra: list[str] | None = None, fine: list[str] | None = None) -> list[dict]:
-    return cover(apply_names(apply_fixes(join_split(words), fixes), names), clean, extra=extra, fine=fine)
+    return cover(apply_names(apply_fixes(together(join_split(words)), fixes), names), clean, extra=extra, fine=fine)
 
 
 def replace_in_text(text: str, was: str, now: str) -> str:

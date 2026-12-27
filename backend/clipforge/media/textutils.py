@@ -75,8 +75,28 @@ def tokens(text: str) -> list[str]:
     return WORD_RE.findall(text.lower())
 
 
+_COUNT = r"(one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})"
+#: 0.9.0: where somebody is in their list, before they say anything: "And finally, number three, and potentially most importantly, …"
+LIST_LEAD = re.compile(rf"^(?:(?:and|so|but|okay|then|now)\b,?\s+)*(?:(?:finally|lastly|firstly|secondly|thirdly|next|number {_COUNT})\b\s*[,.:]\s*"
+                       rf"(?:number {_COUNT}\s*[,.:]\s*)?)(?:(?:and\s+)?(?:potentially|perhaps|maybe|probably)?\s*(?:the\s+)?(?:most|more) important(?:ly)?\s*[,.:]\s*)?", re.IGNORECASE)
+#: who somebody is, which says nothing about the clip: "I'm Ashley Jenkins."
+SELF_INTRO = re.compile(r"^(?:(?:hey|hi|hello|and|so)\b,?\s+)*(?:i'?m|i am|my name is|my name's|this is|mera naam|main)\s+(?-i:[A-Z][\w'-]+)(?:\s+(?-i:[A-Z][\w'-]+)){0,2}\s*(?:hai|hoon|hun)?\s*[.,!]*$", re.IGNORECASE)
+#: an answer to something the viewer didn't hear
+REPLY_START = re.compile(r"^(?:(?:yeah|yes|no|well|so|and|i mean)\b,?\s+)*(?:i\s+(?:would|'d|do|also|totally|completely|generally|kind of)?\s*(?:generally|totally|completely|also|kind of)?\s*(?:dis)?agree\b|"
+                         r"(?:me|you) (?:too|neither|either)\b|same here\b|exactly\b|of course\b|(?:it|that)(?:'s| is| was) (?:one of|why|because|part of|also)\b)|^well,?\s+(?:it'?s|yeah|no|i)\b", re.IGNORECASE)
+_WHOLE_ASK = {"why", "how", "what", "really", "seriously", "ready", "क्यों", "कैसे", "क्या", "کیوں", "کیسے"}
+
+
+def is_stub(text: str) -> bool:
+    """A word or two that belong to something else: "Quest?", "Pause." ("Why?" says something by itself)."""
+    said = tokens(strip_discourse(text))
+    return len(said) <= 2 and not set(said) & _WHOLE_ASK
+
+
 def strip_discourse(text: str) -> str:
     """Drop leading discourse markers: "So, here is my tip" -> "here is my tip"."""
+    rest = LIST_LEAD.sub("", text.strip(), count=1)
+    text = rest if len(rest.split()) >= 3 else text
     words = text.strip().split()
     while words and re.sub(r"[^a-z']", "", words[0].lower()) in DISCOURSE:
         words = words[1:]

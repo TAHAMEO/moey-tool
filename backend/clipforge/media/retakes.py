@@ -83,6 +83,8 @@ def find(words: list[dict], start: float = 0.0, end: float = float("inf")) -> li
             broke_off = not ended and (same == len(tried) or (
                 same == len(tried) - 1 and not soft and (then + [""])[same].startswith(tried[-1][:3]) and len(tried[-1]) >= 2) or
                 (same >= 3 and same == len(tried) - 1 and last.endswith(("-", "—", "…", "..."))))
+            if broke_off and any(_STOP.search(w["text"]) and not w["text"].endswith(("...", "…")) for w in words[i:j - 1]):
+                broke_off = False  # "I'm right, you're wrong, shut up. No, I'm right …": whole sentences, said again on purpose
             twice = ended and len(tried) >= SAME_WORDS and len(then) >= len(tried) - 2 and words[j]["start"] - words[j - 1]["end"] >= BREATH_S \
                 and SequenceMatcher(None, tried, then).ratio() >= SAME
             if broke_off or twice:

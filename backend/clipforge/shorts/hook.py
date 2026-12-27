@@ -99,6 +99,8 @@ def is_runway(sentence_text: str) -> bool:
     core = _strip_fillers(sentence_text)
     if not core or GREETING_RE.match(core) or INTRO_RE.match(core):
         return True
+    if tu.is_stub(sentence_text) or tu.SELF_INTRO.match(sentence_text.strip()):
+        return True  # 0.9.0: "Quest?", "I'm Mika Burton."
     return len(tu.content_words(core)) < 2 and "?" not in sentence_text
 
 
@@ -221,20 +223,44 @@ def make_text_hook(words: list[dict], start: float, end: float, cfg: HookConfig 
     span = _words_in(words, start, end)
     if not span:
         return None
-    best, best_score = None, -1.0
+    ranked: list[tuple[float, str]] = []
     for sent in tu.sentences(span):
         core = tu.strip_discourse(sent.text)
         toks = tu.tokens(core)
-        if not toks or is_runway(sent.text):
+        if not toks or is_runway(sent.text) or tu.REPLY_START.match(sent.text.strip()):
             continue
         strength = (2.0 * bool(tu.HOOK_OPENERS.search(core)) + 1.5 * ("?" in sent.text)
                     + sum(1 for t in toks if t in tu.HOOK_WORDS) + 0.8 * bool(tu.NUMBER_RE.search(core))
                     - 0.05 * max(0, len(toks) - 12) - 0.3 * (sent.start - start) / max(1.0, end - start))
-        if strength > best_score:
-            best, best_score = core, strength
-    if best is None:
-        return None
-    return shorten(best, cfg.text_words[1])
+        ranked.append((strength, core))
+    # 0.9.0: only words that can stand alone: a slice out of a sentence wrote "TAKE A TOTALLY NEW ONE" on the first picture
+    for _strength, core in sorted(ranked, key=lambda r: -r[0]):
+        if text := whole_line(core, cfg.text_words[1]):
+            return text
+    return None
+
+
+def whole_line(sentence: str, max_words: int = 5) -> str:
+    """The sentence, or a part of it between commas, when it is short enough and says something by itself; else nothing."""
+    parts = [p.strip() for p in re.split(r"(?<=[,;:—–])\s+|\s+[—–-]\s+", tu.strip_discourse(sentence)) if p.strip()]
+    whole = " ".join(parts)
+    options = [whole] if len(parts) == 1 else [whole, *parts]
+    best, most = "", 0.0
+    for n, part in enumerate(options):
+        words = re.findall(r"[^\s,;:.!?…\"“”()]+", part)
+        low = [w.lower().replace("’", "'") for w in words]
+        if not 2 <= len(words) <= max_words + (2 if n == 0 else 1) or len(low) != len([w for i, w in enumerate(low) if not i or w != low[i - 1]]):
+            continue
+        if set(low) <= {"all", "right", "alright", "okay", "guys", "everyone", "everybody", "folks", "oh", "my", "god", "gosh", "hey", "hi", "hello", "you", "know", "i", "mean", "thank", "thanks"}:
+            continue  # "ALL RIGHT GUYS"
+        if low[0] in _EDGE_WORDS - {"on", "in", "from"} or low[-1] in _EDGE_WORDS or low[0] in tu.DANGLING_START or not tu.content_words(part):
+            continue
+        asks = part.rstrip().endswith("?")
+        power = sum(w in tu.HOOK_WORDS or w in _OPENERS for w in low) + bool(tu.NUMBER_RE.search(part)) + max([tu.EMOTION.get(w, 0.0) for w in low] or [0.0])
+        value = 1.0 + power + 0.8 * asks + 0.5 * (n == 0) + 0.3 * len(tu.content_words(part))
+        if (power or asks or n == 0) and value > most:
+            best, most = " ".join(words).upper() + ("?" if asks else ""), value
+    return best
 
 
 #: A phrase on frame one never starts or ends on these (it reads cut off: "OF THE", "AND I").

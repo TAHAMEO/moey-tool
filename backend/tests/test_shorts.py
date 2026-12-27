@@ -67,7 +67,7 @@ def test_leading_silence_is_trimmed_to_land_the_first_line():
 def test_frame_one_text_comes_only_from_the_clip():
     words = words_for(WEAK)
     text = shook.make_text_hook(words, 0.0, words[-1]["end"])
-    assert text and 1 <= len(text.split()) <= 5 and text == text.upper()
+    assert text and 1 <= len(text.split()) <= 7 and text == text.upper()  # 0.9.0: a whole short sentence, never five words out of one
     assert shook.grounded(text, words)
     assert "MISTAKE" in text or "BIGGEST" in text
     assert not shook.grounded("You will get rich overnight", words)  # invented claims are refused

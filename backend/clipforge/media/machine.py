@@ -53,6 +53,7 @@ class Machine:
     speech_threads: int
     render_lanes: int       # Shorts rendered at the same time
     piece_input_limit: int  # most cut inputs in one encode (each opens a decoder)
+    piece_group: int        # 0.9.0: shots whose pictures are made together (memory: about 70 MB each)
     face_samples: int       # most frames looked at when finding faces in a clip
 
     def to_dict(self) -> dict:
@@ -159,6 +160,7 @@ def classify(ram_gb: float, cores: int, physical: int | None = None) -> Machine:
         speech_threads=max(1, min(physical if tier != "light" else max(1, physical - 1), 16)),
         render_lanes={"light": 1, "standard": 1, "strong": 2, "studio": 3}[tier],
         piece_input_limit={"light": 60, "standard": 150, "strong": 150, "studio": 150}[tier],
+        piece_group={"light": 12, "standard": 20, "strong": 28, "studio": 40}[tier],
         face_samples={"light": 45, "standard": 90, "strong": 90, "studio": 120}[tier],
     )
 

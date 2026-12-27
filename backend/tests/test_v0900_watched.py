@@ -1,0 +1,237 @@
+"""0.9.0: what was found by watching the clips of 13 real videos, old version and new version side by side."""
+from __future__ import annotations
+
+import dataclasses
+import subprocess
+
+import numpy as np
+import pytest
+
+
+def _said(*parts):
+    """[(text, start, end)] or "a sentence" laid out at three words a second."""
+    words, t = [], 0.0
+    for p in parts:
+        if isinstance(p, tuple):
+            words.append({"text": p[0], "start": p[1], "end": p[2]})
+            t = p[2] + 0.1
+            continue
+        for w in p.split():
+            words.append({"text": w, "start": round(t, 3), "end": round(t + 0.28, 3)})
+            t += 0.33
+    return words
+
+
+# ------------------------------------------------------------------ words
+def test_a_word_alone_goes_to_the_sentence_it_belongs_to():
+    from clipforge.media import wordcare
+
+    words = _said("That was the show.", ("With", 5.0, 5.3), ("us,", 20.0, 20.3), ("me", 20.4, 20.6), ("tonight.", 20.7, 21.0))
+    cared = wordcare.care(words)
+    lone = next(w for w in cared if w["text"] == "With")
+    assert lone["end"] == 20.0 and lone["start"] >= 19.4
+    assert [w["text"] for w in cared] == [w["text"] for w in words]
+    assert words[4]["start"] == 5.0  # what was stored isn't touched
+
+
+def test_a_pause_for_thought_stays_a_pause():
+    from clipforge.media import wordcare
+
+    words = _said("I have been thinking about this for", ("years.", 9.0, 9.4), "It works.")
+    assert wordcare.care(words) == words
+    whole = _said("It is over.", ("Really", 8.0, 8.4), "it is.")
+    assert wordcare.care(whole) == whole
+
+
+def test_a_joke_said_twice_is_no_failed_take():
+    from clipforge.media import retakes
+
+    joke = _said("I'm right, you're wrong, shut up. No, I'm right, you're wrong. I'm right, you're wrong.")
+    assert not [t for t in retakes.find(joke, 0, 30) if t.get("why") == "begun again" or "shut up" in t["text"]]
+
+
+# ------------------------------------------------------------------ starts, titles, the opening line
+def test_starts_that_say_nothing_are_known():
+    from clipforge.media import textutils as tu
+
+    for text in ("Quest?", "Pause.", "Well, okay."):
+        assert tu.is_stub(text), text
+    for text in ("Why?", "Here is the trick.", "Are you ready?"):
+        assert not tu.is_stub(text), text
+    for text in ("I'm Mika Burton.", "Hi, my name is Ashley Jenkins", "And this is Rob."):
+        assert tu.SELF_INTRO.match(text), text
+    for text in ("I'm tired of this.", "This is the biggest mistake people make.", "I'm Mika and I lost everything in one night."):
+        assert not tu.SELF_INTRO.match(text), text
+    for text in ("Yeah, I would agree with that.", "Me too.", "It's one of the reasons that I went to law school."):
+        assert tu.REPLY_START.match(text), text
+    assert not tu.REPLY_START.match("I agreed to pay a million dollars.")
+
+
+def test_where_somebody_is_in_their_list_is_not_the_message():
+    from clipforge.media import textutils as tu
+
+    assert tu.strip_discourse("And finally, number three, and potentially most importantly, how trashy is it?") == "how trashy is it?"
+    assert tu.strip_discourse("Number two, never skip the warm up.") == "never skip the warm up."
+    assert tu.strip_discourse("Finally somebody said it out loud.") == "Finally somebody said it out loud."
+    assert tu.strip_discourse("Number three is my favourite.") == "Number three is my favourite."
+
+
+def test_the_title_is_a_line_that_says_something():
+    from clipforge.media import metadata
+
+    title = metadata.local_copy("Quest? Yeah. The light seal costs two hundred dollars to replace. It is made of foam.", "Quest?").youtube_title
+    assert title.startswith("The light seal costs two hundred dollars to replace")
+    title = metadata.local_copy("I'm Mika Burton. Game Freak is hiring for a brand new Pokemon game. More on that later.", "I'm Mika Burton.").youtube_title
+    assert title.startswith("Game Freak is hiring")
+    good = metadata.local_copy("Here's what I don't love about the show. It was on forever and nobody stopped it.", "Here's what I don't love about the show.").youtube_title
+    assert good.startswith("Here's what I don't love about the show")
+
+
+def test_the_opening_line_can_stand_alone_or_is_left_out():
+    from clipforge.shorts import hook
+
+    assert hook.whole_line("And finally, number three, and potentially most importantly, how trashy is it?") == "HOW TRASHY IS IT?"
+    assert hook.whole_line("Why do most people quit?") == "WHY DO MOST PEOPLE QUIT?"
+    assert hook.whole_line("Well, it's like, I wanted stars or eclipses, but I would take a totally new one with a bow on it") == ""
+    assert hook.whole_line("All right, guys.") == ""
+    words = _said("Considering the studio typically develops for one console although they did develop another game in the past.")
+    assert hook.make_text_hook(words, 0, words[-1]["end"]) is None
+
+
+# ------------------------------------------------------------------ the choice of the clip
+def test_a_video_where_hardly_anyone_speaks_is_chosen_by_its_pictures():
+    from clipforge.media import highlights as h
+
+    words = [{"text": "Excuse", "start": 12.0, "end": 12.3, "conf": 1.0}, {"text": "me?", "start": 122.0, "end": 122.3, "conf": 1.0}]
+    sigs = h.SourceSignals(duration=180.0, has_video=True)
+    assert h.hardly_spoken(words, sigs)
+    talk = [{"text": f"word{i}", "start": i * 0.4, "end": i * 0.4 + 0.3, "conf": 1.0} for i in range(400)]
+    assert not h.hardly_spoken(talk, sigs)
+    assert not h.hardly_spoken(words, h.SourceSignals(duration=180.0, has_video=False))
+
+
+def test_a_clip_is_never_longer_than_was_asked_for():
+    from clipforge.media import highlights as h
+
+    words = [{"text": "Excuse", "start": 12.0, "end": 12.3, "conf": 1.0}, {"text": "me?", "start": 122.0, "end": 122.3, "conf": 1.0}]
+    chosen, _stats = h.select(words, h.SourceSignals(duration=180.0), h.SelectionRequest(count=1, min_s=30, max_s=45, llm_rerank=False))
+    assert chosen and all(c.duration <= 45.01 for c in chosen)
+
+
+# ------------------------------------------------------------------ cards
+def _w(*items):
+    from types import SimpleNamespace
+
+    return [SimpleNamespace(text=t, start=a, end=b) for t, a, b in items]
+
+
+def test_the_words_on_a_number_card_belong_to_the_number():
+    from clipforge.media import scenes
+
+    words = _w(("streaming", 0.0, 0.4), ("games", 0.4, 0.8), ("for", 0.8, 1.0), ("over", 1.0, 1.2), ("10", 1.2, 1.5), ("years,", 1.5, 1.9),
+               ("thought", 1.9, 2.2), ("I'd", 2.2, 2.4), ("take", 2.4, 2.6), ("some", 2.6, 2.8), ("time", 2.8, 3.1))
+    scene, _worth = scenes.scene_for(words)
+    assert scene.kind == "number" and "THOUGHT" not in scene.text.upper() and "TIME" not in scene.text.upper()
+
+
+def test_a_number_card_comes_with_its_number():
+    from clipforge.media import scenes
+
+    talk = ["we", "looked", "at", "every", "single", "answer", "that", "people", "sent", "and", "it", "turned", "out", "that", "nobody", "was", "ready", "but", "then"]
+    words = _w(*[(t, i * 0.3, i * 0.3 + 0.25) for i, t in enumerate(talk)], ("exactly", 6.0, 6.4), ("the", 6.5, 6.6), ("studio", 6.7, 7.2), ("sold", 7.3, 7.6),
+               ("40", 7.8, 8.2), ("percent", 8.2, 8.6), ("of", 8.6, 8.7), ("it.", 8.7, 9.0), ("And", 9.4, 9.6), ("then", 9.6, 9.8), ("they", 9.8, 10.0), ("left.", 10.0, 10.4))
+    cards = [s for s in scenes.plan(words, 16.0) if s.kind in ("number", "ring")]
+    assert cards and all(s.start + s.data["at"] - s.start <= 0.6 + 1e-6 for s in cards), [(s.start, s.data) for s in cards]
+    assert all(s.end - s.start >= 1.4 - 1e-6 for s in cards)
+
+
+def test_all_time_is_no_clock():
+    from clipforge.media import scenes
+
+    assert not scenes._icon_for("the most famous scenes of all time")
+    assert scenes._icon_for("look at the clock")
+
+
+# ------------------------------------------------------------------ the picture
+@pytest.fixture(scope="module")
+def many_shots(tmp_path_factory):
+    out = tmp_path_factory.mktemp("shots") / "src.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=26", "-f", "lavfi", "-i", "sine=frequency=330:d=26",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(out)], check=True)
+    return out
+
+
+def _frames(path):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", "scale=54:96:flags=area", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(-1, 96, 54).astype(np.int16)
+
+
+def test_many_shots_are_made_in_groups_and_look_the_same(many_shots, tmp_path, monkeypatch):
+    """63 shots in one pass took 4.4 GB and were stopped by the system: in groups the memory stays flat, and the clip is the same."""
+    from clipforge.media import ffmpeg_tools, machine, render
+
+    base, runs, seen = machine.profile(), [], []
+    real = ffmpeg_tools.run
+    monkeypatch.setattr(ffmpeg_tools, "run", lambda args, **k: (runs.append(sum(a == "-i" for a in args)), real(args, **k))[1])
+    made = {}
+    for name, size in (("one", 99), ("groups", 4)):
+        monkeypatch.setattr(machine, "profile", lambda *a, size=size, **k: dataclasses.replace(base, piece_group=size))
+        plan = render.plan_edits(1, 25, [], [], remove_silences=False, aspect="9:16")
+        plan.keep = [(1 + i * 1.7, 1 + i * 1.7 + 0.8 + 0.07 * (i % 4)) for i in range(14)]
+        runs.clear()
+        render.render(many_shots, plan, [], tmp_path / f"{name}.mp4", tmp_path / name, has_video=True, has_audio=True, on_progress=seen.append)
+        made[name] = (list(runs), _frames(tmp_path / f"{name}.mp4"))
+        assert seen == sorted(seen) and seen[-1] == 1.0
+        seen.clear()
+    assert max(made["one"][0]) >= 15 and max(made["groups"][0]) <= 4, (made["one"][0], made["groups"][0])
+    one, groups = made["one"][1], made["groups"][1]
+    assert len(one) == len(groups) and float(np.abs(one - groups).mean()) < 2.0
+    assert float(np.abs(one - groups).mean(axis=(1, 2)).max()) < 5.0  # no shot is one frame early or late
+    assert not list((tmp_path / "groups").rglob("g0*.mkv"))
+
+
+def test_a_slide_inside_a_persons_shot_gets_its_own_shot(tmp_path):
+    from clipforge.media import render
+    from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropPath, CropSegment, Strategy
+
+    src = tmp_path / "s.mp4"
+    slide = "drawtext=text='Singing and Dancing Shows':fontsize=44:fontcolor=white:x=30:y=160"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0xE0D0C0:s=640x360:r=30:d=3", "-f", "lavfi", "-i", f"color=c=0x101030:s=640x360:r=30:d=4,{slide}",
+                    "-filter_complex", "[0][1]xfade=transition=fade:duration=0.4:offset=2.4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(src)], check=True)
+    plan = render.plan_edits(0, 6.4, [], [], remove_silences=False, aspect="9:16")
+    path = CropPath(source_width=640, source_height=360, faces=[(t / 2, 450.0, 90.0) for t in range(5)],
+                    segments=[CropSegment(0.0, 6.4, 202, 360, [CropKeyframe(0.0, 349.0, 0.0)], Strategy.TRACK)])
+    render._part_from_slides(src, path, plan)
+    assert len(path.segments) == 2 and 2.3 < path.segments[1].start_s < 3.2
+    person, words = path.segments
+    assert person.end_s == words.start_s and person.strategy == Strategy.TRACK and words.strategy == Strategy.GENERAL
+    render._protect_offscreen_content(src, path, plan)
+    assert words.fit and words.width > 500 and plan.reading == [(words.start_s, words.end_s)]
+    still = CropPath(source_width=640, source_height=360, faces=[(0.2, 450.0, 90.0)], segments=[CropSegment(0.0, 2.3, 202, 360, [CropKeyframe(0.0, 349.0, 0.0)], Strategy.TRACK)])
+    render._part_from_slides(src, still, plan)
+    assert len(still.segments) == 1  # the person only looked away
+
+
+# ------------------------------------------------------------------ the sound
+def test_one_loud_moment_does_not_keep_a_clip_quiet(tmp_path):
+    from clipforge.media import render, sound_check
+
+    clip = tmp_path / "c.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=180x320:r=30:d=12", "-f", "lavfi", "-i",
+                    "aevalsrc='0.12*sin(2*PI*300*t)*(0.6+0.4*sin(9*t))+0.8*sin(2*PI*500*t)*between(mod(t,3),1,1.03)':d=12:s=48000",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", str(clip)], check=True)
+    before = sound_check.integrated(clip)
+    assert before < -17
+    done = render._reach_loudness(clip, -14.0, tmp_path)
+    assert done and abs(sound_check.integrated(clip) + 14.0) < 1.0
+    assert render._reach_loudness(clip, -14.0, tmp_path) is None  # loud enough: nothing is done twice
+    count = subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(clip)], capture_output=True, text=True, check=True).stdout
+    assert int(count.strip().strip(",")) == 360
+
+
+def test_a_silent_clip_stays_as_it_is(tmp_path):
+    from clipforge.media import render, sound_check
+
+    clip = tmp_path / "quiet.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=180x320:r=30:d=3", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest", "-t", "3", str(clip)], check=True)
+    assert sound_check.integrated(clip) is None and render._reach_loudness(clip, -14.0, tmp_path) is None
