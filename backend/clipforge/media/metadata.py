@@ -122,6 +122,15 @@ def whole_words(text: str, most: int = 8) -> str:
     return " ".join(cut).rstrip(",;:،- ")
 
 
+def _name_of(source_title: str | None) -> str:
+    """0.9.0: a clip in which nobody speaks is called like its video, when that has a real name (not "VID_20260114")."""
+    name = re.sub(r"\.(mp4|mov|mkv|webm|avi|m4v)$", "", (source_title or "").strip(), flags=re.IGNORECASE)
+    name = " ".join(re.sub(r"[_\-]+", " ", name).split())
+    camera = re.match(r"^(vid|img|dsc|mvi|gopro|gh\d|gx\d|pxl|screen ?record\w*|video|clip|untitled|whatsapp|snapchat|final|new|download\w*|upload\w*)\b", name, re.IGNORECASE)
+    letters = sum(c.isalpha() for c in name)
+    return "" if camera or letters < 4 or letters < 0.6 * len(name.replace(" ", "")) else (name[:1].upper() + name[1:])[:70].strip()
+
+
 def title_line(clip_text: str, hook: str, keywords: list[str]) -> str:
     """0.9.0: the line of the clip that says best what it is about, as it was said. The first sentence was always taken, so titles
     read "Quest?", "I'm Mika Burton" or "Finally, number three, and potentially most importantly"."""
@@ -168,7 +177,7 @@ def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: st
     elif 12 <= len(hook_clean) <= 70 and not tu.is_stub(hook) and not tu.SELF_INTRO.match(hook.strip()):
         title = hook_clean
     else:
-        lead = tu.title_case(keywords[0]) if keywords else "Watch This"
+        lead = tu.title_case(keywords[0]) if keywords else _name_of(source_title) or "Watch This"
         fragment = whole_words(hook_clean)
         title = f"{lead}: {fragment}" if fragment and fragment.lower() not in lead.lower() else lead
     title = youtube_safe(one_line(title))

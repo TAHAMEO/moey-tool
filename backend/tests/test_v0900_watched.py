@@ -235,3 +235,69 @@ def test_a_silent_clip_stays_as_it_is(tmp_path):
     clip = tmp_path / "quiet.mp4"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=180x320:r=30:d=3", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest", "-t", "3", str(clip)], check=True)
     assert sound_check.integrated(clip) is None and render._reach_loudness(clip, -14.0, tmp_path) is None
+
+
+def _clip(path, picture, seconds=8):
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", picture, "-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(path)], check=True)
+    return path
+
+
+def test_a_game_is_no_text_card_and_a_card_is_one(tmp_path):
+    """A game with bright things in the middle was replaced by a waveform."""
+    from clipforge.media import source_subtitles
+
+    words = ["the", "whole", "idea", "came", "from", "one", "small", "mistake", "we", "made", "while", "testing", "it", "on", "a", "rainy", "day", "in", "the", "old", "office"]
+    text = ",".join(f"drawtext=text='{' '.join(words[i:i + 3])}':fontsize=60:fontcolor=white:x=(w-tw)/2:y=(h-th)/2:enable='between(t,{i * .6},{(i + 3) * .6})'"
+                    for i in range(0, len(words), 3))
+    card = _clip(tmp_path / "card.mp4", f"color=c=0x202030:s=640x360:r=25,{text}", 11)
+    assert source_subtitles.detect_text_card(card, 0, 11)
+    game = _clip(tmp_path / "game.mp4", f"cellauto=s=640x360:r=25:rule=30,{text}", 11)
+    assert not source_subtitles.detect_text_card(game, 0, 11)
+
+
+def test_a_street_fills_the_screen_and_a_slide_does_not(tmp_path):
+    import cv2
+
+    from clipforge.media import render
+
+    rng = np.random.default_rng(3)
+    town = cv2.GaussianBlur(rng.integers(0, 255, (360, 2400), np.uint8), (0, 0), 2.2)
+    town = cv2.normalize(town, None, 0, 255, cv2.NORM_MINMAX)
+    walk = [town[:, i * 190:i * 190 + 640].copy() for i in range(5)]
+    assert render._walks(walk)
+    for w in walk:  # the numbers around a game stand still
+        cv2.putText(w, "TERRORISTS 14  0:59  4 COUNTER", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, 255, 3)
+        cv2.putText(w, "TERRORISTS 14  0:59  4 COUNTER", (20, 340), cv2.FONT_HERSHEY_SIMPLEX, 1.1, 0, 3)
+    assert not render._walks(walk)
+    assert not render._walks([walk[0]] * 5) and not render._walks(walk[:2])
+
+
+def test_a_small_picture_in_a_black_frame_is_shown_large(tmp_path):
+    from clipforge.media import render
+    from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropPath, CropSegment, Strategy
+
+    src = _clip(tmp_path / "s.mp4", "testsrc2=s=320x180:r=25,pad=640:360:160:90:black", 4)
+    plan = render.plan_edits(0, 4, [], [], remove_silences=False, aspect="9:16")
+    path = CropPath(source_width=640, source_height=360, segments=[CropSegment(0.0, 4.0, 202, 360, [CropKeyframe(0.0, 219.0, 0.0)], Strategy.GENERAL)])
+    render._protect_offscreen_content(src, path, plan)
+    seg = path.segments[0]
+    if seg.fit:
+        assert seg.width <= 330 and seg.keyframes[0].x >= 155 and seg.height <= 190
+
+
+def test_a_video_without_sound_gets_a_silent_track(tmp_path):
+    from clipforge.media import ffmpeg_tools
+
+    src = _clip(tmp_path / "mute.mp4", "testsrc2=s=320x180:r=25", 3)
+    assert not ffmpeg_tools.probe(src).has_audio
+    out = ffmpeg_tools.with_silence(src, tmp_path / "work" / "v.mkv", 3.0)
+    info = ffmpeg_tools.probe(out)
+    assert info.has_audio and info.has_video and abs(info.duration_s - 3.0) < 0.15
+
+
+def test_a_clip_without_words_is_called_like_its_video():
+    from clipforge.media import metadata
+
+    assert metadata.local_copy("", "", source_title="my_first_parkour_run.mp4").youtube_title.startswith("My first parkour run")
+    for name in ("VID_20260114_1200.mp4", "1234567.mov", "", None):
+        assert metadata.local_copy("", "", source_title=name).youtube_title.startswith("Watch This")

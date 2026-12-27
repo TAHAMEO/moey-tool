@@ -109,6 +109,14 @@ def _video_offset(video: dict | None, fmt: dict) -> float:
         return 0.0
 
 
+def with_silence(video: Path, out: Path, duration_s: float, *, cancelled: Callable[[], bool] | None = None) -> Path:
+    """0.9.0: the same video with a silent sound track (the picture is copied, not made again)."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run(["-i", str(video), "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v:0", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "96k",
+         "-t", f"{max(0.1, duration_s):.3f}", str(out)], cancelled=cancelled)
+    return out
+
+
 def run(args: list[str], *, duration_s: float | None = None, on_progress: Callable[[float], None] | None = None,
         cancelled: Callable[[], bool] | None = None, cwd: Path | None = None) -> None:
     settings = get_settings()

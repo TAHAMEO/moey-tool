@@ -170,9 +170,12 @@ def prepare_job(ctx: JobContext) -> dict:
         ffmpeg_tools.validate_source(info)
     except ffmpeg_tools.MediaError as exc:
         raise PermanentError(str(exc), code=exc.code, label="Source unavailable") from exc
+    voiced = None
     if not info.has_audio:
-        raise PermanentError("The media has no audio track, so there is nothing to transcribe or clip from speech.",
-                             code="no_audio")
+        # 0.9.0: a video without a sound track was refused. It gets a silent one, and its pictures choose the clip.
+        voiced = src = ffmpeg_tools.with_silence(src, get_settings().work_dir / f"silent_{source_id}.mkv", info.duration_s, cancelled=ctx.cancelled)
+        info = ffmpeg_tools.probe(src)
+        ctx.event("This video has no sound: the clip is chosen by its pictures.", stage="prepare")
     base = f"sources/{source_id}"
     mez_key = f"{base}/mezzanine.{'mp4' if info.has_video else 'm4a'}"
     mez_path = _writable(mez_key)
@@ -191,6 +194,8 @@ def prepare_job(ctx: JobContext) -> dict:
         if mez_info.has_video and proxy_path:
             ffmpeg_tools.make_proxy(mez_path, proxy_path, mez_info.duration_s, cancelled=ctx.cancelled)
         ffmpeg_tools.extract_asr_audio(mez_path, asr_path, mez_info.duration_s, cancelled=ctx.cancelled)
+    if voiced is not None:
+        voiced.unlink(missing_ok=True)
     _commit(mez_key, mez_path)
     if not mez_info.has_video:
         proxy_key = None

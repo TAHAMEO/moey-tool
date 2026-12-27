@@ -19,6 +19,7 @@ card in the middle, is not taken for subtitles.
 
 from __future__ import annotations
 
+import itertools
 import logging
 from pathlib import Path
 
@@ -110,6 +111,11 @@ def detect_text_card(video: Path, start_s: float, end_s: float, *, samples: int 
     if len(frames) < 4:
         return False
     gray = np.stack(frames)
+    # 0.9.0: behind the words of a card nothing happens. A game with bright things in the middle was taken for one, and its
+    # picture was thrown away for a waveform: from one look to the next nearly everything in it is different.
+    change = [np.abs(a.astype(np.int16) - b) > 24 for a, b in itertools.pairwise(gray)]
+    if float(np.median([c.mean() for c in change])) > 0.12:
+        return False
     edges = np.stack([cv2.Canny(f, 80, 160) > 0 for f in gray])
     static = np.median(edges.astype(np.uint8), axis=0) > 0
     bright = np.stack([cv2.dilate((f > 190).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0 for f in gray])

@@ -982,8 +982,19 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
 
     from ..vendor.autoclip.reframe.croppath import Strategy
 
+    walked: list[tuple[CropSegment, list]] = []
+    brief: list[tuple[CropSegment, list]] = []  # too short to say: they go with the others
+
+    def passers(seg: CropSegment) -> bool:
+        """A crowd walking by is no group to show whole: small faces, never the same ones for long."""
+        near = [w for t, _cx, w in path.faces if seg.start_s <= t < seg.end_s]
+        return (seg.fit and seg.strategy == Strategy.WIDE and not seg.tiles and seg.duration_s >= 1.0 and plan.framing != "fit"
+                and not plan.picture_in_picture and (not near or float(np.median(near)) < 0.12 * path.source_height))
+
+    crowd = {id(s) for s in path.segments if passers(s)}
+    looked = [s for s in path.segments if id(s) in crowd or not s.fit and s.strategy == Strategy.GENERAL]
     for seg in path.segments:
-        if seg.fit or seg.strategy != Strategy.GENERAL or seg.duration_s < 0.15:
+        if id(seg) not in crowd and (seg.fit or seg.strategy != Strategy.GENERAL) or seg.duration_s < 0.15:
             continue
         times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.1, 0.3, 0.5, 0.7, 0.88)]
         outside_share, columns, lit, grays, calm = [], [], [], [], []
@@ -1008,13 +1019,18 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
         # 0.8.6: on a calm picture (a title on a colour) nearly every line is a letter: one moment with a part of
         # them outside is enough ("PREVIOU", "cing WS" was what a viewer read)
         letters = any(c and o >= 0.12 for c, o in zip(calm, outside_share, strict=True)) and sum(calm) >= len(calm) / 2
-        if outside_share and (float(np.median(outside_share)) >= threshold or letters):
+        if outside_share and (float(np.median(outside_share)) >= threshold or letters or id(seg) in crowd):
+            on_the_way = not letters and _walks(grays)
             seg.fit, seg.width, seg.height = True, path.source_width, path.source_height
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
             # scenery (a game, a walk): the part where nearly everything is, a little of the edge may go
             # (much moves from one look to the next: a game with its numbers around it, not a page to read)
             lively = len(grays) > 2 and float(np.median([np.abs(a.astype(np.int16) - b).mean() for a, b in itertools.pairwise(grays)])) > 12
-            title = _standing_title(grays) if lively else []
+            title = _standing_title(grays) if lively and not on_the_way else []
+            if on_the_way or not letters and not title and seg.duration_s < 1.0 and len(grays) > 1 and _busy(grays):
+                (walked if on_the_way else brief).append((seg, [np.abs(a.astype(np.int16) - b).mean(axis=0) for a, b in itertools.pairwise(grays)]))
+            if id(seg) in crowd:
+                continue  # it is shown whole already
             if letters or title:
                 plan.reading.append((seg.start_s, seg.end_s))  # nothing is put over words somebody has to read
             loose = not letters and not title and (plan.picture or {}).get("kind") != "screen" and (lively or _is_scenery(mezzanine, plan, seg))
@@ -1028,8 +1044,51 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
             else:
                 x, seg.width = _tight_window(title or columns, path, edge=0.10 if loose else 0.004 if letters or title else 0.012, air=0.05 if letters or title else 0.02) or (0, path.source_width)
             top, seg.height = _without_bars(lit, path.source_height)
+            # 0.9.0: and without the black beside it: a small picture in a black frame stayed small
+            left, across = _without_bars([np.percentile(g, 98, axis=0) for g in grays], path.source_width)
+            air = round(0.03 * path.source_width) if (letters or title) and seg.height == path.source_height else 0  # letters on black
+            begin, end = max(x, left - air, 0), min(x + seg.width, left + across + air, path.source_width)
+            if across < path.source_width and end - begin > 0.2 * path.source_width:
+                x, seg.width = begin, round((end - begin) / 2) * 2
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=float(x), y=float(top))]
             plan.notes.append(f"kept full frame for a {seg.duration_s:.1f}s shot with text/graphics outside the crop")
+    # 0.9.0: a street, a market, a landscape filmed on the way fills the screen, no bars above and below. Most of the shots
+    # decide, so a video keeps one layout.
+    if (plan.aspect == "9:16" and not plan.panel and (plan.picture or {}).get("kind") not in ("screen", "still")
+            and walked and sum(s.duration_s for s, _m in walked) >= 0.6 * sum(s.duration_s for s in looked)):
+        walked += brief
+        width = min(path.source_width, round(path.source_height * 9 / 32) * 2)
+        for seg, moved in walked:
+            x, seg.width = _liveliest(moved, path, [(cx, w) for t, cx, w in path.faces if seg.start_s <= t < seg.end_s], width=width)
+            seg.fit, seg.height, seg.keyframes = False, path.source_height, [CropKeyframe(t=seg.start_s, x=float(x), y=0.0)]
+        plan.notes.append(f"{len(walked)} shot(s) filmed on the way fill the screen")
+
+
+def _busy(grays: list) -> bool:
+    import cv2
+    import numpy as np
+
+    return float(np.mean([(cv2.Canny(g, 80, 160) > 0).mean() for g in grays])) > 0.06
+
+
+def _walks(grays: list) -> bool:
+    """0.9.0: the camera itself moves: between looks at one shot no line stays where it was. A slide, a screen or a game has
+    something that stands still (its letters, its numbers); a street filmed while walking has not."""
+    import cv2
+    import numpy as np
+
+    if len(grays) < 4:
+        return False
+    edges = [cv2.Canny(g, 80, 160) > 0 for g in grays]
+    lines = float(np.mean([e.mean() for e in edges]))
+    if lines < 0.03 or float(np.median([np.abs(a.astype(np.int16) - b).mean() for a, b in itertools.pairwise(grays)])) < 6:
+        return False
+    wide = [cv2.dilate(e.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32) for e in edges]
+    stays = edges[0] & (np.stack(wide).min(axis=0) > 0)
+    # in a busy picture some lines meet by chance: only what stays beyond that counts, over all of it and in any one corner
+    chance = np.prod([cv2.blur(w, (41, 41)) for w in wide[1:]], axis=0) * edges[0]
+    more = (stays - chance).astype(np.float32)
+    return float(more.mean()) < 0.035 * lines and float(cv2.resize(more, (16, 9), interpolation=cv2.INTER_AREA).max()) < 0.09
 
 
 def _standing_title(grays: list) -> list:
@@ -1070,13 +1129,13 @@ def _is_scenery(mezzanine: Path, plan: EditPlan, seg: CropSegment) -> bool:
         return False
 
 
-def _liveliest(columns: list, path: CropPath, faces: list[tuple[float, float]] | None = None) -> tuple[int, int]:
+def _liveliest(columns: list, path: CropPath, faces: list[tuple[float, float]] | None = None, width: int | None = None) -> tuple[int, int]:
     """(x, width) of the 4:5 window that holds the most of a shot; the middle, unless another place is clearly richer or
     has the people (``faces``: middle and width of each one seen in the shot)."""
     import numpy as np
 
     detail = np.mean(np.asarray(columns, dtype=np.float64), axis=0)
-    n, width = len(detail), min(path.source_width, round(path.source_height * WIDE_WINDOW_RATIO / 2) * 2)
+    n, width = len(detail), width or min(path.source_width, round(path.source_height * WIDE_WINDOW_RATIO / 2) * 2)
     span = max(1, round(width / path.source_width * n))
     held = np.convolve(detail, np.ones(span), mode="valid")
     middle = (n - span) / 2
