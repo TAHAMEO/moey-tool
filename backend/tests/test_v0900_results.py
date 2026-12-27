@@ -163,6 +163,11 @@ def test_two_videos_become_one_with_its_own_words(owner_client, db, tmp_path):
     assert db.query(Job).filter_by(type="media.render", project_id=project.id).count() == 1
     assert owner_client.post("/api/mix", json={"items": [{"project_id": str(one.id), "start_s": 0, "end_s": 3}]}).status_code == 400
     assert owner_client.post("/api/mix", json={"items": [{"start_s": 0, "end_s": 3}]}).status_code == 422
+    # deleting it also deletes the video made for it, and leaves the two it was made from alone
+    file, gone, sources = get_storage().local_path(mez.storage_key), source.id, (one.source_id, two.source_id)
+    assert file.exists() and owner_client.delete(f"/api/projects/{project.id}").status_code == 200
+    db.expire_all()
+    assert db.get(Source, gone) is None and not file.exists() and all(db.get(Source, s) for s in sources)
 
 
 def test_far_apart_passages_are_put_together_first(db, tmp_path, monkeypatch):

@@ -224,6 +224,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   youtube: "YouTube", instagram: "Instagram", google_drive: "Google Drive", gdrive: "Google Drive",
   direct: "Direct link", upload: "Upload", live_ingest: "Live stream", tiktok: "TikTok", facebook: "Facebook", twitch: "Twitch",
   pinterest: "Pinterest", x: "X", vimeo: "Vimeo", reddit: "Reddit", dailymotion: "Dailymotion",
+  linkedin: "LinkedIn", threads: "Threads", bluesky: "Bluesky", kick: "Kick",
 };
 
 /** Human spelling of a platform key ("youtube" → "YouTube"). */

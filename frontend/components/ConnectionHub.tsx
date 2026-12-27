@@ -15,7 +15,7 @@ type State = "on" | "problem" | "off";
 type Line = { key: string; name: string; icon: LucideIcon; does: string; state: State; note: string; action?: React.ReactNode; test?: () => Promise<void> };
 type Phone = { status?: string; problem?: string | null } | null;
 type Phones = { whatsapp: Phone; telegram: Phone };
-const POSTING: PublishPlatform[] = ["youtube", "instagram", "tiktok", "facebook"];
+const POSTING: PublishPlatform[] = ["youtube", "instagram", "tiktok", "facebook", "linkedin", "threads", "bluesky"];
 
 /** 0.8.5: every connection in one list: what it does, whether it works, and one button to connect it or put it right. */
 export function ConnectionHub({ providers, onChanged }: { providers: ProvidersResponse | null; onChanged: () => void }) {

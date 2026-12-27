@@ -290,3 +290,30 @@ def test_wide_letters_stay_inside_the_picture(font, file, text):
         plain = re.sub(r"\{[^}]*\}", "", event.text).replace("\\N", " ")
         longest = max(plain.split(), key=len)
         assert vcaptions._text_width(longest, style, subs.styles[event.style].fontsize) * 1.18 < 1080 * 0.97, plain
+
+
+def test_a_whole_video_is_given_to_a_client(owner_client, db):
+    from clipforge.db.models import Clip, Project, Source
+    from clipforge.services import app_settings, brands
+
+    app_settings.update_section(db, "brand", {"kits": [{"id": "nova", "name": "Nova Coffee"}, {"id": "nova-tea", "name": "Nova Coffee and Tea"}]})
+    source = Source(platform="upload", source_type="file", external_id="client-video")
+    db.add(source)
+    db.flush()
+    project = Project(source_id=source.id, title="Talk", request={"platforms": ["youtube"]}, status="ready")
+    db.add(project)
+    db.flush()
+    clip = Clip(project_id=project.id, source_id=source.id, start_s=0, end_s=10)
+    db.add(clip)
+    db.commit()
+    assert owner_client.patch(f"/api/projects/{project.id}", json={"brand": "nobody"}).status_code == 422
+    assert owner_client.patch(f"/api/projects/{project.id}", json={"brand": "nova"}).json() == {"ok": True, "remaking": 0}
+    db.expire_all()
+    assert brands.of(db, project, clip).name == "Nova Coffee" and project.request["platforms"] == ["youtube"]
+    assert owner_client.patch(f"/api/projects/{project.id}", json={"brand": "nova", "remake": True}).status_code == 409  # its video is gone: said, not hung
+    assert owner_client.patch(f"/api/projects/{project.id}", json={"brand": None}).status_code == 200
+    db.expire_all()
+    assert brands.of(db, project, clip) is None
+    assert brands.said_in(db, "make 5 clips for Nova Coffee, please").id == "nova"
+    assert brands.said_in(db, "make 5 clips for nova coffee and tea").id == "nova-tea"
+    assert brands.said_in(db, "make 5 clips about innova coffee") is None

@@ -286,6 +286,11 @@ def _act_process(state: ChatState) -> ChatState:
         params = _request_params(parsed, clips)
         if chosen:
             params["template"] = chosen
+        from ..services import brands
+
+        client = brands.said_in(db, state["text"])  # 0.9.0: "… for Nova Coffee": that client's look and accounts
+        if client is not None:
+            params["brand"] = client.id
         if wanted is not None:
             params["schedule"] = {**wanted.to_dict(), "timezone": tzname}
         sources: list[tuple[str, dict]] = []

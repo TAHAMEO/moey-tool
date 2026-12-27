@@ -210,6 +210,8 @@ export type Clip = {
   rating_reason?: string | null;
   adjust?: ClipAdjust;
   can_undo?: number; can_redo?: number;
+  /** 0.9.0: part, summary, trailer, whole or mix; a clip put together from far-apart stretches has a source of its own. */
+  result?: { kind?: string; n?: number; of?: number } | null; own_source?: boolean; source_id?: string;
 };
 
 export type EditorialSegment = {
@@ -309,6 +311,8 @@ export type ProjectDetail = ProjectSummary & {
   chapters?: Chapter[];
   jobs: JobSummary[];
   source_video?: { url: string; duration_s: number | null } | null;
+  /** 0.9.0: what viewers of the original watched again [from, to, 0-1], and the titles, chapters and thumbnails for all of it. */
+  replayed?: [number, number, number][]; long_kit?: LongKit | null;
 };
 
 export type ProviderModel = {
@@ -372,11 +376,11 @@ export type LocalAIActivity = {
   summary: { calls: number; ok: number; timeouts: number; avg_seconds: number | null };
 };
 export type PublishingSettings = {
-  policy: "approval_required" | "auto_publish" | "draft_only"; platforms: ("youtube" | "instagram" | "tiktok" | "facebook")[]; default_privacy: "private" | "unlisted" | "public";
+  policy: "approval_required" | "auto_publish" | "draft_only"; platforms: PublishPlatform[]; default_privacy: "private" | "unlisted" | "public";
   max_per_day_youtube: number; max_per_day_instagram: number; upload_youtube_captions: boolean; instagram_share_to_feed: boolean;
   youtube_category_id: string; youtube_playlist_id: string | null; made_for_kids: boolean;
   timezone: string; late_grace_minutes: number; best_times: boolean;
-  max_per_day_tiktok: number; max_per_day_facebook: number;
+  max_per_day_tiktok: number; max_per_day_facebook: number; max_per_day_linkedin?: number; max_per_day_threads?: number; max_per_day_bluesky?: number;
   tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
   tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean;
   youtube_daily_quota: number; youtube_daily_uploads?: number; connect_all?: boolean; force_publish: boolean;
@@ -408,7 +412,7 @@ export type StyleCatalog = {
 
 export type ClipSettings = {
   default_count: number; min_seconds: number; max_seconds: number; aspects: ("9:16" | "1:1" | "16:9")[];
-  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial" | "stack" | "sticker" | "wave" | "decode" | "focus" | "bubble" | "glass" | "shine" | "roll"; burn_captions: boolean; languages: string[]; remove_silences: boolean;
+  caption_style: "signature" | "bold_pop" | "karaoke_fill" | "clean_lower" | "boxed" | "kinetic" | "word_pop" | "highlight" | "smooth" | "rise" | "bounce" | "typewriter" | "one_word" | "hollow" | "word_box" | "lyrics" | "glow_word" | "flip" | "zoom_line" | "editorial" | "stack" | "sticker" | "wave" | "decode" | "focus" | "bubble" | "glass" | "shine" | "roll"; burn_captions: boolean; languages: string[]; remove_silences: boolean; remove_retakes?: boolean; music?: string; caption_language?: string;
   min_silence_to_cut_s: number; remove_filler_words: boolean; punch_in_zoom: boolean; loudness_lufs: number; music_volume_db: number; use_licensed_music: boolean;
   refine_cuts: boolean; min_piece_s: number; output_fps: "source" | "30" | "60" | "90"; frame_interpolation: "off" | "motion";
   framing: "auto" | "fill" | "fit"; learn_from_ratings: boolean; adapt_to_habits?: boolean; use_gpu: boolean;
@@ -454,18 +458,20 @@ export type ShortsSettings = {
   adaptive_length: boolean; alternate_hooks: boolean; alternate_hooks_apply: boolean;
   ab_test: "off" | "title" | "first_frame" | "hook"; ab_min_per_arm: number;
 };
-export type BrandSettings = { accent_color: string; watermark_library_item_id: string | null; watermark_position: string; channel_name: string };
+export type BrandSettings = { accent_color: string; watermark_library_item_id: string | null; watermark_position: string; channel_name: string; kits?: BrandKit[] };
+export type WordSettings = { names: { word: string; heard?: string[] }[]; clean_language: "off" | "text" | "beep" };
 export type RetentionSettings = { source_media_days: number; work_files_days: number; live_buffer_minutes: number; keep_renders_days: number };
 export type AllSettings = {
   ai: AISettings; publishing: PublishingSettings; sources: SourceSettings; control: { paused: boolean; emergency_stop: boolean; disabled_integrations: string[] };
-  clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
+  clips: ClipSettings; shorts: ShortsSettings; editorial: EditorialSettings; visual: VisualSettings; brand: BrandSettings; words?: WordSettings; analytics: { collection_offsets_hours: number[] }; retention: RetentionSettings; ui: { show_diagnostics: boolean };
   companion: { enabled: boolean; character: "chiku" | "mishti" | "bolt" | "momo" | "sheru" | "bhootu" | "chai" | "panda" | "mirchi" | "dino"; name: string; person: string; language: "same" | "english" | "hindi"; voice_en: string; voice_hi: string; call_by_name: boolean; interrupt: boolean; pace: "quick" | "normal" | "patient"; remember: boolean; ask_back: boolean; voice: boolean; voice_gender: "character" | "female" | "male"; voice_speed: number; wake_word: boolean; talk_while_working: boolean; asleep: boolean; listen_again: boolean; off_words: string; left_off: boolean };
   messenger: { shorts_ready: boolean; posted: boolean; problems: boolean; daily_hour: number; send_videos: boolean; two_way: boolean };
 };
 
-export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook";
+/** The last three (0.9.0) go through "Connect all" only. */
+export type PublishPlatform = "youtube" | "instagram" | "tiktok" | "facebook" | "linkedin" | "threads" | "bluesky";
 export type SocialAccount = {
-  id: string; platform: "youtube" | "instagram" | "google_drive" | "tiktok" | "facebook"; display_name: string;
+  id: string; platform: PublishPlatform | "google_drive"; display_name: string;
   external_id: string; status: string; scopes: string[]; connected_at: string; token_expires_at: string | null;
   /** What "Test upload" does on this platform (null: it can't be tested, e.g. Google Drive). */
   test_upload?: string | null;
@@ -603,6 +609,7 @@ export type AutomationSettings = {
   sources: AutomationSource[]; permission_channels: string[]; trending_min_seconds: number; skip_music: boolean; prefer_trending: boolean;
   run_every_hours: number; videos_per_run: number; clips_per_video: number; auto_publish: boolean;
   auto_publish_licensed: boolean; reuse_after_days: number;
+  new_uploads?: boolean; own_channel?: string; new_uploads_min_minutes?: number;
 };
 /** Shorts Full automation made that wait for your OK (approved or skipped with one click). */
 export type AutomationWaiting = {
@@ -625,6 +632,7 @@ export type AutomationStatus = {
     velocity: number | null; keywords: string[]; license: string | null; scanned_at: string }[];
   learned: { topics?: Record<string, number>; hours?: Record<string, number[]>; posts?: number; updated_at?: string };
   waiting: AutomationWaiting[];
+  own_channel?: { channel: string | null; name: string | null; looked_at: string | null };
 };
 
 /** Today's YouTube API quota: used, left, what used it and how many Shorts still fit. */
@@ -723,4 +731,23 @@ export type ClipAdjust = {
   animated_scenes?: "auto" | "mix" | "busy" | "full" | "off"; scene_layout?: "auto" | "share" | "full";
   decoration?: "auto" | "off" | "dust" | "light_leak" | "film" | "bokeh" | "snow" | "sparks" | "vhs";
   frame?: "auto" | "off" | "rounded" | "photo" | "neon" | "film_strip" | "camcorder" | "cinema"; background_swap?: string;
+  /** 0.9.0 */
+  hook_text?: string; hook_seconds?: number; names?: NameOnClip[]; label?: string; picture?: HandFrame[]; clean_language?: "off" | "text" | "beep";
+  aspect?: "9:16" | "1:1" | "16:9"; remove_retakes?: boolean; remove_silences?: boolean; remove_filler_words?: boolean;
+  music?: string; caption_language?: string; brand?: string; adverts?: AdvertInClip[]; paid_promotion?: boolean;
+};
+export type NameOnClip = { name: string; role?: string; at: number; seconds: number };
+/** The part of the picture the owner chose; from/to in seconds of the source video. */
+export type HandFrame = { from?: number | null; to?: number | null; x: number; y: number; zoom: number; whole?: boolean };
+export type AdvertInClip = { item_id: string; at: number; seconds: number; place: "banner" | "badge" | "full"; note: string };
+export type StudioOptions = { moods: { key: string; label: string; about: string }[]; caption_languages: { code: string; label: string }[] };
+export type LongKit = {
+  titles: string[]; description: string; chapters: string[]; tags: string[];
+  thumbnails: { url: string; text: string; style: string }[]; by?: string; made_at: string;
+};
+/** The look of one client or channel. Empty values: as in your own settings. */
+export type BrandKit = {
+  id: string; name: string; accent_color: string; channel_name: string; watermark_library_item_id: string | null; watermark_position: string;
+  caption_font: string; caption_text_color: string; caption_highlight_color: string; template: string; edit_style: string; music: string;
+  caption_language: string; names: string[]; post_ending: string; accounts: Record<string, string>;
 };

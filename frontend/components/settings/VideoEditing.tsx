@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import { useToast } from "@/components/toast";
 import { Button, ErrorState, Field, Input, Select, Skeleton, Toggle } from "@/components/ui";
 import { useResource } from "@/lib/hooks";
+import { LanguageChoice, MusicChoice } from "@/components/videos/TextAndSound";
 import type { ClipSettings, EditStyle, StyleCatalog } from "@/lib/types";
 import { AddToLibrary } from "./LibrarySection";
 import { OwnSounds } from "./OwnSounds";
@@ -293,6 +294,7 @@ export function CaptionsSection({ settings, save, editable }: SectionProps) {
               if (langs.length && langs.join(",") !== c.languages.join(",")) set({ languages: langs });
             }} />
         </Field>
+        <LanguageChoice value={c.caption_language ?? ""} empty="The spoken language" onChange={(v) => set({ caption_language: v })} />
         <Toggle checked={c.caption_script === "latin"} disabled={!editable} onChange={(v) => set({ caption_script: v ? "latin" : "spoken" })}
           label="Hinglish captions" description="Hindi speech is written the way people type it: “nahi, yeh mushkil hai” instead of “नहीं, यह मुश्किल है”." />
         <Toggle checked={c.check_language ?? true} disabled={!editable} onChange={(v) => set({ check_language: v })}
@@ -338,6 +340,8 @@ export function CutsSection({ settings, save, editable }: SectionProps) {
           label="Cut long pauses" description="Removes dead air but keeps natural breathing room. Every cut is checked on the audio, so no word is clipped." />
         <Toggle checked={c.remove_filler_words} disabled={!editable} onChange={(v) => set({ remove_filler_words: v })}
           label="Cut “um” and “uh”" description="Removes hesitation sounds (English, Hindi, Urdu) and keeps them out of the captions." />
+        <Toggle checked={c.remove_retakes ?? false} disabled={!editable} onChange={(v) => set({ remove_retakes: v })}
+          label="Cut failed tries" description="When a sentence is said again because the first try went wrong, only the last one stays." />
         <Toggle checked={c.punch_in_zoom} disabled={!editable} onChange={(v) => set({ punch_in_zoom: v })}
           label="Zoom a little on every cut" description="A gentle punch-in hides jump cuts and keeps the picture alive." />
         {settings.shorts && (
@@ -683,6 +687,8 @@ export function SoundSection({ settings, save, editable }: SectionProps) {
           label="Clean up the voice" description="Removes rumble and gently lowers steady background noise (fans, hum, room tone)." />
         <Toggle checked={c.voice_leveling ?? true} disabled={!editable} onChange={(v) => set({ voice_leveling: v })}
           label="Even out the voice" description="Quiet and loud moments are brought closer, so every word is heard on a phone speaker." />
+        <MusicChoice value={c.music ?? "off"} library={false} onChange={(v) => set({ music: v })} />
+        <p className="text-[12px] text-muted">This music is made on this computer for each clip. Nobody else owns it, so no platform can claim it. It gets quieter under the voice.</p>
         <Toggle checked={c.use_licensed_music} disabled={!editable} onChange={(v) => set({ use_licensed_music: v })}
           label="Background music from my library" description="Only tracks you uploaded and confirmed you hold the rights to. The music ducks under the voice." />
         {c.use_licensed_music && (

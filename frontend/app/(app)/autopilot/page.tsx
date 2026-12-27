@@ -3,6 +3,7 @@
 import { Check, Play, Radar, Rocket, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { OwnChannel, WhatWorks } from "@/components/ChannelWatch";
 import { Chips } from "@/components/settings/shared";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
@@ -97,6 +98,8 @@ export default function AutopilotPage() {
 
       {!data && error && <ErrorState title="Couldn't load Full automation" message={error} onRetry={reload} />}
       {!data && !error && <div className="space-y-4"><Skeleton className="h-28" /><Skeleton className="h-64" /></div>}
+
+      {s && data && <OwnChannel settings={s} state={data.own_channel} admin={admin} save={(patch) => void save(patch)} onChanged={reload} />}
 
       {s && (
         <Card className="mb-6 p-5">
@@ -298,6 +301,8 @@ export default function AutopilotPage() {
           )}
         </div>
       )}
+
+      {data && <WhatWorks editor={editor} />}
 
       {data && (data.learned?.posts ?? 0) > 0 && (
         <div className="mb-6">

@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import type { Clip } from "@/lib/types";
 import { FindMoment } from "./FindMoment";
+import { Wave } from "./Wave";
 
 const COLOURS = ["#7C5CFF", "#22C55E", "#F59E0B", "#EF4444", "#06B6D4", "#EC4899", "#84CC16", "#F97316"];
 type Word = [number, number, string];
@@ -44,8 +45,10 @@ function nearest(list: number[], t: number, within: number) {
  * whole sentences (magnet). The words being said scroll under the player (click one to jump there).
  * Keys: Space plays/pauses, I and O set the mark's start and end at the playhead, ← → move 5 s.
  * Then clip exactly that, or press Auto to let CLIPFORGE find the best moment in it. */
-export function Timeline({ projectId, video, duration, clips, onChanged, editable }: {
+export function Timeline({ projectId, video, duration, clips, onChanged, editable, replayed = [] }: {
   projectId: string; video: string; duration: number; clips: Clip[]; onChanged: () => void; editable: boolean;
+  /** 0.9.0: what viewers of the original watched again: from, to, how much (0-1). */
+  replayed?: [number, number, number][];
 }) {
   const toast = useToast();
   const player = useRef<HTMLVideoElement>(null);
@@ -202,7 +205,12 @@ export function Timeline({ projectId, video, duration, clips, onChanged, editabl
           </div>
           <div ref={bar} role="slider" aria-label="Timeline" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(now)} tabIndex={0}
             onPointerDown={down} onPointerMove={move} onPointerUp={up}
-            className="relative h-16 cursor-crosshair select-none overflow-hidden rounded-lg border border-border bg-surface-2">
+            className="relative h-28 cursor-crosshair select-none overflow-hidden rounded-lg border border-border bg-surface-2">
+            <Wave projectId={projectId} a={view0} b={view0 + span} pull={playing && zoom > 1} />
+            {replayed.map(([a, b, v]) => (
+              <div key={a} title="Viewers watched this again" className="pointer-events-none absolute bottom-0 bg-warning"
+                style={{ left: `${pct(a)}%`, width: `${((b - a) / span) * 100}%`, height: `${8 + v * 26}%`, opacity: 0.35 + v * 0.3 }} />
+            ))}
             {clips.map((c, i) => (
               <button key={c.id} type="button" title={`Clip ${c.rank}: ${clock(c.start_s)}–${clock(c.end_s)}${c.title ? ` · ${c.title}` : ""}`}
                 onPointerDown={(e) => e.stopPropagation()} onClick={() => playStretch(c.start_s, c.end_s)}
@@ -234,7 +242,7 @@ export function Timeline({ projectId, video, duration, clips, onChanged, editabl
         )}
         <p className="text-[12px] text-muted">
           Drag across the timeline to mark a stretch, drag its edges to adjust. Space plays, I / O set the start / end at the playhead,
-          ← → move 5 s. {snap ? "Marks snap to whole sentences." : ""}
+          ← → move 5 s. {snap ? "Marks snap to whole sentences." : ""}{replayed.length > 0 && " Orange: what viewers of the original watched again."}
         </p>
         {editable && (
           <div className="flex flex-wrap gap-2">

@@ -18,12 +18,14 @@ const KINDS = [
   { value: "broll", label: "B-roll video", accept: ".mp4,.mov,.webm,.mkv" },
   { value: "meme", label: "Meme (picture, GIF, short video)", accept: ".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm" },
   { value: "background", label: "Background (picture or video)", accept: ".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm" },
+  { value: "advert", label: "Advert (picture or video)", accept: ".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm" },
   { value: "logo", label: "Logo / watermark (PNG)", accept: ".png" },
   { value: "font", label: "Caption font (TTF, OTF, WOFF or ZIP)", accept: ".ttf,.otf,.woff,.zip" },
   { value: "master", label: "Original master of one of my videos", accept: ".mp4,.mov,.mkv,.webm,.m4v" },
 ];
 
 const KIND_NOTES: Record<string, string> = {
+  advert: "Put it into a clip under Adjust → Adverts. A picture with a see-through background looks best as a strip.",
   master: "Name the file after the video's YouTube title. CLIPFORGE matches it by name, checks the length matches, then cuts clips from this full-quality original.",
   meme: "It pops in when one of its tags is said. Write the words in Tags, for example: money, paisa, no way.",
   font: "The TTF or OTF file of the weight you want, Bold or Black reads best; or the ZIP Google Fonts gives you. It appears first in the font list. English, Hindi and Urdu fonts work.",

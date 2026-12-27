@@ -1,9 +1,11 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, Mic2, Redo2, Scissors, Shuffle, SlidersHorizontal, Undo2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, GanttChart, Mic2, Redo2, Scissors, Shuffle, SlidersHorizontal, SpellCheck, Undo2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { ClipAdjustPanel } from "./ClipAdjust";
+import { CutTimeline } from "./CutTimeline";
+import { FixWords } from "./FixWords";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
@@ -38,7 +40,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
   const expired = renders.length === 0 && clip.renders.some((r) => r.status === "expired");
   const [aspect, setAspect] = useState(renders[0]?.aspect);
   const [details, setDetails] = useState(false);
-  const [panel, setPanel] = useState<"" | "words" | "voice" | "adjust">("");
+  const [panel, setPanel] = useState<"" | "fix" | "words" | "cut" | "voice" | "adjust">("");
   const toggle = (name: typeof panel) => setPanel(panel === name ? "" : name);
   const done = () => { setPanel(""); onChanged(); };
   const [stepping, setStepping] = useState(false);
@@ -156,25 +158,28 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
 
           {reviewWords.length > 0 && (
             <div className="mt-3 rounded-xl bg-warning-soft px-3 py-2 text-[13px] text-warning">
-              Please check: {reviewWords.map((w) => `“${w.word}” at ${w.time.toFixed(1)}s (${w.reason})`).join("; ")}
+              Please check with “Fix words”: {reviewWords.map((w) => `“${w.word}” at ${w.time.toFixed(1)}s (${w.reason})`).join("; ")}
             </div>
           )}
 
           <div className="mt-4 flex flex-wrap gap-2">
             {render?.video_url && <a href={`${render.video_url}?download=true`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-surface-2"><Download className="size-3.5" /> MP4</a>}
-            {(render?.srt_url || render?.vtt_url || clip.transcript_url) && (
+            {render?.video_url && (
               <details className="relative">
                 <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-surface-2 [&::-webkit-details-marker]:hidden">Other files <ChevronDown className="size-3.5" /></summary>
-                <div className="absolute left-0 top-full z-20 mt-1 w-44 rounded-xl border border-border bg-surface p-1 text-[13px] shadow-pop">
+                <div className="absolute left-0 top-full z-20 mt-1 w-64 rounded-xl border border-border bg-surface p-1 text-[13px] shadow-pop">
                   {render?.srt_url && <a className="block rounded-lg px-3 py-1.5 hover:bg-surface-2" href={`${render.srt_url}?download=true`}>Captions (SRT)</a>}
                   {render?.vtt_url && <a className="block rounded-lg px-3 py-1.5 hover:bg-surface-2" href={`${render.vtt_url}?download=true`}>Captions (VTT)</a>}
                   {clip.transcript_url && <a className="block rounded-lg px-3 py-1.5 hover:bg-surface-2" href={`${clip.transcript_url}?download=true`}>Transcript</a>}
+                  {render && <a className="block rounded-lg px-3 py-1.5 hover:bg-surface-2" href={`/api/clips/${clip.id}/handover`}>For Premiere Pro or DaVinci (ZIP)</a>}
                 </div>
               </details>
             )}
             {can("editor") && clip.status !== "candidate" && (
               <>
-                <Button size="sm" variant="secondary" icon={<Scissors className="size-3.5" />} aria-expanded={panel === "words"} onClick={() => toggle("words")}>Edit by words</Button>
+                {projectId && <Button size="sm" variant="secondary" icon={<SpellCheck className="size-3.5" />} aria-expanded={panel === "fix"} onClick={() => toggle("fix")}>Fix words</Button>}
+                {projectId && !clip.own_source && <Button size="sm" variant="secondary" icon={<Scissors className="size-3.5" />} aria-expanded={panel === "words"} onClick={() => toggle("words")}>Edit by words</Button>}
+                {projectId && <Button size="sm" variant="secondary" icon={<GanttChart className="size-3.5" />} aria-expanded={panel === "cut"} onClick={() => toggle("cut")}>Timeline</Button>}
                 <Button size="sm" variant="ghost" icon={<Mic2 className="size-3.5" />} aria-expanded={panel === "voice"} onClick={() => toggle("voice")}>Voice & dubbing</Button>
                 <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-3.5" />} aria-expanded={panel === "adjust"} onClick={() => toggle("adjust")}>Adjust</Button>
                 {!!clip.can_undo && <Button size="sm" variant="ghost" loading={stepping} icon={<Undo2 className="size-3.5" />} onClick={() => step("undo")}>Undo</Button>}
@@ -183,9 +188,11 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
             )}
           </div>
 
+          {panel === "fix" && projectId && <FixWords clip={clip} projectId={projectId} video={sourceVideo} onDone={done} />}
+          {panel === "cut" && projectId && <CutTimeline clip={clip} projectId={projectId} video={sourceVideo} onDone={done} />}
           {panel === "words" && projectId && <WordEditor clip={clip} projectId={projectId} video={sourceVideo} onDone={done} />}
           {panel === "voice" && <VoicePanel clip={clip} seconds={clipSeconds(clip)} onDone={done} />}
-          {panel === "adjust" && <ClipAdjustPanel clip={clip} onDone={done} />}
+          {panel === "adjust" && <ClipAdjustPanel clip={clip} onDone={done} projectId={projectId} video={sourceVideo} />}
 
           <button onClick={() => setDetails(!details)} className="mt-4 flex items-center gap-1 text-[12px] font-medium text-muted hover:text-text">
             How it was made, scores and transcript <ChevronDown className={clsx("size-3.5 transition-transform", details && "rotate-180")} />

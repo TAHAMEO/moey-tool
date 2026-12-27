@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AccountsSection } from "@/components/settings/AccountsSection";
 import { AssistantSection, PhoneSection } from "@/components/settings/AssistantSection";
 import { AutomationSection, UISection } from "@/components/settings/AutomationSection";
+import { AdvertsRan, ClientLooks } from "@/components/settings/ClientLooks";
 import { ClaudeSection } from "@/components/settings/ClaudeSection";
 import { BrandSection } from "@/components/settings/ClipsSection";
 import { DataSection } from "@/components/settings/DataSection";
@@ -24,7 +25,7 @@ import type { AllSettings } from "@/lib/types";
 
 /** 0.8.0: four tabs, one at a time; each section keeps its rarely-changed settings under "Advanced settings". */
 const TABS: SettingsTab[] = [
-  { value: "posting", label: "Publishing", sections: ["publishing", "connections", "brand"] },
+  { value: "posting", label: "Publishing", sections: ["publishing", "connections", "brand", "clients", "adverts"] },
   { value: "assistant", label: "Assistant and phone", sections: ["assistant", "phone"] },
   { value: "media", label: "Videos and media", sections: ["sources", "library", "live"] },
   { value: "safety", label: "Safety and data", sections: ["automation", "security", "data"] },
@@ -58,7 +59,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" description={editable ? "Changes save automatically." : "You can view settings; an admin can change them."} />
       <SectionTabs tabs={TABS} value={tab} onChange={setTab} />
       <div className="space-y-10">
-        {tab === "posting" && <><PublishingSection {...props} /><AccountsSection /><BrandSection {...props} /></>}
+        {tab === "posting" && <><PublishingSection {...props} /><AccountsSection /><BrandSection {...props} /><ClientLooks {...props} /><AdvertsRan /></>}
         {tab === "assistant" && <><AssistantSection {...props} /><PhoneSection {...props} /></>}
         {tab === "media" && <><SourcesSection {...props} /><LibrarySection /><LiveSection /></>}
         {tab === "safety" && <><AutomationSection {...props} reload={reload} />{!me?.local && <SecuritySection />}<DataSection /></>}

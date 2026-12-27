@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
 import { AIR, BACKGROUNDS, FRAMES, REACTION_LOOKS } from "@/components/settings/EffectsSections";
@@ -8,15 +8,23 @@ import { Button, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useResource } from "@/lib/hooks";
 import type { Clip, ClipAdjust, LibraryItem, StyleCatalog, TemplateCatalog } from "@/lib/types";
+import { stretches } from "./FixWords";
+import { PictureBox } from "./PictureBox";
+import { AdvertPart, CutPart, SoundPart, TextPart } from "./TextAndSound";
 
 const ONOFF = [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" }, { value: "on", label: "On" }, { value: "off", label: "Off" }];
 
 /** 0.7.40: Adjust one clip: its bounds, editing style and add-ons, then make it again. The other clips keep theirs. */
-export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => void }) {
+export function ClipAdjustPanel({ clip, onDone, projectId, video }: { clip: Clip; onDone: () => void; projectId?: string; video?: string }) {
   const toast = useToast();
   const { data: catalog } = useResource<StyleCatalog>("/settings/styles");
   const { data: templates } = useResource<TemplateCatalog>("/settings/templates");
   const { data: library } = useResource<LibraryItem[]>("/library");
+  const { data: own } = useResource<{ video: { url: string } | null }>(clip.own_source && projectId ? `/projects/${projectId}/transcript?clip_id=${clip.id}` : null);
+  const source = clip.own_source ? own?.video?.url : video;
+  const kept = stretches(clip);
+  const from = Math.min(...kept.map(([a]) => a)), to = Math.max(...kept.map(([, b]) => b));
+  const seconds = kept.reduce((sum, [a, b]) => sum + b - a, 0);
   const [start, setStart] = useState(clip.start_s.toFixed(1));
   const [end, setEnd] = useState(clip.end_s.toFixed(1));
   const [adj, setAdj] = useState<ClipAdjust>(clip.adjust ?? {});
@@ -35,7 +43,11 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
         edit_style: null, template: null, camera_moves: null, focus_blur: null, text_behind: null, animations: null, keyword_icons: null,
         explainer_cards: null, sound_effects: null, transitions: null, bottom_blur: null, bottom_fade: null, focus_look: null,
         color_look: null, eye_focus: null, word_zoom: null, reactions: null, reaction_look: null, memes: null, animated_scenes: null, scene_layout: null,
-        decoration: null, frame: null, background_swap: null, ...adj,
+        decoration: null, frame: null, background_swap: null,
+        hook_text: null, hook_seconds: null, label: null, clean_language: null, aspect: null, remove_retakes: null, remove_silences: null, remove_filler_words: null,
+        music: null, caption_language: null, brand: null, paid_promotion: null, ...adj,
+        names: adj.names?.filter((n) => n.name.trim()).length ? adj.names.filter((n) => n.name.trim()) : null,
+        picture: adj.picture?.length ? adj.picture : null, adverts: adj.adverts?.length ? adj.adverts : null,
       }).map(([k, v]) => [k, v ?? null]));
       // the bounds only when they were changed: sending them turns a clip cut by its words back into a plain one
       const moved = start !== clip.start_s.toFixed(1) || end !== clip.end_s.toFixed(1);
@@ -48,6 +60,17 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
       setBusy(false);
     }
   }
+
+  const shape = adj.aspect ?? clip.renders.find((r) => r.status === "done")?.aspect ?? "9:16";
+  const [w, h] = shape.split(":").map(Number);
+  const section = (title: string, note: string, children: React.ReactNode, open = false) => (
+    <details className="group rounded-xl border border-border" open={open}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[13px] font-medium [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3.5 shrink-0 text-muted transition-transform group-open:rotate-90" />{title}<span className="truncate font-normal text-faint">{note}</span>
+      </summary>
+      <div className="border-t border-border p-3">{children}</div>
+    </details>
+  );
 
   return (
     <div className="mt-3 space-y-4 rounded-xl border border-border p-4">
@@ -66,8 +89,15 @@ export function ClipAdjustPanel({ clip, onDone }: { clip: Clip; onDone: () => vo
             ...(catalog?.styles ?? []).map((s) => ({ value: s.key ?? s.id ?? s.name, label: s.name }))]} />
         </Field>
       </div>
+      <div className="space-y-2">
+        {section("Text on the picture", "opening line, names, label, swear words", <TextPart adj={adj} set={set} clip={clip} seconds={seconds} />)}
+        {section("Shape and cuts", "upright, square, wide · failed tries, pauses", <CutPart adj={adj} set={set} />)}
+        {source && section("The part of the picture", "move the frame yourself", <PictureBox video={source} start={from} end={to} ratio={w / h} frames={adj.picture ?? []} onChange={(picture) => set({ picture })} />)}
+        {section("Music, language and client", "music the tool makes, captions in 35 languages", <SoundPart adj={adj} set={set} />)}
+        {section("Adverts", "paid adverts inside the clip", <AdvertPart adj={adj} set={set} seconds={seconds} />)}
+      </div>
       <details className="group">
-        <summary className="cursor-pointer text-[13px] font-medium text-muted hover:text-text">More choices for this clip</summary>
+        <summary className="cursor-pointer text-[13px] font-medium text-muted hover:text-text">Look and effects</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {pick("camera_moves", "Camera", [{ value: "", label: "As the project" }, { value: "auto", label: "Style decides" },
           { value: "podcast", label: "Podcast drift" }, { value: "still", label: "Still" }])}

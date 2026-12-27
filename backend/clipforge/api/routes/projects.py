@@ -318,7 +318,7 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "adjust": (clip.features or {}).get("adjust") or {},
                           "result": (clip.features or {}).get("result"),
                           # 0.9.0: a clip put together from far-apart stretches plays from a source of its own
-                          "own_source": clip.source_id != project.source_id,
+                          "own_source": clip.source_id != project.source_id, "source_id": str(clip.source_id),
                           "can_undo": len((clip.features or {}).get("versions") or []),
                           "can_redo": len((clip.features or {}).get("undone") or [])})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
@@ -824,6 +824,38 @@ def upcoming_posts(db: Session = Depends(get_db, scope="function"), _: Principal
     return {"timezone": schedule.zone(db).key, "items": items, "ready": ready, "recent": recent}
 
 
+class ProjectLook(BaseModel):
+    #: a client's look (Settings → Looks for clients), or None: the owner's own
+    brand: str | None = Field(None, max_length=60)
+    remake: bool = False
+
+
+@router.patch("/projects/{project_id}")
+def project_look(project_id: uuid.UUID, body: ProjectLook, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """0.9.0: which client a video is for; with ``remake`` its clips are made again in that look (posted ones stay as they are)."""
+    from ...services import brands, clip_edits
+
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    if body.brand and brands.find(db, body.brand) is None:
+        raise HTTPException(422, {"code": "brand", "message": "There is no such client look."})
+    project.request = {**{k: v for k, v in (project.request or {}).items() if k != "brand"}, **({"brand": body.brand} if body.brand else {})}
+    made = 0
+    if body.remake:
+        posted = set(db.execute(select(OutputPackage.clip_id).join(Publication, Publication.package_id == OutputPackage.id)
+                                .where(Publication.status.notin_(("failed", "cancelled")))).scalars())
+        for clip in db.execute(select(Clip).where(Clip.project_id == project.id).order_by(Clip.rank)).scalars():
+            if clip.id in posted or "brand" in ((clip.features or {}).get("adjust") or {}):
+                continue
+            try:
+                made += clip_edits.edit_clip(db, clip, force_render=True) is not None
+            except clip_edits.EditError as exc:
+                raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
+    audit(db, "project.look", user_id=principal.id, target_type="project", target_id=project_id, details=body.model_dump(), ip=client_ip(request))
+    return {"ok": True, "remaking": made}
+
+
 @router.delete("/projects/{project_id}")
 def delete_project(project_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"),
                    principal: Principal = Depends(editor)) -> dict:
@@ -834,11 +866,19 @@ def delete_project(project_id: uuid.UUID, request: Request, db: Session = Depend
     for job in db.execute(select(Job).where(Job.project_id == project_id, Job.status.in_(queue.ACTIVE))).scalars():
         queue.cancel(db, job.id, "Project deleted")
     storage = get_storage()
-    for asset in db.execute(select(MediaAsset).where(MediaAsset.project_id == project_id)).scalars():
+    # 0.9.0: the videos put together for this project's own clips (trailer, summary, mix) go with it, unless another project uses one
+    used = set(db.execute(select(Clip.source_id).where(Clip.project_id == project_id)).scalars()) | {project.source_id}
+    others = set(db.execute(select(Clip.source_id).where(Clip.project_id != project_id)).scalars()) | set(
+        db.execute(select(Project.source_id).where(Project.id != project_id)).scalars())
+    own = list(db.execute(select(Source).where(Source.id.in_(used - others - {None}), Source.platform == "assembled")).scalars())
+    for asset in db.execute(select(MediaAsset).where((MediaAsset.project_id == project_id) | MediaAsset.source_id.in_([s.id for s in own]))).scalars():
         try:
             storage.delete(asset.storage_key)
         except OSError as exc:  # leftover files are removed by the retention clean-up
             log.warning("Could not delete %s: %s", asset.storage_key, exc)
     db.delete(project)
+    db.flush()
+    for source in own:
+        db.delete(source)
     audit(db, "project.delete", user_id=principal.id, target_type="project", target_id=project_id, ip=client_ip(request))
     return {"ok": True}

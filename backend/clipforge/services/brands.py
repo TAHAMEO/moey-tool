@@ -64,6 +64,13 @@ def account(db: Session, package: OutputPackage) -> tuple[bool, uuid.UUID | None
         return True, None
 
 
+def said_in(db: Session, text: str):
+    """The client named in an order: "make 5 clips for Nova Coffee"."""
+    low = f" {re.sub(r'[^\w]+', ' ', text.lower())} "
+    found = [k for k in kits(db) if len(k.name.strip()) >= 3 and f" {re.sub(r'[^\w]+', ' ', k.name.lower()).strip()} " in low]
+    return max(found, key=lambda k: len(k.name), default=None)
+
+
 def new_id(name: str, taken: set[str]) -> str:
     base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or uuid.uuid4().hex[:8]
     n, key = 2, base

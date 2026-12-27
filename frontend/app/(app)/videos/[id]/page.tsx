@@ -10,6 +10,7 @@ import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, ErrorState, LinkButton, Modal, Skeleton, Toggle } from "@/components/ui";
 import { ClipCard } from "@/components/videos/ClipCard";
 import { ChapterList } from "@/components/videos/EditorialPanel";
+import { MakeMore } from "@/components/videos/MakeMore";
 import { Timeline } from "@/components/videos/Timeline";
 import { api, formatDate, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -203,9 +204,10 @@ export default function ProjectPage() {
       {project.source_video && (
         <div className="mt-6">
           <Timeline projectId={project.id} video={project.source_video.url} duration={project.source_video.duration_s ?? 0}
-            clips={project.clips} onChanged={reload} editable={can("editor")} />
+            clips={project.clips} onChanged={reload} editable={can("editor")} replayed={project.replayed} />
         </div>
       )}
+      {can("editor") && project.source_video && !running && <div className="mt-6"><MakeMore project={project} onChanged={reload} /></div>}
       <ChapterList chapters={project.chapters ?? []} />
 
       {/* The switch's state comes from the settings: without them it would show "Off" even when it's on. */}

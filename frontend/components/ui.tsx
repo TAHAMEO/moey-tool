@@ -94,7 +94,7 @@ const FIELD =
 /** The id of the control inside a <Field>, so Input, Textarea and Select are named by its label. */
 const FieldContext = createContext<string | undefined>(undefined);
 
-export function Input({ className, id, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, id, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
   const fieldId = useContext(FieldContext);
   return <input {...rest} id={id ?? fieldId} className={clsx("h-10 px-3.5", FIELD, className)} />;
 }

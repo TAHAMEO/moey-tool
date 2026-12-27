@@ -10,7 +10,7 @@ import { api, platformName } from "@/lib/api";
 import type { ConnectionsResponse, PublishPlatform, SocialAccount } from "@/lib/types";
 import { Row } from "./shared";
 
-export const ALL: PublishPlatform[] = ["youtube", "instagram", "tiktok", "facebook"];
+export const ALL: PublishPlatform[] = ["youtube", "instagram", "tiktok", "facebook", "linkedin", "threads", "bluesky"];
 
 const monthly = (accounts: number, free: number, price: number) => Math.max(0, accounts - free) * price;
 

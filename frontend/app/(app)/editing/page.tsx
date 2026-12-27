@@ -8,6 +8,7 @@ import { SectionTabs, useSectionTab, type SettingsTab } from "@/components/setti
 import { AutoCard } from "@/components/settings/AutoCard";
 import { SectionAuto, useSettingsSaver, type AutoMap } from "@/components/settings/shared";
 import { AnimationsSection, BackgroundSection, ColorSection, SoundSection, CaptionsSection, CutsSection, FontMotionSection, PictureSoundSection, StyleSection } from "@/components/settings/VideoEditing";
+import { WordsSection } from "@/components/settings/WordsSection";
 import { VisualSection } from "@/components/settings/VisualSection";
 import { ErrorState, PageHeader, Skeleton } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -16,7 +17,7 @@ import type { AllSettings } from "@/lib/types";
 
 /** Video editing: how every Short is cut, captioned and styled. 0.8.0: six tabs instead of twelve sections in one page. */
 const TABS: SettingsTab[] = [
-  { value: "look", label: "Style and captions", sections: ["style", "captions", "motion"] },
+  { value: "look", label: "Style and captions", sections: ["style", "captions", "motion", "words"] },
   { value: "scene", label: "Picture", sections: ["background", "swap", "decoration", "color", "visual"] },
   { value: "effects", label: "Animations and sound", sections: ["animations", "scenes", "sound", "picture"] },
   { value: "memes", label: "Memes", sections: ["memes", "moments"] },
@@ -61,7 +62,7 @@ export default function EditingPage() {
       <SectionTabs tabs={TABS} value={tab} onChange={setTab} />
       <SectionAuto.Provider value={autoMap ? { map: autoMap, clips: shown.clips, editable, set: (patch) => void save("clips", patch) } : null}>
       <div className="space-y-10">
-        {tab === "look" && <><StyleSection {...props} /><CaptionsSection {...props} /><FontMotionSection {...props} /></>}
+        {tab === "look" && <><StyleSection {...props} /><CaptionsSection {...props} /><FontMotionSection {...props} /><WordsSection {...props} /></>}
         {tab === "scene" && <><BackgroundSection {...props} /><SwapSection {...props} /><DecorationSection {...props} /><ColorSection {...props} /><VisualSection {...props} /></>}
         {tab === "effects" && (
           <><AnimationsSection {...props} /><ScenesSection {...props} /><SoundSection {...props} /><PictureSoundSection {...props} hardwareNote={<HardwareNote on={settings.clips.use_gpu ?? true} />} /></>

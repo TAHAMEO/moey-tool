@@ -4,6 +4,7 @@ import { CalendarClock, CalendarPlus, CheckCircle2, Clapperboard, Link2, PlaySqu
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { choiceIso, choiceProblem, defaultChoice, formatWhen, SchedulePicker, type ScheduleChoice } from "@/components/schedule";
+import { ScheduleCalendar } from "@/components/ScheduleCalendar";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, SectionHeader, Skeleton } from "@/components/ui";
@@ -44,6 +45,7 @@ export default function SchedulePage() {
   const [target, setTarget] = useState<Target | null>(null);
   const [when, setWhen] = useState<ScheduleChoice>(defaultChoice(null));
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"list" | "month">("list");
   const [selected, setSelected] = useState<string[]>([]);
 
   const groups = useMemo(() => {
@@ -105,6 +107,18 @@ export default function SchedulePage() {
     }
   }
 
+  /** Dragged to another day in the calendar. */
+  async function move(item: ScheduleItem, to: Date) {
+    if (to.getTime() < Date.now()) return toast("error", "That time has already passed. Click the post to give it a new time.");
+    try {
+      await api(`/packages/${item.package_id}/publish`, { method: "POST", body: { scheduled_at: to.toISOString() } });
+      toast("success", `Moved to ${formatWhen(to.toISOString())}.`);
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Could not move it");
+    }
+    reload();
+  }
+
   async function cancel(item: ScheduleItem) {
     try {
       await api(`/packages/${item.package_id}/unschedule`, { method: "POST" });
@@ -131,12 +145,13 @@ export default function SchedulePage() {
   // Force publish switches the setting on, which only an admin may do; editors can use it once it's on.
   const canForce = can("admin") || (editor && Boolean(settings?.publishing.force_publish));
   const readySelected = data.ready.filter((p) => selected.includes(p.package_id));
-  const missingAccounts = ["youtube", "instagram"].filter((p) => !connected(p));
+  const wanted = settings?.publishing.platforms ?? ["youtube", "instagram"];
+  const missingAccounts = wanted.filter((p) => !connected(p));
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <PageHeader title="Schedule"
-        description={`Pick the exact day and time each clip goes out on YouTube or Instagram. Times are in your time zone (${data.timezone}).`} />
+        description={`Pick the exact day and time each clip goes out. Times are in your time zone (${data.timezone}).`} />
 
       {missingAccounts.length > 0 && (
         <Card className="mb-6 flex flex-wrap items-center gap-3 p-4">
@@ -149,8 +164,11 @@ export default function SchedulePage() {
       )}
 
       <Card className="mb-6 p-5">
-        <SectionHeader title="Upcoming posts" description="Soonest first. Change a time or cancel it here." />
-        {groups.length === 0 ? (
+        <SectionHeader title="Upcoming posts" description={view === "list" ? "Soonest first. Change a time or cancel it here." : "Everything planned and posted, day by day."}
+          action={<div className="flex rounded-lg bg-surface-2 p-0.5">{(["list", "month"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+            className={`rounded-md px-3 py-1 text-[13px] font-medium ${view === v ? "bg-surface shadow-card" : "text-muted"}`}>{v === "list" ? "List" : "Month"}</button>)}</div>} />
+        {view === "month" ? <ScheduleCalendar items={data.items} recent={data.recent} editable={editor} onMove={(i, to) => void move(i, to)}
+          onOpen={(i) => open([{ package_id: i.package_id, platform: i.platform, privacy: i.privacy, title: i.title }], i.scheduled_at)} /> : groups.length === 0 ? (
           <EmptyState icon={<CalendarClock className="size-5" />} title="Nothing scheduled yet"
             description={data.ready.length ? "Pick clips below and give them a date and time." : "Once CLIPFORGE has made clips from a video, they appear below, ready to schedule."} />
         ) : groups.map((group) => (
