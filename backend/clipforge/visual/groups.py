@@ -96,6 +96,50 @@ def people(samples: list[dict], src: tuple[int, int], shift: float = 0.0) -> lis
     return [p for p in there if p.w >= FACE_SHARE * largest]
 
 
+def comings_and_goings(samples: list[dict], src: tuple[int, int], start: float, end: float, shift: float = 0.0) -> list[tuple[float, float]]:
+    """0.10.0: one shot, cut where somebody walks out of the picture (or the camera leaves them) or comes in: their row stayed, half empty.
+    Only somebody last seen at the side of the picture is gone; a face not found for a while in the middle looks down."""
+    times = [s["t"] - shift for s in samples]
+    if len(times) < 6 or end - start < 2 * SHORTEST_S:
+        return [(start, end)]
+    found: list[Person] = []
+    for s in samples:
+        free = list(found)
+        for f in sorted(s["faces"], key=lambda f: -f["area"]):
+            side = (f["area"] * src[0] * src[1]) ** 0.5
+            x, y = f["cx"] * src[0], f["cy"] * src[1]
+            near = min(free, key=lambda p: abs(p.seen[-1][1] - x) + abs(p.seen[-1][2] - y), default=None)
+            if near and max(abs(near.seen[-1][1] - x), abs(near.seen[-1][2] - y)) < 1.3 * max(side, near.seen[-1][3]):
+                near.seen.append((s["t"] - shift, x, y, side))
+                free.remove(near)
+            else:
+                found.append(Person([(s["t"] - shift, x, y, side)]))
+    found = [p for p in found if len(p.seen) >= max(4, 0.2 * len(times)) and p.w >= FACE_MIN * src[0]]
+    largest = max((p.w for p in found), default=0.0)
+    cuts: set[float] = set()
+    for p in found:
+        if p.w < FACE_SHARE * largest:
+            continue
+        whole = {t for t, x, _y, w in p.seen if 0.42 * w <= x <= src[0] - 0.42 * w}
+        there = sorted(whole)
+        if not there:
+            continue
+        beside = {t: min(x, src[0] - x) < 1.5 * w for t, x, _y, w in p.seen}
+        if there[0] - start >= SHORTEST_S and beside[there[0]]:
+            cuts.add(there[0])
+        if end - there[-1] >= SHORTEST_S and beside[there[-1]]:
+            cuts.add(min(t for t in [*times, end] if t > there[-1]))
+        for t0, t1 in itertools.pairwise(there):
+            if t1 - t0 >= SHORTEST_S and beside[t0] and beside[t1]:
+                cuts |= {min(t for t in times if t > t0), t1}
+    out, last = [], start
+    for t in sorted(cuts):
+        if t - last >= SHORTEST_S and end - t >= SHORTEST_S:
+            out.append((last, t))
+            last = t
+    return [*out, (last, end)]
+
+
 def reading_order(persons: list[Person]) -> list[Person]:
     """Left to right; the faces of a video call in rows are read row by row."""
     left = sorted(persons, key=lambda p: p.cy)
@@ -381,7 +425,8 @@ def arrange(video: Path, path: CropPath, *, clip_start: float, clip_end: float, 
     looks = [(a, b, min(0.12, (b - a) / 8)) for a, b in shots if b - a >= 0.4]
     seen = sample_faces(video, [(clip_start + a + i, clip_start + b - i) for a, b, i in looks], fps=3.0, max_samples=260, check=True)
     path.faces = [(s["t"] - clip_start, f["cx"] * whole[0], math.sqrt(f["area"] * whole[0] * whole[1])) for s in seen for f in s["faces"]]
-    for a, b in shots:
+    parts = [part for a, b in shots for part in comings_and_goings([s for s in seen if a <= s["t"] - clip_start < b], whole, a, b, clip_start)]
+    for a, b in parts:
         old = [s for s in path.segments if s.end_s > a + 0.02 and s.start_s < b - 0.02]
         samples = [s for s in seen if a <= s["t"] - clip_start < b]
         if not samples:

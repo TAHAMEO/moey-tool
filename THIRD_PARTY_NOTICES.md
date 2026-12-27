@@ -290,6 +290,11 @@ libass caption builder.
 | @next/swc-linux-x64-gnu | 16.4.6 | MIT |
 | tslib | 2.9.1 | 0BSD |
 
+## Who is talking (0.10.0)
+
+`backend/clipforge/assets/speech/who_talks.onnx` holds the weights of LR-ASD (MIT, Copyright (c) 2025 Liao Junhua), trained on
+AVA-ActiveSpeaker and converted to ONNX. The licence text lies beside it (`who_talks_LICENSE.txt`). CLIPFORGE's own code runs it.
+
 ## Referenced, not included
 
 ViralMint and Postiz (AGPL-3.0) were studied as architecture references only; no code from them is

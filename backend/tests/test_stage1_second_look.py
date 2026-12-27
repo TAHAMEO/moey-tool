@@ -84,10 +84,10 @@ def test_second_look_moves_the_start_to_include_the_question(db):
         assert moved.features["original_sentences"] == [3, 6] and moved.llm["payoff"] == 8
         prompt = next(r for r in server.requests if r["path"] == "/api/chat")["body"]["messages"][-1]["content"]
         assert "> 3 " in prompt and "  1 " in prompt and "[question" in prompt and "laughter" in prompt
-        assert "you may move the start/end anywhere in 1-8" in prompt
+        assert "you may move the start/end anywhere in 0-9" in prompt
 
 
-@pytest.mark.parametrize(("start", "end", "why"), [(0, 9, "out-of-range"), (1, 8, "outside the requested length")])
+@pytest.mark.parametrize(("start", "end", "why"), [(0, 12, "out-of-range"), (1, 8, "outside the requested length")])
 def test_invalid_boundary_moves_are_refused(db, start, end, why):
     req = highlights.SelectionRequest(count=1, min_s=5, max_s=20)
     _w, _s, prep = _setup(req)

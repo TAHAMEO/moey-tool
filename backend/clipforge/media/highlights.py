@@ -128,7 +128,7 @@ class _Index:
         self.sent_vecs = np.asarray(embedder.embed(docs), dtype=np.float32) if docs else np.zeros((0, 356))
         self.per_sentence = [self._sentence_features(s) for s in self.sents]
         self.lines = sense.lines([s.text for s in self.sents])
-        self.appeal = Appeal([s.text for s in self.sents], self.lines)
+        self.appeal = Appeal([s.text for s in self.sents], self.lines, self.sent_vecs)
 
     def _sentence_features(self, s: tu.Sentence) -> dict[str, Any]:
         span = self.words[s.first:s.last + 1]
@@ -262,11 +262,11 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     total += 0.10 * (said.interest - 0.4) + 0.03 * said.answered
     # 0.10.0: what readers would give it (media/appeal.py); 3 of 10 is an ordinary stretch of talk
     mark = idx.appeal.of(i, j, said, duration, scores)
-    total += (0.12 if idx.appeal.english else 0.04) * (mark - 3.0)
+    total += (0.04 if not idx.appeal.english else 0.12 if focus_vec is not None else 0.30) * (mark - 3.0)
     total -= 0.06 * first["weak_start"]  # another start in the same minute is nearly always there
     again = max((v * min(1.0, max(0.0, min(b, end) - max(a, start)) / max(0.5, b - a)) for a, b, v in idx.sigs.replayed), default=0.0)
     if again >= 0.3:  # viewers have already shown that they like it
-        total += 0.2 * again
+        total += 0.8 * again  # what people really did beats what is guessed from the words
         reasons = [("Viewers replayed this the most" if again > 0.85 else "Viewers replayed this part"), *reasons][:4]
     return Candidate(
         first=i, last=j, start=start, end=end, text=text, hook=sents[0].text, scores={k: round(v, 3) for k, v in scores.items()},
@@ -405,7 +405,9 @@ class LLMRatings(BaseModel):
 
 
 #: Sentences shown before/after each candidate so the model can see missing setup or payoff.
-CONTEXT_SENTENCES = 2
+CONTEXT_SENTENCES = 4
+#: 0.10.0: letters of transcript in one question to a model; what was longer was cut off, and the last candidates were never read
+LISTING_CHARS = 17000
 
 
 def sentence_cues(idx: _Index, k: int) -> list[str]:
@@ -478,23 +480,32 @@ def llm_rerank(cands: list[Candidate], req: SelectionRequest, prep: Prepared | N
         return None
     if prep is not None:
         blocks = [_listing(prep.idx, c, n)[0] for n, c in enumerate(cands)]
-        listing = "\n\n".join(blocks)
-        task_text = ("You are a senior short-form video editor. Each numbered candidate is a clip cut from a "
-                     "longer recording, shown sentence by sentence ('>' marks sentences inside the clip; tags in "
-                     "brackets are measured from the audio). For each candidate rate 0-10: hook (do the first "
-                     "seconds grab attention), standalone (understandable without the rest of the video), value "
-                     "(useful, surprising or entertaining), payoff (does it deliver what the opening sets up), and "
-                     "overall. If the clip opens mid-thought, misses the question it answers, or stops before "
-                     "the payoff/punchline, set start and/or end to the sentence numbers that fix it (only "
-                     "numbers in the allowed range; null to keep). Suggest a truthful title that the spoken words "
-                     "support and a one-line reason. Return JSON {\"ratings\":[...]} only. ")
+        task_text = ("You are a senior short-form video editor choosing clips for strangers who have never seen the recording. Each "
+                     "numbered candidate is a clip cut from it, shown sentence by sentence ('>' marks sentences inside the clip; tags in "
+                     "brackets are measured from the audio). First repair its edges: if the clip opens mid-thought (And/So/that/he without "
+                     "saying who or what), misses the question it answers, starts with small talk, runs on after its point, or stops before "
+                     "the payoff/punchline, set start and/or end to the sentence numbers that fix it (only numbers in the allowed range; "
+                     "null to keep). Then rate the repaired clip 0-10: hook (do the first seconds grab attention), standalone "
+                     "(understandable without the rest of the video), value (a story, a surprising or strong claim, a useful tip, humour, "
+                     "real stakes), payoff (does it deliver what the opening sets up), and overall (0-3 do not publish: adverts, "
+                     "housekeeping, vague talk, no point; 4-5 weak; 6-7 good; 8-10 people would send it to a friend). Be strict and use "
+                     "the whole scale: most candidates are not good. Suggest a truthful title that the spoken words support and a "
+                     "one-line reason. Return JSON {\"ratings\":[...]} only. ")
     else:
-        listing = "\n\n".join(f"[{n}] ({c.duration:.0f}s) {c.text[:900]}" for n, c in enumerate(cands))
+        blocks = [f"[{n}] ({c.duration:.0f}s) {c.text[:900]}" for n, c in enumerate(cands)]
         task_text = ("You evaluate candidate short-form video clips cut from a longer video. For each "
                      "numbered candidate rate 0-10: hook (first 3 seconds grab attention), standalone (makes "
                      "sense without the rest of the video), value (useful, surprising or entertaining), and "
                      "overall. Suggest a truthful title (no clickbait claims the clip doesn't support) and a "
                      "one-line reason. Return JSON {\"ratings\":[...]} only. ")
+    listing = "\n\n".join(blocks)
+    parts, size = [[]], 0
+    for block in blocks:
+        if parts[-1] and size + len(block) > LISTING_CHARS:
+            parts.append([])
+            size = 0
+        parts[-1].append(block)
+        size += len(block) + 2
     signals = injection_signals(listing)
     if signals:
         log.warning("Transcript contains instruction-like text (treated as data): %s", signals[:3])
@@ -502,22 +513,27 @@ def llm_rerank(cands: list[Candidate], req: SelectionRequest, prep: Prepared | N
 
     house_rules = skills.prompt_block(f"{req.focus or ''} {listing[:3000]}", task="select")
     task_text += house_rules
-    messages = [
-        ChatMessage("system", task_text + GUARD_INSTRUCTION),
-        ChatMessage("user", (f"Owner's focus: {req.focus}\n\n" if req.focus else "") + fence("transcript_candidates", listing)),
-    ]
     from ..config import get_settings
 
-    try:
-        parsed, result = hub.complete_json(
-            TaskSpec("clip_rerank", quality=2, temperature=0.2, max_tokens=2200 if prep is not None else 1500,
-                     cache_ttl_s=30 * 24 * 3600, job_id=req.job_id, project_id=req.project_id, max_providers=2,
-                     prefer_models=tuple(get_settings().editorial_models)), messages, LLMRatings)
-    except NoProviderAvailable as exc:
-        log.info("LLM re-rank skipped: %s", exc)
+    by_id: dict[int, LLMRating] = {}
+    result = None
+    for part in parts:
+        messages = [
+            ChatMessage("system", task_text + GUARD_INSTRUCTION),
+            ChatMessage("user", (f"Owner's focus: {req.focus}\n\n" if req.focus else "") + fence("transcript_candidates", "\n\n".join(part))),
+        ]
+        try:
+            parsed, result = hub.complete_json(
+                TaskSpec("clip_rerank", quality=2, temperature=0.2, max_tokens=500 + 180 * len(part),
+                         cache_ttl_s=30 * 24 * 3600, job_id=req.job_id, project_id=req.project_id, max_providers=2,
+                         prefer_models=tuple(get_settings().editorial_models)), messages, LLMRatings)
+        except NoProviderAvailable as exc:
+            log.info("LLM re-rank skipped: %s", exc)
+            break  # what was rated so far counts; the others keep their own score
+        by_id |= {r.id: r for r in parsed.ratings}
+    if result is None or not by_id:
         return None
     skills.used(house_rules)
-    by_id = {r.id: r for r in parsed.ratings}
     for n, cand in enumerate(list(cands)):
         rating = by_id.get(n)
         if rating is None:
@@ -526,7 +542,7 @@ def llm_rerank(cands: list[Candidate], req: SelectionRequest, prep: Prepared | N
             cand = cands[n] = apply_boundaries(prep, cand, rating, req)
         cand.llm = rating.model_dump()
         llm_score = rating.overall if rating.payoff is None else 0.8 * rating.overall + 0.2 * rating.payoff
-        cand.total = round(0.65 * cand.total + 0.35 * (llm_score / 10), 4)
+        cand.total = round(0.4 * cand.total + 0.6 * (llm_score / 10), 4)
         cand.method = f"local_heuristic+llm:{result.model}"
         if rating.reason:
             cand.reasons = [rating.reason[:160], *cand.reasons][:3]
@@ -550,9 +566,12 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
     if len(prep.idx.sents) > 1 and shortlist[0].duration <= req.max_s:
         shortlist = sorted((polished(c, prep, req) for c in shortlist), key=lambda c: c.total, reverse=True)
     if req.llm_rerank:
-        reviewed = shortlist[: min(12, max(req.count * 2, 6))]
+        reviewed = shortlist[: min(18, max(req.count * 3, 8))]
         stats["llm_model"] = llm_rerank(reviewed, req, prep)
         shortlist = reviewed + shortlist[len(reviewed):]  # moved windows replace the originals
+        for cand in shortlist if stats["llm_model"] else []:
+            if cand.llm is None:  # not read by the model: counted as an ordinary one, or it would pass all that were
+                cand.total = round(0.4 * cand.total + 0.6 * 0.4, 4)
         shortlist.sort(key=lambda c: c.total, reverse=True)
         stats["boundaries_moved"] = sum(1 for c in reviewed if any(a.startswith("AI second look:") for a in c.adjusted))
     good = [c for c in shortlist if not weak(c, prep)]
@@ -578,15 +597,16 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
     chosen = [without_lead(c, sents, words, req) for c in chosen]
     for cand in chosen:
         cand.features.pop("_vec", None)
+        cand.total = round(1 / (1 + math.exp(-3.2 * (cand.total - 0.45))), 4)  # shown as a score out of 100; the order stays
     for cand in shortlist:
         cand.features.pop("_vec", None)
     stats["shortlist"] = len(shortlist)
     return chosen, stats
 
 
-#: 0.10.0: marked lower than this by media/appeal.py: a third of all passages; readers gave them 1.7 of 10 on average, and of 96
-#: good ones only 3 were among them. Such a clip is left out: fewer clips are better than a weak one.
-WEAK = 2.5
+#: 0.10.0: marked lower than this by media/appeal.py: two of three passages of a talk; readers gave them 2.2 of 10 on average.
+#: Such a clip is left out: fewer clips are better than a weak one.
+WEAK = 3.3
 #: … and a clip nobody can follow from its first to its last sentence
 SENSELESS = 0.42
 
@@ -597,7 +617,7 @@ def weak(cand: Candidate, prep: Prepared) -> bool:
     f = cand.features
     if f.get("replayed", 0) >= 0.3 or f.get("reactions", 0) >= 0.5 or (cand.llm or {}).get("overall", 0) >= 6:
         return False
-    if (cand.llm or {}).get("overall", 10) < 4:
+    if (cand.llm or {}).get("overall", 10) < 4.5:
         return True
     return f.get("sense", 1.0) < SENSELESS or (prep.focus_vec is None and prep.idx.appeal.english and f.get("appeal", 10.0) < WEAK)
 
