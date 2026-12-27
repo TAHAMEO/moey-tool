@@ -538,3 +538,24 @@ def test_nobody_stands_in_two_rows():
     people = [groups.Person([(t / 3, x, y, 150) for t in range(9)], 0.9) for x, y in ((420, 300), (700, 280), (980, 310))]
     for group, window in groups.rows(people, (1280, 720), (1080, 1920)):
         assert not [p for p in people if p not in group and groups._shown_in(p, window)]
+
+
+def test_a_title_on_glitter_is_no_street():
+    import cv2
+
+    from clipforge.media import render
+
+    rng = np.random.default_rng(1)
+    looks = []
+    for _ in range(3):
+        g = cv2.GaussianBlur(rng.integers(20, 120, (360, 640)).astype(np.uint8), (0, 0), 4)
+        cv2.putText(g, "I. CONCEPT AND CAST", (90, 190), cv2.FONT_HERSHEY_SIMPLEX, 1.4, 255, 3)
+        looks.append(g)
+    assert render._letters_in_a_line(looks) >= 8
+    assert render._letters_in_a_line([np.roll(g, 31 * n, axis=0) for n, g in enumerate(looks)]) < 8
+
+
+def test_a_title_does_not_say_its_word_twice():
+    from clipforge.media import metadata
+
+    assert not metadata.local_copy("Excuse me?", "Excuse me?", source_title="gaming").youtube_title.startswith("Excuse: ")

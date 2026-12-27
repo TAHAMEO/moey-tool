@@ -1046,7 +1046,7 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
         # them outside is enough ("PREVIOU", "cing WS" was what a viewer read)
         letters = any(c and o >= 0.12 for c, o in zip(calm, outside_share, strict=True)) and sum(calm) >= len(calm) / 2
         if outside_share and (float(np.median(outside_share)) >= threshold or letters or id(seg) in crowd):
-            on_the_way = not letters and _walks(grays)
+            on_the_way = not letters and _walks(grays) and not (_letters_in_a_line(grays[2:]) >= 8 and _standing_title(grays))
             seg.fit, seg.width, seg.height = True, path.source_width, path.source_height
             seg.keyframes = [CropKeyframe(t=seg.start_s, x=0.0, y=0.0)]
             # scenery (a game, a walk): the part where nearly everything is, a little of the edge may go
@@ -1152,6 +1152,21 @@ def _walks(grays: list) -> bool:
     chance = np.prod([cv2.blur(w, (41, 41)) for w in wide[1:]], axis=0) * edges[0]
     more = (stays - chance).astype(np.float32)
     return float(more.mean()) < 0.035 * lines and float(cv2.resize(more, (16, 9), interpolation=cv2.INTER_AREA).max()) < 0.09
+
+
+def _letters_in_a_line(grays: list) -> int:
+    """0.9.0: how many thin bright shapes of one size stand side by side in the same place in all looks. A title that grew at
+    its start, on gold glitter, was taken for a street filmed while walking and cut at its side ("CONCEP"). Measured: 10 on that
+    title; at most 6 on 42 shots of streets with shop signs that had anything standing still."""
+    import cv2
+    import numpy as np
+
+    if len(grays) < 3:
+        return 0
+    bright = np.min([cv2.morphologyEx(g, cv2.MORPH_TOPHAT, np.ones((13, 13), np.uint8)) for g in grays], axis=0) > 60
+    count, _labels, stats, _ = cv2.connectedComponentsWithStats(bright.astype(np.uint8), connectivity=8)
+    shapes = [(y + h / 2, h) for _x, y, _w, h, area in stats[1:count] if 8 <= h < 80 and area >= 16]
+    return max((sum(abs(m - y) < 0.4 * h and 0.5 < k / h < 2 for m, k in shapes) for y, h in shapes), default=0)
 
 
 def _standing_title(grays: list) -> list:

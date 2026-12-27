@@ -195,7 +195,10 @@ def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: st
     else:
         lead = tu.title_case(keywords[0]) if keywords else _name_of(source_title) or "Watch This"
         fragment = whole_words(hook_clean)
-        title = f"{lead}: {fragment}" if fragment and fragment.lower() not in lead.lower() else lead
+        if fragment and lead.lower() in fragment.lower():
+            title = fragment  # 0.9.0: "Excuse: Excuse me?"
+        else:
+            title = f"{lead}: {fragment}" if fragment and fragment.lower() not in lead.lower() else lead
     title = youtube_safe(one_line(title))
     title = title[:YT_TITLE_MAX - 9].rstrip() + " #shorts" if "#shorts" not in title.lower() else title[:YT_TITLE_MAX]
     summary = " ".join(_clean_sentence(s) for s in sents[1:3])
