@@ -339,8 +339,12 @@ export function cutOut(doc: Doc, spans: number[][]): Doc {
   let out = doc;
   for (const [a, b] of merge(spans).reverse()) {
     if (b - a < 0.05) continue;
-    out = split(out, allItems(out).map((i) => i.id), a).doc;
-    out = split(out, allItems(out).map((i) => i.id), b).doc;
+    // words, pictures and shapes over the cut stay one piece, only shorter
+    const over = (i: Item) => i.type !== "video" && i.type !== "audio" && !(i.start >= a - 0.002 && endOf(i) <= b + 0.002) && i.start < b && endOf(i) > a;
+    out = { ...out, tracks: out.tracks.map((t) => ({ ...t, items: t.items.map((i) => (over(i) ? { ...i, start: round(i.start > a ? b : i.start), duration: round(i.duration - (Math.min(b, endOf(i)) - Math.max(a, i.start))) } : i)) })) };
+    const media = () => allItems(out).filter((i) => i.type === "video" || i.type === "audio").map((i) => i.id);
+    out = split(out, media(), a).doc;
+    out = split(out, media(), b).doc;
     const inside = allItems(out).filter((i) => i.start >= a - 0.002 && endOf(i) <= b + 0.002).map((i) => i.id);
     out = removeItems(out, inside);
     out = { ...out, tracks: out.tracks.map((t) => ({ ...t, items: t.items.map((i) => (i.start >= b - 0.002 ? { ...i, start: round(i.start - (b - a)) } : i)) })), markers: out.markers.map((m) => (m.t >= b ? { ...m, t: round(m.t - (b - a)) } : m)) };
