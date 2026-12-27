@@ -1,0 +1,318 @@
+"""0.10.0: the editing section: videos, pictures and thumbnails by hand. services/editor.py and services/editor_tools.py do the work."""
+
+from __future__ import annotations
+
+import contextlib
+import mimetypes
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ...db.base import get_db
+from ...db.models import Clip
+from ...jobs import queue
+from ...security.audit import audit
+from ...services import editor as service
+from ...services import editor_tools as tools
+from ...studio import colour, document
+from ...studio.compose import Missing
+from ..deps import Principal, client_ip, editor, viewer
+
+router = APIRouter(prefix="/editor", tags=["editor"])
+_ASSET = r"^(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|(?:icon|background|loop|sfx|music):[A-Za-z0-9_.-]{1,60})$"
+
+
+@contextlib.contextmanager
+def _said():
+    """Errors of the service as answers the screen can show."""
+    try:
+        yield
+    except service.EditorError as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": str(exc), **exc.more}) from exc
+    except Missing as exc:
+        raise HTTPException(404, {"code": "missing", "message": str(exc)}) from exc
+
+
+class NewProject(BaseModel):
+    kind: str = Field("video", pattern="^(video|picture)$")
+    title: str = Field("", max_length=200)
+    w: int = Field(1080, ge=64, le=7680)
+    h: int = Field(1920, ge=64, le=7680)
+    #: A finished clip to go on with.
+    clip_id: uuid.UUID | None = None
+    #: A photo or video to begin with.
+    asset: str | None = Field(None, pattern=_ASSET)
+    #: Or a whole project (a copy out of another window).
+    doc: dict[str, Any] | None = None
+
+
+class Save(BaseModel):
+    doc: dict[str, Any] | None = None
+    revision: int | None = None
+    title: str | None = Field(None, max_length=200)
+
+
+class Look(BaseModel):
+    doc: dict[str, Any]
+    t: float = Field(0.0, ge=0, le=document.MAX_SECONDS)
+    width: int = Field(540, ge=64, le=1920)
+    without: list[str] = Field(default_factory=list, max_length=200)
+
+
+class One(BaseModel):
+    doc: dict[str, Any]
+    item: str = Field(..., max_length=40)
+    t: float | None = Field(None, ge=0)
+    width: int = Field(540, ge=64, le=1920)
+
+
+class Follow(BaseModel):
+    doc: dict[str, Any]
+    video: str = Field(..., max_length=40)
+    item: str = Field(..., max_length=40)
+    t: float = Field(0.0, ge=0)
+    box: tuple[float, float, float, float]
+    end: float | None = None
+    size: bool = True
+
+
+class DesignAsk(BaseModel):
+    key: str = Field(..., max_length=40)
+    w: int = Field(1080, ge=64, le=7680)
+    h: int = Field(1920, ge=64, le=7680)
+    headline: str = Field("", max_length=300)
+    small: str = Field("", max_length=200)
+    photos: list[str] = Field(default_factory=list, max_length=3)
+    accent: str = Field("", pattern=r"^(#[0-9A-Fa-f]{6})?$")
+    font: str = Field("", max_length=60)
+
+
+class Export(BaseModel):
+    quality: str = Field("good", pattern="^(draft|good|best)$")
+    start: float = Field(0.0, ge=0)
+    end: float | None = Field(None, gt=0)
+    ending: str = Field("jpg", pattern="^(jpg|png|webp)$")
+
+
+class Listen(BaseModel):
+    language: str = Field("auto", max_length=20)
+    start: float = Field(0.0, ge=0)
+    end: float | None = Field(None, gt=0)
+
+
+class Thumbnail(BaseModel):
+    design: str = Field("", max_length=40)
+    headline: str = Field("", max_length=300)
+    choice: int = Field(0, ge=0, le=50)
+
+
+# ------------------------------------------------------------------ choices
+@router.get("/options")
+def options(_: Principal = Depends(viewer)) -> dict:
+    return tools.options()
+
+
+@router.get("/designs/{key}/{shape}.jpg")
+def design_picture(key: str, shape: str, _: Principal = Depends(viewer)) -> FileResponse:
+    with _said():
+        return FileResponse(tools.design_preview(key, shape), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.post("/design")
+def design(body: DesignAsk, _: Principal = Depends(editor)) -> dict:
+    with _said():
+        return {"doc": tools.design(body.key, w=body.w, h=body.h, headline=body.headline, small=body.small, photos=body.photos, accent=body.accent, font=body.font)}
+
+
+@router.get("/media")
+def media(kind: str = Query("", max_length=20), db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    return {"files": service.media(db, kind)}
+
+
+# ------------------------------------------------------------------ projects
+@router.get("/projects")
+def projects(kind: str = Query("", max_length=10), db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    return {"projects": service.listing(db, kind)}
+
+
+@router.post("/projects")
+def create(body: NewProject, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    with _said():
+        if body.clip_id:
+            clip = db.get(Clip, body.clip_id)
+            if clip is None:
+                raise HTTPException(404, {"code": "not_found", "message": "Clip not found."})
+            row = service.from_clip(db, clip)
+        elif body.asset and not body.doc:
+            row = service.from_file(db, body.asset, kind=body.kind, title=body.title)
+        else:
+            row = service.new(db, body.doc or {"kind": body.kind, "w": body.w, "h": body.h, "background": {"colour": "#000000" if body.kind == "video" else "#FFFFFF"}, "tracks": service.empty_tracks(body.kind)}, title=body.title)
+        audit(db, "editor.new", user_id=principal.id, target_type="studio_project", target_id=row.id, details={"kind": row.kind}, ip=client_ip(request))
+        return service.describe(row, full=True)
+
+
+@router.get("/projects/{studio_id}")
+def project(studio_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    with _said():
+        return service.describe(service.get(db, studio_id), full=True)
+
+
+@router.put("/projects/{studio_id}")
+def save(studio_id: uuid.UUID, body: Save, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
+    with _said():
+        return service.describe(service.save(db, studio_id, body.doc, revision=body.revision, title=body.title))
+
+
+@router.delete("/projects/{studio_id}")
+def remove(studio_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    with _said():
+        service.remove(db, studio_id)
+    audit(db, "editor.delete", user_id=principal.id, target_type="studio_project", target_id=studio_id, ip=client_ip(request))
+    return {"ok": True}
+
+
+@router.post("/projects/{studio_id}/copy")
+def copy(studio_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
+    with _said():
+        return service.describe(service.duplicate(db, studio_id))
+
+
+@router.get("/projects/{studio_id}/versions")
+def versions(studio_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    return {"versions": service.versions(db, studio_id)}
+
+
+@router.post("/projects/{studio_id}/versions/{version_id}")
+def back_to(studio_id: uuid.UUID, version_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
+    with _said():
+        return service.describe(service.back_to(db, studio_id, version_id), full=True)
+
+
+# ------------------------------------------------------------------ seeing it (all sync: they run in the threadpool, and hold no database connection)
+@router.post("/projects/{studio_id}/frame")
+def frame(studio_id: uuid.UUID, body: Look, _: Principal = Depends(viewer)) -> dict:
+    with _said():
+        return tools.frame(str(studio_id), body.doc, body.t, width=body.width, without=body.without)
+
+
+@router.post("/projects/{studio_id}/item")
+def one_item(studio_id: uuid.UUID, body: One, _: Principal = Depends(viewer)) -> dict:
+    with _said():
+        return tools.sprite(f"{studio_id}-items", body.doc, body.item, width=body.width, t=body.t)
+
+
+@router.post("/projects/{studio_id}/suggest")
+def suggest(studio_id: uuid.UUID, body: One, _: Principal = Depends(editor)) -> dict:
+    with _said():
+        return tools.suggest(f"{studio_id}-items", body.doc, body.item, body.t or 0.0)
+
+
+@router.post("/projects/{studio_id}/follow")
+def follow(studio_id: uuid.UUID, body: Follow, _: Principal = Depends(editor)) -> dict:
+    with _said():
+        return tools.follow(body.doc, body.video, body.item, body.t, body.box, end=body.end, size=body.size)
+
+
+@router.post("/projects/{studio_id}/export")
+def export(studio_id: uuid.UUID, body: Export, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """A picture comes back at once, a video as a job."""
+    with _said():
+        row = service.get(db, studio_id)
+        audit(db, "editor.export", user_id=principal.id, target_type="studio_project", target_id=row.id, details={"kind": row.kind}, ip=client_ip(request))
+        if row.kind == "picture":
+            db.commit()
+            return service.export_picture(studio_id, ending=body.ending)
+        if document.duration(document.clean(row.doc)) < 0.05:
+            raise HTTPException(400, {"code": "empty", "message": "There is nothing on the timeline yet."})
+        job = queue.enqueue(db, "editor.export", {"studio_id": str(studio_id), "quality": body.quality, "start": body.start, "end": body.end}, user_id=principal.id, priority=40)
+        return {"job_id": str(job.id)}
+
+
+@router.post("/colour")
+def colour_table(body: dict[str, Any], _: Principal = Depends(viewer)) -> Response:
+    """The colour settings as a table (33 squares side by side) for the player in the browser."""
+    import cv2
+
+    settings = colour.clean(body) or {}
+    _ok, data = cv2.imencode(".png", colour.strip(settings, service.find(settings["lut"]) if settings.get("lut") else None)[..., ::-1])
+    return Response(data.tobytes(), media_type="image/png")
+
+
+# ------------------------------------------------------------------ files
+@router.get("/files/{asset}/about")
+def about(asset: str, _: Principal = Depends(viewer)) -> dict:
+    with _said():
+        return service.about(asset)
+
+
+@router.get("/files/{asset}/play")
+def play(asset: str, _: Principal = Depends(viewer)) -> FileResponse:
+    """The file as the player uses it: the light copy when there is one."""
+    with _said():
+        path = service.playable(asset)
+    return FileResponse(path, media_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream", headers={"Cache-Control": "private, max-age=600", "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+
+@router.post("/files/{asset}/light")
+def light(asset: str, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    with _said():
+        service.file_of(asset)
+    job = queue.enqueue(db, "editor.proxy", {"asset_id": asset}, user_id=principal.id, dedupe_key=f"editor.proxy:{asset}", priority=30)
+    return {"job_id": str(job.id)}
+
+
+@router.get("/files/{asset}/peaks")
+def peaks(asset: str, _: Principal = Depends(viewer)) -> dict:
+    with _said():
+        return service.peaks(asset)
+
+
+@router.get("/files/{asset}/strip")
+def strip(asset: str, start: float = Query(0.0, ge=0), end: float = Query(..., gt=0), count: int = Query(10, ge=1, le=60), _: Principal = Depends(viewer)) -> FileResponse:
+    with _said():
+        return FileResponse(service.strip(asset, round(start, 1), max(round(start, 1) + 0.1, round(end, 1)), count), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/files/{asset}/pauses")
+def pauses(asset: str, start: float = Query(0.0, ge=0), end: float = Query(..., gt=0), least: float = Query(0.45, ge=0.2, le=5), _: Principal = Depends(viewer)) -> dict:
+    with _said():
+        return {"pauses": service.pauses(asset, start, end, least=least)}
+
+
+@router.get("/files/{asset}/colours")
+def colours(asset: str, t: float = Query(0.0, ge=0), _: Principal = Depends(viewer)) -> dict:
+    with _said():
+        return tools.read_colours(asset, t)
+
+
+@router.post("/files/{asset}/words")
+def words(asset: str, body: Listen, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    with _said():
+        service.file_of(asset)
+    job = queue.enqueue(db, "editor.words", {"asset_id": asset, "language": body.language, "start": body.start, "end": body.end}, user_id=principal.id, priority=40)
+    return {"job_id": str(job.id)}
+
+
+# ------------------------------------------------------------------ the thumbnail of a clip
+@router.get("/clips/{clip_id}/thumbnail")
+def thumbnail(clip_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    clip = db.get(Clip, clip_id)
+    if clip is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Clip not found."})
+    return tools.designs_for(db, clip)
+
+
+@router.post("/clips/{clip_id}/thumbnail")
+def make_thumbnail(clip_id: uuid.UUID, body: Thumbnail, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """One click: the best picture, a headline, a design; attached to the video and its posts."""
+    clip = db.get(Clip, clip_id)
+    if clip is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Clip not found."})
+    # What somebody chose stays when the clip is made again.
+    chosen = bool(body.design or body.headline or body.choice)
+    job = queue.enqueue(db, "editor.thumbnail", {"clip_id": str(clip_id), **body.model_dump(), "by_hand": chosen}, user_id=principal.id, project_id=clip.project_id, priority=30)
+    return {"job_id": str(job.id)}

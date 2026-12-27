@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 log = logging.getLogger(__name__)
-_FPS = 15.0
+_FPS = 60.0  # a hand shakes quickly: every frame is looked at
 
 
 def _look(path: Path, start: float, end: float, width: int, fps: float):
@@ -40,12 +40,15 @@ def _look(path: Path, start: float, end: float, width: int, fps: float):
 
 def camera_path(path: Path, start: float, end: float, cache: Path | None = None) -> dict[str, Any]:
     """How the camera moved: for every look the correction (dx, dy as shares of the picture, turn) that makes it calm."""
-    key = hashlib.sha256(f"{path}|{path.stat().st_size}|{start:.2f}|{end:.2f}".encode()).hexdigest()[:24]
+    key = hashlib.sha256(f"2|{path}|{path.stat().st_size}|{start:.2f}|{end:.2f}".encode()).hexdigest()[:24]
     kept = cache / f"steady-{key}.json" if cache else None
     if kept and kept.exists():
         return json.loads(kept.read_text())
+    from ..media import ffmpeg_tools
+
+    fps = min(_FPS, float(ffmpeg_tools.probe(path).fps or 30))
     steps, times, last = [], [], None
-    for t, g in _look(path, start, end, 480, _FPS):
+    for t, g in _look(path, start, end, 480, fps):
         dx = dy = da = 0.0
         if last is not None:
             pts = cv2.goodFeaturesToTrack(last, 160, 0.01, 12)
@@ -59,10 +62,10 @@ def camera_path(path: Path, start: float, end: float, cache: Path | None = None)
                     if abs(dx) > 0.25 or abs(dy) > 0.25 or abs(da) > 0.35:  # a cut, not a movement
                         dx = dy = da = 0.0
         steps.append((dx, dy, da))
-        times.append(round(t, 3))
+        times.append(round(t, 4))
         last = g
     way = np.cumsum(np.array(steps or [(0, 0, 0)], np.float64), axis=0)
-    r = int(_FPS * 0.9)
+    r = max(1, int(fps * 0.9))
     kernel = np.exp(-0.5 * (np.arange(-r, r + 1) / (r / 2.2)) ** 2)
     kernel /= kernel.sum()
     calm = np.stack([np.convolve(np.pad(way[:, i], r, mode="edge"), kernel, mode="valid") for i in range(3)], 1)

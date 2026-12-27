@@ -138,8 +138,8 @@ def _sound(raw: Any) -> dict[str, Any]:
     out: dict[str, Any] = {k: _n(raw.get(k), lo, hi, 0) for k, lo, hi in (("denoise", 0, 100), ("bass", -100, 100), ("mid", -100, 100), ("treble", -100, 100), ("pitch", -12, 12), ("echo", 0, 100),
                                                                            ("reverb", 0, 100), ("compress", 0, 100), ("pan", -100, 100))}
     out["voice"] = _pick(raw.get("voice"), VOICES, "")
-    out |= {k: bool(raw.get(k)) for k in ("enhance", "duck", "keep_pitch")}
-    return {k: v for k, v in out.items() if v}
+    out |= {k: bool(raw.get(k)) for k in ("enhance", "duck")}
+    return {**{k: v for k, v in out.items() if v}, **({"keep_pitch": False} if raw.get("keep_pitch") is False else {})}
 
 
 VOICES = {"deep": "Deep", "chipmunk": "Chipmunk", "robot": "Robot", "phone": "Telephone", "radio": "Old radio", "megaphone": "Megaphone", "cave": "In a cave", "monster": "Monster", "underwater": "Under water"}

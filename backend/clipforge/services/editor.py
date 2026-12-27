@@ -269,6 +269,33 @@ def from_clip(db: Session, clip: Clip) -> StudioProject:
     return new(db, doc, title=clip.title or clip.hook or "Clip", clip_id=clip.id)
 
 
+def empty_tracks(kind: str) -> list[dict[str, Any]]:
+    return [{"type": "visual", "name": "Layers", "items": []}] if kind == "picture" else [
+        {"type": "visual", "name": "Video", "items": []}, {"type": "visual", "name": "Overlay", "items": []}, {"type": "visual", "name": "Words", "items": []}, {"type": "audio", "name": "Sound", "items": []}]
+
+
+def from_file(db: Session, asset: str, *, kind: str, title: str = "") -> StudioProject:
+    """A new project in the shape of a photo or video."""
+    info = about(asset)
+    row = db.get(MediaAsset, uuid.UUID(asset)) if ":" not in asset else None
+    name = title or Path(str(((row.info or {}).get("filename") if row else "") or "")).stem
+    w, h = int(info["width"] or 1080), int(info["height"] or 1920)
+    if kind == "picture":
+        if info["type"] != "image":
+            raise EditorError("Choose a picture for that.", code="kind")
+        k = min(1.0, 4096 / max(w, h))
+    else:
+        k = min(1.0, 1920 / max(w, h))
+    w, h = max(64, round(w * k)), max(64, round(h * k))
+    tracks = empty_tracks(kind)
+    one = {"asset": asset, "name": name[:60], "start": 0}
+    if info["type"] == "audio":
+        tracks[-1]["items"].append({**one, "type": "audio", "duration": info["duration"]})
+    else:
+        tracks[0]["items"].append({**one, "type": info["type"], "duration": info["duration"] or 5})
+    return new(db, {"kind": kind, "w": w, "h": h, "fps": min((24, 25, 30, 50, 60), key=lambda f: abs(f - float(info.get("fps") or 30))), "tracks": tracks}, title=name)
+
+
 def file_name(title: str, ending: str) -> str:
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f#]+', " ", title or "")
     name = re.sub(r"\s+", " ", name).strip(" .")[:80] or "CLIPFORGE"
@@ -328,3 +355,200 @@ def export_video(studio_id: uuid.UUID, *, quality: str, progress: Callable[[floa
         if row is not None:
             row.result_asset_id = asset.id
         return {"asset_id": str(asset.id), "url": f"/api/media/{asset.id}", **made}
+
+
+# ------------------------------------------------------------------ playing, hearing, seeing what is in a file
+#: What every browser can play and jump in without help.
+_PLAYS = {"h264", "vp8", "vp9", "av1"}
+
+
+def file_of(asset: str) -> Path:
+    from ..studio.compose import builtin
+
+    path = builtin(asset) if ":" in asset else find(asset)
+    if path is None or not path.is_file():
+        raise EditorError("That file isn't stored any more.", code="not_found", status=404)
+    return path
+
+
+def about(asset: str) -> dict[str, Any]:
+    """Size, length and sound of a file, and whether it can be played as it is."""
+    from ..media import ffmpeg_tools
+
+    path = file_of(asset)
+    if path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+        from PIL import Image, ImageOps
+
+        with Image.open(path) as im:
+            w, h = ImageOps.exif_transpose(im).size if im.getexif().get(0x0112, 1) in (5, 6, 7, 8) else im.size
+        return {"asset": asset, "type": "image", "width": w, "height": h, "duration": 0, "has_audio": False, "ready": True}
+    p = ffmpeg_tools.probe(path)
+    light = not p.has_video or (p.video_codec in _PLAYS and max(p.width or 0, p.height or 0) <= 1920 and (p.fps or 30) <= 61 and path.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm"))
+    return {"asset": asset, "type": "video" if p.has_video else "audio", "width": p.width, "height": p.height, "duration": round(float(p.duration_s or 0), 3), "fps": p.fps, "has_audio": p.has_audio,
+            "ready": light or _proxy(asset).is_file(), "light": light}
+
+
+def _proxy(asset: str) -> Path:
+    return cache_dir() / "proxies" / f"{re.sub(r'[^A-Za-z0-9-]', '_', asset)}.mp4"
+
+
+def playable(asset: str) -> Path:
+    proxy = _proxy(asset)
+    return proxy if proxy.is_file() else file_of(asset)
+
+
+def make_proxy(asset: str, *, stop: Callable[[], bool], progress: Callable[[float, str], None]) -> Path | None:
+    """A 540p copy that jumps quickly: only the player on the screen uses it, never the export."""
+    from ..media import ffmpeg_tools
+
+    src, out = file_of(asset), _proxy(asset)
+    if out.is_file():
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_name(f"{out.stem}.part-{uuid.uuid4().hex[:6]}.mp4")
+    info = ffmpeg_tools.probe(src)
+    try:
+        ffmpeg_tools.run(["-i", str(src), "-vf", "scale='if(gt(iw,ih),-2,min(540,iw))':'if(gt(iw,ih),min(540,ih),-2)',format=yuv420p", "-r", f"{min(30.0, float(info.fps or 30)):.5f}", "-c:v", "libx264", "-preset", "veryfast",
+                          "-crf", "26", "-g", "15", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", str(part)], duration_s=info.duration_s,
+                         on_progress=lambda f: progress(f, "Making a light copy to edit with"), cancelled=stop)
+        if stop():
+            return None
+        part.replace(out)
+    finally:
+        part.unlink(missing_ok=True)
+    kept = sorted(out.parent.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+    while len(kept) > 3 and sum(p.stat().st_size for p in kept) > 4e9:  # at most 4 GB of light copies; the oldest go
+        kept.pop(0).unlink(missing_ok=True)
+    return out
+
+
+def peaks(asset: str) -> dict[str, Any]:
+    """How loud the file is all along, 0-100, some points a second; worked out once."""
+    import json
+    import subprocess
+
+    path = file_of(asset)
+    kept = cache_dir() / "peaks" / f"{re.sub(r'[^A-Za-z0-9-]', '_', asset)}.json"
+    if kept.is_file():
+        return json.loads(kept.read_text())
+    seconds = float(about(asset)["duration"] or 0)
+    rate = 50 if seconds < 600 else 20 if seconds < 3600 else 5
+    hz = 8000
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-map", "0:a:0?", "-ac", "1", "-ar", str(hz), "-f", "s16le", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    values: list[np.ndarray] = []
+    step = hz // rate
+    try:
+        while data := p.stdout.read(step * 2 * 2000):
+            a = np.abs(np.frombuffer(data[: len(data) // 2 * 2], "<i2").astype(np.float32))
+            n = len(a) // step
+            if n:
+                values.append(np.sqrt((a[: n * step].reshape(n, step) ** 2).mean(1)))
+    finally:
+        p.stdout.close()
+        p.wait()
+    v = np.concatenate(values) if values else np.zeros(0, np.float32)
+    top = float(np.percentile(v, 99)) if len(v) else 1.0
+    out = {"rate": rate, "peaks": [int(x) for x in np.clip((v / max(top, 1.0)) ** 0.7 * 100, 0, 100)]}
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps(out))
+    return out
+
+
+def strip(asset: str, start: float, end: float, count: int) -> Path:
+    """Pictures along the timeline: one wide JPG with ``count`` of them."""
+    import subprocess
+
+    path = playable(asset)
+    out = cache_dir() / "strips" / f"{re.sub(r'[^A-Za-z0-9-]', '_', asset)}-{start:.2f}-{end:.2f}-{count}.jpg"
+    if out.is_file():
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    long = max(0.1, end - start)
+    part = out.with_name(f"{out.stem}.part-{uuid.uuid4().hex[:6]}.jpg")
+    keys = ["-skip_frame", "nokey"] if long / count > 8 else []
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", *keys, "-ss", f"{start:.3f}", "-t", f"{long:.3f}", "-i", str(path), "-an", "-sn", "-vf", f"fps={count / long:.6f}:round=up:start_time=0,scale=-2:72,tile={count}x1:color=black",
+                    "-frames:v", "1", "-q:v", "6", str(part)], capture_output=True, timeout=120, check=False)
+    if not part.is_file():
+        raise EditorError("This file has no pictures to show.", code="no_picture", status=404)
+    part.replace(out)
+    kept = sorted(out.parent.glob("*.jpg"), key=lambda p: p.stat().st_mtime)
+    for old in kept[:-1500]:
+        old.unlink(missing_ok=True)
+    return out
+
+
+def pauses(asset: str, start: float, end: float, *, least: float = 0.45) -> list[list[float]]:
+    """Where nobody speaks, for "cut the pauses out": [[from, to]] in seconds of the file, with a little air left on both sides."""
+    from ..media import ffmpeg_tools
+
+    path = file_of(asset)
+    tmp = cache_dir() / f"pauses-{uuid.uuid4().hex}.wav"
+    try:
+        ffmpeg_tools.run(["-ss", f"{start:.3f}", "-t", f"{max(0.1, end - start):.3f}", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", str(tmp)])
+        levels = ffmpeg_tools.loudness_curve(tmp, window_s=0.05)
+        gaps = ffmpeg_tools.silences_from_curve(levels, window_s=0.05, min_duration_s=least)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return [[round(start + a + 0.08, 3), round(start + b - 0.08, 3)] for a, b in gaps if b - a > least]
+
+
+def hear(asset: str, language: str, *, start: float, end: float | None, fetch: Callable[[str, Exception], Any], progress: Callable[[float, str], None], check: Callable[[], None]) -> list[dict[str, Any]]:
+    """The words said in a file. The words a clip was made with are used again when there are any."""
+    from ..db.models import Render
+    from ..media import ffmpeg_tools, speech, transcription
+
+    with session_scope() as db:
+        render = db.execute(select(Render).where(Render.video_asset_id == uuid.UUID(asset))).scalars().first() if ":" not in asset else None
+        known = list((render.edit_decisions or {}).get("words") or []) if render is not None else []
+    if not known:
+        language = speech.normalize_language(language)
+        info = about(asset)
+        if not info["has_audio"]:
+            raise EditorError("This file has no sound.", code="no_sound")
+        try:
+            engine = transcription.select_engine(language)
+        except transcription.TranscriptionUnavailable as exc:
+            engine = fetch(language, exc)
+        wav = cache_dir() / f"hear-{uuid.uuid4().hex}.wav"
+        try:
+            ffmpeg_tools.run(["-ss", f"{start:.3f}", *(["-t", f"{end - start:.3f}"] if end else []), "-i", str(file_of(asset)), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
+            chunks = list(transcription.plan_chunks(wav))
+            for n, (a, b) in enumerate(chunks):
+                check()
+                known += [{"text": w.text, "start": w.start + start, "end": w.end + start} for w in engine.transcribe(wav, a, b, language)]
+                progress(0.05 + 0.9 * (n + 1) / len(chunks), "Writing down what is said")
+            if not engine.punctuated:
+                known = transcription.restore_punctuation(known)
+        finally:
+            wav.unlink(missing_ok=True)
+            transcription.release_models()
+    known = [{"text": str(w["text"]).strip(), "start": round(float(w["start"]), 3), "end": round(float(w["end"]), 3)} for w in known if str(w.get("text") or "").strip()]
+    out = [w for w in known if w["end"] > start and (end is None or w["start"] < end)]
+    if not out:
+        raise EditorError("No speech was found here.", code="no_speech")
+    return out
+
+
+def media(db: Session, kind: str = "", limit: int = 80) -> list[dict[str, Any]]:
+    """What there is to use: own uploads, finished clips, pictures, exports, the media library."""
+    kinds = {"uploads": ("upload",), "clips": ("clip",), "pictures": ("picture", "thumbnail"), "exports": ("studio_export",), "library": ("library",)}.get(kind, ("upload", "clip", "picture", "studio_export", "library"))
+    rows = db.execute(select(MediaAsset).where(MediaAsset.kind.in_(kinds)).order_by(MediaAsset.created_at.desc()).limit(limit * 2)).scalars()
+    titles = {}
+    out = []
+    for row in rows:
+        mime = row.mime or ""
+        ending = Path(row.storage_key).suffix.lower()
+        what = "image" if mime.startswith("image/") or ending in (".jpg", ".jpeg", ".png", ".webp") else "audio" if mime.startswith("audio/") or ending in (".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg") else "video"
+        if ending in (".ttf", ".otf", ".woff", ".zip", ".cube") or (row.info or {}).get("deleted") or not asset_present(row):
+            continue
+        name = (row.info or {}).get("filename") or (row.info or {}).get("name") or ""
+        if row.kind == "clip":
+            from ..db.models import Render
+
+            title = titles.get(row.id) or db.execute(select(Clip.title).join(Render, Render.clip_id == Clip.id).where(Render.video_asset_id == row.id)).scalars().first()
+            name = title or "Clip"
+        out.append({"asset": str(row.id), "type": what, "kind": row.kind, "name": str(name or Path(row.storage_key).name)[:120], "duration": row.duration_s, "width": row.width, "height": row.height, "url": f"/api/media/{row.id}",
+                    "created_at": row.created_at.isoformat()})
+        if len(out) >= limit:
+            break
+    return out

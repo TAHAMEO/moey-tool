@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 import subprocess
+import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
@@ -26,10 +27,33 @@ class Missing(RuntimeError):
 def builtin(asset: str) -> Path | None:
     """The tool's own pictures, sounds and backgrounds: ``icon:emoji_u1f525``, ``sfx:whoosh``…"""
     kind, _, name = asset.partition(":")
+    if kind == "music":
+        return _music(name)
     folder, ends = {"icon": ("icons", (".png",)), "background": ("backgrounds", (".jpg", ".png")), "loop": ("loops", (".mp4",)), "sfx": ("sfx", (".wav", ".ogg", ".mp3"))}.get(kind, ("", ()))
     if not folder or "/" in name or "\\" in name or ".." in name:
         return None
     return next((p for e in ends if (p := ASSETS / folder / f"{name}{e}").is_file()), None)
+
+
+_music_lock = threading.Lock()
+
+
+def _music(name: str) -> Path | None:
+    """Music the tool writes itself: ``calm`` or ``calm.3`` (another piece in the same mood), three minutes, made once."""
+    from ..config import get_settings
+    from ..media import music
+
+    mood, _, seed = name.partition(".")
+    if mood not in music.MOODS or (seed and not seed.isdigit()):
+        return None
+    out = get_settings().data_dir / "cache" / "music" / f"studio-{mood}-{int(seed or 0) % 100}.wav"
+    with _music_lock:
+        if not out.is_file():
+            out.parent.mkdir(parents=True, exist_ok=True)
+            part = out.with_suffix(".part.wav")
+            music.write(mood, 180, part, seed=int(seed or 0) % 100)
+            part.replace(out)
+    return out
 
 
 class Reader:
@@ -204,6 +228,7 @@ class Composer:
         self.picture = doc["kind"] == "picture"
         self._flat: np.ndarray | None = None
         self._still: OrderedDict[str, tuple] = OrderedDict()  # items that don't move are placed once
+        self.boxes: dict[str, tuple[float, float, float, float, float]] = {}  # where the drawn items are: middle, width, height (shares), degrees
 
     # -- the raw picture of an item: RGBA of the size it is shown in
     def _natural(self, it: dict[str, Any], iw: int, ih: int) -> tuple[float, float]:
@@ -427,6 +452,7 @@ class Composer:
         angle = math.radians(document.value(it, "rotate", t, 0.0) + pose["angle"])
         ih, iw = rgb.shape[:2]
         fx, fy = w / iw * (-1 if it.get("flip_h") else 1), h / ih * (-1 if it.get("flip_v") else 1)
+        self.boxes[it["id"]] = (cx / self.W, cy / self.H, w / self.W, h / self.H, math.degrees(angle))
         cos, sin = math.cos(angle), math.sin(angle)
         # pixel centres: the middle of the item lands on (cx, cy)
         m = np.array([[cos * fx, -sin * fy, 0], [sin * fx, cos * fy, 0], [0, 0, 1]], np.float64)
@@ -485,6 +511,24 @@ class Composer:
             people = self.src.person(("canvas", id(canvas), round(t, 3)), canvas) if m["shape"] in ("person", "background") else None
             return drawing.blend(canvas, out, drawing.mask_of(self._moved_mask(it, t), self.W, self.H, person=people) * opacity, it["blend"])
         return out if opacity > 0.998 and it["blend"] == "normal" else drawing.blend(canvas, out, np.full(canvas.shape[:2], opacity, np.float32), it["blend"])
+
+    def sprite(self, it: dict[str, Any], t: float) -> tuple[np.ndarray, tuple[float, float]] | None:
+        """One item alone, upright, at its size at scale 1 or as set: (RGBA, its middle as a share of that picture). The browser moves this
+        while the video plays or something is dragged; the real picture is drawn again as soon as it stands still."""
+        still = {k: v for k, v in it.items() if k not in ("keyframes", "anim_in", "anim_out", "anim_loop", "flip_h", "flip_v", "rotate")} | {"x": 0.5, "y": 0.5, "opacity": 1}
+        parts = self._laid(still, t, {"dx": 0.0, "dy": 0.0, "scale": 1.0, "angle": 0.0, "opacity": 1.0})
+        if not parts:
+            return None
+        x0, y0, im, al, soft, fat = parts
+        rgb, a = im.astype(np.float32), al[..., None]
+        for under, key in ((fat, "outline"), (soft, "shadow")):
+            if under is not None:
+                b = under[..., None]
+                whole = a + b * (1 - a)
+                rgb = np.where(whole > 1e-4, (rgb * a + np.array(drawing.rgb(it[key]["colour"]), np.float32) * b * (1 - a)) / np.maximum(whole, 1e-4), rgb)
+                a = whole
+        out = np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), (np.clip(a, 0, 1) * 255).astype(np.uint8)])
+        return out, ((self.W / 2 - x0) / im.shape[1], (self.H / 2 - y0) / im.shape[0])
 
     # -- the whole picture
     def _ground(self, t: float) -> np.ndarray:
