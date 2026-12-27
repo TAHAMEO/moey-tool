@@ -41,7 +41,7 @@ def test_a_whole_story_beats_a_piece_of_one():
     whole = _judge("When I was nineteen I lost all my money in one night.", "I had borrowed ten thousand dollars from my brother.",
                    "He never asked me for a single dollar back.", "That's why I never gamble again.")
     piece = _judge("He never asked for it back.", "And so that was how those things went.", "I also think there are three reasons.")
-    assert whole.sense > 0.75 > 0.5 > piece.sense and whole.interest > piece.interest
+    assert whole.sense > 0.75 > 0.5 > piece.sense and whole.interest > piece.interest  # noqa: PLR0133
     assert "It tells a story" in whole.reasons()
 
 

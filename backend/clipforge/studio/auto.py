@@ -215,6 +215,10 @@ def choose(text: str, photo: templates.Photo, *, faces: int, kinds: Sequence[str
     return list(dict.fromkeys(out))
 
 
+def is_game(about: str) -> bool:
+    return bool(re.search(r"\b(?:game|games|gaming|gamer|gameplay|playthrough|speedrun|boss fight|esports|ps5|xbox|nintendo|steam|gta|minecraft|fortnite|valorant|pubg|bgmi|free fire|roblox|call of duty|league of legends)\b", about, re.IGNORECASE))
+
+
 def accent_for(im: np.ndarray) -> str:
     """The signal colour that stands out most from this picture."""
     small = cv2.cvtColor(cv2.resize(im, (48, 48), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2HSV).reshape(-1, 3).astype(np.float32)

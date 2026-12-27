@@ -30,13 +30,13 @@ from ..brain.runtime import (
     run_graph_job,
 )
 from ..db.base import session_scope, utcnow
-from ..db.models import Clip, MediaAsset, OutputPackage, Project, Render, Source
+from ..db.models import Clip, OutputPackage, Project, Render, Source
 from ..ingestion import acquire as acq
 from ..ingestion import resolver as rs
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..media import highlights, metadata
 from ..platforms import names as places
-from ..services import app_settings, brands, longvideo, packaging
+from ..services import app_settings, brands, covers, longvideo, packaging
 from .media_jobs import load_analysis, load_words
 
 log = logging.getLogger(__name__)
@@ -441,8 +441,7 @@ def package_node(state: VideoState, config) -> VideoState:
                                            boost=boost) if shorts_cfg.packaging_variants else []
             if not clip.title:
                 clip.title = variants[0].title if variants else copy.youtube_title.replace(" #shorts", "")
-            yt_thumb = db.execute(select(MediaAsset).where(MediaAsset.project_id == project.id, MediaAsset.kind == "thumbnail",
-                                                           MediaAsset.info["clip_id"].astext == str(clip.id))).scalars().first()
+            cover = covers.for_package(db, vertical)
             for platform in platforms:
                 package = db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip.id,
                                                                  OutputPackage.platform == platform)).scalar_one_or_none()
@@ -456,9 +455,9 @@ def package_node(state: VideoState, config) -> VideoState:
                     setattr(package, name, value)
                 if platform == "youtube":
                     package.subtitle_asset_id = vertical.srt_asset_id
-                    package.thumbnail_asset_id = yt_thumb.id if yt_thumb else vertical.thumbnail_asset_id
+                    package.thumbnail_asset_id = cover
                 else:
-                    package.cover_asset_id = vertical.thumbnail_asset_id
+                    package.cover_asset_id = cover
                 if variants:
                     chosen = choose_variant(clip, variants)
                     apply_variant(package, chosen.to_dict())

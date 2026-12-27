@@ -976,3 +976,38 @@ class AutomationPick(Base):
     reason: Mapped[str] = mapped_column(Text, default="")
     project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = _created()
+
+
+class StudioProject(Base):
+    """0.10.0: something edited by hand: a video on a timeline, or a picture or thumbnail (clipforge/studio)."""
+
+    __tablename__ = "studio_projects"
+
+    id: Mapped[uuid.UUID] = _pk()
+    kind: Mapped[str] = mapped_column(String(10))  # video|picture
+    title: Mapped[str] = mapped_column(String(200), default="")
+    doc: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: Counts up with every save, so that two open windows never overwrite each other unnoticed.
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    clip_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"), index=True)
+    #: "tall" or "wide" when it is the thumbnail of ``clip_id``.
+    cover: Mapped[str | None] = mapped_column(String(8))
+    #: Changed by a person: the tool never makes it anew by itself.
+    by_hand: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    preview_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("media_assets.id", ondelete="SET NULL"))
+    result_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("media_assets.id", ondelete="SET NULL"))
+    info: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
+class StudioVersion(Base):
+    """How a project looked earlier; the newest thirty are kept."""
+
+    __tablename__ = "studio_versions"
+
+    id: Mapped[uuid.UUID] = _pk()
+    studio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("studio_projects.id", ondelete="CASCADE"), index=True)
+    doc: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    label: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = _created()

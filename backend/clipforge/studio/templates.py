@@ -86,6 +86,7 @@ def fit(a: Ask, text: str, area: tuple[float, float, float, float], *, font: str
     """The words as large as they fit in ``area`` (x, y of its middle, w, h), broken into lines of even length."""
     font = a.font or font
     words = " ".join(text.split()).split(" ")
+    lines = lines if lines == 1 else max(lines, math.ceil(len(words) / 3.5))  # a long sentence gets more lines instead of tiny letters
     base = {"type": "text", "text": " ".join(words), "font": font, "caps": caps, "size": 0.1, "align": align, "width": 3, "line": line, "spacing": more.get("spacing", 0.0)}
     ref = 200
     wide = [drawing.layout({**base, "text": w or "x"}, ref, 10 ** 6)[1] / ref for w in words]
@@ -105,7 +106,7 @@ def fit(a: Ask, text: str, area: tuple[float, float, float, float], *, font: str
     x = area[0]
     if align == "left":  # every left-aligned line of a design starts at the same edge
         x += (longest_of[tuple(map(tuple, rows_w))] * size * a.h / a.w - area[2]) / 2
-    return {**base, "text": "\n".join(" ".join(r) for r in rows_w), "x": x, "y": area[1], "size": size, "accent": a.accent, "fill": "#FFFFFF", "name": "Headline", **more}
+    return {**base, "text": "\n".join(" ".join(r) for r in rows_w), "x": x, "y": area[1], "size": size, "accent": a.accent, "fill": "#FFFFFF", "name": "Small line" if text == a.small else "Headline", **more}
 
 
 def _even(wide: list[float], gap: float, n: int) -> list[list[int]]:

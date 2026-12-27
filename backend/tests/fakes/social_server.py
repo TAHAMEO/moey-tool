@@ -31,6 +31,7 @@ class FakeSocial:
         self.facebook_reels: dict[str, dict] = {}
         self.facebook_pages = {"111": "Moey Clips", "222": "Moey Gaming"}
         self.facebook_deleted: list[str] = []
+        self.facebook_no_covers = False
         self.counter = 0
         server = self
 
@@ -211,6 +212,15 @@ class FakeSocial:
                             self._send(200, {"success": True})
                     else:
                         self._send(400, {"error": {"code": 100, "message": "upload_phase missing"}})
+                    return True
+                picture = re.match(r"^/(\d+)/thumbnails$", sub)
+                if picture:
+                    reel = server.facebook_reels.get(picture.group(1))
+                    if reel is None or server.facebook_no_covers or b"cover.jpg" not in body or b"is_preferred" not in body:
+                        self._send(400, {"error": {"code": 100, "message": "Thumbnails can't be set here."}})
+                    else:
+                        reel["cover"] = body
+                        self._send(200, {"success": True})
                     return True
                 video = re.match(r"^/(\d+)$", sub)
                 if video and self.command == "DELETE":

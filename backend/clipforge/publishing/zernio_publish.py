@@ -132,7 +132,7 @@ def _upload(prep: Prepared, ctx: dict, state: dict, cancelled) -> dict:
     if media.get("video") and at and at > utcnow() - timedelta(hours=MEDIA_HOURS):
         return media
     _update(prep.publication_id, status="uploading")
-    video = _light(prep.video_path) if prep.platform == "bluesky" else prep.video_path
+    video = _light(ctx["video_path"]) if prep.platform == "bluesky" else ctx["video_path"]
     media = {"video": zernio.upload(video, "video/mp4", cancelled=cancelled), "at": utcnow().isoformat()}
     for name, path, kind in (("thumbnail", ctx["thumb_path"], "image/jpeg"), ("subtitles", ctx["srt_path"], "application/x-subrip")):
         if path is None:

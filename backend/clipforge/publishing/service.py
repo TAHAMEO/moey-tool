@@ -45,7 +45,7 @@ from ..ingestion.urls import display_name
 from ..platforms import google, instagram, youtube, zernio
 from ..platforms.http import PlatformError, sign_in_refused
 from ..platforms.names import VIA_ONLY
-from ..services import app_settings, control
+from ..services import app_settings, control, covers
 from ..storage import get_storage, sha256_file
 
 log = logging.getLogger(__name__)
@@ -330,15 +330,6 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
         except PlatformError as exc:
             verification["captions_verify_error"] = str(exc)[:300]
         _update(prep.publication_id, verification=verification)
-    if thumb_key and not verification.get("thumbnail_set"):
-        try:
-            youtube.set_thumbnail(auth, video_id, get_storage().local_path(thumb_key))
-            with session_scope() as db:
-                google.record_quota(db, "thumbnails.set")
-            verification["thumbnail_set"] = True
-        except PlatformError as exc:  # custom thumbnails need a verified channel
-            verification["thumbnail_error"] = str(exc)[:300]
-        _update(prep.publication_id, verification=verification)
     if playlist and verification.get("playlist") != playlist:
         try:
             youtube.add_to_playlist(auth, playlist, video_id)
@@ -370,6 +361,17 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
             raise PublishError("Uploaded; waiting for YouTube processing to finish.", code="processing", retryable=True)
         time.sleep(10)
     verification.update({"upload_status": upload_status, "processing": processing})
+    # 0.10.0: only now. YouTube keeps a thumbnail for a Short when it is sent after processing has finished; sent earlier it may be lost.
+    if thumb_key and not verification.get("thumbnail_set"):
+        try:
+            youtube.set_thumbnail(auth, video_id, get_storage().local_path(thumb_key))
+            with session_scope() as db:
+                google.record_quota(db, "thumbnails.set")
+            verification["thumbnail_set"] = True
+            verification.pop("thumbnail_error", None)
+        except PlatformError as exc:  # custom thumbnails need a verified channel
+            verification["thumbnail_error"] = str(exc)[:300]
+        _update(prep.publication_id, verification=verification)
     _update(prep.publication_id, verification=verification)
     url = f"https://www.youtube.com/shorts/{video_id}"
     with session_scope() as db:
@@ -494,8 +496,15 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
         thumb_offset = int(float((thumb.info or {}).get("frame_time", 0)) * 1000) if thumb else None
         public_url = get_storage().public_url(video_asset.storage_key)
         ig_user = account.external_account_id
+        designed = covers.for_post(db, package)
+        cover_url = get_storage().public_url(db.get(MediaAsset, package.cover_asset_id).storage_key) if designed is not None and public_url and package.cover_asset_id else None
     caption = (package.caption or "")[:2200]
     media_id = state.get("media_id")
+    video_path = prep.video_path
+    if not media_id and designed is not None and not public_url and (state.get("container_id") is None or state.get("cover_inside")):
+        # Instagram fetches a cover only from a public address: the thumbnail travels inside the video instead.
+        video_path, cover_s, inside = covers.to_send(prep.package_id, prep.video_path, (thumb_offset or 0) / 1000)
+        thumb_offset = int(cover_s * 1000) if inside else thumb_offset
     if not media_id:
         for _attempt in range(2):
             container_id = state.get("container_id")
@@ -509,13 +518,13 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
                     log.warning("Could not read Instagram publishing limit: %s", exc)
                 container = instagram.create_reel_container(token, ig_user, caption=caption,
                                                             share_to_feed=publishing.instagram_share_to_feed,
-                                                            thumb_offset_ms=thumb_offset, video_url=public_url)
+                                                            thumb_offset_ms=thumb_offset, cover_url=cover_url, video_url=public_url)
                 container_id = container["id"]
                 state = {"container_id": container_id, "upload_uri": container.get("uri"),
-                         "method": "video_url" if public_url else "resumable"}
+                         "method": "video_url" if public_url else "resumable", "cover_inside": video_path != prep.video_path}
                 _update(prep.publication_id, status="uploading", upload_state=state)
             if state.get("method") == "resumable" and not state.get("uploaded"):
-                instagram.upload_resumable(token, state["upload_uri"], prep.video_path)
+                instagram.upload_resumable(token, state["upload_uri"], video_path)
                 state["uploaded"] = True
                 _update(prep.publication_id, upload_state=state)
             try:
@@ -547,7 +556,7 @@ def publish_instagram(prep: Prepared, *, cancelled=None, poll_interval_s: float 
     if not info.get("permalink"):
         raise PublishError("Instagram has not confirmed the Reel yet.", code="processing", retryable=True)
     verification = {"media_id": media_id, "permalink": info["permalink"], "media_product_type": info.get("media_product_type"),
-                    "timestamp": info.get("timestamp")}
+                    "timestamp": info.get("timestamp"), "thumbnail": "designed" if cover_url or video_path != prep.video_path else "frame"}
     _finish(prep.publication_id, external_id=media_id, url=info["permalink"], verification=verification)
     return {"platform": "instagram", "media_id": media_id, "url": info["permalink"], "verification": verification}
 

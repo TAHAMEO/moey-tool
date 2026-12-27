@@ -61,6 +61,7 @@ class FakePlatforms:
         #: {"data": [...]}, permissions as one comma-separated string, the account type as "Business".
         self.ig_wrapped = False
         self.token_requests: list[dict] = []
+        self.thumbnails: dict[str, bytes] = {}
         self.publish_calls: list[float] = []  # time.time() of each Instagram media_publish
         self.lose_publish_answer = False  # the next media_publish works, but its answer is a 502
         #: Full automation: trending chart per region, videos search can find, the owner's channel uploads.
@@ -249,6 +250,7 @@ class FakePlatforms:
                         {"id": cid, "snippet": {**snippet, "status": "serving", "trackKind": "standard"}})
                     return self._send(200, {"id": cid, "snippet": {**snippet, "status": "serving"}})
                 if path == "/upload/youtube/v3/thumbnails/set":
+                    server.thumbnails[q.get("videoId")] = body
                     return self._send(200, {"items": [{"default": {"url": "https://i.ytimg.com/x.jpg"}}]})
                 if path == "/youtube/v3/playlistItems":
                     return self._send(200, {"id": "pli_1"})

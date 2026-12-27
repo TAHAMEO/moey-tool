@@ -409,6 +409,8 @@ class ClipSettings(_Section):
     music: Literal["off", "auto", "calm", "inspiring", "happy", "lofi", "tense", "epic", "sad", "energetic"] = "off"
     #: 0.9.0: captions in another language than the one spoken ("" = the spoken one; speech/caption_language.py)
     caption_language: str = Field("", max_length=3)
+    #: 0.10.0: every finished clip gets a designed thumbnail by itself, and is published with it (services/covers.py)
+    auto_thumbnail: bool = True
     #: Check every cut on the waveform so no word is clipped (media/cutpoints.py).
     refine_cuts: bool = True
     #: Kept pieces shorter than this are tidied (joined, or removed when silent) — no choppy edits.

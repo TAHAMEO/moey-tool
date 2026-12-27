@@ -27,7 +27,7 @@ from ..db.models import (
 from ..jobs.registry import JobContext, handler
 from ..platforms import facebook, google, instagram, tiktok, zernio
 from ..platforms.http import PlatformError
-from ..services import app_settings
+from ..services import app_settings, editor
 from ..storage import get_storage, places
 
 log = logging.getLogger(__name__)
@@ -49,9 +49,10 @@ def cleanup(ctx: JobContext) -> dict:
                 continue
         # Original downloads/uploads expire; transcripts, analyses and rendered clips are kept.
         source_cutoff = utcnow() - timedelta(days=retention.source_media_days)
+        in_projects = editor.used(db)  # 0.10.0: what somebody's own project uses stays
         for asset in db.execute(select(MediaAsset).where(MediaAsset.kind.in_(("source", "upload", "mezzanine", "proxy")),
                                                          MediaAsset.created_at < source_cutoff)).scalars():
-            if (asset.info or {}).get("deleted"):
+            if (asset.info or {}).get("deleted") or str(asset.id) in in_projects:
                 continue
             try:
                 get_storage().delete(asset.storage_key)
@@ -74,7 +75,7 @@ def cleanup(ctx: JobContext) -> dict:
                 continue
             for asset_id in (render.video_asset_id, render.srt_asset_id, render.vtt_asset_id, render.thumbnail_asset_id):
                 asset = db.get(MediaAsset, asset_id) if asset_id else None
-                if asset is None or (asset.info or {}).get("deleted"):
+                if asset is None or (asset.info or {}).get("deleted") or str(asset.id) in in_projects:
                     continue
                 try:
                     get_storage().delete(asset.storage_key)

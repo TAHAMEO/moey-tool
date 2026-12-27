@@ -160,6 +160,13 @@ def wait_published(token: str, video_id: str, *, timeout_s: float = 900, interva
     raise PlatformError("facebook", "Facebook processing did not finish in time", retryable=True, reason="timeout")
 
 
+def set_thumbnail(token: str, video_id: str, image: Path) -> None:
+    """The Page's own picture for a video (at most 10 MB)."""
+    response = request("facebook", "POST", _graph(f"/{video_id}/thumbnails"), data={"is_preferred": "true", "access_token": token}, files={"source": ("cover.jpg", image.read_bytes(), "image/jpeg")})
+    if response.status_code != 200 or not (response.json() or {}).get("success", True):
+        raise _error(response)
+
+
 def permalink(info: dict, video_id: str) -> str:
     link = info.get("permalink_url") or f"/reel/{video_id}"
     return link if link.startswith("http") else f"https://www.facebook.com{link}"

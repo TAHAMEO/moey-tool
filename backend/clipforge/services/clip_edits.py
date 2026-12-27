@@ -15,6 +15,7 @@ from ..db.models import Clip, Job, MediaAsset, OutputPackage, Render
 from ..jobs import queue
 from ..media.caption_styles import CAPTION_STYLES
 from ..storage import asset_present
+from . import covers
 
 
 class EditError(ValueError):
@@ -340,9 +341,9 @@ def package_new_clip(db: Session, clip: Clip) -> int:
             setattr(package, name, value)
         if platform == "youtube":
             package.subtitle_asset_id = vertical.srt_asset_id
-            package.thumbnail_asset_id = vertical.thumbnail_asset_id
+            package.thumbnail_asset_id = covers.for_package(db, vertical)
         else:
-            package.cover_asset_id = vertical.thumbnail_asset_id
+            package.cover_asset_id = covers.for_package(db, vertical)
         package.status = "ready"
         packaging.finish(db, project, clip, package)
         made += 1

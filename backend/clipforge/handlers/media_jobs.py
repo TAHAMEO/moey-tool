@@ -1101,6 +1101,10 @@ def _render_job(ctx: JobContext) -> dict:
                 spoken = " ".join(w["text"] for w in words if w["end"] > start + 1e-6 and w["start"] < end - 1e-6)
                 clip.transcript_text = spoken or clip.transcript_text
     shutil.rmtree(work, ignore_errors=True)
+    if results and paths["has_video"] and not ctx.cancelled():
+        from ..services import covers
+
+        covers.after_render(clip_id, automatic=clips_cfg.auto_thumbnail)
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
 
 
@@ -1277,9 +1281,9 @@ def repoint_packages(db, clip_id: uuid.UUID) -> int:
     vertical = renders.get("9:16") or next(iter(renders.values()), None)
     if vertical is None:
         return 0
-    landscape = next((a for a in db.execute(select(MediaAsset).where(
-        MediaAsset.kind == "thumbnail", MediaAsset.info["clip_id"].astext == str(clip_id))
-        .order_by(MediaAsset.created_at.desc())).scalars() if asset_present(a)), None)
+    from ..services import covers
+
+    cover = covers.for_package(db, vertical)
     changed = 0
     for package in db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip_id)).scalars():
         if package.render_id == vertical.id or package.status in ("published", "in_inbox"):
@@ -1289,9 +1293,9 @@ def repoint_packages(db, clip_id: uuid.UUID) -> int:
         package.render_id = vertical.id
         if package.platform == "youtube":
             package.subtitle_asset_id = vertical.srt_asset_id
-            package.thumbnail_asset_id = landscape.id if landscape else vertical.thumbnail_asset_id
+            package.thumbnail_asset_id = cover
         else:
-            package.cover_asset_id = vertical.thumbnail_asset_id
+            package.cover_asset_id = cover
         changed += 1
     return changed
 

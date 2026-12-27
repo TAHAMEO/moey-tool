@@ -21,7 +21,7 @@ from ..db.base import session_scope, utcnow
 from ..db.models import Clip, MediaAsset, OutputPackage, Project, Publication, Render, SocialAccount, Source
 from ..platforms import facebook, tiktok
 from ..platforms.http import PlatformError
-from ..services import app_settings
+from ..services import app_settings, covers
 from . import schedule
 from .service import (
     Prepared,
@@ -41,6 +41,16 @@ PIN_CHECKS = 4  # reads of a new Pin before its job tries again later
 
 
 def _context(prep: Prepared) -> dict:
+    ctx = _read(prep)
+    if prep.platform in ("tiktok", "instagram") and not ctx["publication"].get("post_id"):
+        # Both take a moment of the video as its cover: the designed thumbnail travels inside the video.
+        video, ctx["cover_s"], ctx["designed"] = covers.to_send(prep.package_id, prep.video_path, ctx["cover_s"])
+        if ctx["designed"]:
+            ctx.update(video_path=video, duration=ctx["duration"] + covers.TAIL_S)
+    return ctx
+
+
+def _read(prep: Prepared) -> dict:
     with session_scope() as db:
         package = db.get(OutputPackage, prep.package_id)
         account = db.get(SocialAccount, prep.account_id)
@@ -62,7 +72,7 @@ def _context(prep: Prepared) -> dict:
             "description": package.description or package.caption or "",
             "cover_s": float((thumb.info or {}).get("frame_time", 0)) if thumb else 0.0,
             "duration": float(video.duration_s or 0.0) if video else 0.0,
-            "video_path": prep.video_path,
+            "video_path": prep.video_path, "designed": False, "cover_path": covers.for_post(db, package),
             "source_url": source.normalized_url if source and (source.normalized_url or "").startswith("http") else None,
         }
 
@@ -114,7 +124,7 @@ def publish_tiktok(prep: Prepared, *, cancelled=None, poll_interval_s: float | N
                                f"{', '.join(o.replace('_', ' ').lower() for o in options)}. Change it in Settings → "
                                "Publishing.", code="tiktok_privacy")
         _hold_until_due(prep, "tiktok", cancelled)  # TikTok has no scheduling of its own: post at the minute
-        init = tiktok.init_upload(token, prep.video_path.stat().st_size, mode=mode, caption=ctx["caption"],
+        init = tiktok.init_upload(token, ctx["video_path"].stat().st_size, mode=mode, caption=ctx["caption"],
                                   privacy=privacy,
                                   disable_comment=not publishing.tiktok_allow_comments or bool(info.get("comment_disabled")),
                                   disable_duet=not publishing.tiktok_allow_duet or bool(info.get("duet_disabled")),
@@ -127,7 +137,7 @@ def publish_tiktok(prep: Prepared, *, cancelled=None, poll_interval_s: float | N
             state["uploaded_chunks"] = done
             _update(prep.publication_id, upload_state=state)
 
-        tiktok.upload(state["upload_url"], prep.video_path, chunk_size=state["chunk_size"], chunks=state["chunks"],
+        tiktok.upload(state["upload_url"], ctx["video_path"], chunk_size=state["chunk_size"], chunks=state["chunks"],
                       start_chunk=state["uploaded_chunks"], on_chunk=saved, cancelled=cancelled)
         _update(prep.publication_id, status="processing", external_id=state["publish_id"])
     info = tiktok.wait(token, state["publish_id"], mode=mode, cancelled=cancelled,
@@ -223,6 +233,12 @@ def publish_facebook(prep: Prepared, *, cancelled=None, poll_interval_s: float |
                                    interval_s=POLL_S if poll_interval_s is None else poll_interval_s)
     url = facebook.permalink(info, state["video_id"])
     verification = {"video_id": state["video_id"], "page_id": page_id, "status": info.get("status"), "permalink": url}
+    if ctx["cover_path"] is not None:
+        try:
+            facebook.set_thumbnail(token, state["video_id"], ctx["cover_path"])
+            verification["thumbnail_set"] = True
+        except PlatformError as exc:  # the Reel is out; its own frame stays the cover
+            verification["thumbnail_error"] = str(exc)[:300]
     _finish(prep.publication_id, external_id=state["video_id"], url=url, verification=verification)
     return {"platform": "facebook", "url": url, "verification": verification}
 
