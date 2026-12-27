@@ -253,6 +253,8 @@ def whole_line(sentence: str, max_words: int = 5) -> str:
             continue
         if set(low) <= {"all", "right", "alright", "okay", "guys", "everyone", "everybody", "folks", "oh", "my", "god", "gosh", "hey", "hi", "hello", "you", "know", "i", "mean", "thank", "thanks"}:
             continue  # "ALL RIGHT GUYS"
+        if tu.SMALL_TALK.match(part):
+            continue  # "DID I SAY THAT ALREADY?"
         if low[0] in _EDGE_WORDS - {"on", "in", "from"} or low[-1] in _EDGE_WORDS or low[0] in tu.DANGLING_START or not tu.content_words(part):
             continue
         asks = part.rstrip().endswith("?")

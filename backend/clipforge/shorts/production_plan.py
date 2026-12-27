@@ -122,7 +122,7 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
     # loses the viewer in the first second whatever comes after it
     before = [w for w in words if w["end"] <= start + 0.05]
     prev = before[-1] if before else None
-    if prev is not None and start - prev["end"] < 0.8 and not _ends_sentence(prev["text"]):
+    if prev is not None and start - prev["end"] < 0.8 and not _ends_sentence(prev["text"]) and not _after_a_list_lead(before):
         plan.risks.append("the clip starts in the middle of a sentence")
         # where that sentence began, when it is only a few seconds earlier
         k = len(before) - 1
@@ -171,6 +171,16 @@ def make(words: list[dict], start: float, end: float, *, events: list[dict] | No
     plan.start = round(start, 3)
     plan.openings = [(round(x.start, 3), x.text[:80]) for x in sents[1:6]]
     return plan
+
+
+def _after_a_list_lead(before: list[dict]) -> bool:
+    """0.9.0: "And finally, number three," was left out on purpose: what comes after it is a sentence of its own."""
+    k = len(before) - 1
+    while k > 0 and not _ends_sentence(before[k - 1]["text"]) and len(before) - k < 14:
+        k -= 1
+    said = " ".join(w["text"].strip() for w in before[k:]) + " "
+    found = tu.LIST_LEAD.match(said)
+    return bool(found and found.end() >= len(said.rstrip()))
 
 
 def review(plan: Plan) -> Plan:

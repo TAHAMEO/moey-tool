@@ -392,3 +392,64 @@ def test_a_crash_in_the_workflow_is_seen_on_the_project():
         queue.retry(db, job_id)
         assert db.get(Project, pid).status == "running"
         queue.cancel(db, job_id) if hasattr(queue, "cancel") else None
+
+
+def test_people_in_a_row_are_no_facecam():
+    from clipforge.visual import split
+
+    def face(cx, cy, area):
+        return {"cx": cx, "cy": cy, "area": area}
+
+    stage = [{"t": t, "faces": [face(0.15, 0.20, 0.0055), face(0.33, 0.24, 0.0045), face(0.5, 0.24, 0.0042), face(0.71, 0.28, 0.0045), face(0.85, 0.27, 0.0042)]} for t in range(12)]
+    camera = [{"t": t, "faces": [face(0.15, 0.20, 0.004), face(0.4 + 0.03 * (t % 5), 0.5, 0.05)]} for t in range(12)]
+    assert not split.picture_in_picture(stage, [(0.0, 12.0)])
+    assert split.picture_in_picture(camera, [(0.0, 12.0)])
+
+
+def test_the_lead_in_stays_out_when_the_clip_is_planned():
+    from clipforge.shorts import production_plan as pp
+
+    def said(text):
+        return [{"text": w} for w in text.split()]
+
+    assert pp._after_a_list_lead(said("He won. And finally, number three, and potentially most importantly,"))
+    assert not pp._after_a_list_lead(said("He won. And finally, number three, we went to"))
+    assert not pp._after_a_list_lead(said("He won because the"))
+
+
+def test_small_talk_is_no_opening_line():
+    from clipforge.media import textutils as tu
+    from clipforge.shorts import hook
+
+    for talk in ("Did I say that already?", "Can you hear me?", "You know what I mean?", "Does that make sense?"):
+        assert hook.whole_line(talk) == "" and tu.is_stub(talk), talk
+    assert hook.whole_line("Did I just lose everything?") == "DID I JUST LOSE EVERYTHING?"
+
+
+def test_of_all_time_is_no_clock():
+    from clipforge.media import icons
+
+    def said(text):
+        return [type("W", (), {"text": w, "start": 1.0 + n, "end": 1.4 + n})() for n, w in enumerate(text.split())]
+
+    assert not [i for i in icons.plan_icons(said("the most famous scene of all time in film"), 20.0) if i.concept == "time"]
+    assert [i.concept for i in icons.plan_icons(said("you have ten minutes left"), 20.0)] == ["time"]
+
+
+def test_a_meme_keeps_its_length_and_its_letters(tmp_path):
+    from clipforge.media import render
+    from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropPath, CropSegment, Strategy
+
+    word = [{"text": "Hm.", "start": 0.4, "end": 0.7}]
+    plan = render.plan_edits(0.0, 7.0, [(1.0, 4.0), (4.5, 6.8)], word, remove_silences=True, aspect="9:16")
+    assert plan.keep == [(0.0, 7.0)]
+    talk = [{"text": "so", "start": k * 0.5, "end": k * 0.5 + 0.45} for k in range(4)] + [{"text": "so", "start": 5 + k * 0.5, "end": 5.45 + k * 0.5} for k in range(4)]
+    assert len(render.plan_edits(0.0, 7.0, [(2.0, 5.0)], talk, remove_silences=True, aspect="9:16").keep) == 2
+
+    letters = "color=c=0x506070:s=640x360:r=25,drawtext=text='A = b x h':fontsize=40:fontcolor=white:x=14:y=150"
+    for name, picture, whole in (("formula", letters, True), ("plain", "color=c=0x506070:s=640x360:r=25", False)):
+        src = _clip(tmp_path / f"{name}.mp4", picture, 3)
+        plan = render.plan_edits(0, 3, [], [], remove_silences=False, aspect="9:16")
+        path = CropPath(source_width=640, source_height=360, segments=[CropSegment(0.0, 3.0, 202, 360, [CropKeyframe(0.0, 420.0, 0.0)], Strategy.TRACK, subject_width=150.0)])
+        render._keep_letters_beside_a_face(src, path, plan)
+        assert path.segments[0].fit is whole and bool(plan.reading) is whole, name

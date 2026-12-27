@@ -20,7 +20,7 @@ ICON_DIR = Path(__file__).resolve().parents[1] / "assets" / "icons"
 CONCEPTS: dict[str, tuple[str, str]] = {
     "money": ("1f4b0", r"money|cash|dollars?|rich|income|profit|salary|revenue|paid|earn(?:ed|ing)?|\$\d+"),
     "spend": ("1f4b8", r"spend|spent|expensive|cost(?:s|ly)?|price|bills?|broke"),
-    "time": ("23f0", r"time|hours?|minutes?|deadline|late|clock|seconds"),
+    "time": ("23f0", r"(?:save|saves|waste|wasted|wasting|of|on|no) time|hours?|minutes?|deadline|too late|clock|seconds"),
     "idea": ("1f4a1", r"idea|ideas|realized?|insight|genius|figured out|lightbulb"),
     "fire": ("1f525", r"fire|viral|insane|lit|crazy hot"),
     "rocket": ("1f680", r"launch(?:ed)?|startup|rocket|skyrocket(?:ed)?|scale|blew up"),

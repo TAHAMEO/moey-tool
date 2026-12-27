@@ -204,7 +204,11 @@ def picture_in_picture(visual: list[dict], keep: list[tuple[float, float]], *, m
         faces = v.get("faces") or []
         corner = [f for f in faces if (f["cx"] < 0.25 or f["cx"] > 0.75) and (f["cy"] < 0.32 or f["cy"] > 0.68)]
         if corner and len(faces) >= 2:
-            corners.append(min(corner, key=lambda f: f["area"]))
+            small = min(corner, key=lambda f: f["area"])
+            # 0.9.0: people standing next to each other: the outer one stands near a corner, but it is no facecam
+            row = [f for f in faces if abs(f["cy"] - small["cy"]) < 0.12 and max(f["area"], small["area"]) <= 2.2 * min(f["area"], small["area"])]
+            if len(row) < 3:
+                corners.append(small)
     if len(corners) < min_share * len(samples):
         return False
     cx = statistics.median(f["cx"] for f in corners)

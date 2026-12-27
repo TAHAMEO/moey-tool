@@ -226,6 +226,8 @@ class EditPlan:
     #: 0.8.3 the sound of the next moment starts a little before its picture (see sound_leads)
     sound_leads: bool = False
     leads_used: int = 0
+    #: 0.9.0: hardly a word is said in this short clip (a meme): letters drawn beside a face are what it is about
+    wordless: bool = False
     #: 0.9.0: the stretch is perfectly silent (a video without a sound track, a muted part)
     silent_source: bool = False
     #: 0.9.0: where the source shows words to read (a slide, a title), clip time
@@ -337,6 +339,13 @@ def _hesitation_cuts(words: list[dict], clip_start: float, clip_end: float, *, m
 QUIET_SHARE = 0.25
 
 
+def hardly_a_word(words: list[dict], start: float, end: float) -> bool:
+    """0.9.0: a meme, a craft, a game: a word now and then. Its "pauses" are the video (a meme of 7 seconds came out with 2.6)."""
+    said = [w for w in words if w["end"] > start and w["start"] < end]
+    long = max(0.1, end - start)
+    return len(said) < max(3, 0.3 * long) and sum(w["end"] - w["start"] for w in said) < 0.2 * long
+
+
 def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, float]], words: list[dict], *,
                remove_silences: bool = True, min_silence_s: float = 0.7, keep_pad_s: float = 0.15,
                remove_fillers: bool = True, remove_hesitations: bool = False, wav: Path | None = None,
@@ -365,7 +374,7 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
         cuts: list[tuple[float, float, str]] = []
-        if remove_silences and clip_end - clip_start >= 8:
+        if remove_silences and (clip_end - clip_start >= 8 or hardly_a_word(words, clip_start, clip_end)):
             # 0.8.3: a clip where hardly anybody speaks (a game, a walk, a craft) is about its picture: cutting its
             # "pauses" left 5 seconds of 70
             heard = sum(max(0.0, min(b, clip_end) - max(a, clip_start)) for a, b in speech)
@@ -719,6 +728,11 @@ def crop_path_for(mezzanine: Path, plan: EditPlan, *, has_video: bool, transcrip
     except Exception as exc:  # noqa: BLE001 - the framing before stays
         log.warning("Looking for slides inside the shots failed: %s", exc)
     _protect_offscreen_content(mezzanine, path, plan)
+    if plan.wordless and plan.aspect == "9:16" and not plan.panel:
+        try:
+            _keep_letters_beside_a_face(mezzanine, path, plan)
+        except Exception as exc:  # noqa: BLE001 - the framing before stays
+            log.warning("Looking for letters beside a face failed: %s", exc)
     if plan.screen_focus and plan.aspect in ("9:16", "1:1") and not plan.panel:
         from . import screen_focus
 
@@ -1074,6 +1088,43 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
             x, seg.width = _liveliest(moved, path, [(cx, w) for t, cx, w in path.faces if seg.start_s <= t < seg.end_s], width=width)
             seg.fit, seg.height, seg.keyframes = False, path.source_height, [CropKeyframe(t=seg.start_s, x=float(x), y=0.0)]
         plan.notes.append(f"{len(walked)} shot(s) filmed on the way fill the screen")
+
+
+def _keep_letters_beside_a_face(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
+    """0.9.0: a meme with a face in close-up and formulas or words drawn next to it: the crop followed the face and cut the joke."""
+    import cv2
+    import numpy as np
+
+    from ..vendor.autoclip.reframe.croppath import Strategy
+
+    held = [s for s in path.segments if not s.fit and not s.tiles and s.strategy == Strategy.TRACK]
+    looks = [f for _t, f in ffmpeg_tools.sample_frames(mezzanine, fps=4.0, width=640, start_s=plan.clip_start, end_s=plan.clip_end)] if held else []
+    if len(looks) < 4:
+        return
+    scale = looks[0].shape[1] / path.source_width
+    grays = [cv2.cvtColor(f, cv2.COLOR_RGB2GRAY) for f in looks]
+    thin = [cv2.morphologyEx(g, cv2.MORPH_TOPHAT, np.ones((9, 9), np.uint8)) > 70 for g in grays]  # bright strokes on something darker
+    found = 0
+    for seg in held:
+        first, last = int(seg.start_s * 4), min(len(thin) - 1, int(seg.end_s * 4))
+        x0 = min((k.x for k in seg.keyframes), default=(path.source_width - seg.width) / 2) * scale
+        x1 = max((k.x for k in seg.keyframes), default=(path.source_width - seg.width) / 2) * scale + seg.width * scale
+        for i in range(first, last):
+            stay = thin[i] & thin[i + 1]
+            stay[:, max(0, int(x0)):int(x1)] = False
+            if stay.mean() > 0.0025 and stay.sum() > 0.6 * (thin[i][:, :max(0, int(x0))].sum() + thin[i][:, int(x1):].sum()):
+                found += 1
+                break
+    if not found:
+        return
+    top, height = _without_bars([np.percentile(g, 98, axis=1) for g in grays], path.source_height)
+    left, width = _without_bars([np.percentile(g, 98, axis=0) for g in grays], path.source_width)
+    for seg in held:
+        seg.strategy, seg.fit, seg.width, seg.height = Strategy.GENERAL, True, width, height
+        seg.subject_width = seg.subject_top = seg.subject_bottom = seg.subject_cx = 0.0
+        seg.keyframes = [CropKeyframe(t=seg.start_s, x=float(left), y=float(top))]
+        plan.reading.append((seg.start_s, seg.end_s))
+    plan.notes.append("the picture stays whole: there are words or drawings beside the face")
 
 
 def _busy(grays: list) -> bool:
@@ -1732,6 +1783,14 @@ def split_piece_chain(trim: str, n: int, layout: dict, out_w: int, out_h: int, f
     ]
 
 
+def soft_background(out_w: int, out_h: int) -> str:
+    """The picture as a soft, slightly darker wash behind itself. 0.9.0: made from a small copy, which is quicker and really soft:
+    behind a face in close-up a giant eye had looked out of the old blur."""
+    w, h = round(out_w / 16) * 2, round(out_h / 16) * 2
+    return (f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=area,crop={w}:{h},boxblur=luma_radius={round(w * 0.11)}:luma_power=3:"
+            f"chroma_radius={round(w * 0.05)}:chroma_power=3,scale={out_w}:{out_h}:flags=bicubic,eq=brightness=-0.05")
+
+
 def tile_chain(trim: str, k: int | str, seg: CropSegment, path: CropPath, plan: EditPlan, pa: float, pb: float, out_w: int, out_h: int,
                interpolate: bool) -> list[str]:
     """0.8.6: several windows of one shot, one above the other, with a thin line between them."""
@@ -2057,7 +2116,7 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             else:
                 parts.extend([
                     f"[s{k}]split=2[fb{k}][ff{k}]",
-                    f"[fb{k}]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},boxblur=24:2[bg{k}]"])
+                    f"[fb{k}]{soft_background(out_w, out_h)}[bg{k}]"])
             shrink = f"{fit_sharpen}scale={out_w}:{box_h}:force_original_aspect_ratio=decrease:flags=lanczos"
             place_y = f"{box_y}+({box_h}-h)/2" if plan.panel else "(H-h)/2"
             parts.extend([
@@ -2620,6 +2679,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                 log.debug("Progress report failed: %s", exc)
 
     report(0.01)
+    plan.wordless = plan.clip_end - plan.clip_start <= 60 and hardly_a_word(words, plan.clip_start, plan.clip_end)
     path = crop_path or crop_path_for(mezzanine, plan, has_video=has_video, transcript=transcript)
     if plan.panel and (split_layout(plan) is not None or not has_video or plan.audiogram or plan.aspect != "9:16"):
         plan.panel = None

@@ -84,11 +84,17 @@ SELF_INTRO = re.compile(r"^(?:(?:hey|hi|hello|and|so)\b,?\s+)*(?:i'?m|i am|my na
 #: an answer to something the viewer didn't hear
 REPLY_START = re.compile(r"^(?:(?:yeah|yes|no|well|so|and|i mean)\b,?\s+)*(?:i\s+(?:would|'d|do|also|totally|completely|generally|kind of)?\s*(?:generally|totally|completely|also|kind of)?\s*(?:dis)?agree\b|"
                          r"(?:me|you) (?:too|neither|either)\b|same here\b|exactly\b|of course\b|(?:it|that)(?:'s| is| was) (?:one of|why|because|part of|also)\b)|^well,?\s+(?:it'?s|yeah|no|i)\b", re.IGNORECASE)
+#: 0.9.0: small talk with the camera: "Did I say that already?", "Can you hear me?"
+SMALL_TALK = re.compile(r"^(?:(?:did|didn't|have|haven't|had) i (?:already )?(?:sa(?:y|id)|mention(?:ed)?|t(?:ell|old)|ask(?:ed)?|do(?:ne)?)\b.{0,24}"
+                        r"|(?:do )?you know what i(?:'m saying| mean)|(?:does|did) (?:that|this|it) make (?:any )?sense|(?:what|where) was i\b.{0,12}"
+                        r"|can (?:you|everybody|everyone) (?:guys )?(?:hear|see) (?:me|this)|is (?:this|it) (?:on|working|recording))\W*$", re.IGNORECASE)
 _WHOLE_ASK = {"why", "how", "what", "really", "seriously", "ready", "क्यों", "कैसे", "क्या", "کیوں", "کیسے"}
 
 
 def is_stub(text: str) -> bool:
     """A word or two that belong to something else: "Quest?", "Pause." ("Why?" says something by itself)."""
+    if SMALL_TALK.match(strip_discourse(text)):
+        return True
     said = tokens(strip_discourse(text))
     return len(said) <= 2 and not set(said) & _WHOLE_ASK
 
