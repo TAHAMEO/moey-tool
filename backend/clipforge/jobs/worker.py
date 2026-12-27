@@ -356,6 +356,8 @@ class Worker:
         finally:
             with self._running_lock:
                 self._running.pop(job.id, None)
+            if job.type.startswith("media."):
+                _give_memory_back()
             log.info("Job %s (%s) finished in %.1fs", job.id, job.type, time.monotonic() - started)
 
     def _stopped_by_user(self, job: Job, ctx: JobContext, exc: Exception) -> bool:
@@ -391,6 +393,20 @@ class Worker:
             retryable=transient,
             worker_id=self.worker_id,
         )
+
+
+def _give_memory_back() -> None:
+    """0.9.0: Linux keeps what a job has freed for the next one: a worker held 3 GB after a morning of videos."""
+    import ctypes
+    import gc
+    import sys
+
+    gc.collect()
+    if sys.platform.startswith("linux"):
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except (OSError, AttributeError):
+            pass  # another C library
 
 
 def run_worker(queues: list[str]) -> None:

@@ -2006,9 +2006,10 @@ def share_chain(parts: list[str], current: str, raw: dict, index: int, n: int, o
     rows, shift, p = round(out_h * raw["share"] / 2) * 2, round(out_h * raw.get("shift", 0.0)), "1" if raw.get("stays") else _slide(a, b, SHARE_IN_S)
     window = f"enable='between(t,{a:.3f},{b:.3f})'"
     if shift > 1:
+        # 0.9.0: both copies run side by side. With only the frames of the scene in the second one, FFmpeg kept every picture up
+        # to it: 6 GB for a scene at 80 seconds, a gigabyte and more for one in an ordinary Short.
         parts.append(f"{current}split=2[sa{n}][sb{n}]")
-        parts.append(f"[sb{n}]trim=start={max(0.0, a - 0.05):.3f}:end={b + 0.05:.3f}[sm{n}]")
-        parts.append(f"[sa{n}][sm{n}]overlay=x=0:y='{shift}*{p}':eof_action=pass:{window}[sd{n}]")
+        parts.append(f"[sa{n}][sb{n}]overlay=x=0:y='{shift}*{p}':eof_action=pass:{window}[sd{n}]")
         current = f"[sd{n}]"
     parts.append(f"[{index}:v]scale={out_w}:{rows}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{rows},setsar=1,fps={fps},format=yuv420p,setpts=PTS-STARTPTS+{a:.3f}/TB[br{n}]")
     parts.append(f"{current}[br{n}]overlay=x=0:y='{rows}*({p}-1)':eof_action=pass:{window}[bo{n}]")
@@ -2220,7 +2221,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                 continue
             # A punch-in for this window only: a zoomed copy of these frames laid over the edit.
             parts.append(f"{current}split=2[zb{n}][zs{n}]")
-            parts.append(f"[zs{n}]trim=start={za:.3f}:end={zb:.3f},setpts=PTS-STARTPTS+{za:.3f}/TB,"
+            # 0.9.0: outside of it a frame twice a second, so nothing is held back until it begins
+            parts.append(f"[zs{n}]select='between(t\\,{za:.3f}\\,{zb:.3f})+not(mod(n\\,{max(1, round(plan.fps / 2))}))',"
                          f"crop=iw/{PUNCH_IN}:ih/{PUNCH_IN}:(iw-ow)/2:(ih-oh)/2,scale={out_w}:{out_h}:flags=lanczos,setsar=1[zz{n}]")
             parts.append(f"[zb{n}][zz{n}]overlay=0:0:eof_action=pass:enable='between(t,{za:.3f},{zb:.3f})'[zo{n}]")
             current = f"[zo{n}]"
