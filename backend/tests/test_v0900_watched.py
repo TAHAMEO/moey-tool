@@ -359,3 +359,33 @@ def test_thin_captions_get_an_outline_where_the_picture_is_busy(tmp_path):
         assert (render._firmer_captions(src, plan, path, thin).outline_width > 4) is firm, name
     heavy = vcaptions.get_style("kinetic")
     assert render._firmer_captions(src, plan, path, heavy) is heavy
+
+
+def test_a_stretch_without_words_keeps_its_own_bounds():
+    from types import SimpleNamespace
+
+    from clipforge.media import highlights as h
+
+    words = [{"w": "Look.", "start": 40.0, "end": 40.5}, {"w": "Gone.", "start": 90.0, "end": 90.5}]
+    for start, end in ((2.0, 32.0), (50.0, 80.0), (100.0, 130.0)):
+        assert h.padded_bounds(SimpleNamespace(start=start, end=end), words, 150.0) == (start, end)
+    assert h.padded_bounds(SimpleNamespace(start=30.0, end=60.0), words, 150.0) == (29.75, 60.4)
+
+
+def test_a_crash_in_the_workflow_is_seen_on_the_project():
+    from clipforge.db.base import session_scope
+    from clipforge.db.models import Project
+    from clipforge.jobs import queue
+
+    with session_scope() as db:
+        project = Project(title="Game", status="running", status_label="Choosing")
+        db.add(project)
+        db.flush()
+        pid, job_id = project.id, queue.enqueue(db, "workflow.video", {"project_id": str(project.id)}, project_id=project.id).id
+    queue.fail(job_id, {"message": "ValueError: max() iterable argument is empty", "code": "exception"}, retryable=False)
+    with session_scope() as db:
+        project = db.get(Project, pid)
+        assert project.status == "failed" and "ValueError" in project.errors[-1]["message"] and len(project.errors) == 1
+        queue.retry(db, job_id)
+        assert db.get(Project, pid).status == "running"
+        queue.cancel(db, job_id) if hasattr(queue, "cancel") else None

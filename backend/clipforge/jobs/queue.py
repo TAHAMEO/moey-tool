@@ -265,6 +265,19 @@ def fail(job_id: uuid.UUID, error: dict[str, Any], *, retryable: bool, label: st
         return "failed"
 
 
+def _project_failed_too(db: Session, job: Job, error: dict[str, Any], label: str) -> None:
+    """0.9.0: when the workflow of a project ends with an error nobody expected, the project says so. It stayed on "running"
+    for ever, with no error to read and no Retry to press."""
+    if job.type != "workflow.video" or job.parent_id is not None or job.project_id is None:
+        return
+    project = db.get(Project, job.project_id)
+    if project is None or project.status != "running":
+        return
+    project.status, project.status_label = "failed", label
+    project.errors = [*(project.errors or []), {"code": str(error.get("code") or "exception"), "message": str(error.get("message") or "Failed")[:600],
+                                               "at": utcnow().isoformat()}]
+
+
 def _fail_row(db: Session, job: Job, error: dict[str, Any], label: str) -> None:
     job.error = error
     job.status = "failed"
@@ -275,6 +288,7 @@ def _fail_row(db: Session, job: Job, error: dict[str, Any], label: str) -> None:
     db.add(JobEvent(job_id=job.id, level="error", stage="failed", message=error.get("message", "Failed")[:2000],
                     data={k: v for k, v in error.items() if k != "message"}))
     _progress_event(job)
+    _project_failed_too(db, job, error, label)
     _after_terminal(db, job)
 
 

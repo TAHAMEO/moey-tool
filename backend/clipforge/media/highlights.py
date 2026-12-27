@@ -679,10 +679,12 @@ def from_pictures(sigs: SourceSignals, req: SelectionRequest, look_for=None) -> 
 
 
 def padded_bounds(cand: Candidate, words: list[dict], duration: float) -> tuple[float, float]:
-    first_word = words[next(i for i, w in enumerate(words) if w["start"] >= cand.start - 1e-3)] if words else None
-    start_idx = words.index(first_word) if first_word else 0
+    # 0.9.0: a stretch chosen by its pictures may lie before the first word, after the last or between two of them
+    start_idx = next((i for i, w in enumerate(words) if w["start"] >= cand.start - 1e-3), len(words))
+    last_idx = max((i for i, w in enumerate(words) if w["end"] <= cand.end + 1e-3), default=-1)
+    if start_idx > last_idx:
+        return round(max(0.0, cand.start), 3), round(min(cand.end, duration), 3)
     prev_end = words[start_idx - 1]["end"] if start_idx > 0 else 0.0
-    last_idx = max(i for i, w in enumerate(words) if w["end"] <= cand.end + 1e-3)
     next_start = words[last_idx + 1]["start"] if last_idx + 1 < len(words) else duration
     start = max(prev_end + 0.05, cand.start - 0.25, 0.0)
     end = min(next_start - 0.05, cand.end + 0.4, duration)
