@@ -111,6 +111,8 @@ _FILLER = re.compile(r"^(u+h+m*|u+m+|e+r+m*|a+h+|h+m+|mm+|oh|okay|ok|yeah|well|g
                      r"arre+|are+y|achha|accha|haan|nahi|yaar|matlab|अरे|अच्छा|हाँ|हां|नहीं|यार|मतलब|واہ|اچھا|ہاں|نہیں|یار)$", re.IGNORECASE)
 #: 0.8.6: the hour of a day is no number to put on a card ("at 2 a.m." became a card with "2" and "m")
 _HOUR = re.compile(r"^(a|p|a\.?m|p\.?m|am|pm|o'?clock|baje|बजे|بجے)$", re.IGNORECASE)
+#: 0.9.0: "finally", "number three" and "most importantly" stood on a card as if they were the list
+_WHERE_IN_THE_LIST = re.compile(r"^(?:(?:and|so|but|then)\s+)*(?:finally|lastly|first(?:ly)?|second(?:ly)?|third(?:ly)?|next|number \w+|(?:potentially |perhaps |maybe )?(?:most|more) important(?:ly)?)[.!]?$", re.IGNORECASE)
 #: these cover the whole picture only when the picture shows nothing itself: they say no more than the captions do
 _THIN = {"icon", "question", "quote"}
 
@@ -245,6 +247,15 @@ def _second_number(words: list, i: int, unit: str) -> dict | None:
     return None
 
 
+def _belongs_to_a_name(words: list, i: int) -> bool:
+    """0.9.0: "Quest 3", "iPhone 15": the number is a part of the name and counts nothing."""
+    if i < 1 or not re.fullmatch(r"\d{1,2}[.,!?]*", words[i].text.strip()) or i + 1 < len(words) and _UNIT.match(_core(words[i + 1].text)):
+        return False
+    name = words[i - 1].text.strip()
+    begins = i == 1 or words[i - 2].text.strip().endswith((".", "!", "?"))
+    return bool(re.fullmatch(r"[a-z]?[A-Z][\w'-]*", name)) and (not begins or name[0].islower()) and name.lower() not in ("i", "number", "top", "day", "step", "part", "rule", "tip")
+
+
 def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
     """The scene that suits one thought, and how much it explains (0-1)."""
     text = " ".join(w.text.strip() for w in words)
@@ -255,7 +266,7 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
         value = re.sub(r"[^\d.]", "", bare).strip(".")
         if any(_HOUR.match(x.text.strip(" .,!?").replace(" ", "")) for x in words[i + 1:i + 2]):
             continue
-        if _NUMBER.match(bare) and value and value.count(".") <= 1:
+        if _NUMBER.match(bare) and value and value.count(".") <= 1 and not _belongs_to_a_name(words, i):
             n = float(value)
             unit = next((_core(x.text) for x in words[i + 1:i + 3] if _UNIT.match(_core(x.text))), "")
             data = {"value": n, "before": "$" if bare[0] == "$" else bare[0] if bare[0] in "€£₹" else "", "after": "%" if "%" in bare or unit == "percent" else "",
@@ -299,7 +310,7 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
             item = " ".join(named).strip(" .!?")
             said = [_core(x) for x in item.split()]
             # "Well, I would love to, uh, now pass the microphone" is talk with commas, not a list
-            if said and (said[-1] in _SMALL or all(x in _SMALL or x in _CHATTER for x in said)):
+            if said and (said[-1] in _SMALL or _WHERE_IN_THE_LIST.match(p) or all(x in _SMALL or x in _CHATTER for x in said)):
                 clock += len(p.split())
                 continue
             if _core(item) not in _SMALL and item.lower() not in [x.lower() for x, _ in items]:  # "the, the breads": no empty line

@@ -497,3 +497,15 @@ def test_subtitles_of_the_video_are_found_and_a_shirt_is_none(tmp_path):
     assert subs.detect_band(shirt, 0, 6) is None
     path = CropPath(source_width=1280, source_height=720, segments=[CropSegment(k * 2.0, k * 2.0 + 2.0, 404, 720, [CropKeyframe(k * 2.0, 400.0, 0.0)], Strategy.GENERAL) for k in range(2)])
     assert subs.crop_above(path, 0.85, [(0.0, 2.0)]) == 1 and path.segments[0].height == 720 and path.segments[1].height < 620
+
+
+def test_a_name_with_a_number_and_a_place_in_the_list_are_no_cards():
+    from clipforge.media import scenes
+
+    def said(text):
+        return [type("W", (), {"text": w, "start": n * 0.4, "end": n * 0.4 + 0.35})() for n, w in enumerate(text.split())]
+
+    assert scenes.scene_for(said("Let's play what he says about Quest 3."))[0].kind != "number"
+    assert scenes.scene_for(said("We sold 3 houses in a week"))[0].kind == "number"
+    assert scenes.scene_for(said("And finally, number three, and potentially most importantly, how trashy is it"))[0].kind != "list"
+    assert scenes.scene_for(said("You need patience, skill, luck and money"))[0].kind == "list"

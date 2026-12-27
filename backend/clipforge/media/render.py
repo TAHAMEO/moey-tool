@@ -2843,7 +2843,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         length_s = output_length(plan, path)
         accent = plan.caption_accent or "#FFE500"
         if plan.label and not (plan.panel and plan.panel.get("title")) and not plan.top_title:
-            ass_path = signs.add_label(ass_path or workspace / "captions.ass", plan.label, width=out_w, height=out_h, accent=accent, end=length_s)
+            ass_path = signs.add_label(ass_path or workspace / "captions.ass", plan.label, width=out_w, height=out_h, accent=accent, end=length_s, size=0.027)
         if plan.names:
             wanted = signs.times(plan.names, length_s, first=(plan.hook_text_s + 0.2) if plan.hook_text else signs.NAME_FIRST_S)
             here = panel_spans(plan, path) if plan.panel else obstacle_spans(plan, path) if has_video and split_layout(plan) is None else \
