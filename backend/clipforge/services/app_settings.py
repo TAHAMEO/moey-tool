@@ -457,7 +457,7 @@ class ShortsSettings(_Section):
     hook_threshold: float = Field(0.55, ge=0, le=1)
     max_first_line_s: float = Field(1.5, ge=0.3, le=5)
     runway_search_s: float = Field(8.0, ge=1, le=30)
-    text_hook: bool = True             # (with hook_reconstruct) bold 1-5 word text on frame one, middle third
+    text_hook: bool = True             # (with hook_reconstruct) a short whole sentence in bold on frame one, middle third (0.9.0: left out when there is none)
     text_hook_seconds: float = Field(1.5, ge=0.5, le=4)
     tension_first: bool = False        # open on the clip's own question when the answer comes first
     loop_seam: bool = False            # score/adjust the end so the replay flows; bridge when it can't

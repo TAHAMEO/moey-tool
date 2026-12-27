@@ -174,6 +174,8 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **0.9.0 cuts for Premiere Pro and DaVinci Resolve**: checked against the file format, not opened in the two programs. The moving frame, effects and
   music don't come along.
 - **0.9.0 music made by the tool** is simple background music, not songs. There are no tracks by other musicians.
+- **0.9.0 big words that belong to the video itself** (a meme text over a person) can be cut at the side when the picture follows the person.
+  Use *Adjust → The part of the picture → whole* for that clip.
 - **0.9.0 failed tries** are found by their words. A try with quite different words stays; use *Edit by words* for it.
 - **Not in the tool**: a version in the browser without installing, a phone app, several people in one account, made-up presenters who speak,
   a copy of your own voice, lips that follow another language, eye correction, whole film scenes made by AI.

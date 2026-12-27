@@ -310,6 +310,17 @@ them, with a reminder about rights.
 
 For public YouTube videos with enough views, the parts people watched again are orange on the timeline and count when clips are chosen.
 
+### Every clip, without doing anything
+
+- **It begins where something is said.** Starts like "Quest?", "I'm Mika Burton." or "And finally, number three" are avoided, and a word that stood
+  alone seconds before its sentence no longer makes the clip begin in silence.
+- **The title and the opening line are whole sentences from the clip.** When no short one is good enough, the clip has no opening line.
+- **Slides and titles in the video are shown whole**, and no stickers are put on them.
+- **Streets, markets and landscapes** filmed while walking fill the whole screen. Games keep soft edges above and below, so more of the game stays visible.
+- **Videos without any sound** become clips too: the liveliest part of the picture is chosen.
+- **Every clip is measured when it is finished**, and made louder when one loud moment had kept it quiet.
+- **Many cuts need far less memory**, so long edits also run on a small laptop.
+
 ### Clients, posting and your own channel
 
 - **Looks for clients** (*Settings → Publishing*): colours, logo, captions, music, a last line for posts, and accounts of their own. Say
