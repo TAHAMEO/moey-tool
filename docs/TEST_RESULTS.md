@@ -4,6 +4,39 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## By hand, more from one video, clients, more networks (2026-12-27, 0.9.0)
+
+Whole backend suite, slow media tests included: **still running, no result yet**. Frontend type check passes. The Windows installer of this version is not built yet.
+
+**Used in a real browser, through the running app** (4 CPU cores, no graphics card, no AI model connected), with a real 2:40 minute talk of three
+people:
+
+| What was done | What came out |
+|---|---|
+| Opening line typed, a name strip, the frame dragged, "Happy" music, all in one save | the clip with exactly these; 36 s |
+| A word corrected in *Fix words*, then a piece taken out and the rest swapped on the *Timeline* | 23.8 s clip in the new order |
+| All of it in parts | 3 parts (65, 35 and 56 s), each ends with a sentence, "Part 1 of 3" on the picture |
+| Trailer | 31.6 s; made in 112 s, before the change below in 227 s |
+| Two clips joined | 68.7 s, a video of its own with its own captions |
+| Titles, chapters, thumbnails | 5 titles, 5 chapters, 6 thumbnails in 13 s |
+| A post planned and dragged to another day in the month | moved, same hour |
+| A client added and chosen for the video | new clips in the client's colour |
+| The app stopped and started again in the middle of a render | it went on by itself |
+
+Sound of all these clips: -13.4 to -14.5 LUFS, peaks at or under -1.4 dBFS, no silence longer than 0.8 s. The new pages were also opened in the
+width of a phone (nothing sticks out) and the calendar in the dark look.
+
+**Faults this found, fixed before release**: unsaved cuts on the timeline and in *Edit by words* (there since 0.8.0) were lost when the page read the clip again;
+a video being joined said "no clips were produced"; thumbnails were made of title cards although people were to be seen; descriptions said a
+sentence twice and stopped in the middle; titles ended on "and" or "how"; the parts of one video each had another look and an opening line out of
+half a sentence; a trailer looked through all the seconds between its sentences; a list card ran over the end of a sentence; clips that are not
+scored showed "0".
+
+**Not tested**: posting to LinkedIn, Threads and Bluesky, a real channel, Kick and YouTube's replay curve with the real services; captions in another
+language and the AI model's choice for titles, summary and trailer with a real model (only with recorded answers); opening the ZIP in Premiere Pro or
+DaVinci Resolve. The music was measured, not judged by a musician.
+
+
 ## Clip Doctor; the assistant answers sooner and knows the app (2026-12-27, 0.8.8)
 
 Whole backend suite, slow media tests included: **1479 passed, 0 failed, 6 skipped**. Frontend type check passes. On real Windows
