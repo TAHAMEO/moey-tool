@@ -155,7 +155,7 @@ export function Timeline({ editing, doc, options, facts, time, seek, playing, se
     <div ref={scroll} data-testid="timeline" className="relative h-full overflow-auto bg-[#0d0e1b]">
       <div style={{ width: width + HEAD, minHeight: "100%" }} className="relative">
         <div className="sticky top-0 z-20 flex h-6 border-b border-white/10 bg-[#12132b]">
-          <div className="sticky left-0 z-10 flex shrink-0 items-center bg-[#12132b] px-2 text-[11px] text-white/50" style={{ width: HEAD }}>{clock(length)}</div>
+          <div className="sticky left-0 z-30 flex shrink-0 items-center bg-[#12132b] px-2 text-[11px] text-white/50" style={{ width: HEAD }}>{clock(length)}</div>
           <div className="relative flex-1 cursor-col-resize" onPointerDown={scrub} role="slider" aria-label="Time" aria-valuenow={Math.round(time * 10) / 10} aria-valuemin={0} aria-valuemax={Math.round(length * 10) / 10} tabIndex={0}
             onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0; if (d) { e.preventDefault(); e.stopPropagation(); seek(time + (d * (e.shiftKey ? 1 : 1 / doc.fps))); } }}>
             {marks.map((t) => <span key={t} className="absolute top-0 h-full border-l border-white/20 pl-1 text-[10px] leading-5 text-white/50" style={{ left: t * zoom }}>{clock(t, step < 1)}</span>)}
@@ -166,7 +166,7 @@ export function Timeline({ editing, doc, options, facts, time, seek, playing, se
         <div ref={lanes} onPointerDown={lasso} className="relative min-h-28 pb-10">
           {shown.map((t) => (
             <div key={t.id} data-track={t.id} className="relative mb-1 flex" style={{ height: tall(t) }}>
-              <div className="sticky left-0 z-10 flex shrink-0 items-center gap-0.5 border-r border-white/10 bg-[#12132b] px-1.5 text-white/60" style={{ width: HEAD }} onPointerDown={(e) => e.stopPropagation()}>
+              <div className="sticky left-0 z-20 flex shrink-0 items-center gap-0.5 border-r border-white/10 bg-[#12132b] px-1.5 text-white/60" style={{ width: HEAD }} onPointerDown={(e) => e.stopPropagation()}>
                 {t.type === "audio" ? <Music className="size-3 shrink-0" aria-hidden /> : t.items[0]?.type === "text" ? <Type className="size-3 shrink-0" aria-hidden /> : null}
                 <input aria-label="Name of the track" defaultValue={t.name || (t.type === "audio" ? "Sound" : "Overlay")} key={t.name} onBlur={(e) => e.target.value !== t.name && setTrack(t.id, { name: e.target.value })} className="w-0 min-w-0 flex-1 bg-transparent text-[11px] text-white/75 outline-none focus:text-white" />
                 {t.type === "visual" && <Small on={!t.hidden} label={t.hidden ? "Show the track" : "Hide the track"} click={() => setTrack(t.id, { hidden: !t.hidden })}>{t.hidden ? <EyeOff className="size-3" /> : <Eye className="size-3" />}</Small>}

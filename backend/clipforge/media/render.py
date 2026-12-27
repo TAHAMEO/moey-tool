@@ -155,7 +155,8 @@ class EditPlan:
     music_db: float = -22.0
     fade_s: float = 0.15
     #: Shorts: frame one must be a real picture (no fade from black) and a loop must not end in black.
-    fade_in: bool = True
+    #: 0.10.0: off: the first picture is what people see before they decide to watch, never black
+    fade_in: bool = False
     fade_out: bool = True
     #: Shorts: bold 1-5 word text on frame one, middle third of the screen, for ``hook_text_s`` seconds.
     hook_text: str | None = None

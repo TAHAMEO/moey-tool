@@ -56,14 +56,14 @@ export default function EditorHome() {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <PageHeader title="Editor" description="Edit a video or a picture by hand. Everything is saved by itself, with earlier versions to go back to." />
       {editable && (
-        <div className="mb-8 grid gap-4 md:grid-cols-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void take(e.dataTransfer.files?.[0]); }}>
+        <div className="mb-8 grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void take(e.dataTransfer.files?.[0]); }}>
           {([["video", "New video", Film], ["picture", "New picture or thumbnail", ImageIcon]] as const).map(([k, label, Icon]) => (
             <Card key={k} className="p-5">
               <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><Icon className="size-4 text-primary" />{label}</h2>
               <div className="flex flex-wrap gap-2">
                 {SHAPES.map((s) => (
                   <button key={s.label} type="button" disabled={hand.busy} onClick={() => void hand.open({ kind: k, w: s.w, h: s.h, title: "" })}
-                    className="flex h-24 w-24 flex-col items-center justify-end gap-2 rounded-xl border border-border pb-2 text-[11px] text-muted transition-colors hover:border-primary hover:text-text disabled:opacity-50">
+                    className="flex h-24 w-[calc(50%-4px)] flex-col items-center sm:w-24 justify-end gap-2 rounded-xl border border-border pb-2 text-[11px] text-muted transition-colors hover:border-primary hover:text-text disabled:opacity-50">
                     <span className="rounded-[3px] border-2 border-current" style={{ width: (s.w / Math.max(s.w, s.h)) * 44, height: (s.h / Math.max(s.w, s.h)) * 44 }} />{s.label}
                   </button>
                 ))}

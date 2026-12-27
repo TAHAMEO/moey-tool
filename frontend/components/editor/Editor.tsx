@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowLeft, Check as Tick, ClipboardPaste, Copy, Download, Eye, Grid3x3, History, Loader2, Magnet, MapPin, Mic, MicOff, Pause, Play, Redo2, RotateCcw, Scissors, SkipBack, Trash2, TriangleAlert, Undo2, Volume2 } from "lucide-react";
+import { ArrowLeft, Check as Tick, ClipboardPaste, Copy, Download, Eye, Grid3x3, History, Loader2, Magnet, MapPin, Mic, MicOff, Pause, Play, Plus, Redo2, RotateCcw, Scissors, SkipBack, SlidersHorizontal, Trash2, TriangleAlert, Undo2, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, timeAgo } from "@/lib/api";
@@ -20,6 +20,9 @@ const SAVING: Record<Saving, string> = { saved: "Saved", saving: "Saving…", wa
 let held: Item[] = [];
 let look: Item | null = null;
 
+/** A panel on a small screen: over the lower half, so the picture stays in view. */
+const SHEET = "fixed inset-x-0 bottom-0 z-40 h-[52vh] overflow-hidden rounded-t-2xl border-t shadow-pop";
+
 export function Editor({ id }: { id: string }) {
   const editing = useProject(id);
   const { doc, project, error, saving, edit } = editing;
@@ -32,6 +35,7 @@ export function Editor({ id }: { id: string }) {
   const [zoom, setZoom] = useState(0);
   const [snap, setSnap] = useState(true);
   const [guides, setGuides] = useState(false);
+  const [sheet, setSheet] = useState<"" | "add" | "change">("");
   const [panel, setPanel] = useState<"" | "export" | "versions" | "crop" | "transition">("");
   const [onCut, setOnCut] = useState("");
   const [busy, setBusy] = useState("");
@@ -173,7 +177,8 @@ export function Editor({ id }: { id: string }) {
         <Button size="sm" className="ml-1" icon={<Download className="size-4" />} onClick={() => { player.current?.stop(); void editing.save(); setPanel("export"); }} disabled={!allItems(doc).length}>{project.cover ? "Use it" : "Export"}</Button>
       </header>
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-[290px] shrink-0 border-r border-white/10 bg-[#12132b] md:block"><Library editing={editing} doc={doc} options={options} add={add} selected={selected} select={select} onDraw={draw} captions={<Captions editing={editing} doc={doc} select={select} setBusy={setBusy} selected={selected} />} /></aside>
+        {sheet && <button type="button" aria-label="Close" className="fixed inset-0 z-30 lg:hidden" onClick={() => setSheet("")} />}
+        <aside className={clsx("shrink-0 border-white/10 bg-[#12132b] md:static md:z-auto md:block md:h-auto md:w-[290px] md:rounded-none md:border-r md:border-t-0", sheet === "add" ? SHEET : "hidden")}><Library editing={editing} doc={doc} options={options} add={(i, after) => { add(i, after); setSheet(""); }} selected={selected} select={select} onDraw={() => { draw(); setSheet(""); }} captions={<Captions editing={editing} doc={doc} select={select} setBusy={setBusy} selected={selected} />} /></aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <Stage editing={editing} doc={doc} options={options} time={time} playing={playing} canvas={canvas} selected={selected} select={select} tool={tool} setTool={setTool} onFollow={(b, i) => void onFollow(b, i)} onEditText={() => requestAnimationFrame(() => { textBox.current?.focus(); textBox.current?.select(); })} guides={guides} />
           <div className="flex h-10 shrink-0 items-center gap-0.5 border-y border-white/10 bg-[#12132b] px-2">
@@ -195,8 +200,13 @@ export function Editor({ id }: { id: string }) {
           </div>
           {video && <div className="h-[34vh] min-h-40 shrink-0"><Timeline editing={editing} doc={doc} options={options} facts={facts} time={time} seek={seek} playing={playing} selected={selected} select={select} zoom={zoom || 40} setZoom={setZoom} snap={snap} onTransition={(i) => { setOnCut(i); setPanel("transition"); }} /></div>}
           {video && playing && Player.simpler(doc) && <p className="shrink-0 bg-[#12132b] px-3 pb-1 text-[11px] text-faint"><Eye className="mr-1 inline size-3" />While it plays, some effects are left out. Pause to see the exact picture; the export has everything.</p>}
+          {/* no room beside the picture on a phone or tablet: the panels come up from below */}
+          <nav className="flex shrink-0 gap-2 border-t border-white/10 bg-[#12132b] p-2 lg:hidden">
+            <button type="button" onClick={() => setSheet("add")} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-white/10 text-[13px] font-medium md:hidden"><Plus className="size-4" />Add</button>
+            <button type="button" onClick={() => setSheet("change")} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-white/10 text-[13px] font-medium"><SlidersHorizontal className="size-4" />{selected.length ? "Change it" : "Settings"}</button>
+          </nav>
         </div>
-        <aside className="hidden w-[310px] shrink-0 border-l border-white/10 bg-[#12132b] lg:block"><Inspector editing={editing} doc={doc} options={options} time={time} selected={selected} tool={tool} setTool={setTool} textBox={textBox} onCrop={() => setPanel("crop")} onDesign={doc.kind === "picture" ? () => undefined : undefined} /></aside>
+        <aside className={clsx("shrink-0 border-white/10 bg-[#12132b] lg:static lg:z-auto lg:block lg:h-auto lg:w-[310px] lg:rounded-none lg:border-l lg:border-t-0", sheet === "change" ? SHEET : "hidden")}><Inspector editing={editing} doc={doc} options={options} time={time} selected={selected} tool={tool} setTool={(t) => { setTool(t); if (t.kind !== "select") setSheet(""); }} textBox={textBox} onCrop={() => setPanel("crop")} onDesign={doc.kind === "picture" ? () => undefined : undefined} /></aside>
       </div>
       {panel === "export" && <Export project={project} doc={doc} editing={editing} onClose={() => setPanel("")} />}
       {panel === "versions" && <Versions id={id} onClose={() => setPanel("")} back={(p) => { editing.load(); void p; setPanel(""); }} save={editing.save} />}
