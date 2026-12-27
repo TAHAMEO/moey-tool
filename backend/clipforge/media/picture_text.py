@@ -893,6 +893,15 @@ def _cut_out(im: Image.Image, person: np.ndarray) -> np.ndarray:
     return out.astype(np.float32)
 
 
+def _half_cut(mask: np.ndarray, face: tuple[float, float, float, float]) -> bool:
+    """Whether a face is not surely in the cut-out (small people in a group: the model is made for one person who is near)."""
+    H, W = mask.shape
+    x0, y0, x1, y1 = face
+    dx, dy = 0.25 * (x1 - x0), 0.25 * (y1 - y0)
+    inner = mask[max(0, int((y0 + dy) * H)):max(1, int((y1 - dy) * H)), max(0, int((x0 + dx) * W)):max(1, int((x1 - dx) * W))]
+    return inner.size > 0 and float((inner < 0.8).mean()) > 0.08
+
+
 def behind(canvas: Canvas, order: Order) -> Made | None:
     """One huge word at head height, the person in front of it; the rest of the line small below."""
     look, W, H = canvas.look, canvas.W, canvas.H
@@ -911,6 +920,8 @@ def behind(canvas: Canvas, order: Order) -> Made | None:
     size = min((W - 1.1 * side) / wide, 0.42 * H / up)
     block = set_even([word], size, file)
     mask = _cut_out(canvas.im, look.person)
+    if any(_half_cut(mask, f) for f in look.faces + look.maybe):
+        return None  # 0.9.0: the letters would shine through a face
     face_top = min(f[1] for f in look.faces) * H
     face_mid = max((f[1] + f[3]) / 2 for f in look.faces) * H
     letters, _base = ink(word, file, block.sizes[0])

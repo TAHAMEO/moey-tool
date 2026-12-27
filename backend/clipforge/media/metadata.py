@@ -100,6 +100,28 @@ def _full_stop(text: str) -> str:
     return "।" if re.search(r"[\u0900-\u097F]", text) else "۔" if re.search(r"[\u0600-\u06FF]", text) else "."
 
 
+#: Words a title can't end with: something has to come after them.
+_HANGING_TEXT = ("a an the and or but so because that which who how what when where why if as of to in on at for with from by about into than then is are was were be been "
+                 "am has have had do does did can could will would should may might must not no very really just my your his her its our their this these those i you he she it "
+                 "we they i'm you're he's she's it's we're they're there's that's potentially probably most more every each some any "
+                 "और या लेकिन पर कि क्योंकि तो का की के को से ने जो ये यह वो वह मैं हम तुम आप एक इस उस बिना बहुत अपना अपने अपनी हर कोई aur ya bina bahut apna har koi lekin ki ka ke ko se ne jo kyunki")
+_HANGING = frozenset(_HANGING_TEXT.split())
+
+
+def whole_words(text: str, most: int = 8) -> str:
+    """0.9.0: the start of a long sentence that can stand alone: up to a comma if there is one, and never ending on "and" or "how"."""
+    words = text.split()
+    if len(words) <= most:
+        return text.strip()
+    cut = words[:most]
+    stop = max((i for i, w in enumerate(cut) if i >= 3 and w.endswith((",", ";", ":", "،"))), default=None)
+    if stop is not None:
+        cut = cut[:stop + 1]
+    while len(cut) > 2 and cut[-1].strip(".,;:!?،।…\"“”()- ").lower().replace("’", "'") in _HANGING:
+        cut.pop()
+    return " ".join(cut).rstrip(",;:،- ")
+
+
 def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: str | None = None,
                source_url: str | None = None, owned_source: bool = True, llm_title: str | None = None,
                credit_text: str | None = None) -> PlatformCopy:
@@ -113,7 +135,7 @@ def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: st
         title = hook_clean
     else:
         lead = tu.title_case(keywords[0]) if keywords else "Watch This"
-        fragment = " ".join(hook_clean.split()[:8])
+        fragment = whole_words(hook_clean)
         title = f"{lead}: {fragment}" if fragment and fragment.lower() not in lead.lower() else lead
     title = youtube_safe(one_line(title))
     title = title[:YT_TITLE_MAX - 9].rstrip() + " #shorts" if "#shorts" not in title.lower() else title[:YT_TITLE_MAX]
@@ -137,7 +159,7 @@ def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: st
     if credit_text:
         ig_caption += credit  # licensed / permission videos credit their creator on every platform
     ig_tags = list(dict.fromkeys(hashtags + ["#reels"]))[:IG_HASHTAGS_MAX]
-    thumb = " ".join(hook_clean.split()[:7])
+    thumb = whole_words(hook_clean, 7)
     return PlatformCopy(
         youtube_title=title, youtube_description=youtube_safe(yt_description)[:YT_DESCRIPTION_MAX], youtube_tags=tags,
         instagram_caption=(ig_caption + "\n\n" + " ".join(ig_tags))[:IG_CAPTION_MAX], instagram_hashtags=ig_tags,

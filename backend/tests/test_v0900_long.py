@@ -181,3 +181,14 @@ def test_the_intro_has_whole_sentences_and_none_twice():
 
     said = _intro([row("Patriarchy, am I right?"), row("Patriarchy, am I right?"), row("We had ten seasons."), row("x" * 300 + " end."), row("y" * 200 + " end.")])
     assert said.startswith("Patriarchy, am I right? We had ten seasons.") and said.endswith("end.") and "y" not in said.split("seasons.")[1]
+
+
+@pytest.mark.parametrize("said,title", [
+    ("Because he's on the radio every morning, and he has all these other shows", "Because he's on the radio every morning"),
+    ("We asked a hundred people about it and how they", "We asked a hundred people"),
+    ("मैंने अपना पूरा काम एक साल में बिना पैसे के खड़ा किया", "मैंने अपना पूरा काम एक साल में"),
+    ("Short enough and whole", "Short enough and whole")])
+def test_a_title_ends_where_a_thought_ends(said, title):
+    from clipforge.media.metadata import whole_words
+
+    assert whole_words(said) == title
