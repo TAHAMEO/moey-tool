@@ -6,7 +6,10 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 
 ## Clip Doctor; the assistant answers sooner and knows the app (2026-12-27, 0.8.8)
 
-Whole backend suite, slow media tests included: **1479 passed, 0 failed, 6 skipped**. Frontend type check passes.
+Whole backend suite, slow media tests included: **1479 passed, 0 failed, 6 skipped**. Frontend type check passes. On real Windows
+(Server 2022 and 2025) the *Windows installer* workflow installed, started, updated and removed the app from this version's code ([run
+52054502007](https://github.com/TAHAMEO/moey-tool/actions/runs/52054502007)). The file in `dist/windows` was built from the same program code;
+only these documents are newer in it.
 
 **Clip Doctor**, through the running app (4 CPU cores, no graphics card) with real videos, real speech recognition and real rendering. YouTube was a
 local copy of its documented API with a made-up channel of ten Shorts; **no real channel was used**, so nothing here says how many views a new
