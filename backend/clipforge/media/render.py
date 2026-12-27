@@ -1025,7 +1025,8 @@ def _protect_offscreen_content(mezzanine: Path, path: CropPath, plan: EditPlan, 
         times = [plan.clip_start + seg.start_s + seg.duration_s * f for f in (0.1, 0.3, 0.5, 0.7, 0.88)]
         outside_share, columns, lit, grays, calm = [], [], [], [], []
         for t in times:
-            frames = list(ffmpeg_tools.sample_frames(mezzanine, fps=1, width=640, start_s=t, end_s=t + 0.9))
+            # 0.9.0: at one picture a second FFmpeg gives one from almost half a second later: of a short shot, one of the next
+            frames = list(ffmpeg_tools.sample_frames(mezzanine, fps=10, width=640, start_s=t, end_s=t + 0.2))
             if not frames:
                 continue
             gray = cv2.cvtColor(frames[0][1], cv2.COLOR_RGB2GRAY)
@@ -2639,7 +2640,7 @@ def _firmer_captions(mezzanine: Path, plan: EditPlan, path: CropPath, style: vca
             seen, hard = seen + 1, hard + 1
         if seg is None or seg.tiles or seg.fit:
             continue
-        frame = next((f for _t, f in ffmpeg_tools.sample_frames(mezzanine, fps=1, width=960, start_s=at, end_s=at + 0.9)), None)
+        frame = next((f for _t, f in ffmpeg_tools.sample_frames(mezzanine, fps=10, width=960, start_s=at, end_s=at + 0.2)), None)
         if frame is None:
             continue
         scale = frame.shape[1] / path.source_width

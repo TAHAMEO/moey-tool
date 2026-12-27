@@ -559,3 +559,26 @@ def test_a_title_does_not_say_its_word_twice():
     from clipforge.media import metadata
 
     assert not metadata.local_copy("Excuse me?", "Excuse me?", source_title="gaming").youtube_title.startswith("Excuse: ")
+
+
+def test_looks_into_a_short_shot_stay_in_it(tmp_path, monkeypatch):
+    """Half a second late, the last look into a two-second title was already the next shot."""
+    from clipforge.media import render
+    from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropPath, CropSegment, Strategy
+
+    video = tmp_path / "two.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=2", "-f", "lavfi", "-i", "color=white:s=1280x720:r=25:d=3", "-filter_complex",
+                    "[1]drawgrid=w=60:h=60:c=black[g];[0][g]concat=n=2:v=1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(video)], check=True)
+    seen = []
+    real = render.ffmpeg_tools.sample_frames
+
+    def kept(*a, **k):
+        for t, frame in real(*a, **k):
+            seen.append(frame)
+            yield t, frame
+
+    monkeypatch.setattr(render.ffmpeg_tools, "sample_frames", kept)
+    shot = CropSegment(start_s=0.0, end_s=2.0, width=404, height=720, keyframes=[CropKeyframe(0.0, 438.0, 0.0)], strategy=Strategy.GENERAL)
+    path = CropPath(source_width=1280, source_height=720, segments=[shot])
+    render._protect_offscreen_content(video, path, render.plan_edits(0.0, 5.0, [], [], remove_silences=False, aspect="9:16"))
+    assert len(seen) >= 5 and not [f for f in seen if f.mean() > 180]  # the next shot is white
