@@ -325,6 +325,11 @@ def select_node(state: VideoState, config) -> VideoState:
             ctx.event(told, stage="select")
             if stats["wanted"] != "found":
                 _note_limitation(state["project_id"], told)
+    if stats.get("left_out"):  # 0.10.0: fewer clips rather than weak ones
+        told = (f"{len(chosen)} clip{'s' if len(chosen) != 1 else ''} instead of {req.count}: the other moments of this video start in the middle of a thought "
+                "or say too little to keep a stranger watching.")
+        ctx.event(told, stage="select")
+        _note_limitation(state["project_id"], told)
     if not chosen:
         _fail(state, "I couldn't find complete, self-contained moments in this source.", code="no_highlights")
     if words and editorial_cfg.chapters and not existing_ids:

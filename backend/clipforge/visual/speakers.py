@@ -3,10 +3,9 @@
 A split-screen that never changes is the least-watched way to show a conversation. Here the picture goes to
 the person who talks, shows both, comes closer and catches the listener's reaction, as an editor would.
 
-Who talks is read from the mouths: an open-close-open mouth moves far more than a listening one (the spread of
-the mouth's opening over about two seconds, for each person). Telling the voices apart by sound alone was tried
-and was right about half the time on a video call, so it is not used. Where the mouths don't settle it (hands
-over a mouth, both talking), both people are shown."""
+Who talks is read from mouth and sound together (0.10.0, visual/talks.py). A video without sound: from the mouths alone, an
+open-close-open mouth moves far more than a listening one (the spread of the mouth's opening over about two seconds, for each
+person). Where that doesn't settle it (hands over a mouth, both talking), both people are shown."""
 
 from __future__ import annotations
 
@@ -30,14 +29,16 @@ CLEAR = 1.3
 
 
 def mouths(video: Path, layout: SplitLayout | list[SplitBox], keep: list[tuple[float, float]], src: tuple[int, int],
-           places: list[list[tuple[float, float, float, float]]] | None = None) -> list[list[tuple[float, float]]]:
+           places: list[list[tuple[float, float, float, float]]] | None = None, *, faces: list[np.ndarray] | None = None) -> list[list[tuple[float, float]]]:
     """``[(time, how open the mouth is)]`` for each person (a box around each, or the two of a split screen), in source time.
-    ``places`` (0.8.6): one list for each box, filled with (time, middle x, eyes y, height of the face) in source pixels."""
+    ``places`` (0.8.6): one list for each box, filled with (time, middle x, eyes y, height of the face) in source pixels.
+    ``faces`` (0.10.0): gets one array for each part of ``keep``: people x frames x 112 x 112 at 25 a second, for visual/talks.py."""
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions
     from mediapipe.tasks.python.vision import FaceLandmarker, FaceLandmarkerOptions
 
     from ..media import ffmpeg_tools, models
+    from . import talks
 
     options = FaceLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(models.ensure("face_landmarker"))),
                                     num_faces=1, min_face_detection_confidence=0.4)
@@ -45,13 +46,22 @@ def mouths(video: Path, layout: SplitLayout | list[SplitBox], keep: list[tuple[f
     out: list[list[tuple[float, float]]] = [[] for _ in boxes]
     width = min(1280, src[0])
     scale = width / src[0]
+    every = 4 if faces is not None else 1
     with FaceLandmarker.create_from_options(options) as marker:
         for a, b in keep:
-            for t, frame in ffmpeg_tools.sample_frames(video, fps=FPS, width=width, start_s=a, end_s=b):
+            crops: list[list[np.ndarray]] = [[] for _ in boxes]
+            waiting: list[np.ndarray] = []  # grey pictures since the last look
+            held: list[np.ndarray | None] = [None] * len(boxes)
+            for k, (t, frame) in enumerate(ffmpeg_tools.sample_frames(video, fps=talks.FPS if faces is not None else FPS, width=width, start_s=a, end_s=b)):
+                if faces is not None:
+                    waiting.append(_grey(frame))
+                if k % every:
+                    continue
                 for n, box in enumerate(boxes):
                     x, y, w, h = (int(v * scale) for v in (box.x, box.y, box.w, box.h))
                     crop = np.ascontiguousarray(frame[y:y + h, x:x + w])
                     found = marker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=crop)).face_landmarks
+                    now = held[n]
                     if found:
                         p = found[0]
                         # lips: inner top 13, inner bottom 14; the face's height 10 to 152 (a smile widens the
@@ -60,12 +70,55 @@ def mouths(video: Path, layout: SplitLayout | list[SplitBox], keep: list[tuple[f
                         if places is not None:
                             places[n].append((float(t), box.x + (p[234].x + p[454].x) / 2 * w / scale, box.y + (p[33].y + p[263].y) / 2 * h / scale, tall / scale))
                         out[n].append((float(t), math.hypot((p[13].x - p[14].x) * w, (p[13].y - p[14].y) * h) / tall))
+                        if faces is not None:
+                            now = np.array([x + (min(q.x for q in p) + max(q.x for q in p)) / 2 * w, y + (p[10].y + p[152].y) / 2 * h, max(8.0, abs(p[152].y - p[10].y) * h / 2)])
+                    if faces is None:
+                        continue
+                    before = held[n] if held[n] is not None else now
+                    if now is not None and before is not None and abs(now[0] - before[0]) < now[2]:
+                        now = 0.5 * before + 0.5 * now  # the picture doesn't tremble with the detector
+                    for m, grey in enumerate(waiting, 1):
+                        at = now if now is None else (before + (now - before) * m / len(waiting) if abs(now[0] - before[0]) < now[2] else now)
+                        crops[n].append(np.zeros((talks.SIDE, talks.SIDE), np.uint8) if at is None else talks.face_crop(grey, *at))
+                    held[n] = now
+                waiting = []
+            if faces is not None:
+                faces.append(np.stack([np.stack(c) if c else np.zeros((0, talks.SIDE, talks.SIDE), np.uint8) for c in crops]))
     return out
 
 
+def _grey(frame: np.ndarray) -> np.ndarray:
+    import cv2
+
+    return cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
+
+
+def who_talks(video: Path, layout: SplitLayout | list[SplitBox], keep: list[tuple[float, float]], src: tuple[int, int],
+              places: list[list[tuple[float, float, float, float]]] | None = None) -> tuple[list[list[tuple[float, float]]], list[tuple[float, float, int | None]]]:
+    """0.10.0: the mouths and :func:`turns`, by picture and sound together where the video has sound; by the mouths alone otherwise."""
+    from . import talks
+
+    faces: list[np.ndarray] | None = [] if talks.MODEL.exists() else None
+    moving = mouths(video, layout, keep, src, places, faces=faces)
+    heard = None
+    if faces:
+        try:
+            heard = []
+            for (a, b), part in zip(keep, faces, strict=True):
+                sound = talks.voice(video, a, b) if part.shape[1] >= 5 else None
+                heard.append(None if sound is None else talks.marks(part, sound))
+        except Exception as exc:  # noqa: BLE001 - the mouths alone are right most of the time too
+            log.warning("Listening to who talks failed: %s", exc)
+            heard = None
+    return moving, turns(moving, keep, heard=heard)
+
+
 def turns(movement: list[list[tuple[float, float]]], keep: list[tuple[float, float]],
-          *, step: float = 0.5) -> list[tuple[float, float, int | None]]:
-    """``[(start, end, who)]`` in source time; ``who`` is a place in ``movement`` (0 top, 1 bottom), None when it isn't clear."""
+          *, step: float = 0.5, heard: list[np.ndarray | None] | None = None) -> list[tuple[float, float, int | None]]:
+    """``[(start, end, who)]`` in source time; ``who`` is a place in ``movement`` (0 top, 1 bottom), None when it isn't clear.
+    ``heard``: for each part of ``keep`` what visual/talks.py said, people x frames."""
+    from .talks import FPS as PER_SECOND
+
     times = [[t for t, _ in side] for side in movement]
 
     def spread(n: int, t: float) -> float:
@@ -74,15 +127,24 @@ def turns(movement: list[list[tuple[float, float]]], keep: list[tuple[float, flo
         return float(np.std(values)) if len(values) >= 5 else 0.0
 
     out: list[tuple[float, float, int | None]] = []
-    for a, b in keep:
+    for part, (a, b) in enumerate(keep):
+        said = heard[part] if heard else None
         who: int | None = None
         steps = max(1, round((b - a) / step))
         run: list[tuple[float, float, int | None]] = []
         for k in range(steps):
             t0, t1 = a + (b - a) * k / steps, a + (b - a) * (k + 1) / steps
-            most, second = sorted(((spread(n, (t0 + t1) / 2), n) for n in range(len(movement))), reverse=True)[:2]
-            if most[0] > 0.008 and most[0] > second[0] * CLEAR:  # nobody's mouth moves: the last one keeps the floor
-                who = most[1]
+            middle = (t0 + t1) / 2
+            if said is not None and said.shape[1]:
+                i, j = int(max(0, middle - a - 0.6) * PER_SECOND), int((middle - a + 0.6) * PER_SECOND) + 1
+                level = [float(np.mean(v[i:j])) if len(v[i:j]) else -9.0 for v in said]
+                order = sorted(range(len(level)), key=lambda n: -level[n])
+                if level[order[0]] > -1.0:  # below: nobody here talks, the last one keeps the floor
+                    who = order[0] if len(order) < 2 or level[order[0]] - level[order[1]] > 0.6 else who
+            else:
+                most, second = sorted(((spread(n, middle), n) for n in range(len(movement))), reverse=True)[:2]
+                if most[0] > 0.008 and most[0] > second[0] * CLEAR:  # nobody's mouth moves: the last one keeps the floor
+                    who = most[1]
             if run and run[-1][2] == who:
                 run[-1] = (run[-1][0], t1, who)
             else:
@@ -180,10 +242,9 @@ def follow(video: Path, layout: SplitLayout, keep: list[tuple[float, float]], sr
     if total < 8:
         return "the clip is too short for changing views"
     places: list[list[tuple[float, float, float, float]]] = [[], []]
-    moving = mouths(video, layout, keep, src, places)
+    moving, spoken = who_talks(video, layout, keep, src, places)
     if min(len(side) for side in moving) < 0.5 * total * FPS:
         return "the mouths can't be seen well enough to tell who talks: both people stay on screen"
-    spoken = turns(moving, keep)
     clear = sum(b - a for a, b, who in spoken if who is not None) / total
     if clear < 0.5:
         return "it isn't clear who talks: both people stay on screen"

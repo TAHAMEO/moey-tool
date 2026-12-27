@@ -230,7 +230,7 @@ def _tiles(placed: list, start: float, end: float, src: tuple[int, int], out: tu
 
 # ------------------------------------------------------------------ who talks
 def talking(video: Path, persons: list[Person], start: float, end: float, shift: float, src: tuple[int, int]) -> list[tuple[float, float, int | None]]:
-    """``[(start, end, who)]`` in clip time, from the mouths (visual/speakers.py)."""
+    """``[(start, end, who)]`` in clip time (visual/speakers.py)."""
     from . import speakers
     from .contracts import SplitBox
 
@@ -239,10 +239,10 @@ def talking(video: Path, persons: list[Person], start: float, end: float, shift:
         side = min(3.0 * p.w * (1 + min(1.0, p.roams)), src[1])
         boxes.append(SplitBox(x=int(max(0, min(p.cx - side / 2, src[0] - side))), y=int(max(0, min(p.cy - side / 2, src[1] - side))), w=int(side), h=int(side)))
     keep = [(start + shift, end + shift)]
-    moving = speakers.mouths(video, boxes, keep, src)
+    moving, spoken = speakers.who_talks(video, boxes, keep, src)
     if sum(len(m) >= 0.4 * (end - start) * speakers.FPS for m in moving) < 2:
         return []
-    return [(a - shift, b - shift, who) for a, b, who in speakers.turns(moving, keep)]
+    return [(a - shift, b - shift, who) for a, b, who in spoken]
 
 
 def _views(spoken: list[tuple[float, float, int | None]], start: float, end: float) -> list[tuple[float, float, int | None]]:
@@ -292,6 +292,51 @@ def lit_area(video: Path, start: float, end: float, src: tuple[int, int]) -> tup
     return round(x0), round(y0), int(x1 - x0), int(y1 - y0)
 
 
+def phone_video(video: Path, start: float, end: float, src: tuple[int, int]) -> tuple[int, int, int, int] | None:
+    """0.10.0: (x, y, w, h) of an upright video shown inside a wide picture, on one colour or on its own blur: news and reaction videos
+    show clips from phones like that. Its sides are flat or soft from top to bottom, and stay so through the shot."""
+    import cv2
+
+    from ..media import ffmpeg_tools
+
+    span, width = end - start, 480
+    looks = [cv2.cvtColor(f, cv2.COLOR_RGB2GRAY).astype(np.float32) for _t, f in
+             ffmpeg_tools.sample_frames(video, fps=max(0.5, min(6.0, 6 / span)), width=width, start_s=start + 0.08 * span, end_s=end - 0.08 * span)][:6]
+    if len(looks) < 2:
+        return None
+    tall = looks[0].shape[0]
+    # how much fine detail each column and row has: a blur and a colour have none
+    fine = np.mean([np.abs(cv2.Laplacian(g, cv2.CV_32F)) for g in looks], axis=0)
+    column = np.percentile(fine, 80, axis=0)
+    level = float(np.percentile(column, 90))
+    if level < 3:
+        return None
+    busy = np.convolve(column > 0.22 * level, np.ones(5) / 5, "same") > 0.5
+    at = np.flatnonzero(busy)
+    if len(at) < 20:
+        return None
+    x0, x1 = int(at[0]), int(at[-1]) + 1
+    if not 0.12 * width <= x1 - x0 <= 0.5 * width or x0 < 0.12 * width or width - x1 < 0.12 * width or busy[x0:x1].mean() < 0.75:
+        return None
+    # a hard line on both sides, over most of the height, in the same place in every look
+    def line(x: int) -> tuple[float, int]:
+        best = (0.0, x)
+        for c in range(max(1, x - 5), min(width - 1, x + 6)):
+            step = np.min([np.abs(g[:, c] - g[:, c - 1]) for g in looks], axis=0)
+            best = max(best, (float((step > 6).mean()), c))
+        return best
+
+    (one, left), (two, right) = line(x0), line(x1)
+    rows = np.flatnonzero(np.percentile(fine[:, left + 2:right - 2], 80, axis=1) > 0.15 * level)
+    if one < 0.3 or two < 0.3 or len(rows) < 0.5 * tall:
+        return None
+    k, top, bottom = src[0] / width, int(rows[0]), int(rows[-1]) + 1
+    w, h = right - left - 2, bottom - top
+    if not 0.42 <= w / h <= 0.85 or h < 0.55 * tall:
+        return None
+    return round((left + 1) * k), round(top * k), int(w * k), int(h * k)
+
+
 def _moved(persons: list[Person], dx: float, dy: float) -> list[Person]:
     return [Person([(t, x + dx, y + dy, w) for t, x, y, w in p.seen], p.sure) for p in persons]
 
@@ -331,7 +376,7 @@ def arrange(video: Path, path: CropPath, *, clip_start: float, clip_end: float, 
     if not whole[1] or whole[0] / whole[1] < 1.2 or not path.segments:
         return ""
     shots = path.shots or [(path.segments[0].start_s, path.segments[-1].end_s)]
-    done = {"rows": 0, "one": 0, "talk": 0, "one person": 0, "beside": 0}
+    done = {"rows": 0, "one": 0, "talk": 0, "one person": 0, "beside": 0, "phone": 0}
     segments: list[CropSegment] = []
     looks = [(a, b, min(0.12, (b - a) / 8)) for a, b in shots if b - a >= 0.4]
     seen = sample_faces(video, [(clip_start + a + i, clip_start + b - i) for a, b, i in looks], fps=3.0, max_samples=260, check=True)
@@ -343,6 +388,14 @@ def arrange(video: Path, path: CropPath, *, clip_start: float, clip_end: float, 
             segments += _cut(old, a, b)
             continue
         persons = people(samples, whole, clip_start)
+        if len(persons) < 2 and (inside := phone_video(video, clip_start + a, clip_start + b, whole)):
+            x, y, w, h = inside
+            if not persons or x < persons[0].cx < x + w:
+                cw, ch = min(w, h * out[0] / out[1]), min(h, w * out[1] / out[0])
+                segments.append(CropSegment(start_s=a, end_s=b, width=int(cw) // 2 * 2, height=int(ch) // 2 * 2, strategy=Strategy.WIDE,
+                                            keyframes=[CropKeyframe(a, x + (w - cw) / 2, y + (h - ch) * 0.3)]))
+                done["phone"] += 1
+                continue
         dx, dy, *src = lit_area(video, clip_start + a, clip_start + b, whole) if persons else (0, 0, *whole)
         src = (src[0], src[1])
         persons = _moved(persons, -dx, -dy) if dx or dy else persons
@@ -400,6 +453,7 @@ def arrange(video: Path, path: CropPath, *, clip_start: float, clip_end: float, 
         return ""
     path.segments = _joined(segments, path)
     words = [f"{done['rows']} shot(s) of several people in rows" if done["rows"] else "", f"{done['talk']} view(s) on who talks" if done["talk"] else "",
+             f"{done['phone']} upright video(s) inside the picture shown full" if done["phone"] else "",
              f"{done['beside']} picture(s) beside the speaker shown above them" if done["beside"] else "",
              f"{done['one']} shot(s) with everybody in one window" if done["one"] else "", f"{done['one person']} shot(s) moved onto the person" if done["one person"] else ""]
     return "framed for the people in each shot: " + ", ".join(w for w in words if w)

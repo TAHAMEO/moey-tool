@@ -26,6 +26,7 @@ from ..providers.hub import TaskSpec, hub
 from ..security.untrusted import GUARD_INSTRUCTION, fence, injection_signals
 from . import sense
 from . import textutils as tu
+from .appeal import Appeal
 
 log = logging.getLogger(__name__)
 
@@ -127,6 +128,7 @@ class _Index:
         self.sent_vecs = np.asarray(embedder.embed(docs), dtype=np.float32) if docs else np.zeros((0, 356))
         self.per_sentence = [self._sentence_features(s) for s in self.sents]
         self.lines = sense.lines([s.text for s in self.sents])
+        self.appeal = Appeal([s.text for s in self.sents], self.lines)
 
     def _sentence_features(self, s: tu.Sentence) -> dict[str, Any]:
         span = self.words[s.first:s.last + 1]
@@ -258,6 +260,9 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     reasons = list(dict.fromkeys([*said.reasons(), *(REASONS[k] for k in top if scores[k] >= 0.6 and k != "completeness")]))[:3]
     total -= 0.45 * (1 - said.sense) ** 1.3  # 0.10.0: whatever else it has, a clip nobody can follow isn't one
     total += 0.10 * (said.interest - 0.4) + 0.03 * said.answered
+    # 0.10.0: what readers would give it (media/appeal.py); 3 of 10 is an ordinary stretch of talk
+    mark = idx.appeal.of(i, j, said, duration, scores)
+    total += (0.12 if idx.appeal.english else 0.04) * (mark - 3.0)
     total -= 0.06 * first["weak_start"]  # another start in the same minute is nearly always there
     again = max((v * min(1.0, max(0.0, min(b, end) - max(a, start)) / max(0.5, b - a)) for a, b, v in idx.sigs.replayed), default=0.0)
     if again >= 0.3:  # viewers have already shown that they like it
@@ -269,7 +274,7 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
         features={"duration": round(duration, 2), "words": n_words, "wps": round(wps, 2), "sentences": len(sents),
                   "first_word": tu.tokens(sents[0].text)[:1], "question_hook": first["question"],
                   "number_in_hook": first["numbers"] > 0, "face_ratio": round(features_faces, 2),
-                  "energy_z": round(energy_z, 2), "reactions": round(reaction, 2), "replayed": round(again, 2), "sense": said.sense, "interest": said.interest, "filler_ratio": round(filler_ratio, 3),
+                  "energy_z": round(energy_z, 2), "reactions": round(reaction, 2), "replayed": round(again, 2), "sense": said.sense, "interest": said.interest, "appeal": round(mark, 1), "filler_ratio": round(filler_ratio, 3),
                   "_vec": window_vec},
     )
 
@@ -542,12 +547,17 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
             shortlist.append(cand)
         if len(shortlist) >= max(req.count * 3, req.count + 4):
             break
+    if len(prep.idx.sents) > 1 and shortlist[0].duration <= req.max_s:
+        shortlist = sorted((polished(c, prep, req) for c in shortlist), key=lambda c: c.total, reverse=True)
     if req.llm_rerank:
         reviewed = shortlist[: min(12, max(req.count * 2, 6))]
         stats["llm_model"] = llm_rerank(reviewed, req, prep)
         shortlist = reviewed + shortlist[len(reviewed):]  # moved windows replace the originals
         shortlist.sort(key=lambda c: c.total, reverse=True)
         stats["boundaries_moved"] = sum(1 for c in reviewed if any(a.startswith("AI second look:") for a in c.adjusted))
+    good = [c for c in shortlist if not weak(c, prep)]
+    stats["left_out"] = max(0, min(req.count, len(shortlist)) - max(1, len(good)))
+    shortlist = good or shortlist[:1]  # one clip at least: the owner asked for something
     same_topic = _near_duplicate_test(shortlist)
     chosen: list[Candidate] = []
     # Context is fixed BEFORE the overlap check, so a start pulled back cannot run into another clip.
@@ -572,6 +582,36 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
         cand.features.pop("_vec", None)
     stats["shortlist"] = len(shortlist)
     return chosen, stats
+
+
+#: 0.10.0: marked lower than this by media/appeal.py: a third of all passages; readers gave them 1.7 of 10 on average, and of 96
+#: good ones only 3 were among them. Such a clip is left out: fewer clips are better than a weak one.
+WEAK = 2.5
+#: … and a clip nobody can follow from its first to its last sentence
+SENSELESS = 0.42
+
+
+def weak(cand: Candidate, prep: Prepared) -> bool:
+    """Nothing a stranger would stay for. Never what viewers replayed, what a model rated well, or what laughter answers; where the
+    owner asked for a topic, only what can't be followed."""
+    f = cand.features
+    if f.get("replayed", 0) >= 0.3 or f.get("reactions", 0) >= 0.5 or (cand.llm or {}).get("overall", 0) >= 6:
+        return False
+    if (cand.llm or {}).get("overall", 10) < 4:
+        return True
+    return f.get("sense", 1.0) < SENSELESS or (prep.focus_vec is None and prep.idx.appeal.english and f.get("appeal", 10.0) < WEAK)
+
+
+def polished(cand: Candidate, prep: Prepared, req: SelectionRequest, reach: int = 3) -> Candidate:
+    """The best start and end within ``reach`` sentences: of a long talk only every second or third start had been looked at."""
+    best = cand
+    for i in range(max(0, cand.first - reach), cand.first + reach + 1):
+        for j in range(max(i, cand.last - reach), min(len(prep.idx.sents) - 1, cand.last + reach) + 1):
+            seconds = prep.idx.sents[j].end - prep.idx.sents[i].start
+            if req.min_s <= seconds <= req.max_s and (i, j) != (cand.first, cand.last):
+                other = score_window(prep, i, j, req)
+                best = other if other.total > best.total else best
+    return best
 
 
 def _near_duplicate_test(shortlist: list[Candidate]):
