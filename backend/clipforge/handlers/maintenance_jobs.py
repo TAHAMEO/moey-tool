@@ -28,7 +28,7 @@ from ..jobs.registry import JobContext, handler
 from ..platforms import facebook, google, instagram, tiktok, zernio
 from ..platforms.http import PlatformError
 from ..services import app_settings
-from ..storage import get_storage
+from ..storage import get_storage, places
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ def cleanup(ctx: JobContext) -> dict:
     with session_scope() as db:
         retention = app_settings.get_section(db, "retention")
         cutoff = time.time() - retention.work_files_days * 86400
-        for child in settings.work_dir.glob("*/*"):
+        for child in [c for folder in places.work_dirs(settings.data_dir) for c in folder.glob("*/*")]:
             try:
                 if child.stat().st_mtime < cutoff:
                     shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)

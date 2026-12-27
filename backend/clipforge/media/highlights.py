@@ -24,6 +24,7 @@ from ..providers.base import ChatMessage, NoProviderAvailable
 from ..providers.embeddings import get_embedder
 from ..providers.hub import TaskSpec, hub
 from ..security.untrusted import GUARD_INSTRUCTION, fence, injection_signals
+from . import sense
 from . import textutils as tu
 
 log = logging.getLogger(__name__)
@@ -125,6 +126,7 @@ class _Index:
         embedder = get_embedder()
         self.sent_vecs = np.asarray(embedder.embed(docs), dtype=np.float32) if docs else np.zeros((0, 356))
         self.per_sentence = [self._sentence_features(s) for s in self.sents]
+        self.lines = [sense.line(s.text) for s in self.sents]
 
     def _sentence_features(self, s: tu.Sentence) -> dict[str, Any]:
         span = self.words[s.first:s.last + 1]
@@ -172,9 +174,14 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     wps = n_words / duration
     scores: dict[str, float] = {}
 
-    scores["hook"] = _clip01(0.45 * first["hook_open"] + 0.15 * first["question"] + 0.15 * min(1.0, first["hook_words"] / 2)
-                             + 0.10 * (first["numbers"] > 0) + 0.15 * (first["n"] <= 14)
-                             - 0.45 * first["filler_start"] - 0.30 * first["dangling"] - 0.5 * first["weak_start"])
+    pause_after = idx.words[idx.sents[j].last + 1]["start"] - idx.sents[j].end if idx.sents[j].last + 1 < len(idx.words) else 0.0
+    said = sense.judge(idx.lines, i, j, pause_after=pause_after)
+    # 0.10.0: "how" and "why" open well only in front of something of their own ("How are you doing?" said "strong hook")
+    early = {k for line in idx.lines[i:min(j, i + 1) + 1] for k in line.kinds}
+    opens = first["hook_open"] * (1.0 if idx.lines[i].own >= 2 else 0.3)
+    scores["hook"] = _clip01(0.30 * opens + 0.10 * first["question"] + 0.10 * min(1.0, first["hook_words"] / 2) + 0.25 * min(1.0, len(early) / 2)
+                             + 0.10 * (first["numbers"] > 0) + 0.15 * (first["n"] <= 16)
+                             - 0.45 * first["filler_start"] - 0.5 * first["weak_start"] - 0.55 * (1 - said.start) - 0.5 * idx.lines[i].house)
     filler_ratio = sum(f["fillers"] for f in feats) / max(1, n_words)
     wps_fit = math.exp(-((wps - 2.7) ** 2) / (2 * 0.8 ** 2))
     conf = float(np.average([f["conf"] for f in feats], weights=[f["n"] for f in feats]))
@@ -185,11 +192,11 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     energy_z = (float(levels.mean()) - idx.level_mean) / idx.level_std
     reactions = [e for e in idx.sigs.events if start <= e["t"] <= end]
     reaction = max([max(e.get("laughter", 0), e.get("applause", 0), e.get("cheering", 0)) for e in reactions] or [0.0])
-    scores["emotion"] = _clip01(0.5 * lex + 0.25 * _clip01(0.5 + energy_z / 2) + 0.25 * reaction)
+    scores["emotion"] = _clip01(0.2 * lex + 0.3 * said.interest + 0.25 * _clip01(0.5 + energy_z / 2) + 0.25 * reaction)
 
     idf_vals = [f["idf"] for f in feats if f["content"]]
     idf_mean = float(np.mean(idf_vals)) if idf_vals else idx.idf_lo
-    scores["novelty"] = _clip01((idf_mean - idx.idf_lo) / max(1e-6, idx.idf_hi - idx.idf_lo))
+    scores["novelty"] = _clip01(0.4 * (idf_mean - idx.idf_lo) / max(1e-6, idx.idf_hi - idx.idf_lo) + 0.6 * said.interest)
 
     info = sum(f["info"] for f in feats)
     numbers = sum(f["numbers"] for f in feats)
@@ -198,15 +205,10 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     scores["information"] = _clip01(0.4 * min(1.0, info / 3) + 0.3 * min(1.0, density / 0.5) + 0.3 * min(1.0, numbers / 2)
                                     - 0.35 * min(1, cta))
 
-    last_pause = 0.0
-    if idx.sents[j].last + 1 < len(idx.words):
-        last_pause = idx.words[idx.sents[j].last + 1]["start"] - idx.sents[j].end
     long_gaps = sum(1 for a, b in idx.sigs.silences if a > start + 0.5 and b < end - 0.5 and b - a > 2.5)
     # A clip should end before the speaker moves on to a new topic.
     topic_shift = any(f["transition"] for f in feats[1:])
-    scores["completeness"] = _clip01(0.40 * (not first["dangling"] and not first["filler_start"]) + 0.20
-                                     + 0.25 * any(f["conclusion"] for f in feats[-2:])
-                                     + 0.15 * (last_pause >= 0.4 or j == len(idx.sents) - 1)
+    scores["completeness"] = _clip01(0.45 * said.start * (not first["filler_start"]) + 0.45 * said.end + 0.10 * said.answered
                                      - 0.15 * long_gaps - 0.35 * topic_shift - 0.15 * feats[-1]["cta"])
 
     if idx.sigs.has_video and idx.sigs.visual:
@@ -253,7 +255,9 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     weights = {k: req.weights.get(k, DEFAULT_WEIGHTS[k]) for k in SCORE_KEYS}
     total = sum(weights[k] * scores[k] for k in SCORE_KEYS) / max(1e-9, sum(weights.values()))
     top = sorted(SCORE_KEYS, key=lambda k: weights[k] * scores[k], reverse=True)
-    reasons = [REASONS[k] for k in top if scores[k] >= 0.6][:3]
+    reasons = list(dict.fromkeys([*said.reasons(), *(REASONS[k] for k in top if scores[k] >= 0.6 and k != "completeness")]))[:3]
+    total -= 0.45 * (1 - said.sense) ** 1.3  # 0.10.0: whatever else it has, a clip nobody can follow isn't one
+    total += 0.10 * (said.interest - 0.4) + 0.03 * said.answered
     total -= 0.06 * first["weak_start"]  # another start in the same minute is nearly always there
     again = max((v * min(1.0, max(0.0, min(b, end) - max(a, start)) / max(0.5, b - a)) for a, b, v in idx.sigs.replayed), default=0.0)
     if again >= 0.3:  # viewers have already shown that they like it
@@ -265,7 +269,7 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
         features={"duration": round(duration, 2), "words": n_words, "wps": round(wps, 2), "sentences": len(sents),
                   "first_word": tu.tokens(sents[0].text)[:1], "question_hook": first["question"],
                   "number_in_hook": first["numbers"] > 0, "face_ratio": round(features_faces, 2),
-                  "energy_z": round(energy_z, 2), "reactions": round(reaction, 2), "replayed": round(again, 2), "filler_ratio": round(filler_ratio, 3),
+                  "energy_z": round(energy_z, 2), "reactions": round(reaction, 2), "replayed": round(again, 2), "sense": said.sense, "interest": said.interest, "filler_ratio": round(filler_ratio, 3),
                   "_vec": window_vec},
     )
 

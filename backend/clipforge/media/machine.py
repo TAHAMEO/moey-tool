@@ -213,7 +213,7 @@ def check_disk(path: Path, need_gb: float, *, what: str) -> None:
     if free is not None and free < need_gb:
         drive = Path(path).anchor or str(path)
         raise NotEnoughDisk(f"Not enough free disk space for {what}: {free:.1f} GB free on {drive}, about "
-                            f"{need_gb:.1f} GB needed. Free some space (or move the data folder) and press Try again.")
+                            f"{need_gb:.1f} GB needed. Free some space or choose another drive in Settings, Storage, and press Try again.")
 
 
 def reset_for_tests() -> None:

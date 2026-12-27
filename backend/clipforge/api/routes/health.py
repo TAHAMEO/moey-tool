@@ -16,6 +16,7 @@ from ...db.models import WorkerHeartbeat
 from ...media import ffmpeg_tools
 from ...media import models as model_registry
 from ...services.redis_client import get_redis
+from ...storage import places
 from ..deps import Principal, admin, client_ip, viewer
 
 router = APIRouter(tags=["health"])
@@ -39,8 +40,14 @@ def _checks(db: Session) -> dict:
                             for e in (w.capabilities or {}).get("transcription", [])})
     checks["workers"] = {"ok": bool(workers), "count": len(workers), "queues": queues,
                          "media_transcription_engines": media_engines}
-    usage = shutil.disk_usage(get_settings().data_dir)
+    data_dir = get_settings().data_dir
+    usage = shutil.disk_usage(data_dir)
     checks["disk"] = {"ok": usage.free > 2 * 1024**3, "free_gb": round(usage.free / 1024**3, 1)}
+    try:
+        videos = places.root_for(data_dir)
+        checks["videos_disk"] = {"ok": (places.free_gb(videos) or 0) > 2, "free_gb": round(places.free_gb(videos) or 0, 1)}
+    except places.PlaceError as exc:
+        checks["videos_disk"] = {"ok": False, "error": str(exc)}
     return checks
 
 

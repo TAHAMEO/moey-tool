@@ -39,6 +39,7 @@ from ..db.models import (
 from ..ingestion.urls import display_name
 from ..jobs import queue
 from ..platforms import health, zernio
+from ..storage import places
 
 ACCOUNTS = "/settings#connections"
 #: Render states that mean a Short was made (it may have been re-made or cleaned up since).
@@ -384,14 +385,18 @@ def _needs_you(db: Session, now: datetime) -> list[dict[str, Any]]:
                                 + "Pick the ones you like and press Approve.",
                       "action": {"label": "Review", "href": f"/videos/{job.project_id}" if job.project_id else "/videos"}})
     try:
-        free = shutil.disk_usage(get_settings().data_dir).free
+        free = shutil.disk_usage(places.root_for(get_settings().data_dir)).free
+    except places.PlaceError as exc:
+        free = None
+        items.append({"kind": "disk", "title": "The drive for your videos isn't connected", "detail": str(exc),
+                      "action": {"label": "Open Storage", "href": "/settings#storage"}})
     except OSError:
         free = None
     if free is not None and free < LOW_DISK_BYTES:
         items.append({"kind": "disk", "title": f"The disk is nearly full ({free / 1024**3:.1f} GB free)",
-                      "detail": "Making Shorts needs space. Delete videos you don't need, or keep source videos for "
-                                "fewer days in Settings → Your data.",
-                      "action": {"label": "Open Your data", "href": "/settings#data"}})
+                      "detail": "Making Shorts needs space. Choose another drive under Settings, Storage; CLIPFORGE can move "
+                                "your videos there. Or delete videos you don't need.",
+                      "action": {"label": "Open Storage", "href": "/settings#storage"}})
     return items
 
 

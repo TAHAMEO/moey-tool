@@ -17,6 +17,7 @@ import { SecuritySection } from "@/components/settings/SecuritySection";
 import { ShareSection } from "@/components/settings/ShareSection";
 import { SourcesSection } from "@/components/settings/SourcesSection";
 import { SettingsSection, useSettingsSaver } from "@/components/settings/shared";
+import { StorageSection } from "@/components/settings/StorageSection";
 import { useToast } from "@/components/toast";
 import { ErrorState, PageHeader, Skeleton } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -28,7 +29,7 @@ const TABS: SettingsTab[] = [
   { value: "posting", label: "Publishing", sections: ["publishing", "connections", "brand", "clients", "adverts"] },
   { value: "assistant", label: "Assistant and phone", sections: ["assistant", "phone"] },
   { value: "media", label: "Videos and media", sections: ["sources", "library", "live"] },
-  { value: "safety", label: "Safety and data", sections: ["automation", "security", "data"] },
+  { value: "safety", label: "Storage and safety", sections: ["storage", "automation", "security", "data"] },
   { value: "devices", label: "Other PCs and apps", sections: ["share", "claude", "advanced"] },
 ];
 
@@ -62,7 +63,7 @@ export default function SettingsPage() {
         {tab === "posting" && <><PublishingSection {...props} /><AccountsSection /><BrandSection {...props} /><ClientLooks {...props} /><AdvertsRan /></>}
         {tab === "assistant" && <><AssistantSection {...props} /><PhoneSection {...props} /></>}
         {tab === "media" && <><SourcesSection {...props} /><LibrarySection /><LiveSection /></>}
-        {tab === "safety" && <><AutomationSection {...props} reload={reload} />{!me?.local && <SecuritySection />}<DataSection /></>}
+        {tab === "safety" && <>{can("admin") && <StorageSection />}<AutomationSection {...props} reload={reload} />{!me?.local && <SecuritySection />}<DataSection /></>}
         {tab === "devices" && (
           <>
             {me?.local && can("admin") && <ShareSection />}

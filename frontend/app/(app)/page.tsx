@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowUp, Film, LayoutTemplate, Link2, MessageSquarePlus, Paperclip, PlayCircle, Radio, Scissors, Sparkles, Wand2, X } from "lucide-react";
+import { ArrowUp, Film, HardDrive, LayoutTemplate, Link2, MessageSquarePlus, Paperclip, PlayCircle, Radio, Scissors, Sparkles, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark } from "@/components/brand";
@@ -52,6 +52,8 @@ export default function BrainChatPage() {
   const [upload, setUpload] = useState<{ name: string; size: number; progress: number; assetId?: string } | null>(null);
   const uploadAbort = useRef<AbortController | null>(null);
   const { data: templates } = useResource<TemplateCatalog>("/settings/templates");
+  const { data: place } = useResource<{ managed: boolean; ok?: boolean; path?: string; default?: boolean; free_gb: number | null; low?: boolean; message?: string }>(
+    "/storage/summary", { poll: 60000 });
   const [template, setTemplate] = useState(""); // for the next message; "" = as in Settings
   const [showList, setShowList] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -345,6 +347,15 @@ export default function BrainChatPage() {
                 </select>
               </label>
               <Link href="/templates" className="text-[12px] text-primary hover:underline">See them all</Link>
+              {place?.managed && (
+                <Link href="/settings#storage" title={place.path ?? place.message}
+                  className={clsx("ml-auto flex min-w-0 items-center gap-1.5 text-[12px] hover:underline", !place.ok || place.low ? "font-medium text-danger" : "text-muted")}>
+                  <HardDrive className="size-3.5 shrink-0" aria-hidden />
+                  {place.ok
+                    ? <span className="truncate">{place.default ? "Saved on this PC" : `Saved in ${place.path}`}{place.free_gb !== null && `, ${place.low ? "only " : ""}${place.free_gb} GB free`}</span>
+                    : <span>The drive for your videos isn&apos;t connected</span>}
+                </Link>
+              )}
             </div>
             <p className="mt-2 text-center text-[11px] text-faint">Links are processed only through access you're authorized to use. Uploads are optional.</p>
           </div>

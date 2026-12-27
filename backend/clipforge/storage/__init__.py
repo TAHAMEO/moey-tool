@@ -8,13 +8,16 @@ escape the storage root.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import threading
+import uuid
 from pathlib import Path
 from typing import Protocol
 
 from ..config import get_settings
+from . import places
 
 _KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,400}$")
 
@@ -46,45 +49,116 @@ class Storage(Protocol):
 
 
 class LocalStorage:
-    def __init__(self, root: Path):
+    """Files in one folder; or, with ``data_dir``, in the places the owner chose (storage/places.py): new files go to the
+    chosen place, and a file is found in whichever place it lies."""
+
+    def __init__(self, root: Path, *, data_dir: Path | None = None):
         self.root = root
+        self.data_dir = data_dir
         root.mkdir(parents=True, exist_ok=True)
 
-    def _path(self, key: str) -> Path:
-        root = self.root.resolve()
+    @staticmethod
+    def _under(folder: Path, key: str) -> Path:
+        root = folder.resolve()
         path = (root / check_key(key)).resolve()
-        # Compared as paths, not text: Windows separates folders with "\", not "/".
+        # Compared as paths, not text: Windows separates folders with "\\", not "/".
         if path == root or not path.is_relative_to(root):
             raise StorageError("Key escapes storage root")
         return path
 
+    def _folders(self) -> list[Path]:
+        return [self.root] if self.data_dir is None else [r / "media" for r in places.roots(self.data_dir)]
+
+    def _new(self, key: str) -> Path:
+        """Where a new file of this name goes."""
+        if self.data_dir is None:
+            return self._under(self.root, key)
+        try:
+            return self._under(places.root_for(self.data_dir, clip=bool(places.CLIPS_RE.match(check_key(key)))) / "media", key)
+        except places.PlaceError as exc:
+            raise StorageError(str(exc)) from exc
+
+    def _find(self, key: str) -> Path | None:
+        for _ in range(2):  # a file being moved right now is in the other place by the second look
+            for folder in self._folders():
+                path = self._under(folder, key)
+                if path.exists():
+                    return path
+            if self.data_dir is None:
+                break
+        return None
+
+    def _drop_others(self, key: str, keep: Path) -> None:
+        for folder in self._folders():
+            path = self._under(folder, key)
+            if path != keep and path.is_file():
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:  # open on Windows; the new one is found first
+                    pass
+
     def put_file(self, src: Path, key: str, *, move: bool = False) -> int:
-        dest = self._path(key)
+        found = self._find(key)
+        if found is not None and src.resolve() == found:
+            return found.stat().st_size  # written in place
+        dest = self._new(key)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if src.resolve() != dest:
-            (shutil.move if move else shutil.copy2)(str(src), str(dest))
+        # Under another name first: a full disk or a pulled plug never leaves half a video under the real one.
+        tmp = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:8]}.part")
+        try:
+            if move:
+                try:
+                    os.replace(src, tmp)
+                except OSError:  # another drive
+                    shutil.copy2(str(src), str(tmp))
+            else:
+                shutil.copy2(str(src), str(tmp))
+            os.replace(tmp, dest)
+            if move:
+                src.unlink(missing_ok=True)
+        finally:
+            tmp.unlink(missing_ok=True)
+        self._drop_others(key, dest)
         return dest.stat().st_size
 
     def local_path(self, key: str) -> Path:
-        path = self._path(key)
-        if not path.exists():
-            raise StorageError(f"Missing object {key}")
+        path = self._find(key)
+        if path is None:
+            raise StorageError(self._why_missing(key))
         return path
 
+    def _why_missing(self, key: str) -> str:
+        if self.data_dir is not None:
+            away = [p for p in places.load(self.data_dir).known if not places.there(self.data_dir, Path(p))]
+            if away:
+                return f"Missing object {key}: the drive with {away[0]} isn't connected"
+        return f"Missing object {key}"
+
     def path_for_write(self, key: str) -> Path:
-        path = self._path(key)
+        path = self._new(key)
+        found = self._find(key) if self.data_dir is not None else None
+        # Asked for twice while a drive filled up: stay with the file just written, in either chosen place.
+        if found not in (None, path) and any(found.is_relative_to((r / "media").resolve()) for r in places.in_use(self.data_dir)):
+            return found
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._drop_others(key, path)
         return path
 
     def exists(self, key: str) -> bool:
-        return self._path(key).exists()
+        return self._find(key) is not None
 
     def delete(self, key: str) -> None:
-        path = self._path(key)
-        if path.is_dir():
-            shutil.rmtree(path, ignore_errors=True)
-        else:
-            path.unlink(missing_ok=True)
+        found = False
+        for folder in self._folders():
+            path = self._under(folder, key)
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+                found = True
+            elif path.exists():
+                path.unlink(missing_ok=True)
+                found = True
+        if not found and "isn't connected" in (why := self._why_missing(key)):
+            raise places.PlaceError(why)  # try again when the drive is back, instead of forgetting the file there
 
     def public_url(self, key: str, expires_s: int = 3600) -> str | None:
         base = get_settings().media_public_base_url
@@ -153,7 +227,7 @@ def get_storage():
     with _lock:
         if _storage is None:
             settings = get_settings()
-            _storage = S3Storage() if settings.storage_backend == "s3" else LocalStorage(settings.media_dir)
+            _storage = S3Storage() if settings.storage_backend == "s3" else LocalStorage(settings.media_dir, data_dir=settings.data_dir)
         return _storage
 
 

@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import get_settings
+from ..storage import places
 
 #: Largest piece the browser sends; well under the 10 MB a forwarded request may carry.
 CHUNK_BYTES = 8 * 1024 * 1024
@@ -67,6 +68,9 @@ def _lock(upload_id: str) -> threading.Lock:
 def _folder(upload_id: str) -> Path:
     if not _ID.match(upload_id or ""):
         raise UploadError("Upload not found.", code="not_found", status=404)
+    for work in places.work_dirs(get_settings().data_dir):  # begun before the owner chose another drive
+        if (work / "chunked" / upload_id).is_dir():
+            return work / "chunked" / upload_id
     return _root() / upload_id
 
 

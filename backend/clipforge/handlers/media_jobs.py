@@ -65,6 +65,35 @@ def _commit(key: str, path: Path) -> int:
     return get_storage().put_file(path, key)
 
 
+def _own_copy(project_id, clip_id, rank: int) -> None:
+    """0.10.0: the finished clip under its title in the owner's folder, when one is chosen (Settings, Storage)."""
+    from ..db.models import Project
+    from ..publishing import by_hand
+    from ..storage import places
+
+    try:
+        data_dir = get_settings().data_dir
+        if not places.load(data_dir).copies:
+            return
+        with session_scope() as db:
+            clip, project = db.get(Clip, clip_id), db.get(Project, project_id)
+            renders = db.execute(select(Render).where(Render.clip_id == clip_id, Render.status == "done")
+                                 .order_by(Render.created_at.desc())).scalars().all()
+            newest: dict[str, str] = {}
+            for row in renders:
+                asset = db.get(MediaAsset, row.video_asset_id) if row.video_asset_id else None
+                if asset is not None:
+                    newest.setdefault(row.aspect, asset.storage_key)
+            title, group = clip.title or "", by_hand.filename(project.title or "Video").removesuffix(".mp4") if project else ""
+        for aspect, key in newest.items():
+            name = by_hand.filename(title, rank)
+            if len(newest) > 1:
+                name = f"{name.removesuffix('.mp4')} {aspect.replace(':', 'x')}.mp4"
+            places.put_copy(data_dir, _local(key), group=group, name=name)
+    except Exception as exc:  # noqa: BLE001 - the clip itself is safe; only the extra copy is missing
+        log.warning("Could not put the clip into your own folder: %s", exc)
+
+
 def _asset(db, *, kind: str, key: str, source_id=None, project_id=None, mime: str, path: Path, **info) -> MediaAsset:
     asset = MediaAsset(kind=kind, storage_key=key, source_id=source_id, project_id=project_id, mime=mime,
                        size_bytes=path.stat().st_size, info=info.pop("info", {}), **info)
@@ -1042,6 +1071,8 @@ def _render_job(ctx: JobContext) -> dict:
             results.append({"aspect": aspect, "render_id": str(render_row.id), "qc_passed": qc["passed"],
                             "review_words": len(sub_report.review_words)})
         shutil.rmtree(work / slug, ignore_errors=True)
+    if paths["has_video"] or results:
+        _own_copy(project_id, clip_id, rank)
     with session_scope() as db:
         repoint_packages(db, clip_id)
         clip = db.get(Clip, clip_id)

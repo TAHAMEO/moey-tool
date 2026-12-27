@@ -87,6 +87,8 @@ class Settings(BaseSettings):
     max_upload_mb: int = 4096
     max_download_mb: int = 8192
     max_source_duration_hours: float = 6.0
+    #: On a server: folders (mounted volumes) the owner may choose for the videos in Settings, Storage. The Windows app shows all drives.
+    storage_roots: Annotated[list[str], NoDecode] = Field(default_factory=list)
     #: Root of the folders CLIPFORGE may watch for new videos (default: <data_dir>/inbox).
     inbox_dir: Path | None = None
     #: How that folder is called on the owner's computer (shown in the app), e.g. C:\Users\me\Videos\ClipForge.
@@ -211,7 +213,7 @@ class Settings(BaseSettings):
     def _absolute(cls, value: Path) -> Path:
         return value.expanduser().resolve()
 
-    @field_validator("allowed_origins", "ssrf_private_allowlist", "editorial_models", mode="before")
+    @field_validator("allowed_origins", "ssrf_private_allowlist", "storage_roots", "editorial_models", mode="before")
     @classmethod
     def _split_csv(cls, value):
         if isinstance(value, str):
@@ -242,7 +244,12 @@ class Settings(BaseSettings):
 
     @property
     def work_dir(self) -> Path:
-        return self.data_dir / "work"
+        """On the drive the owner chose for the videos (0.10.0, storage/places.py)."""
+        from .storage import places
+
+        folder = places.work_dir(self.data_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
 
     @property
     def backups_dir(self) -> Path:
