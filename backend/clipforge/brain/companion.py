@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db.base import utcnow
-from ..db.models import Clip, Job, OutputPackage, Project, Publication, SocialAccount
+from ..db.models import Checkup, Clip, Job, OutputPackage, Project, Publication, SocialAccount
 from ..ingestion.urls import display_name
 from ..services import app_settings, daily_report
 from . import leftoff, notes
@@ -253,10 +253,20 @@ def news(db: Session, since: datetime, *, limit: int = 6) -> list[dict]:
         elif job.status == "failed":
             why = daily_report.cut(str((job.error or {}).get("message") or "something went wrong"), 160)
             out.append({**base, "kind": "problem", "text": f"“{title}” didn't work: {daily_report.sentence(why)}"})
+        elif project is not None and job.type == "workflow.video" and (project.request or {}).get("doctor"):
+            out.append({**base, "href": "/doctor", "kind": "ready", "text": f"Clip Doctor looked at “{title}”. {_doctor_found(db, project)}"})
+        elif job.type == "media.render" and _remade_by_doctor(db, job):
+            out.append({**base, "href": "/doctor", "kind": "ready", "text": f"The new version of “{title}” is ready. Have a look next to the old one."})
         elif job.type == "media.render":
             out.append({**base, "kind": "done", "text": f"I've re-made the clip from “{title}”."})
         elif project is not None and project.status in ("ready", "completed"):
             out.append({**base, "kind": "ready", "text": f"“{title}” is finished. Your clips are ready."})
+    if app_settings.get_section(db, "doctor").tell_me:  # 0.8.8: only when the daily look found new ones
+        for job in db.execute(select(Job).where(Job.type == "doctor.scan", Job.status == "completed", Job.updated_at > since).limit(3)).scalars():
+            n = int((job.result or {}).get("new") or 0)
+            if n:
+                out.append({"id": f"{job.id}:doctor", "at": job.updated_at.isoformat(), "href": "/doctor", "project_id": None, "kind": "ready",
+                            "text": f"{'One of your Shorts' if n == 1 else f'{n} of your Shorts'} got stuck. Clip Doctor can show you where people left, and make a better cut."})
     posts = db.execute(select(Publication, OutputPackage, Clip).join(OutputPackage, OutputPackage.id == Publication.package_id)
                        .join(Clip, Clip.id == OutputPackage.clip_id)
                        .where(Publication.updated_at > since, Publication.status.in_(("published", "failed")))
@@ -275,6 +285,24 @@ def news(db: Session, since: datetime, *, limit: int = 6) -> list[dict]:
             out.append({**base, "kind": "problem", "href": "/today", "text": f"“{title}” didn't go out on {where}: {why}"})
     out.sort(key=lambda n: n["at"])
     return out[-limit:]
+
+
+def _doctor_found(db: Session, project: Project) -> str:
+    row = db.execute(select(Checkup).where(Checkup.project_id == project.id)).scalars().first()
+    verdict = ((row.finding if row is not None else None) or {}).get("verdict")
+    if verdict == "keep":
+        return "People who started it mostly stayed, so the cut is not the problem."
+    if verdict in ("same", "none"):
+        return "I can show you what I found, but I have no better cut for this one."
+    return "I can show you where people left, and a better cut."
+
+
+def _remade_by_doctor(db: Session, job: Job) -> bool:
+    try:
+        clip = db.get(Clip, uuid.UUID(str((job.payload or {}).get("clip_id"))))
+    except ValueError:
+        return False
+    return clip is not None and bool((clip.features or {}).get("doctor"))
 
 
 # ------------------------------------------------------------------ what it knows about itself
@@ -420,6 +448,31 @@ def answer(db: Session, text: str, *, raw: str = "", intent: str, zone, person: 
     return None
 
 
+_CHANGE_IT = re.compile(r"\b(change|rename|badal\w*)\b|बदल|بدل", re.IGNORECASE)
+
+
+def about_itself(text: str) -> bool:
+    """Its name, its work, its day: not a question about the tool (how its name is changed is one)."""
+    return not _CHANGE_IT.search(text) and bool(leftoff.asked(text) or len(text) < 90 and any(p.search(text) for p in (_WHO, _TASKS, _DOING, _HOW, _HOW_DESI)))
+
+
+_DAYS_HI = ("सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार")
+
+
+def best_hindi(db: Session, zone, platforms: list[str] | None = None, now: datetime | None = None) -> str:
+    """0.8.8: the next good hours, said in Hindi."""
+    from ..publishing import best_time
+
+    today, parts = (now or utcnow()).astimezone(zone).date(), []
+    for platform in [p for p in platforms or [] if p in best_time.STUDIES] or ["youtube", "instagram"]:
+        first = datetime.fromisoformat(best_time.table(db, platform, zone, now=now)["next"][0]).astimezone(zone)
+        gap, hour = (first.date() - today).days, first.hour
+        day = "आज" if gap == 0 else "कल" if gap == 1 else _DAYS_HI[first.weekday()]
+        part = "रात" if hour < 4 or hour >= 20 else "सुबह" if hour < 12 else "दोपहर" if hour < 16 else "शाम"
+        parts.append(f"{ {'youtube': 'यूट्यूब', 'instagram': 'इंस्टाग्राम', 'tiktok': 'टिकटॉक', 'facebook': 'फ़ेसबुक'}.get(platform, platform)} पर अगला अच्छा समय {day} {part} {hour % 12 or 12} बजे है।")
+    return " ".join(parts) + " ये बड़ी रिसर्च के औसत हैं, पक्का नियम नहीं। आपकी पोस्ट के नंबर आते ही मैं आपके अपने सबसे अच्छे घंटे {लूँगा|लूँगी}। कहिए: सबसे अच्छे समय पर पोस्ट करो।"
+
+
 def hindi_work(items: list[dict]) -> str:
     if not items:
         return "अभी कोई काम नहीं चल रहा, मैं फ़्री हूँ।"
@@ -542,6 +595,9 @@ _EDITING = re.compile(r"\b(audience|viewers?|hooks?|styles?|fonts?|music|colou?r
 
 _CALL_LINES = {
     "hello": (("Hey{p}! I'm here. What's up?", "Hi{p}! Good to hear you. How are you?", "Hello{p}! Tell me."), ("जी{p}, बोलिए! कैसे हैं आप?", "हाँ जी{p}, मैं आ {गया|गई}! क्या हाल है?", "अरे{p}! बोलिए, सुन {रहा|रही} हूँ।")),
+    #: 0.8.8: the small sounds people make while they think, said when an answer takes longer than a breath
+    "hmm": (("Hmm.", "Hmm, let me see.", "Okay…", "Right, so…"), ("हम्म।", "अच्छा…", "{देखता|देखती} हूँ।", "हाँ…")),
+    "hmm2": (("Mm-hm.", "Let me think.", "Alright…"), ("ठीक है…", "एक पल।", "हम्म, अच्छा।")),
     "wait": (("Hmm, one second.", "Let me see."), ("हम्म, एक सेकंड।", "{देखता|देखती} हूँ, एक मिनट।")),
     "still": (("Are you still there?",), ("आप हैं ना? मैं सुन {रहा|रही} हूँ।",)),
     "bye": (("Okay, bye! Call my name whenever you need me.", "Talk soon! I'll keep an eye on things."), ("ठीक है, बाय! जब भी ज़रूरत हो, मेरा नाम ले लीजिएगा।", "चलिए, फिर बात करते हैं! मैं यहीं हूँ।")),
@@ -609,11 +665,11 @@ _SWITCHED = {"off": ("Okay, I'm switching off. I don't hear or say anything now.
 def switched(db: Session, user_role: str, text: str, before: str = "") -> dict | None:
     """0.8.6: "so jao", "mic band karo", "chup raho", "awaaz on karo": done at once, before anything else is read into it."""
     from ..services import auth
-    from . import controls, smalltalk
+    from . import controls, knows, smalltalk
 
     s = app_settings.get_section(db, "companion")
     what = controls.power(controls.unnamed(text, names(db)), off_words=s.off_words)
-    if not what:
+    if not what or knows.only_asks(text) or knows.not_heard(text):  # "where do I turn the sounds off?" turns nothing off
         return None
     hindi = smalltalk.language(text, setting=s.language, before=before) == "hi"
     if not auth.role_at_least(user_role, "admin"):

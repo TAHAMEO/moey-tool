@@ -123,6 +123,7 @@ _LEX = {
     # pages
     "OPEN": "open kholo khol kholdo kholna khulo dikhao dikha dikhana dikhado show visit view खोलो खोल खोलना दिखाओ दिखा کھولو کھول کھولنا دکھاؤ دکھا khola pull bring",
     "TAKE": "chalo chal chalte chalein take le-chalo lechalo go jao navigate jump चलो ले चल چلو لے چل",
+    "DOCTOR": "doctor docter dr daktar डॉक्टर डाक्टर डॉ ڈاکٹر",
     "PICTURE": "picture pictures photo photos foto tasveer tasveerein tasveeron tasveero tasvir pics image images फ़ोटो फोटो तस्वीर तस्वीरें तस्वीरों फ़ोटोज़ पिक्चर تصویر تصویریں تصویروں تصاویر فوٹو",
     "PAGE": "page pej tab section screen स्क्रीन سکرین اسکرین पेज पन्ना پیج صفحہ",
     "SETTINGS": "setting settings सेटिंग सेटिंग्स سیٹنگ سیٹنگز ترتیبات", "SCHEDULE": "schedule shedule calendar shedyul शेड्यूल कैलेंडर شیڈول کیلنڈر", "TEMPLATES": "template templates टेम्पलेट टेम्पलेट्स टेम्प्लेट ٹیمپلیٹ ٹیمپلیٹس",
@@ -305,11 +306,15 @@ def same_words(a: str, b: str) -> bool:
     return bool(one) and "".join(one) == "".join(two)
 
 
+#: 0.8.8: "if my computer is switched off, will it still post?" switched the assistant itself off. A condition is no order, and the computer isn't it.
+_NOT_ME_OFF = re.compile(r"^\W*(?:(?:and|but|so|aur|lekin|और|लेकिन)\s+)?(?:if|when|once|agar|jab|अगर|जब|اگر|جب)(?!\w)|\b(?:computer|laptop|pc|system)\b|कं?म?्?प्यूटर|कम्प्यूटर|लैपटॉप|कंप्यूटर|پی سی|کمپیوٹر|لیپ ?ٹاپ", re.IGNORECASE)
+
+
 def power(text: str, *, off_words: str = "") -> str:
     """:func:`_power` for each part of what was said ("uth ja bhai, kaam shuru karte hain"); the whole when it is one part."""
     if off_words and any(same_words(text, own) for own in off_words.split(",") if own.strip()):
         return "off"
-    if len(words(text)) > 26:
+    if len(words(text)) > 26 or _NOT_ME_OFF.search(text or ""):
         return ""
     parts = clauses(text)
     found = [_power(p, last=i == len(parts) - 1) for i, p in enumerate(parts)]
@@ -430,7 +435,11 @@ class Wish:
     says: tuple[str, str]           # what changes, in English and in Devanagari
 
 
-_PAGES = (("PICTURE", "/pictures", "Pictures", "तस्वीरों का पेज"), ("AUTOPILOT", "/autopilot", "Autopilot", "ऑटोपायलट"), ("SCHEDULE", "/schedule", "Schedule", "शेड्यूल"), ("TEMPLATES", "/templates", "Templates", "टेम्पलेट्स"), ("CONNECTIONS", "/connections", "Connections", "कनेक्शन"), ("SKILLS", "/skills", "Skills", "स्किल्स"),
+#: 0.8.8: "let me finish", "you keep cutting me off", "meri baat poori hone do"; and "answer faster", "jaldi jawab do"
+_PATIENT = re.compile(r"\b(beech|bich|bech) (me|mein|mai|mei) (hi )?(kaat|kat|tok)\w*|बीच (में|मे) (ही )?(काट|टोक)|\bthoda (ruk|ruka|wait)\w* kar|\blet me (finish|complete)( (my|what|speaking|talking)\b.*)?\W*$|\b(don'?t|do not|stop|you|you're|keep|always) (keep |always )?(cut|cutting) me (off|short)\b|\bwait (longer|more|till|until) .*\b(i'?m|i am|i|me) (\w+ )?(done|finish\w*|stop\w*)\b|"
+                      r"\b(meri|mujhe|mujhko|main) (\w+ )?(baat\w* )?(poor[aie]|pur[aie]) (hone|bolne|karne|sun)|\b(baat) (poori|puri) (hone|karne|sun)|(मेरी|मुझे) (बात )?(पूरी|पूरा) (होने|बोलने|करने|सुन)")
+_FASTER = re.compile(r"\b(answer|reply|respond) (me )?(faster|quicker|sooner|more quickly)\b|\b(don'?t|do not) wait so long\b.*|\b(jaldi|fatafat|foran|tez) (se )?jawab (do|diya|dena|dijiye)|(जल्दी|फ़ौरन|फटाफट) (से )?जवाब (दो|दिया|देना|दीजिए)")
+_PAGES = (("DOCTOR", "/doctor", "Clip Doctor", "क्लिप डॉक्टर"), ("PICTURE", "/pictures", "Pictures", "तस्वीरों का पेज"), ("AUTOPILOT", "/autopilot", "Autopilot", "ऑटोपायलट"), ("SCHEDULE", "/schedule", "Schedule", "शेड्यूल"), ("TEMPLATES", "/templates", "Templates", "टेम्पलेट्स"), ("CONNECTIONS", "/connections", "Connections", "कनेक्शन"), ("SKILLS", "/skills", "Skills", "स्किल्स"),
           ("LEARNING", "/learning", "Learning", "लर्निंग"), ("EDITING", "/editing", "Video editing", "वीडियो एडिटिंग"), ("ABOUT", "/about", "About", "अबाउट"), ("SETTINGS", "/settings", "Settings", "सेटिंग्स"), ("VIDEO", "/videos", "My Videos", "मेरे वीडियो"), ("SHORT", "/videos", "My Videos", "मेरे वीडियो"),
           ("CLIP", "/videos", "My Videos", "मेरे वीडियो"), ("TODAY", "/today", "Today", "आज"))
 _EFFECTS = (("GLOW", "glow", "ग्लो"), ("NEON", "neon", "नियॉन"), ("GOLD", "gold", "सुनहरे"), ("CHROME", "chrome", "क्रोम"), ("ICE", "ice", "बर्फ़ जैसे"), ("GLASS", "glass", "शीशे जैसे"), ("LIGHTNING", "lightning", "बिजली वाले"), ("SUNSET", "sunset", "सनसेट"), ("SHADOW", "shadow", "शैडो वाले"))
@@ -581,6 +590,8 @@ def wishes(text: str, *, custom_fonts: list | None = None) -> tuple[list[Wish], 
     low = " ".join(words(text))
     if _ONE_CLIP.search(low):
         return [], False
+    if (_PATIENT.search(low) or _FASTER.search(low)) and (pace := _read(text, custom_fonts)):  # 0.8.8: "you keep cutting me off" is one thing, not two
+        return [pace], True
     for pattern, plain in _SAYINGS:
         if plain.startswith("shorts length") and pattern.search(low):
             wish = _read(plain, custom_fonts)
@@ -684,6 +695,10 @@ def _read(text: str, custom_fonts: list | None = None) -> Wish | None:
             return wish({"companion.language": "hindi"}, "I answer in Hindi", "अब मैं हिंदी में जवाब दूँगा")
     if s.any("SPEAK", "ANSWER", "TALK") and re.search(r"\b(jis|same|whatever|whichever) \w*|\b(jismein|jis mein)\b|जिस|جس", low) and re.search(r"language|zaba+n|bhasha|zuba+n|भाषा|ज़बान|ज़ुबान|زبان", low):
         return wish({"companion.language": "same"}, "I answer in the language you use", "जिस ज़बान में आप बोलेंगे, उसी में जवाब दूँगा")
+    if _PATIENT.search(low):  # 0.8.8
+        return wish({"companion.pace": "patient"}, "I wait longer before I answer, so you can finish", "अब आपकी बात पूरी होने तक रुकूँगा, फिर जवाब दूँगा")
+    if _FASTER.search(low):
+        return wish({"companion.pace": "quick"}, "I answer sooner when you stop speaking", "अब आपके रुकते ही जल्दी जवाब दूँगा")
     if s.has("MIDDLE") and s.any("SPEAK", "ME", "YOU", "TALK") and (state or s.has("SET")) and not s.any("CLIP", "SHORT", "VIDEO", "CAPTION") and re.search(r"interrupt|tok|टोक|ٹوک|beech|bich|बीच|بیچ", low):
         on = state != "off"
         return wish({"companion.interrupt": on}, "you can cut in while I speak" if on else "I finish my sentence before I listen", "अब आप मेरी बात के बीच में बोल सकते हैं" if on else "अब मैं अपनी बात पूरी करके ही सुनूँगा")

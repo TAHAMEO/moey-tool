@@ -50,6 +50,8 @@ class FakePlatforms:
         #: video id -> [[elapsedVideoTimeRatio, audienceWatchRatio, relativeRetentionPerformance], ...]
         self.retention_curves: dict[str, list] = {}
         self.engaged_views: dict[str, float] = {}
+        #: views per day of one video: {video id: {"2026-11-20": 12}} (dimensions=day)
+        self.views_by_day: dict[str, dict[str, float]] = {}
         self.ig_insights: dict[str, dict] = {}
         self.video_updates: list[dict] = []
         self.google_clients = {("cid", "csecret")}
@@ -142,6 +144,10 @@ class FakePlatforms:
                         names = ["elapsedVideoTimeRatio", *q.get("metrics", "").split(",")]
                         return self._send(200, {"columnHeaders": [{"name": n} for n in names],
                                                 "rows": server.retention_curves.get(vid, [])})
+                    if q.get("dimensions") == "day":
+                        days = sorted(d for d in server.views_by_day.get(vid, {}) if q["startDate"] <= d <= q["endDate"])
+                        return self._send(200, {"columnHeaders": [{"name": "day"}, {"name": "views"}],
+                                                "rows": [[d, server.views_by_day[vid][d]] for d in days]})
                     if q.get("metrics") == "engagedViews":
                         value = server.engaged_views.get(vid)
                         return self._send(200, {"columnHeaders": [{"name": "video"}, {"name": "engagedViews"}],

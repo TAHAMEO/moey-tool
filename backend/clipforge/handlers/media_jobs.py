@@ -624,6 +624,11 @@ def _render_job(ctx: JobContext) -> dict:
         if overrides:
             clips_cfg = clips_cfg.model_copy(update=overrides)
         shorts_cfg = app_settings.get_section(db, "shorts")
+        as_it_is = bool((clip.features or {}).get("as_it_is"))  # 0.8.8: a finished Short that is only cut again (doctor/)
+        if as_it_is:
+            template = None
+            clips_cfg = clips_cfg.model_copy(update=app_settings.AS_IT_IS["clips"])
+            shorts_cfg = shorts_cfg.model_copy(update=app_settings.AS_IT_IS["shorts"])
         # 0.7.40: the length the project asked for (Auto: as long as the engaging part, up to the
         # platforms' limit; a number: about that long) steers where the clip ends.
         req = project.request or {}
@@ -650,12 +655,14 @@ def _render_job(ctx: JobContext) -> dict:
         done = {r.aspect for r in db.execute(select(Render).where(Render.clip_id == clip_id, Render.status == "done")).scalars()}
         # Owner-licensed assets only (rights explicitly confirmed in the media library).
         library = {}
-        if brand.watermark_library_item_id:
+        if brand.watermark_library_item_id and not as_it_is:
             item = db.get(LibraryItem, uuid.UUID(brand.watermark_library_item_id))
             if item is not None and item.rights_confirmed and item.kind == "logo" and item.asset_id:
                 library["watermark_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
         visual_cfg = app_settings.get_section(db, "visual")
         visual_request = dict(project.request.get("visual") or {})
+        if as_it_is:
+            visual_cfg, visual_request = visual_cfg.model_copy(update=app_settings.AS_IT_IS["visual"]), {}
         if template and template[1].layout in ("split", "headline", "stack", "fill", "fit", "card", "title", "explain"):
             visual_request["split"] = template[1].layout == "split"
             if template[1].layout == "split":  # 0.8.5: this template promises both people, all the time
@@ -796,7 +803,7 @@ def _render_job(ctx: JobContext) -> dict:
         start = float(decided["start_at"])
     drift = clips_cfg.camera_moves == "podcast" or (clips_cfg.camera_moves == "auto" and
                                                      (spec.camera == "drift" or decided.get("camera") == "drift"))
-    if (decided.get("text_hook") and not shorts_plan["plan_options"].get("hook_text") and shorts_cfg.text_hook
+    if (decided.get("text_hook") and not as_it_is and not shorts_plan["plan_options"].get("hook_text") and shorts_cfg.text_hook
             and paths["has_video"]):
         from ..shorts import hook as shook
 

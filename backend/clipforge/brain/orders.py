@@ -84,7 +84,7 @@ _FEATURE = (
 )
 _COLOURS = {"cinematic": ("cinematic", "सिनेमैटिक"), "dull": ("vivid", "चटक"), "feeka": ("vivid", "चटक"), "feeke": ("vivid", "चटक"), "pheeke": ("vivid", "चटक"), "फीके": ("vivid", "चटक"), "फीका": ("vivid", "चटक"), "colourful": ("vivid", "चटक"), "colorful": ("vivid", "चटक"), "warm": ("warm", "गर्म"), "warmer": ("warm", "गर्म"), "cool": ("cool", "ठंडे"), "garam": ("warm", "गर्म"), "गर्म": ("warm", "गर्म"), "गरम": ("warm", "गर्म"), "thande": ("cool", "ठंडे"), "thanda": ("cool", "ठंडे"), "ठंडे": ("cool", "ठंडे"), "cooler": ("cool", "ठंडे"), "moody": ("moody", "मूडी"), "vivid": ("vivid", "चटक"), "vintage": ("vintage", "पुराने"), "bw": ("bw", "ब्लैक एंड वाइट"), "सिनेमैटिक": ("cinematic", "सिनेमैटिक"), "विंटेज": ("vintage", "पुराने")}
 _CAPTION_COLOUR = {"peele": ("#FFD60A", "yellow", "पीले"), "safed": ("#FFFFFF", "white", "सफ़ेद"), "laal": ("#FF3B30", "red", "लाल"), "hare": ("#34C759", "green", "हरे"), "neele": ("#38BDF8", "blue", "नीले")}
-_PAGES = (("settings", "/settings", "Settings", "सेटिंग्स"), ("template", "/templates", "Templates", "टेम्पलेट्स"), ("schedule", "/schedule", "Schedule", "शेड्यूल"), ("editing", "/editing", "Video editing", "वीडियो एडिटिंग"),
+_PAGES = (("doctor", "/doctor", "Clip Doctor", "क्लिप डॉक्टर"), ("settings", "/settings", "Settings", "सेटिंग्स"), ("template", "/templates", "Templates", "टेम्पलेट्स"), ("schedule", "/schedule", "Schedule", "शेड्यूल"), ("editing", "/editing", "Video editing", "वीडियो एडिटिंग"),
           ("connections", "/connections", "Connections", "कनेक्शन"), ("connect", "/connections", "Connections", "कनेक्शन"), ("skills", "/skills", "Skills", "स्किल्स"), ("learning", "/learning", "Learning", "लर्निंग"), ("today", "/today", "Today", "आज"),
           ("autopilot", "/autopilot", "Autopilot", "ऑटोपायलट"), ("about", "/about", "About", "अबाउट"), ("video", "/videos", "My Videos", "मेरे वीडियो"), ("clip", "/videos", "My Videos", "मेरे वीडियो"))
 _CALM = re.compile(r"\b(calm|calmer|quieter|less busy|simple|simpler|saada|sada|sadgi|seedha|sober|professional|relaxed)\b|(?<!\S)(?:सादा|सादी|शांत|सिंपल|سادہ|پرسکون)(?!\S)")
@@ -139,6 +139,13 @@ def _wishes(text: str) -> tuple[list[Order], bool]:
     return orders, complete
 
 
+#: 0.8.8: "check my dead shorts", "mere mare hue clips theek karo", "clip doctor chalao"
+_DOCTOR = re.compile(r"\b(clip doctor|doctor) (chala\w*|chalu|run|start|shuru|laga\w*)\b|\b(run|start|use) (the )?(clip )?doctor\b|क्लिप डॉक्टर (चला|चालू|शुरू|लगा)|کلپ ڈاکٹر (چلا|چالو|شروع|لگا)"
+                     r"|\b(find|check|revive|fix|repair|save|bring back)\b.{0,20}\b(dead|dying|flopp?ed|stuck) (shorts?|clips?|videos?|reels?)\b|\bbring (my )?(dead |old )?(shorts?|clips?|videos?) back to life\b"
+                     r"|\b(mar[ei] h(?:ue|ui)|dead|flop) .{0,8}(shorts?|clips?|videos?)\b.{0,30}\b(theek|thik|check|zinda|dekho|dhoo?ndh?o|nikalo|jagao|bachao|find)\b|(मरे|मरी|डेड|फ़्लॉप|फ्लॉप) .{0,8}(शॉर्ट|क्लिप|वीडियो).{0,30}(ठीक|चेक|ज़िंदा|जिंदा|देखो|ढूँढ|ढूंढ|बचा)"
+                     r"|(مرے|مری|ڈیڈ|فلاپ) .{0,8}(شارٹ|کلپ|ویڈیو).{0,30}(ٹھیک|چیک|زندہ|دیکھو|ڈھونڈ|بچا)", re.IGNORECASE)
+
+
 def read(text: str, *, custom_templates: list | None = None, custom_styles: list | None = None) -> Order | None:
     """The one clear order in ``text``; None for a question, talk, or anything less clear."""
     if not text or len(text) > 160 or re.search(r"https?://", text) or text.strip().endswith(("?", "؟")) or _ASKS.search(text.lower()):
@@ -148,6 +155,8 @@ def read(text: str, *, custom_templates: list | None = None, custom_styles: list
     refs = _refs(t)
     if not t or len(t) > 18:
         return None
+    if _DOCTOR.search(text):
+        return Order("doctor", says=("Clip Doctor", "क्लिप डॉक्टर"), where="/doctor")
     if words & {"remember", "yaad", "forget", "prefer", "audience", "याद", "یاد"}:
         return None  # something to keep in mind, not to do now
     if words & {"publish", "post", "upload", "schedule"} and "kholo" not in words:
@@ -311,6 +320,18 @@ def carry_out(db: Session, order: Order, *, user_id: uuid.UUID, role: str, conve
     if order.kind == "open":
         out["cards"] = [{"type": "link", "href": order.where, "label": f"Open {en}", "go": True}]
         return say(f"Opening {en}.", f"लीजिए, {hi} खोल {'रही' if female else 'रहा'} हूँ।")
+    if order.kind == "doctor":
+        from ..doctor import service as doctor
+        from ..jobs import queue
+
+        out["cards"] = [{"type": "link", "href": order.where, "label": "Open Clip Doctor", "go": True}]
+        if not doctor.channels(db):
+            return say("Clip Doctor needs your YouTube channel first: connect it under Settings, Accounts. Until then you can give it one Short as a file.",
+                       "Clip Doctor को पहले आपका यूट्यूब चैनल चाहिए: Settings के Accounts में जोड़ दीजिए। तब तक आप एक शॉर्ट की फ़ाइल दे सकते हैं।")
+        queue.enqueue(db, "doctor.scan", {"by_hand": True}, dedupe_key="doctor-scan", user_id=user_id, priority=50, max_attempts=2, status_label="Looking through your channel")
+        out["actions"] = [{"step": "Clip Doctor", "detail": "Looking through your channel"}]
+        return say("I'm looking through your channel for Shorts that got stuck. They show up in Clip Doctor, and nothing is posted without your yes.",
+                   f"मैं आपके चैनल में वो शॉर्ट्स ढूँढ {'रही' if female else 'रहा'} हूँ जो अटक गए। वो Clip Doctor में दिखेंगे, और आपकी हाँ के बिना कुछ पोस्ट नहीं होगा।")
     if order.kind == "connect_ai":
         return _connect_ai(db, out, say)
     if order.kind == "auto":

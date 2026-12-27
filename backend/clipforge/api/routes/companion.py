@@ -13,13 +13,13 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ...brain import companion, controls, heard, leftoff, notes, smalltalk
+from ...brain import companion, controls, heard, leftoff, notes, smalltalk, warm
 from ...db.base import get_db, session_scope, utcnow
 from ...db.models import User
 from ...providers import local_ai
 from ...publishing import best_time
 from ...services import app_settings, daily_report
-from ...speech import hear, tts
+from ...speech import hear, tts, turn
 from ..deps import Principal, admin, editor, viewer
 
 log = logging.getLogger(__name__)
@@ -73,6 +73,7 @@ def call(lang: str = "", hello: bool = False, tz: str | None = None, db: Session
         local_ai.wake(db)
     asks = {"en": "", "hi": ""}
     s = app_settings.get_section(db, "companion")
+    warm.call(companion.voice(s, "hi" if lang == "hi" else "en")[0], "hi" if lang == "hi" else "en")  # 0.8.8
     if hello and s.left_off and (was := leftoff.welcomes(db, principal.id, zone=daily_report.zone_for(db, tz))):  # 0.8.6
         asks = {"en": was["en"], "hi": was["hi"]}
         db.commit()
@@ -203,7 +204,9 @@ async def listen(request: Request, wake: bool = False, before: str = "", _: Prin
         # "power": it is told to switch itself on or off; "ends": the talk is over; "shown": the words in letters anybody reads
         plain = controls.unnamed(said["text"], names)  # "ruk jao Chiku", "Chiku, bas"
         power = controls.power(plain, off_words=own) if plain else ""
-        return {**said, "power": power, "ends": smalltalk.ends_call(said["text"]) or bool(plain) and smalltalk.ends_call(plain), "shown": smalltalk.shown(said["text"], "")}
+        ends = smalltalk.ends_call(said["text"]) or bool(plain) and smalltalk.ends_call(plain)
+        # 0.8.8 "turn": whether the sentence is over ("yes"), or stopped in the middle ("no": wait for the rest)
+        return {**said, "power": power, "ends": ends, "turn": "yes" if power or ends else turn.finished(said["text"]), "shown": smalltalk.shown(said["text"], "")}
 
     try:
         return await run_in_threadpool(work)

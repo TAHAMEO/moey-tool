@@ -47,6 +47,12 @@ Instagram accounts, then learns from the results.
   Story, a post or a thumbnail.
 - **An assistant you can switch by word (0.8.6).** "Chup raho", "bolkar jawab do", "so jao": quiet, aloud, off. It reaches every
   setting by its everyday name and tells you where you left off.
+- **Clip Doctor: dead Shorts get a second chance (0.8.8).** It finds the Shorts of your YouTube channel that got stuck, reads YouTube's own graph
+  of the second people left, says why (a long greeting, a filler line, a silence, the best line too late), and makes a better cut of the
+  same clip. You decide whether it is posted; later it shows old against new. Runs on an ordinary laptop, without a graphics card.
+- **An assistant that knows the whole app (0.8.8).** Ask it anything about CLIPFORGE in English, Hindi or Hinglish: more than 220 subjects,
+  answered at once, without internet or an AI model. It listens to the words to know when you have finished speaking, so it answers sooner
+  and cuts you off less.
 - **Templates shown on people (0.8.7).** Every template card plays its real edit on a talking person in a real-looking place (made by AI,
   nobody real). Four new ones: Red carpet, Shiny words, Rolling words, Neon drama. Two new caption motions, camera flashes, and twelve
   sounds that play when their word is said. Headlines, joke cards and icons keep off the speaker's face.
@@ -106,7 +112,7 @@ Instagram accounts, then learns from the results.
 
 ## Windows 10 and 11
 
-Run **ClipForge-Setup-&lt;version&gt;.exe** (the newest: [0.8.7](releases/ClipForge-Setup-0.8.7.exe); all in [releases](releases/README.md)).
+Run **ClipForge-Setup-&lt;version&gt;.exe** (the newest: [0.8.8](releases/ClipForge-Setup-0.8.8.exe), and the one before it, [0.8.7](releases/ClipForge-Setup-0.8.7.exe); all in [releases](releases/README.md)).
 CLIPFORGE installs as an ordinary Windows app — no Docker, no Linux, no administrator rights, no
 sign-in — shows its progress, adds Start menu shortcuts and opens in your browser. See
 [docs/WINDOWS.md](docs/WINDOWS.md) (including *Local AI*). The installer is built with

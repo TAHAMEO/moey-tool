@@ -11,14 +11,15 @@ import type { Message } from "@/lib/types";
 import { Character, type Mood, type Who } from "./Character";
 import { CallCard } from "./CallCard";
 import { audio, chime, Ears, fetchPart, getSpeech, Speaker, wakeSound, type Speech } from "./sound";
+import { type Heard, OPENERS, type Pace, together } from "./turns";
 import "./companion.css";
 
-type Settings = { enabled: boolean; character: Who; name: string; voice: boolean; wake_word: boolean; talk_while_working: boolean; call_by_name: boolean; interrupt: boolean; asleep: boolean };
+type Settings = { enabled: boolean; character: Who; name: string; voice: boolean; wake_word: boolean; talk_while_working: boolean; call_by_name: boolean; interrupt: boolean; asleep: boolean; pace: Pace };
 type News = { id: string; kind: "ready" | "done" | "posted" | "problem"; text: string; href: string };
 type Work = { job_id: string; title: string; now: string; next: string; progress: number; queued: boolean };
 type State = { now: string; name: string; settings: Settings; working: Work[]; news: News[]; greeting?: string; left_off?: { text: string; href: string }; tasks?: { who: string; text: string; href?: string | null }[] };
 type Words = { text: string; speak: string };
-type CallLines = Record<"hello" | "wait" | "still" | "bye" | "missed" | "screen", Words>;
+type CallLines = Record<"hello" | "hmm" | "hmm2" | "wait" | "still" | "bye" | "missed" | "screen", Words>;
 type Line = { id: number; from: "you" | "it"; text: string; links?: { href: string; label: string }[] };
 type Listening = "off" | "name" | "talk";
 type PowerWord = "on" | "off" | "back" | "quiet" | "aloud";
@@ -67,6 +68,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
 
   const inCall = useRef(false);
   const callId = useRef(0); // a call that was hung up while something was loading stays hung up
+  const hums = useRef(0), asked = useRef(""), half = useRef("");
   const bothLines = useRef<{ en: CallLines; hi: CallLines } | null>(null);
   /** What it says around a call, in the language spoken right now. */
   const callLines = { get current() { return bothLines.current?.[spokenLang.current === "hi" ? "hi" : "en"] ?? null; } };
@@ -138,7 +140,8 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     await speaker.current.say(words, feeling);
     if (turn !== sayId.current) return; // something newer is being said
     setSpeaking(false);
-    if (ears.current) setTimeout(() => { if (ears.current && turn === sayId.current) ears.current.deaf = false; }, 250);
+    if (ears.current) setTimeout(() => { if (ears.current && turn === sayId.current) ears.current.deaf = false; }, 160);
+    if (ears.current) ears.current.slower = Math.max(1, ears.current.slower * 0.96); // it was let finish: its timing was right
   }, []);
   const sayId = useRef(0);
 
@@ -147,7 +150,13 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
   }, []);
 
   // ------------------------------------------------------------ listening
-  const setMode = useCallback((m: Listening) => { mode.current = m; setListening(m); }, []);
+  /** 0.8.8: what was said so far, worked out while it waits whether more comes. */
+  const look = useCallback(async (wav: Blob) => (await apiRaw(`/companion/listen?wake=false&before=${spokenLang.current}`, wav, "audio/wav")).json() as Promise<Heard>, []);
+  const setMode = useCallback((m: Listening) => {
+    mode.current = m;
+    setListening(m);
+    if (ears.current) { ears.current.look = m === "talk" ? look : null; ears.current.pace = settings.current?.pace ?? "normal"; }
+  }, [look]);
   const rest = useCallback(() => {
     if (ears.current) { ears.current.patience = 0.85; ears.current.cutIn = null; }
     // The talk is over: listen for the name again, or not at all.
@@ -188,12 +197,15 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     const mine = callId.current;
     silence.current = setTimeout(async () => {
       if (mine !== callId.current || busyNow.current) return;
+      if (ears.current?.hearing) return waitAgain.current(); // in the middle of a sentence
       const still = callLines.current?.still;
       if (still) { setSaid({ you: "", it: still.text }); await say(still.speak); }
       if (mine !== callId.current) return;
       silence.current = setTimeout(() => { if (mine === callId.current && !busyNow.current) void hangUp(callLines.current?.bye); }, 25000);
     }, 40000);
   }, [hangUp, say]);
+  const waitAgain = useRef(waitForWords);
+  waitAgain.current = waitForWords;
 
   const send = useCallback(async (words: string, spoken = false, shown = words) => {
     const message = words.trim();
@@ -205,9 +217,21 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     add("you", shown);
     touched.current = Date.now();
     const calling = inCall.current;
+    if (speaker.current) speaker.current.startedAt = 0;
     if (calling) { if (silence.current) clearTimeout(silence.current); setSaid({ you: shown, it: "" }); }
-    // A pause of seconds feels like a dropped call: it says that it is thinking.
-    const wait = calling ? setTimeout(() => { if (busyNow.current && inCall.current && callLines.current) void say(callLines.current.wait.speak, "thinking"); }, 2600) : null;
+    // 0.8.8: a person says "hmm" while thinking; and a pause of seconds feels like a dropped call, so then it says that it needs a moment.
+    const thinking = () => busyNow.current && inCall.current && callLines.current;
+    const waits = calling ? [
+      setTimeout(async () => {
+        const lines = inCall.current && callLines.current, silent = !speaker.current?.startedAt;
+        if (!lines || !speaker.current || !silent || ears.current?.hearing || (!busyNow.current && hums.current % 2)) return void (hums.current += hums.current % 2);
+        const line = hums.current++ % 4 ? lines.hmm2 : lines.hmm; // not after every sentence, unless the answer itself takes long
+        if (busyNow.current && ears.current) ears.current.deaf = true;
+        await speaker.current.hum(line.speak);
+        if (busyNow.current && ears.current) setTimeout(() => { if (busyNow.current && ears.current) ears.current.deaf = false; }, 160);
+      }, 550),
+      setTimeout(() => { const lines = thinking(); if (lines && !ears.current?.hearing) void say(lines.wait.speak, "thinking"); }, 3600),
+    ] : [];
     const post = async (fresh: boolean): Promise<Message> => {
       let id = fresh ? null : store.get("cf-companion-chat");
       if (!id) {
@@ -217,6 +241,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       return api<Message>(`/chat/conversations/${id}/messages`, { body: { text: message, timezone: browserZone(), spoken: spoken || calling, heard: spoken ? spokenLang.current : "" } });
     };
     let answer = "", aloud = "", feeling = "", power = "";
+    asked.current = "";
     try {
       const reply = await post(false).catch((err) => {
         if (err instanceof ApiError && err.status === 404) return post(true); // that chat was deleted
@@ -226,6 +251,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       aloud = reply.meta?.speak ?? answer;
       feeling = reply.meta?.mood ?? "";
       power = reply.meta?.power ?? "";
+      if (!reply.meta?.actions?.length && reply.meta?.intent !== "order") asked.current = message; // nothing was done, so it can be asked again
       spokenLang.current = reply.meta?.lang ?? spokenLang.current;
       const links = (reply.meta?.cards ?? []).flatMap((c) => c.type === "link" ? [{ href: c.href, label: c.label }]
         : c.type === "job" && c.project_id ? [{ href: `/videos/${c.project_id}`, label: "Open the video" }] : []).slice(0, 2);
@@ -239,7 +265,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       add("it", answer);
       showFlash("worried", 5000);
     }
-    if (wait) clearTimeout(wait);
+    clearTimeout(waits[1]); // the first one may still fill the moment until the voice is there
     busyNow.current = false;
     setBusy(false);
     if (calling && inCall.current) setSaid({ you: shown, it: answer });
@@ -355,25 +381,27 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     return () => { document.removeEventListener("input", typed); document.removeEventListener("keydown", pressed); };
   }, [calledAs, hop]);
 
-  const heard = useCallback(async (wav: Blob) => {
+  const heard = useCallback(async (wav: Blob, already?: Heard) => {
     const byName = mode.current === "name";
     if (mode.current === "off" || (busyNow.current && !inCall.current)) return;
     if (quietTimer.current) clearTimeout(quietTimer.current); // working out what was said is not silence
     if (silence.current) clearTimeout(silence.current);
     const mine = callId.current;
     try {
-      const got = await (await apiRaw(`/companion/listen?wake=${byName}&before=${spokenLang.current}`, wav, "audio/wav")).json() as { called: boolean; text: string; shown: string; language: string; ends: boolean; power?: PowerWord | "" };
+      const got = already && !byName ? already : await (await apiRaw(`/companion/listen?wake=${byName}&before=${spokenLang.current}`, wav, "audio/wav")).json() as Heard;
       if (byName && !got.called) return;
       if (got.language) spokenLang.current = got.language;
       if (got.power) { // "so jao", "chup raho", "switch off"
-        if (mine === callId.current) void flipNow.current(got.power, got.shown || got.text);
+        if (mine === callId.current) void flipNow.current(got.power as PowerWord, got.shown || got.text);
         return;
       }
       if (inCall.current) {
         if (mine !== callId.current) return;
         if (got.ends) return void hangUp(callLines.current?.bye);
         if (!got.text && !got.called) return waitForWords();
-        const words = got.text || nameNow.current;
+        const joined = got.text ? together(half.current, got.text) : "", words = joined || nameNow.current; // the first half was answered too soon: it is asked again, whole
+        half.current = "";
+        if (joined !== got.text) got.shown = "";
         if (busyNow.current) pending.current = `${pending.current} ${words}`.trim(); // said while it was thinking: next
         else void sendNow.current(words, true, got.shown || words);
         return;
@@ -409,7 +437,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
         await fetchPart("ears", (s) => { speech.current = s; });
         setGetting(null);
       }
-      ears.current ??= new Ears((w) => void heardNow.current(w), (on) => { setHears(on); if (on && mode.current === "talk") keepTalking(30000); });
+      ears.current ??= new Ears((w, already) => void heardNow.current(w, already), (on) => { setHears(on); if (on && mode.current === "talk") keepTalking(30000); });
       await ears.current.start();
       store.set("cf-companion-mic", "");
       setMode(m);
@@ -457,19 +485,30 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       ears.current!.patience = 0.62;
       if (settings.current?.interrupt) ears.current!.cutIn = {
         maybe: (on) => speaker.current?.duck(on),
-        yes: () => { sayId.current++; speaker.current?.stop(); setSpeaking(false); },
+        yes: () => {
+          // Cut off right at its first words: the person wasn't finished. From now on it waits a little longer.
+          const began = speaker.current?.startedAt ?? 0;
+          if (began && Date.now() - began < 1600 && ears.current) { ears.current.slower = Math.min(1.9, ears.current.slower * 1.3); half.current = asked.current; }
+          sayId.current++; speaker.current?.stop(); setSpeaking(false);
+        },
       };
       bothLines.current = await lines;
       if (gone()) return;
       setCall({ since: Date.now() });
       chime(true);
-      void apiRaw("/companion/speak", JSON.stringify({ text: callLines.current!.wait.speak, mood: "thinking" }), "application/json").catch(() => undefined);
-      if (first) return void sendNow.current(first, true, shown);
+      speaker.current ??= new Speaker(level, () => Boolean(speech.current?.voice.ready));
+      const ready = () => { // after what it says first, not before
+        speaker.current?.keep(OPENERS[spokenLang.current === "hi" ? "hi" : "en"], "happy");
+        speaker.current?.keep([callLines.current!.hmm, callLines.current!.hmm2, callLines.current!.wait].map((l) => l.speak));
+      };
+      if (first) { ready(); return void sendNow.current(first, true, shown); }
       const hello = callLines.current!.hello;
       add("it", hello.text);
       setSaid({ you: "", it: hello.text });
       setFeels("happy");
-      await say(hello.speak, "happy");
+      const greeting = say(hello.speak, "happy");
+      setTimeout(ready, 1500);
+      await greeting;
       setFeels("");
       waitForWords();
     } catch (err) {
@@ -556,6 +595,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
     const next = await api<State>(`/companion?${query}`);
     since.current = next.now;
     settings.current = next.settings;
+    if (ears.current) ears.current.pace = next.settings.pace;
     nameNow.current = next.name;
     setState((s) => ({ ...s, ...next, greeting: next.greeting ?? s?.greeting, tasks: next.tasks ?? s?.tasks }));
     const fresh = next.news.filter((n) => !told.current.has(n.id));
@@ -567,7 +607,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       fresh.forEach((n) => add("it", n.text, [{ href: n.href, label: n.kind === "posted" ? "See the post" : "Open" }]));
       if (!openNow.current) showTip(words, last.kind, last.href, 14000);
       showFlash(last.kind === "problem" ? "worried" : "happy", 7000);
-      if (!busyNow.current && !inCall.current) void say(words);
+      if (!busyNow.current && !inCall.current && !ears.current?.hearing) void say(words);
       if (document.hidden && store.get("cf-companion-alerts") === "1" && typeof Notification !== "undefined" && Notification.permission === "granted") {
         const note = new Notification(next.name, { body: words, tag: last.id });
         note.onclick = () => { window.focus(); note.close(); };
@@ -586,7 +626,7 @@ export function Companion({ canEdit }: { canEdit: boolean }) {
       add("it", next.left_off.text, [{ href: next.left_off.href, label: "Go on there" }]);
       showTip(next.left_off.text, undefined, next.left_off.href, 16000);
       showFlash("happy", 4000);
-      if (!busyNow.current && !inCall.current) void say(next.left_off.text, "happy");
+      if (!busyNow.current && !inCall.current && !ears.current?.hearing) void say(next.left_off.text, "happy");
     }
     return next;
   }, [add, say, showFlash, showTip]);

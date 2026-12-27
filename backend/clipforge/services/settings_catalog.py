@@ -40,6 +40,7 @@ SECTION_HINTS: dict[str, str] = {
     "brand": "brand: accent colour, watermark, channel name",
     "analytics": "when analytics are collected",
     "retention": "how long files are kept",
+    "doctor": "Clip Doctor: which posted Shorts count as stuck, and whether it looks for them every day",
     "automation": "Full automation: trends, topics, sources, how often, auto-publishing",
     "ui": "app display options",
     "companion": "the assistant's character on the screen: which one, its name, voice, listening for its name, talking while it works",
@@ -52,6 +53,7 @@ _KEYWORDS: dict[str, tuple[str, ...]] = {
     "publishing": ("publish", "post", "posting", "upload", "schedule", "approval", "approve", "privacy", "private",
                    "public", "unlisted", "timezone", "playlist", "per day", "daily", "kids", "youtube", "instagram"),
     "sources": ("download", "public video", "source"),
+    "doctor": ("doctor", "stuck", "dead clip", "dead clips", "dead short", "dead shorts", "repair"),
     "clips": ("clip", "clips", "caption", "captions", "subtitle", "pause", "silence", "um", "uh", "filler", "cut",
               "cuts", "zoom", "punch", "fps", "frame rate", "framerate", "60", "90", "framing", "square", "crop",
               "loud", "loudness", "music", "length", "seconds", "format", "vertical", "aspect", "language",
@@ -238,7 +240,7 @@ def coerce(section: str, name: str, value: Any) -> Any:
 #: automation, deleting files sooner — waits for the owner's OK.
 MODEL_MAY_CHANGE: dict[str, set[str] | None] = {
     "clips": None, "shorts": None, "editorial": None, "visual": None, "brand": None, "ui": None, "analytics": None,
-    "companion": {"enabled", "character", "name", "voice_gender", "voice_speed", "talk_while_working"},
+    "companion": {"enabled", "character", "name", "voice_gender", "voice_speed", "pace", "talk_while_working"},
     "ai": {"local_thinking", "thinking_budget_tokens", "local_timeout_s", "fast_easy_jobs", "fast_model"},
 }
 _MODEL_ASKS = {

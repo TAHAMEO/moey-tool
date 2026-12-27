@@ -47,7 +47,7 @@ def asked(text: str) -> str:
     if not text or len(text) > 140 or re.search(r"https?:|\bclip \d", text.lower()):
         return ""
     low = _plain(text)
-    if len(low.split()) < 2:
+    if len(low.split()) < 2 or re.search(r"\b(?:where|how) (?:do|can|would) i\b|\bis there (?:a|any) way\b|\bkarna kya hoga\b|\bkya karna (?:hoga|padega)\b|\b(?:kitn[aei] (?:time|waqt|samay|der|tym|taim)|how (?:much|long) (?:time|longer)|time left)\b", low):  # how long a video still takes
         return ""
     if any(re.search(p, low) for p in _LEFT):
         return "left"

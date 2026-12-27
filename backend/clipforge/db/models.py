@@ -643,6 +643,41 @@ class MetricSnapshot(Base):
     source: Mapped[str] = mapped_column(String(60))
 
 
+class Checkup(Base):
+    """0.8.8, Clip Doctor: one posted Short that got stuck, what was found and its new version (doctor/)."""
+
+    __tablename__ = "checkups"
+    __table_args__ = (UniqueConstraint("platform", "external_id"),)
+
+    id: Mapped[uuid.UUID] = _pk()
+    platform: Mapped[str] = mapped_column(String(20), default="youtube")
+    external_id: Mapped[str] = mapped_column(String(200))
+    account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("social_accounts.id", ondelete="SET NULL"))
+    url: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(String(300), default="")
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_s: Mapped[float] = mapped_column(Float, default=0.0)
+    #: found | reading | read | failed | dismissed; what comes after is read from the new clip itself
+    state: Mapped[str] = mapped_column(String(20), default="found", index=True)
+    #: only numbers YouTube returned (views, usual views of the channel, average share watched), with the time
+    numbers: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: YouTube's retention report as it came: [[share of the video, watch ratio, relative], ...]
+    curve: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    #: seconds the owner read off YouTube Studio
+    seconds: Mapped[list[float]] = mapped_column(JSON, default=list)
+    finding: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    cure: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: old and new over the same first days
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: the clip it was made as, when it was made here
+    clip_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clips.id", ondelete="SET NULL"))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), index=True)
+    new_clip_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clips.id", ondelete="SET NULL"))
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
 class Strategy(Base):
     """Versioned production strategy. Never overwritten — new versions only."""
 

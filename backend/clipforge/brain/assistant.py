@@ -104,7 +104,7 @@ NAME is one of default_count, min_seconds, max_seconds, caption_style, remove_si
 - {"action": "clip_look", "clip": N, "look": {KEY: VALUE}} — change how clip N is edited (0 = every clip). KEY: template (breaking_news, meme_classic, podcast_split, documentary, ..., none), \
 memes (off, on, more), color_look (none, cinematic, warm, cool, moody, vivid, bw, vintage), animations (off, auto, more), sound_effects (off, auto, soft, full), transitions (off, auto), camera_moves (still, auto), word_zoom (off, on), keyword_icons (off, on).
 - {"action": "another_look", "clip": N} — Auto chooses a different look for clip N. {"action": "undo_clip", "clip": N} — clip N as it was before the last change.
-- {"action": "more_clips", "count": N} — make N more clips from this video. {"action": "open_page", "page": "settings"|"templates"|"schedule"|"videos"|"editing"|"connections"} — take the owner there.
+- {"action": "more_clips", "count": N} — make N more clips from this video. {"action": "open_page", "page": "settings"|"templates"|"schedule"|"videos"|"editing"|"connections"|"doctor"} — take the owner there.
 - {"action": "control", "control": "pause"|"resume"|"hold_publishing"|"resume_publishing"} — pause or resume all work, or only publishing.
 - {"action": "set_setting", "section": SECTION, "key": KEY, "value": V} — change ANY setting listed under "Settings" below (use the exact section and key, and a value of the listed type). Prefer this over change_default.
 - {"action": "read_settings", "section": SECTION} — when the setting you need is in a section that is not listed below: you will be asked again with that section listed. Use only this step in that case.

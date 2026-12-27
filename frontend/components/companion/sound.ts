@@ -2,6 +2,8 @@
 
 import { api, apiRaw } from "@/lib/api";
 
+import { type Draft, type Heard, LOOK, type Pace, patience, pieces } from "./turns";
+
 type Speech = { voice: { ready: boolean; download_mb: number; label: string; clearer: number }; ears: { ready: boolean; download_mb: number }; getting: Record<string, string>; voices: { key: string; label: string; language: string; about: string }[] };
 export type { Speech };
 
@@ -24,7 +26,32 @@ export class Speaker {
   private stopped = 0;
   private source: AudioBufferSourceNode | null = null;
   private volume: GainNode | null = null;
+  private humming: Promise<void> | null = null;
+  private kept = new Map<string, Promise<ArrayBuffer | null>>();
+  /** When its voice was first heard in the line it is saying (0: not yet). */
+  startedAt = 0;
   constructor(private level: { current: number }, private ready: () => boolean) {}
+
+  /** The sound of a line; empty when there is nothing to say in it, null when the voice isn't there. */
+  private fetch(text: string, mood: string): Promise<ArrayBuffer | null> {
+    return this.kept.get(`${mood}|${text}`) ?? apiRaw("/companion/speak", JSON.stringify({ text, mood }), "application/json").then((a) => (a.status === 200 ? a.arrayBuffer() : new ArrayBuffer(0)), () => null);
+  }
+
+  /** Short lines made before they are needed, so they can be said at once. */
+  keep(lines: string[], mood = "thinking") {
+    if (this.kept.size > 24) this.kept.clear();
+    for (const text of lines) if (!this.kept.has(`${mood}|${text}`)) this.kept.set(`${mood}|${text}`, this.fetch(text, mood));
+  }
+
+  /** "Hmm …" while the answer is worked out. The answer lets it finish instead of cutting it off. */
+  async hum(text: string): Promise<void> {
+    const run = this.stopped, data = await (this.kept.get(`thinking|${text}`) ?? null);
+    if (!data?.byteLength || run !== this.stopped || this.source) return;
+    const said = this.play(data.slice(0), run, true);
+    this.humming = said;
+    await said;
+    if (this.humming === said) { this.humming = null; if (run === this.stopped) this.level.current = -1; }
+  }
 
   /** Quieter while somebody seems to cut in: if it was only its own echo, it goes on. */
   duck(on: boolean) { if (this.volume) this.volume.gain.setTargetAtTime(on ? 0.12 : 1, audio().currentTime, 0.03); }
@@ -33,30 +60,34 @@ export class Speaker {
     this.stopped++;
     try { this.source?.stop(); } catch { /* already over */ }
     this.source = null;
+    this.humming = null;
+    this.startedAt = 0;
     this.level.current = -1;
     window.speechSynthesis?.cancel();
   }
 
   async say(text: string, mood = ""): Promise<void> {
-    this.stop();
+    if (this.humming) { this.stopped++; this.startedAt = 0; } else this.stop();
     const run = this.stopped;
     const plain = text.replace(/\*\*/g, "").replace(/https?:\/\/\S+/g, "").replace(/\n+/g, ". ").trim();
     if (!plain) return;
     if (!this.ready()) return this.browser(plain, run);
     const parts = pieces(plain);
-    const get = (i: number) => (i < parts.length ? apiRaw("/companion/speak", JSON.stringify({ text: parts[i], mood }), "application/json").catch(() => null) : null);
+    const get = (i: number) => (i < parts.length ? this.fetch(parts[i], mood) : null);
     let next = get(0);
     for (let i = 0; i < parts.length && run === this.stopped; i++) {
       const answer = await next;
       next = get(i + 1);
       if (run !== this.stopped) return;
       if (!answer) return this.browser(parts.slice(i).join(" "), run); // the voice isn't there: the computer's own
-      if (answer.status === 200) await this.play(await answer.arrayBuffer(), run);
+      if (this.humming) await Promise.race([this.humming, new Promise((r) => setTimeout(r, 1200))]);
+      if (run !== this.stopped) return;
+      if (answer.byteLength) await this.play(answer.slice(0), run);
     }
     if (run === this.stopped) this.level.current = -1;
   }
 
-  private async play(data: ArrayBuffer, run: number) {
+  private async play(data: ArrayBuffer, run: number, hum = false) {
     const ctx = audio();
     if (ctx.state === "suspended") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
     if (ctx.state !== "running" || run !== this.stopped) return;
@@ -80,8 +111,9 @@ export class Speaker {
         this.level.current = was + (now - was) * (now > was ? 0.6 : 0.3);
         frame = requestAnimationFrame(follow);
       };
-      source.onended = () => { cancelAnimationFrame(frame); done(); };
+      source.onended = () => { cancelAnimationFrame(frame); if (this.source === source) this.source = null; done(); };
       source.start();
+      if (!hum) this.startedAt ||= Date.now();
       follow();
     });
   }
@@ -99,18 +131,6 @@ export class Speaker {
       if (run === this.stopped) voices.speak(line); else over();
     });
   }
-}
-
-/** Sentences, short ones together; a long first one is cut at its first comma, so the voice starts sooner. */
-export function pieces(text: string): string[] {
-  const out: string[] = [];
-  for (const s of text.match(/[^.!?।؟۔…]+[.!?।؟۔…]*["”’]?\s*/g) ?? [text]) {
-    if (out.length > 1 && out[out.length - 1].length + s.length < 90) out[out.length - 1] += s;
-    else out.push(s);
-  }
-  const comma = out[0]?.length > 64 ? out[0].slice(12).search(/[,;:،]\s/) : -1;
-  if (comma >= 0 && comma < 50) out.splice(0, 1, out[0].slice(0, comma + 13), out[0].slice(comma + 13));
-  return out.map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s)).slice(0, 14);
 }
 
 /** The two short sounds of a call: picked up, hung up. */
@@ -165,7 +185,18 @@ export class Ears {
   patience = 0.85;
   cutIn: { maybe: (on: boolean) => void; yes: () => void } | null = null;
   private doubt = { since: 0, voiced: 0 };
-  constructor(private heard: (wav: Blob) => void, private speaking: (on: boolean) => void) {}
+  /** 0.8.8: writes down what was said so far, at the first short silence. Only while the two are talking. */
+  look: ((wav: Blob) => Promise<Heard>) | null = null;
+  pace: Pace = "normal";
+  /** Grows while the person keeps being cut off, and goes back slowly. */
+  slower = 1;
+  private draft: Draft | null = null;
+  private looking = false;
+  private again = 0;
+  constructor(private heard: (wav: Blob, already?: Heard) => void, private speaking: (on: boolean) => void) {}
+
+  /** Somebody is speaking right now. */
+  get hearing() { return this.talking; }
 
   get open() { return Boolean(this.stream); }
 
@@ -201,7 +232,7 @@ export class Ears {
   mute(on: boolean) { this.stream?.getTracks().forEach((t) => { t.enabled = !on; }); this.reset(); }
 
   private reset() {
-    this.before = []; this.speech = []; this.loud = this.quiet = 0; this.doubt = { since: 0, voiced: 0 };
+    this.before = []; this.speech = []; this.loud = this.quiet = this.again = 0; this.draft = null; this.doubt = { since: 0, voiced: 0 };
     if (this.talking) this.speaking(false);
     this.talking = false;
   }
@@ -238,13 +269,22 @@ export class Ears {
     }
   }
 
+  /** Works out what was said so far, while it is still waiting whether more comes. */
+  private first(rate: number) {
+    const draft: Draft = {};
+    this.draft = draft;
+    this.looking = true;
+    void this.look!(toWav(this.speech, rate)).then((r) => { draft.result = r; }, () => { draft.failed = true; }).finally(() => { this.looking = false; });
+  }
+
   private take(block: Float32Array, rate: number) {
     if (this.deaf && !this.cutIn) return this.reset();
     let sum = 0;
     for (const v of block) sum += v * v;
     const rms = Math.sqrt(sum / block.length), seconds = block.length / rate;
     if (this.deaf) return this.overIt(block, rms, seconds);
-    const isVoice = rms > Math.max(0.01, this.floor * 3.2);
+    // Once somebody speaks, the soft end of a word still counts as speaking.
+    const isVoice = rms > (this.talking ? Math.max(0.008, this.floor * 2.6) : Math.max(0.01, this.floor * 3.2));
     if (!isVoice) this.floor = Math.min(0.05, this.floor * 0.97 + rms * 0.03);
     if (!this.talking) {
       this.before.push(block);
@@ -259,13 +299,17 @@ export class Ears {
       return;
     }
     this.speech.push(block);
-    this.quiet = isVoice ? 0 : this.quiet + seconds;
-    const length = this.speech.length * seconds;
-    if (this.quiet < this.patience && length < 20) return;
+    if (!isVoice) { this.quiet += seconds; this.again = Math.max(0, this.again - seconds / 2); }
+    else if (!this.quiet || (this.again += seconds) > 0.035) { this.quiet = this.again = 0; this.draft = null; } // it goes on: what was worked out is only half of it
+    else this.quiet += seconds; // a click is not a word
+    const length = this.speech.length * seconds, voiced = length - this.quiet;
+    if (this.look && !this.draft && !this.looking && this.quiet >= LOOK && voiced > 0.3 && length < 14) this.first(rate);
+    const wait = this.look && this.looking && !this.draft ? 1.2 : patience(this.draft, this.patience, this.pace, this.slower);
+    if (this.quiet < wait && length < 20) return;
     if (length >= 20) this.floor = Math.min(0.05, Math.max(this.floor, rms)); // a constant noise, not somebody talking
-    const said = this.speech, voiced = length - this.quiet;
+    const said = this.speech, already = this.draft?.result;
     this.reset();
-    if (voiced > (this.patience < 0.8 ? 0.25 : 0.4)) this.heard(toWav(said, rate));
+    if (voiced > (this.patience < 0.8 ? 0.25 : 0.4)) this.heard(toWav(said, rate), already);
   }
 }
 

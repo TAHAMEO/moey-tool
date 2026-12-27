@@ -167,6 +167,20 @@ def auto_values(model: Any = None) -> dict[str, Any]:
     return {k: fields[k].get_default(call_default_factory=True) for names in AUTO_FIELDS.values() for k in names}
 
 
+#: 0.8.8: a finished Short that is only cut again (Clip Doctor): nothing is put on top of what is already in the picture
+AS_IT_IS: dict[str, dict[str, Any]] = {
+    "clips": {"template": "", "full_auto": False, "edit_style": "clean_podcast", "punch_in_zoom": False, "word_zoom": "off", "camera_moves": "still", "eye_focus": "off",
+              "sound_effects": "off", "transitions": "off", "keyword_icons": "off", "animations": "off", "text_behind": "off", "bottom_blur": "off", "bottom_fade": "off",
+              "explainer_cards": "off", "focus_blur": "off", "reactions": "off", "memes": "off", "animated_scenes": "off", "decoration": "off", "frame": "off",
+              "background_swap": "off", "color_correct": False, "color_boost": False, "color_look": "none", "color_lut": "", "auto_sharpen": False, "color_per_shot": False,
+              "screen_focus": False, "hide_source_subtitles": False, "text_card_audiogram": False, "close_framing": False, "voice_cleanup": False, "progress_bar": False,
+              "remove_silences": False, "remove_filler_words": False, "use_licensed_music": False, "watch_video": False, "sound_leads": False, "framing": "fill"},
+    "shorts": {"text_hook": False, "rehook": False, "loop_seam": False, "hook_reconstruct": False, "alternate_hooks": False, "alternate_hooks_apply": False,
+               "adaptive_length": False, "complete_moments": False, "kinetic_captions": False, "tension_first": False},
+    "visual": {"motion_effects": False, "camera_drift": False, "pacing": False, "split_screen": "off", "broll": False, "broll_stock": False, "broll_free": False},
+}
+
+
 def in_force(clips: ClipSettings) -> ClipSettings:
     """The clip settings an edit is made with: with everything on Auto, the owner's saved choices rest."""
     return clips.model_copy(update=auto_values()) if clips.full_auto else clips
@@ -582,6 +596,21 @@ class AnalyticsSettings(_Section):
     collection_offsets_hours: list[float] = Field(default_factory=lambda: [1, 24, 72, 168, 672])
 
 
+class DoctorSettings(_Section):
+    """0.8.8, Clip Doctor (doctor/): Shorts that got stuck, why, and a better cut of them."""
+
+    #: Look once a day which Shorts of the connected YouTube channel got stuck (it only reads; nothing is changed).
+    look_daily: bool = True
+    #: A Short counts as stuck below this many views…
+    stuck_views: int = Field(1000, ge=10, le=10_000_000)
+    #: …or below this share of the channel's usual (median) views.
+    stuck_share: float = Field(0.4, ge=0.05, le=0.9)
+    #: Not before it had this many days to be shown around.
+    min_days: int = Field(3, ge=1, le=60)
+    #: The assistant tells you when it found new ones.
+    tell_me: bool = True
+
+
 class RetentionSettings(_Section):
     source_media_days: int = Field(30, ge=1, le=3650)
     work_files_days: int = Field(7, ge=1, le=365)
@@ -615,6 +644,8 @@ class CompanionSettings(_Section):
     call_by_name: bool = True
     #: In a call you can cut in while it speaks.
     interrupt: bool = True
+    #: 0.8.8: how long it waits when you stop speaking: "quick", "normal", or "patient" for people who think while they talk.
+    pace: Literal["quick", "normal", "patient"] = "normal"
     #: 0.8.5: keep what you tell it about yourself (on this computer, brain/notes.py), and ask about it later.
     remember: bool = True
     ask_back: bool = True
@@ -661,6 +692,7 @@ SECTIONS: dict[str, type[_Section]] = {
     "automation": AutomationSettings,
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,
+    "doctor": DoctorSettings,
     "ui": UISettings,
     "companion": CompanionSettings,
     "messenger": MessengerSettings,

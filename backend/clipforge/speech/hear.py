@@ -102,12 +102,14 @@ def _encoded(model, audio: np.ndarray, least: float = 3.0):
     return model.encode(features)
 
 
-#: words of everyday talk, so the model expects those and not names of places
-HINTS = {"hi": "{name}, कैसे हो? मैं ठीक हूँ, तुम सुनाओ। कोई जोक सुनाओ, एक और। आज का काम क्या है? क्लिप 2 पोस्ट करो। अच्छा, कॉल बंद करो।",
-         "en": "{name}, how are you? I'm fine. Tell me a joke, one more. What time is it? Post clip 2, make 5 Shorts. Okay, bye."}
-#: 0.8.6: and the words of its commands, spelled the way brain/controls.py reads them. Without them "कैप्शन बड़े करो" came out as "कैप्षन बले करो".
-ORDERS = {"hi": " सो जाओ। चुप हो जाओ। कैप्शन बड़े करो, नीचे रखो। म्यूज़िक, मीम, ज़ूम, माइक बंद करो। सेटिंग्स खोलो। हम कहाँ रुके थे? पिछली बार क्या कर रहे थे?",
-          "en": " Go to sleep. Be quiet. Make the captions bigger, put them at the bottom. Turn off the music, the memes, the zoom. Open the settings. Where did we leave off?"}
+#: What people say to it, spelled the way brain/controls.py reads it, so the model expects those words and not names of places. Without
+#: them "कैप्शन बड़े करो" came out as "कैप्षन बले करो". 0.8.8: half as long as before; every word here is read again for each sentence.
+HINTS = {"hi": "{name}, क्लिप डॉक्टर क्या है? व्हाट्सऐप पर मैसेज भेजो। कैप्शन बड़े करो, म्यूज़िक, मीम, ज़ूम बंद करो। इस वीडियो से शॉर्ट्स बनाओ, ठीक करो। "
+               "सेटिंग्स खोलो। कोई जोक सुनाओ। हम कहाँ रुके थे? सो जाओ। चुप हो जाओ।",
+         "en": "{name}, what is Clip Doctor? Post clip 2 to TikTok, make 5 Shorts. Bigger captions, music, memes, zoom off. Open the settings. "
+               "Tell me a joke. Where did we leave off? Go to sleep. Be quiet."}
+#: Below this the first, fast try was a guess: it is looked at again, more slowly.
+UNSURE = -0.5
 
 
 def _quick(audio: np.ndarray, language: str, name: str) -> str | None:
@@ -121,9 +123,13 @@ def _quick(audio: np.ndarray, language: str, name: str) -> str | None:
         return ""
     model = _model("small")
     tokens = Tokenizer(model.hf_tokenizer, model.model.is_multilingual, task="transcribe", language=language)
-    prompt = model.get_prompt(tokens, tokens.encode(" " + HINTS[language].format(name=name) + ORDERS[language]), without_timestamps=True)
-    result = model.model.generate(_encoded(model, audio * min(8.0, 0.7 / peak), LEAST), [prompt], beam_size=2, max_length=min(448, len(prompt) + 24 + int(len(audio) / RATE * 14)),
-                                  return_scores=True, return_no_speech_prob=True, suppress_blank=True)[0]
+    prompt = model.get_prompt(tokens, tokens.encode(" " + HINTS[language].format(name=name)), without_timestamps=True)
+    sound = _encoded(model, audio * min(8.0, 0.7 / peak), LEAST)
+    for beam in (1, 3):
+        result = model.model.generate(sound, [prompt], beam_size=beam, max_length=min(448, len(prompt) + 24 + int(len(audio) / RATE * 14)),
+                                      return_scores=True, return_no_speech_prob=True, suppress_blank=True)[0]
+        if result.scores[0] > UNSURE or result.no_speech_prob > 0.6:
+            break
     text = tokens.decode([t for t in result.sequences_ids[0] if t < tokens.eot]).strip()
     words = text.split()
     if result.no_speech_prob > 0.6 and result.scores[0] < -0.8 or re.search(r"\[|♪|\(", text):

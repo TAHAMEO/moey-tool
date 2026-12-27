@@ -101,12 +101,14 @@ class LLMIntent(BaseModel):
 
 # --------------------------------------------------------------------- nodes
 def understand(state: ChatState) -> ChatState:
-    from . import smalltalk
+    from . import knows, smalltalk
 
     command, time_unread = desi.to_english(state["text"])
     parsed = intents.parse(command, has_attachments=bool(state.get("attachments")))
     data = parsed.to_dict()
     data["understood_by"] = "local_parser"
+    if parsed.intent in ("control", "edit", "publish", "approve", "process_folder", "connect") and knows.only_asks(state["text"]):
+        data["intent"] = "control_info" if parsed.intent == "control" else "question"  # "is posting on hold?", "can I go higher than 60 fps?": told how it is, and nothing is changed
     if parsed.confidence < 0.6 and parsed.intent in ("chat",) and smalltalk.about_work(state["text"]):  # plain talk goes straight to its answer
         try:
             refined, result = hub.complete_json(
@@ -772,6 +774,15 @@ def _act_edit(state: ChatState) -> ChatState:
             info["no_model"], info["slow"] = not local_ai.chat_model_ready(db), local_ai.chat_model_ready(db)
         if asks_advice:
             info["advice"] = assistant.advice(facts)
+        elif not actions and not cards and not info.get("problems") and not info.get("reply"):  # 0.8.8: nothing it can do about it, but it knows how it's done
+            from . import companion, knows
+
+            hindi = state.get("lang") == "hi"
+            with session_scope() as db:
+                female = companion.gender(db) == "female"
+            known = knows.answer(state["text"], hindi=hindi, female=female, spoken=bool(state.get("spoken")), anyway=True) or knows.guess(state["text"], hindi=hindi)
+            if known:
+                return {"facts": {"companion": known["text"], "knows": {"topic": known["topic"], "left": known["left"]}}, "cards": known["cards"], "actions": []}
     else:
         actions.append({"step": "Understood by", "detail": via})
     return {"facts": {"assistant": info}, "actions": actions, "cards": cards}
@@ -827,7 +838,7 @@ _FACT = re.compile(r"\b(who (is|was|invented|wrote|won|made)|when (did|was|is)|w
 def _converse(state: ChatState) -> ChatState | None:
     """0.8.5: open talk with a connected model, as the character: warm, short, in the owner's language. None: not talk, or no model."""
     from ..providers import local_ai
-    from . import companion, notes, smalltalk
+    from . import companion, knows, notes, smalltalk
 
     hindi = state.get("lang") == "hi"
     if smalltalk.about_work(state["text"]) or not (state.get("spoken") or state["parsed"]["intent"] == "chat" or hindi or not _FACT.search(state["text"])):
@@ -843,6 +854,7 @@ def _converse(state: ChatState) -> ChatState | None:
               "You can't do anything by talking here: for work, ask them to say the order plainly. "
               + ("Answer in simple everyday Hindustani written in Devanagari letters only, with 'आप'" + (", and speak of yourself as a woman." if female else ", and speak of yourself as a man.") if hindi else "Answer in simple English.")
               + (f"\nWhat they told you about themselves earlier (use it when it fits, don't recite it):\n{kept}" if kept else "")
+              + (f"\nFacts about the app, for questions about it (never make up others):\n{app_facts}" if (app_facts := knows.facts(state["text"], 3)) else "")
               + f"\nRight now: {doing}\n" + GUARD_INSTRUCTION)
     history = [ChatMessage("assistant" if t["role"] != "user" else "user", t["text"][:600]) for t in (state.get("turns") or [])[-8:]]
     while history and history[0].role != "user":
@@ -867,11 +879,36 @@ def _converse(state: ChatState) -> ChatState | None:
     return {"facts": {"companion": text}, "cards": [], "actions": [{"step": "Replied", "detail": f"via {result.connection_name}"}]} if text else None
 
 
+def _about_the_tool(state: ChatState) -> ChatState | None:
+    """0.8.8: a question about the app that knows.answer was not sure of: a connected model answers it from the facts, else "do you mean …?"."""
+    from . import knows
+
+    hindi, told = state.get("lang") == "hi", knows.facts(state["text"])
+    maybe = knows.guess(state["text"], hindi=hindi)
+    if maybe is None or hub.available() and not knows.asks(state["text"]):  # an order: the model reads it
+        return None
+    if told and hub.available():
+        try:
+            result = hub.complete(
+                TaskSpec("chat_reply", quality=1, temperature=0.2, max_tokens=180, timeout_s=40, max_providers=1, waiting=True, prefer_models=_TALKERS if hindi else (),
+                         exclude_models=_NO_HINDI if hindi else frozenset()),
+                [ChatMessage("system", "You answer questions about the app CLIPFORGE. Use only these facts. If they don't answer the question, say so and name the page that comes closest. "
+                                       "Two or three short sentences that sound right spoken aloud, no lists, no markdown. "
+                                       + ("Answer in simple Hindustani in Devanagari letters. " if hindi else "") + f"\nFacts:\n{told}\n" + GUARD_INSTRUCTION),
+                 ChatMessage("user", state["text"][:1000])])
+            text = re.sub(r"<think>.*?</think>|[*_`#]", "", result.text, flags=re.DOTALL).strip()
+            if text:
+                return {"facts": {"companion": text}, "cards": knows.cards(state["text"]), "actions": [{"step": "Replied", "detail": f"via {result.connection_name}"}]}
+        except NoProviderAvailable:
+            pass
+    return {"facts": {"companion": maybe["text"], "knows": {"topic": maybe["topic"], "left": ""}}, "cards": [], "actions": []}
+
+
 def _act_conversation(state: ChatState) -> ChatState:
     from . import smalltalk
 
     intent = state["parsed"]["intent"]
-    own = _companion(state) or (_converse(state) if intent in ("chat", "question") else None)
+    own = _companion(state) or _about_the_tool(state) or (_converse(state) if intent in ("chat", "question") else None)
     if own is not None:
         return own
     if intent in ("chat", "question") and (state.get("spoken") or state.get("lang") == "hi") and not smalltalk.about_work(state["text"]) and not hub.available():
@@ -1279,7 +1316,7 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
         conversation.updated_at = utcnow()
     from ..providers import local_ai
     from ..services import daily_report
-    from . import attached, companion, notes, orders, smalltalk
+    from . import attached, companion, knows, notes, orders, smalltalk
 
     with session_scope() as db:
         before = db.execute(select(Message.meta).where(Message.conversation_id == conversation_id, Message.role == "assistant").order_by(Message.created_at.desc()).limit(1)).scalar() or {}
@@ -1315,6 +1352,9 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
             found, complete = orders.read_all(text, custom_templates=clips.custom_templates, custom_styles=clips.custom_styles)
             if found and not complete and local_ai.chat_model_ready(db):
                 found = []  # part of it needs the model: it reads the whole order
+            question = knows.only_asks(text)
+            if question:  # 0.8.8: "will the reel go out when the PC is off?" switches nothing off; a page may still be opened
+                found = [o for o in found if o.kind == "open"] if complete and knows.answer(text, hindi=lang == "hi") is None else []
             results = [orders.carry_out(db, o, user_id=user.id, role=user.role, conversation_id=str(conversation_id), hindi=lang == "hi", female=companion.gender(db) == "female") for o in found]
         if results:
             did = {"text": " ".join(r["text"] for r in results), "actions": [a for r in results for a in r["actions"]],
@@ -1322,6 +1362,21 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
             if not complete:
                 did["text"] += " बाक़ी बात समझ नहीं आई, उसे अलग से बोलिए।" if lang == "hi" else " I didn't get the rest; please say it on its own."
             return _keep_reply(conversation_id, did["text"], {"intent": "order", "understood_by": "local_parser", "actions": did["actions"], "cards": did["cards"], "memories_used": 0, "mood": "happy", "renamed": any(o.kind in ("character", "voice", "set") for o in found) or None, **kept})
+        with session_scope() as db:  # 0.8.8: a question about the tool: answered at once, without a model
+            female = companion.gender(db) == "female"
+            order = intents.parse(text if lang != "hi" else desi.to_english(text)[0]).intent
+            stands = order == "control_info" and not knows.bothers(text) and not re.search(r"\bdifference\b|\bwhat (does|do|happens)\b|\bfar[ak]k?\b|\bmatlab\b", text, re.IGNORECASE)  # how it stands now is told there
+            an_order = stands or not question and (order == "control" or not knows.asks(text) and order not in ("chat", "question", "edit", "analytics"))
+            itself = companion.about_itself(text) and not (question and knows.plainly(text))
+            known = None if itself or an_order else knows.answer(text, hindi=lang == "hi", female=female, spoken=spoken, last=before.get("talk"))
+            if known is None and (order == "edit" and knows.asks(text) or question and order in ("control", "costs", "need_source", "publish", "schedule", "approve")) and not companion.about_itself(text):
+                known = knows.guess(text, hindi=lang == "hi")  # none of these carries out a question: better to ask back
+            if known and known["topic"] == "knows:besttime":  # with the hours themselves
+                zone, wanted = daily_report.zone_for(db, timezone), intents._platforms(desi.to_english(text)[0].lower())
+                known["text"], known["left"] = (smalltalk.voiced(companion.best_hindi(db, zone, wanted), female), "") if lang == "hi" else (companion.answer(db, "what is the best time to post?", intent="question", zone=zone, platforms=wanted)["text"], "")
+        if known:
+            return _keep_reply(conversation_id, known["text"], {"intent": known["intent"], "understood_by": "local_parser", "actions": [], "cards": known["cards"], "memories_used": 0, "mood": "happy",
+                                                                **kept, "talk": {**kept["talk"], "topic": known["topic"], "left": known["left"]}})
     with session_scope() as db:
         text = companion.without_name(text, companion.names(db)) or text
         about_clips = notes.told(text)
@@ -1346,7 +1401,9 @@ def handle_message(conversation_id: uuid.UUID, user, text: str, attachments: lis
     meta = {"intent": state["parsed"]["intent"], "understood_by": state["parsed"].get("understood_by"),
             "actions": state.get("actions", []), "cards": state.get("cards", []),
             "memories_used": len(state.get("memories", [])), **kept}
-    if unclear := (state.get("facts") or {}).get("unclear"):
+    if asked_back := (state.get("facts") or {}).get("knows"):
+        meta["talk"] = {**meta["talk"], **asked_back}
+    elif unclear := (state.get("facts") or {}).get("unclear"):
         meta["talk"] = {"topic": unclear["topic"], "said": unclear["said"]}
     elif intent_offer := state["parsed"]["intent"] == "greeting" and "सुनाऊँ?" in state["reply"]:
         meta["talk"] = {**meta["talk"], "topic": "tasks" if intent_offer else ""}

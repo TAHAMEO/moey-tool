@@ -4,6 +4,57 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Clip Doctor; the assistant answers sooner and knows the app (2026-12-27, 0.8.8)
+
+Whole backend suite, slow media tests included: **1479 passed, 0 failed, 6 skipped**. Frontend type check passes.
+
+**Clip Doctor**, through the running app (4 CPU cores, no graphics card) with real videos, real speech recognition and real rendering. YouTube was a
+local copy of its documented API with a made-up channel of ten Shorts; **no real channel was used**, so nothing here says how many views a new
+version gets.
+
+| Short | Where many left | Why, as it says | New version | Reading it | Making it |
+|---|---|---|---|---|---|
+| English, 21 s, made elsewhere | 35 % at 0:02, 18 % at 0:05 | a hello, then filler words | 16 s, opens with "I lost $40,000 in one year." | 74 s | 23 s |
+| Hindi, 21 s, made elsewhere | 32 % at 0:02, 21 % at 0:10 | a hello; the second one it can't explain, and says so | 14 s, opens with the biggest mistake; captions added | 70 s | 19 s |
+| English, 11 s, made in CLIPFORGE | 34 % at 0:01, 16 % at 0:05 | nothing in the words | says it has no better cut (its look and captions stay when it is made again) | at once | 64 s |
+
+Then: posting the new version (after the question who can see it), old against new over the same first days, making it again with a line taken
+out, a phone-wide window, light and dark. **Faults this found, fixed before release**: a cut that changed nothing was called a better one; a new version
+went out as private without a word about it; the graph's writing was too small on a phone.
+
+**How soon the assistant answers.** The same 16 sentences, spoken by computer voices into a real browser call, 0.8.7 and 0.8.8 one after the
+other on the same computer; seconds from the last word to the first word of the answer:
+
+| | 0.8.7 | 0.8.8 |
+|---|---|---|
+| Middle value, all | 3.0 | **1.7** |
+| English | 2.1 | **1.4** |
+| Hindi | 3.4 | **2.6** |
+| Longest | 4.9 (one got no answer: the call was hung up by mistake) | 3.7 |
+| Sentences with a pause of about a second in the middle, heard whole | 0 of 6 | **5 of 6** |
+
+Hearing: 40 other spoken sentences, understood 31 before and **35** now, in 0.6 instead of 0.9 seconds each.
+
+**What it knows about the app** (231 subjects), without an AI model. Questions by somebody who had not seen its answers, each set counted at its
+first try; what failed was then taught before the next set:
+
+| | Right at once | Right one offered ("do you mean …?") | Wrong | No answer |
+|---|---|---|---|---|
+| 1st set, 100 questions | 47 | 17 | 20 | 16 |
+| 2nd set, 60 questions | 35 (58 %) | 5 | 15 | 5 |
+| 3rd set, 40 harder ones, mostly complaints, through the real chat | 15 (38 %) | 2 | 20 | 3 |
+| 4th set, 50 everyday ones, through the real chat | **35 (70 %)** | 5 | 7 | 3 |
+
+So about three of ten new questions still miss at first. With an AI model connected those go to the model, together with what is known about the
+app; how often that is right was not measured. All 610 collected questions were then asked through the real chat: **none changed a setting**. Before, a complaint such as "the cuts sound awful" switched the sound effects off, and
+"I keep saying Chiku and it doesn't listen" switched the assistant off. Of 100 sentences about other things it wrongly answered 2. English words in
+Hinglish answers and captions are now spelt as people write them ("file", "views"; it was "fail", "vyooz").
+
+**Nothing reported to Microsoft.** The library that runs the voices and the ears (onnxruntime) tried to report its use to Microsoft, in 0.8.7 too. A
+small listener in place of the internet saw three attempts before; it is switched off now, and the listener sees none.
+
+Not tested: a real YouTube channel, a real room with a real microphone, a home PC with Windows 10 or 11.
+
 ## Templates shown on people, sounds on words, headlines off the face (2026-12-26, 0.8.7)
 
 Whole backend suite, slow media tests included: **1300 passed, 0 failed, 6 skipped**. Frontend type check passes. On real Windows

@@ -276,9 +276,39 @@ Instagram posts that need a sign-in say so. **Only use videos you own or have pe
 reuse.** Clips from another creator's video are never published automatically — you confirm
 them, with a reminder about rights.
 
+## Clip Doctor (0.8.8)
+
+Some Shorts get stuck at a few hundred views. *Clip Doctor* (in the menu) finds the second where people left, says why, and makes a
+better cut of the same Short. Nothing is posted without your yes.
+
+1. **Find them.** Connect your YouTube channel once (*Settings → Connections*) and press **Look through my channel**. A Short counts as
+   stuck when it is at least 3 days old and far below what your channel usually gets. After that it looks once a day by itself.
+   Without a connected channel: **Check one Short**, paste the link of your own Short or add its video file.
+2. **See why.** It reads YouTube's own graph of how many people were still watching at each moment, listens to what was said at the
+   seconds where many left, and names the reason: a greeting, a filler line, a silence, something said twice, or the strongest line
+   coming too late.
+3. **Make the new version.** The weak parts are cut and the strongest line comes first. You see old and new next to each other, and what
+   was taken out; click any line to keep it or take it out, or change the order. Then press **Make the new version**.
+4. **Post it** when you like it, and choose who can see it: everybody, only people with the link, or only you. The old one stays until you
+   hide it yourself (it becomes private, it isn't deleted).
+5. **Compare.** After about five days it shows both over the same number of first days, and says honestly when the new one did not do better.
+
+You can also say it: "check my dead shorts", "mere mare hue shorts theek karo", "क्लिप डॉक्टर चलाओ".
+
+Good to know:
+
+- YouTube only for now, and only your own Shorts: YouTube shows that graph to nobody else.
+- With very few views YouTube has no graph yet. Then you can type the seconds from YouTube Studio, or let it judge by the words alone; it
+  says that this is a guess.
+- When people who started watching mostly stayed, the cut is not the problem. It says so instead of making a new one: a new title,
+  another hour or another topic helps more.
+- A better cut is a better chance, not a promise of views.
+- If the Short was made here, it is cut from the original video. Otherwise the finished Short is cut, so its burnt-in captions stay as they are.
+- It works on an ordinary laptop, without a graphics card and without a paid service.
+
 ## Templates
 
-*Templates* has 48 ready-made looks; each card shows its captions, moving under the pointer. A template sets the layout, captions, font, colours, pacing and sound together.
+*Templates* has 68 ready-made looks; each card shows its captions, moving under the pointer. A template sets the layout, captions, font, colours, pacing and sound together.
 Click one and every new Short uses it; *Auto* chooses the best one for each clip. For one video, choose it under the
 message box in Brain Chat; for one clip, under *Adjust*. The copy button makes your own version, the download button
 saves it as a `.cftemplate` file that *Add from a file* reads on another PC.
@@ -345,6 +375,14 @@ A small character lives on every page. Drag it anywhere; it stays where you put 
   without the name.
 - **Call it (0.8.5)**: say its name, or press the phone button. Then just talk: it listens, answers, and listens again. You can
   cut in while it talks. "Band karo", "bye", "khuda hafiz" or "hang up" ends the call. Typing and voice messages work as before.
+- **Ask it anything about CLIPFORGE (0.8.8)**: "what is Clip Doctor?", "apna font kaise lagau?", "क्या ये बिना इंटरनेट के चलता है?". It knows this
+  whole guide (more than 220 subjects) in English and Hindi, answers at once, without internet and without an AI model, and offers to open the right page.
+  "Tell me more" goes on; "open it" opens the page. When it isn't sure what you mean it asks instead of guessing. With an AI model connected,
+  that model answers the harder questions from the same facts.
+- **When it speaks (0.8.8)**: it writes down what you say while you are still speaking, and listens to the words. After a whole sentence it answers right
+  away; after "and …" or "agar …" it waits for the rest. "Let me finish" ("meri baat poori hone do") makes it wait longer, "answer faster"
+  ("jaldi jawab do") shorter; the same is in *Settings → Assistant and phone → When I stop speaking*. If you still get cut off, just go on
+  talking: it stops, and learns to wait a little longer.
 - **Small talk** (how are you, jokes, stories, riddles, the time, sums) works without anything connected. To talk about
   anything at all it needs an AI model: *Connections → Local AI on this PC* is free.
 - **On, quiet, off, by word (0.8.6)**, typed or said, in English, Hindi, Urdu or Hinglish. The same switches are in *Settings → Assistant and phone*:
@@ -381,6 +419,7 @@ A small character lives on every page. Drag it anywhere; it stays where you put 
   | "video cancel karo", "sab roko", "phir se shuru" | stops, pauses or goes on |
   | "captions neeche karo", "captions bade karo", "zoom band karo" | (0.8.6) any switch of *Video editing* by its everyday name |
   | "poster style, story ke liye" (with a photo) | (0.8.6) words on a picture, see *Pictures* |
+  | "check my dead shorts", "clip doctor chalao" | (0.8.8) *Clip Doctor* looks through your channel |
   | "settings kholo", "panda ban jao", "wapas karo" | opens a page, changes the character, takes back its last change of a setting |
   | "ollama connect karo" | connects the free AI on this PC |
 

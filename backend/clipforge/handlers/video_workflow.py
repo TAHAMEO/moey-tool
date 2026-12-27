@@ -221,6 +221,21 @@ def transcribe_analyze_node(state: VideoState, config) -> VideoState:
     return {"transcript": outcomes["transcribe"].result, "notes": notes}
 
 
+def route_after_understand(state: VideoState) -> str:
+    """0.8.8: a posted Short that Clip Doctor asked about is only listened to; no clips are picked from it."""
+    with session_scope() as db:
+        return "doctor" if (db.get(Project, uuid.UUID(state["project_id"])).request or {}).get("doctor") else "select"
+
+
+def doctor_node(state: VideoState, config) -> VideoState:
+    from ..doctor import service as doctor
+
+    _progress(config, 0.9, "Finding out why people left", "doctor")
+    with session_scope() as db:
+        doctor.listened(db, uuid.UUID(state["project_id"]))
+    return {"outcome": "doctor"}
+
+
 def select_node(state: VideoState, config) -> VideoState:
     _progress(config, 0.55, "Finding highlights", "select")
     _set_project(state["project_id"], label="Finding highlights")
@@ -825,6 +840,8 @@ def finalize_node(state: VideoState, config) -> VideoState:
         clip_count = len(db.execute(select(Clip.id).where(Clip.project_id == project.id)).all())
         if state.get("outcome") == "access_limited":
             pass  # status/label already explain the access limitation
+        elif state.get("outcome") == "doctor":
+            project.status, project.status_label = "ready", "Checked by Clip Doctor"
         elif state.get("outcome") == "transcript_only":
             project.status, project.status_label = "completed", "Completed (transcript only)"
         elif not attempts:
@@ -862,7 +879,7 @@ def graph():
     if _graph is None:
         g = StateGraph(VideoState)
         for name, fn in (("resolve", resolve_node), ("acquire", acquire_node), ("prepare", prepare_node),
-                         ("understand", transcribe_analyze_node), ("select", select_node), ("render", render_node),
+                         ("understand", transcribe_analyze_node), ("select", select_node), ("doctor", doctor_node), ("render", render_node),
                          ("package", package_node), ("publish_gate", publish_gate_node), ("publish", publish_node),
                          ("transcript_moments", transcript_moments_node), ("report_access", report_access_node),
                          ("await_live", await_live_node), ("live", live_node), ("finalize", finalize_node)):
@@ -875,7 +892,8 @@ def graph():
         g.add_edge("await_live", "resolve")
         g.add_edge("live", "prepare")
         g.add_edge("prepare", "understand")
-        g.add_edge("understand", "select")
+        g.add_conditional_edges("understand", route_after_understand, {"doctor": "doctor", "select": "select"})
+        g.add_edge("doctor", "finalize")
         g.add_edge("select", "render")
         g.add_edge("render", "package")
         g.add_edge("package", "publish_gate")
@@ -893,7 +911,7 @@ def video_workflow(ctx: JobContext) -> dict:
     values = run_graph_job(ctx, graph(), {"project_id": ctx.payload["project_id"], "source_id": ctx.payload["source_id"],
                                           "notes": []})
     access = values.get("access") or {}
-    label = {"access_limited": "Access required", "transcript_only": "Completed (transcript only)"}.get(values.get("outcome"),
+    label = {"access_limited": "Access required", "transcript_only": "Completed (transcript only)", "doctor": "Checked by Clip Doctor"}.get(values.get("outcome"),
                                                                                                        "Completed")
     if values.get("outcome") == "access_limited" and access.get("state") in (rs.SOURCE_UNAVAILABLE, rs.SOURCE_PRIVATE,
                                                                              rs.UNSUPPORTED_SOURCE):

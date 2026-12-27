@@ -135,6 +135,10 @@ export function AssistantSection({ settings, save, editable }: SectionProps) {
         <Toggle checked={s.call_by_name} disabled={!editable} onChange={(v) => void set({ call_by_name: v })} label="Its name starts a call"
           description="You talk back and forth, like on the phone. Say “bye” or “band karo” to hang up. Off: it answers once, then waits for its name again." />
         <Toggle checked={s.interrupt} disabled={!editable} onChange={(v) => void set({ interrupt: v })} label="Let me cut in while it talks" description="Turn this off if it stops by itself: loud speakers next to the microphone." />
+        <Field label="When I stop speaking" className="w-64" hint="After a whole sentence it answers right away; after “and …” it waits for the rest. Or say “let me finish” or “answer faster”.">
+          <Select value={s.pace} disabled={!editable} onChange={(v) => void set({ pace: v as typeof s.pace })}
+            options={[{ value: "quick", label: "Answer quickly" }, { value: "normal", label: "Normal" }, { value: "patient", label: "Wait longer, I think while I talk" }]} />
+        </Field>
       </Row>
       <Row className="space-y-3">
         <Toggle checked={s.remember} disabled={!editable} onChange={(v) => void set({ remember: v })} label="Remember what I tell it"

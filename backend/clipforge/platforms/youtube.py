@@ -68,6 +68,12 @@ def retention_curve(auth: Auth, video_id: str, start_date: str, end_date: str) -
     return sorted(out)
 
 
+def views_by_day(auth: Auth, video_id: str, start_date: str, end_date: str) -> list[tuple[str, float]]:
+    """Views of one video per day (0.8.8: an old and a new version compared over the same first days)."""
+    report = analytics_report(auth, video_id, start_date, end_date, ["views"], dimensions="day")
+    return sorted((str(r[0]), float(r[1])) for r in report.get("rows") or [] if len(r) >= 2 and isinstance(r[1], (int, float)))
+
+
 # ------------------------------------------------------------------ reading
 def video(auth: Auth, video_id: str) -> dict | None:
     data = _get(auth, "videos", {"part": "snippet,contentDetails,status,liveStreamingDetails,statistics", "id": video_id})
@@ -79,6 +85,34 @@ def my_channel(auth: Auth) -> dict | None:
     data = _get(auth, "channels", {"part": "snippet,contentDetails", "mine": "true"})
     items = data.get("items", [])
     return items[0] if items else None
+
+
+def uploads(auth: Auth, *, most: int = 200) -> tuple[list[str], int]:
+    """The newest videos of the signed-in channel (ids), and how many list calls that took."""
+    playlist = (((my_channel(auth) or {}).get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
+    ids: list[str] = []
+    calls, page = 0, None
+    while playlist and len(ids) < most and calls < 8:
+        data = _get(auth, "playlistItems", {"part": "contentDetails,snippet", "playlistId": playlist, "maxResults": 50, **({"pageToken": page} if page else {})})
+        calls += 1
+        for item in data.get("items", []):
+            vid = (item.get("contentDetails") or {}).get("videoId") or ((item.get("snippet") or {}).get("resourceId") or {}).get("videoId")
+            if vid and vid not in ids:
+                ids.append(vid)
+        page = data.get("nextPageToken")
+        if not page:
+            break
+    return ids[:most], calls
+
+
+def details(auth: Auth, video_ids: list[str]) -> list[dict]:
+    """What a list of videos needs to be told apart (0.8.8): numbers, length, whether it is public, and the shape
+    of the picture (YouTube tells the player's size when it is asked for a height)."""
+    out: list[dict] = []
+    for i in range(0, len(video_ids), 50):
+        data = _get(auth, "videos", {"part": "snippet,statistics,contentDetails,status,player", "maxHeight": 720, "id": ",".join(video_ids[i:i + 50])})
+        out += data.get("items", [])
+    return out
 
 
 def live_status(item: dict) -> str:

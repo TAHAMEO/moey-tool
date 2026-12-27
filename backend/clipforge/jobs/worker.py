@@ -55,6 +55,7 @@ DEFAULT_SCHEDULES = [
     ("backup-daily", "maintenance.backup", 24 * 3600),
     # Checks every 30 minutes whether Full automation is on and its own interval has passed.
     ("automation-run", "automation.run", 30 * 60),
+    ("doctor-scan", "doctor.scan", 24 * 3600),  # 0.8.8
 ]
 
 TRANSIENT_EXCEPTIONS: tuple[type[BaseException], ...] = (
@@ -87,6 +88,11 @@ def _worth_running(db, job_type: str) -> bool:
         from ..db.models import WatchFolder
 
         return db.execute(select(WatchFolder.id).where(WatchFolder.enabled.is_(True)).limit(1)).first() is not None
+    if job_type == "doctor.scan":
+        from ..doctor import service as doctor
+        from ..services import app_settings
+
+        return app_settings.get_section(db, "doctor").look_daily and bool(doctor.channels(db))
     if job_type == "automation.run":
         from ..automation import due
 

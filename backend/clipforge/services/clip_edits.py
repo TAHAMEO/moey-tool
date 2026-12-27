@@ -323,7 +323,7 @@ def package_new_clip(db: Session, clip: Clip) -> int:
     if not clip.title:
         clip.title = copy.youtube_title.replace(" #shorts", "")
     made = 0
-    for platform in (project.request or {}).get("platforms") or publishing.platforms:
+    for platform in (clip.features or {}).get("platforms") or (project.request or {}).get("platforms") or publishing.platforms:
         package = OutputPackage(clip_id=clip.id, platform=platform)
         db.add(package)
         package.render_id = vertical.id

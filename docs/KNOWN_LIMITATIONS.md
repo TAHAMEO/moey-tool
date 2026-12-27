@@ -165,6 +165,17 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Assistant** (0.8.5): it hears its name only while CLIPFORGE is open in a tab, and noise can hide it. Calls were tested with
   computer voices played into the browser, not in a real room. Short words are sometimes misheard; it then asks again. Without
   an AI model it knows small talk and CLIPFORGE's own tasks, nothing more.
+- **0.8.8 Clip Doctor**: YouTube only, and only your own Shorts. Tested against a local copy of YouTube's documented API with real videos,
+  speech recognition and rendering, **not on a real channel**. YouTube gives no graph for Shorts with very few views; then only the words are
+  judged. A finished Short from elsewhere is cut as it is, so its burnt-in captions stay, and the cuts are heard in its music. Whether a new version gets
+  more views is YouTube's and the viewers' decision; two posts on different days can't prove a cause.
+- **0.8.8 questions about the app**: without an AI model it answers by matching words and sounds. Four sets of questions were written by
+  somebody who had not seen its answers, and after each set it was taught what it had missed. At the first try it answered 47 of 100, 35 of
+  60, 15 of 40 (harder ones, mostly complaints) and in the last set 35 of 50 right at once; in the last set 5 more were offered ("do you
+  mean …?"), 7 got a wrong answer and 3 none. So about three of ten new questions still miss: ask in other words. Hinglish goes wrong most
+  often.
+- **0.8.8 when it speaks**: it judges by the words whether you have finished. A pause of about a second after something that already sounds like a
+  whole question is taken as the end; go on talking and it stops. Measured with computer voices in a browser, not in a real room.
 - **0.8.7 template pictures**: the people are made by AI and their lips do not follow the words exactly; your own video keeps yours.
 - **0.8.6 commands by voice**: English is heard best, then Hindi. Urdu sentences spoken by the computer voice we test with were mostly
   heard wrongly; how well a person's Urdu is heard was not tested. A misheard Hindi command is compared by its sound with what the
