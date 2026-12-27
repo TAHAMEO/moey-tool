@@ -126,7 +126,7 @@ class _Index:
         embedder = get_embedder()
         self.sent_vecs = np.asarray(embedder.embed(docs), dtype=np.float32) if docs else np.zeros((0, 356))
         self.per_sentence = [self._sentence_features(s) for s in self.sents]
-        self.lines = [sense.line(s.text) for s in self.sents]
+        self.lines = sense.lines([s.text for s in self.sents])
 
     def _sentence_features(self, s: tu.Sentence) -> dict[str, Any]:
         span = self.words[s.first:s.last + 1]

@@ -49,7 +49,7 @@ _HOUSE = re.compile(
     r"\b(?:how are you(?: doing)?(?: today)?|thanks? (?:you )?(?:so much |again )?for (?:having|joining|being|coming|watching|listening|tuning)|(?:great|good|lovely|glad|happy|delighted|excited|pleasure) to (?:have you|be here|be at|see you|meet you)"
     r"|welcome (?:back |to |everyone|everybody)|(?:please )?(?:like and )?subscribe|hit the (?:bell|like)|link in (?:the )?(?:description|bio|show notes)|(?:in the )?show notes|sponsor(?:ed|s)?\b|use (?:the |my )?(?:promo |discount )?code"
     r"|(?:today's|this|next|last|our|the) (?:episode|show)|on (?:the|this|our) (?:show|podcast)|before we (?:start|begin|get started|dive|jump|wrap)|let'?s (?:dive|jump|get) (?:right |straight )?(?:in|into it|started)|without further ado"
-    r"|(?:if you are|if you're|you're|for those) watching (?:this )?on youtube|where can (?:people|folks|listeners|our listeners|everyone) (?:find|follow|go)|follow (?:me|us|you) on|kick (?:off|things off|us off)|(?:introduce|tell us about) yourself"
+    r"|(?:if you are|if you're|you're|for those) watching (?:this )?on youtube|where can (?:people|folks|listeners|our listeners|everyone) (?:find|follow|go|learn|connect|reach|keep)|(?:follow|find|connect with) (?:me|us|you|him|her|them) on|check (?:out|them out|it out)\b[^.?!]{0,60}(?:\b(?:at|on) \w+[. ]|link|website|slash)|\b(?:link|www)\.\w+|slash [a-z]\b|(?:a |huge |big )fans? of (?:them|their)\b|thanks?(?: you)?(?: so much)?,? (?:\w+,? )?for (?:sitting|taking|sharing|the time|your time|this)|on linkedin\b|kick (?:off|things off|us off)|(?:introduce|tell us about) yourself"
     r"|(?:our|my|your) (?:guest|co-?host|host|listeners|viewers|audience)\b|joining (?:me|us)|see you (?:next|in the next)|(?:that's|that is) (?:all|it) for (?:today|this)|time for (?:one|a) (?:last|final|more) question|can you hear me|quick break|right after this"
     r"|love to (?:kick|start|begin|ask|hear)|i'?d love to (?:kick|start|ask|dive)|chain of (?:thought )?podcast|aaj ke (?:episode|video|podcast)|channel ko subscribe|video ko like|swagat hai|shukriya|dhanyavaad)"
     r"|(?:सब्सक्राइब|स्वागत है|आज के (?:एपिसोड|वीडियो|पॉडकास्ट)|धन्यवाद|शुक्रिया|नमस्कार|नमस्ते)|(?:سبسکرائب|خوش آمدید|شکریہ|السلام علیکم|آج کی (?:ویڈیو|قسط))", _I)
@@ -60,6 +60,9 @@ _HANGS = re.compile(r"\b(?:a|an|the|to|of|for|with|and|or|but|so|because|if|that
 _FORWARD = re.compile(r"^(?:(?:and|so|but|now|okay)\b,?\s+)*(?:for (?:example|instance)|let me (?:give|tell|show|explain)|i'?ll (?:give|tell|show)|here'?s (?:an|another|the) (?:example|thing|other)|one more|another (?:thing|one|example)|i (?:also )?(?:want|wanted|think|mean),? (?:to |also )|"
                       r"i also\b|the (?:other|second|third|next|first) (?:thing|one|reason|part|point)|number (?:one|two|three|four|\d+)\b|and then\b|first(?:ly|\s+of all)?,|second(?:ly)?,|let'?s (?:say|see|take|talk)|imagine\b|say you\b|"
                       r"if you (?:look|think|take|see)|मान लो|उदाहरण|misaal|maan lo|jaise ki)\b", _I)
+#: "…in, like, two or three categories.": the list it announces comes after the end.
+_PROMISES = re.compile(r"\b(?:two|three|four|five|six|a few|a couple(?: of)?|several|some|\d)\s+(?:\w+\s+){0,2}(?:categories|things|ways|reasons|parts|points|steps|types|kinds|layers|options|examples|questions|rules|tips|pillars|buckets|baatein|cheezein|wajah|tareeke)\W*$"
+                       r"|\b(?:as follows|the following|here'?s (?:how|why|what|the thing)|let me explain)\W*$|(?:दो|तीन|चार|कुछ) (?:बातें|चीज़ें|चीजें|वजह|तरीके)\W*$|(?:دو|تین|چار|کچھ) (?:باتیں|چیزیں|وجہ|طریقے)\W*$", _I)
 _SMALL_END = re.compile(r"^(?:yeah|yes|no|right|okay|ok|sure|exactly|totally|wow|nice|cool|great|awesome|absolutely|got it|i see|mm-?hmm|uh-?huh|thank you|thanks|haan|achha|theek hai|sahi|hmm+)\b(?:\W+\w+){0,3}\W*$", _I)
 _CONTINUES = re.compile(r"^(?:and|because|which|or|so that|then|also|plus|that's (?:why|how|what|the)|this (?:is|means)|it(?:'s|\s)|they\b|he\b|she\b|that\b|those\b|these\b|for (?:example|instance)|like\b|meaning|but\b|"
                         r"aur|kyunki|kyonki|lekin|jisse|और|क्योंकि|लेकिन|तो|اور|کیونکہ|لیکن|تو)\b", _I)
@@ -144,13 +147,25 @@ def _hangs(text: str) -> float:
         return 0.8
     if core.endswith((",", "-", "—", "…", "...")):
         return 0.8
-    if _FORWARD.match(core):
+    if _FORWARD.match(core) or _PROMISES.search(core):
         return 0.6
     if core.endswith(("?", "؟")):
         return 0.7
     if core and not tu.SENTENCE_END_RE.search(core):
         return 0.35
     return 0.0
+
+
+def lines(texts: Sequence[str]) -> list[Line]:
+    """Every sentence of a talk. Where sentences normally begin with a capital, one that doesn't is the rest of another."""
+    latin = [t.strip()[:1] for t in texts if t.strip()[:1].isalpha() and t.strip()[:1].isascii()]
+    cased = len(latin) >= 5 and sum(c.isupper() for c in latin) / len(latin) >= 0.7
+    out = [line(t) for t in texts]
+    if cased:
+        for made, text in zip(out, texts, strict=True):
+            if text.strip()[:1].islower():
+                made.leans = max(made.leans, 0.65)
+    return out
 
 
 def line(text: str) -> Line:
@@ -192,6 +207,8 @@ def judge(lines: Sequence[Line], i: int, j: int, *, pause_after: float = 0.0) ->
     start = 1.0 - first.leans
     if first.small:
         start = min(start, 0.2)
+    elif first.own < 2 and not first.asks and not first.kinds:
+        start = min(start, 0.55)  # "That's great.", "Thanks to the models, right?": the clip hasn't begun
     if first.asks and len(inside) > 1:
         reply = next((k for k in inside[1:3] if not k.small), None)
         if first.own < 2:
