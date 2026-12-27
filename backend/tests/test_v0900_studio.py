@@ -317,3 +317,53 @@ def test_a_whole_video_is_given_to_a_client(owner_client, db):
     assert brands.said_in(db, "make 5 clips for Nova Coffee, please").id == "nova"
     assert brands.said_in(db, "make 5 clips for nova coffee and tea").id == "nova-tea"
     assert brands.said_in(db, "make 5 clips about innova coffee") is None
+
+
+def test_strips_made_at_the_same_moment_do_not_break_each_other(tmp_path, monkeypatch):
+    """Found on Windows: one request tidied up while another renamed its new picture, and the page got an error."""
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from clipforge.media import ffmpeg_tools
+    from clipforge.services import studio
+
+    video = tmp_path / "proxy.mp4"
+    video.write_bytes(b"x")
+    monkeypatch.setattr(studio, "_file", lambda *_a: video)
+    monkeypatch.setattr(studio, "get_storage", lambda: SimpleNamespace(path_for_write=lambda key: (tmp_path / Path(key).name)))
+    monkeypatch.setattr(ffmpeg_tools, "probe", lambda _p: SimpleNamespace(width=160, height=90, duration_s=1000.0))
+    monkeypatch.setattr(studio.subprocess, "run", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"jpg"))
+    with ThreadPoolExecutor(12) as pool:
+        made = list(pool.map(lambda i: studio.strip("s", float(i % 150), 200.0 + i % 150, 5), range(900)))
+    assert all(made), "every request gets its picture"
+    assert not list(tmp_path.glob("*.part-*"))
+    import os
+    for p in tmp_path.glob("*.jpg"):
+        os.utime(p, (1.0, 1.0))
+    new = studio.strip("s", 500.0, 600.0, 5)
+    assert new.exists() and len(list(tmp_path.glob("*.jpg"))) == 40, "old ones go, the newest stay"
+
+
+def test_a_strip_that_is_being_shown_is_not_made_again_over_it(tmp_path, monkeypatch):
+    """Windows doesn't replace a file somebody reads: the one that is there is just as good."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from clipforge.media import ffmpeg_tools
+    from clipforge.services import studio
+
+    out = tmp_path / "0.0-10.0-5.jpg"
+    monkeypatch.setattr(studio, "_file", lambda *_a: tmp_path / "proxy.mp4")
+    monkeypatch.setattr(studio, "get_storage", lambda: SimpleNamespace(path_for_write=lambda _k: out))
+    monkeypatch.setattr(ffmpeg_tools, "probe", lambda _p: SimpleNamespace(width=160, height=90, duration_s=100.0))
+
+    def other_was_first(cmd, **_k):
+        Path(cmd[-1]).write_bytes(b"jpg")
+        out.write_bytes(b"jpg")
+
+    def held(self, _target):
+        raise PermissionError("in use")
+    monkeypatch.setattr(studio.subprocess, "run", other_was_first)
+    monkeypatch.setattr(Path, "replace", held)
+    assert studio.strip("s", 0.0, 10.0, 5) == out and not list(tmp_path.glob("*.part-*"))

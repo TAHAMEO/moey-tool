@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import time
 import uuid
 from pathlib import Path
 
@@ -45,12 +46,31 @@ def strip(source_id: uuid.UUID, start: float, end: float, count: int) -> Path | 
         subprocess.run(cmd, check=True, timeout=180, capture_output=True, stdin=subprocess.DEVNULL)
         part.replace(out)
     except (subprocess.SubprocessError, OSError):
-        part.unlink(missing_ok=True)
-        return None
-    old = sorted(out.parent.glob("*.jpg"), key=lambda p: p.stat().st_mtime)[:-40]
-    for p in old:
-        p.unlink(missing_ok=True)
+        _away(part)
+        return out if out.exists() else None  # another request made it first, and Windows doesn't replace a file that is being read
+    _tidy(out)
     return out
+
+
+def _away(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass  # Windows: somebody still reads it; it goes the next time
+
+
+def _tidy(new: Path, keep: int = 40) -> None:
+    """The newest strips stay. Other requests make and rename files here at the same moment: one that is gone is no error."""
+    seen = []
+    for p in new.parent.glob("*.jpg"):
+        try:
+            seen.append((p.stat().st_mtime, p))
+        except OSError:
+            continue
+    now = time.time()
+    for made, p in sorted(seen, key=lambda x: x[0])[:-keep]:
+        if p != new and now - made > 60 and (".part-" not in p.name or now - made > 600):  # one just made may be on its way to a page
+            _away(p)
 
 
 def peaks(source_id: uuid.UUID, start: float, end: float, count: int) -> list[int]:
