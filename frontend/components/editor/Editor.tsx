@@ -81,9 +81,6 @@ export function Editor({ id }: { id: string }) {
       if (!allItems(d).length && !/^(loop|background):/.test(it.asset ?? "")) { const a = factsOf(it.asset); if (a?.width) edit((x) => ({ ...x, ...shapeFor(x, a.width, a.height) })); }
       if (now.current >= end - 0.05 || !main.items.some((i) => i.start < now.current + it.duration && endOf(i) > now.current)) it.start = now.current >= end - 0.05 ? end : now.current;
       edit((x) => place(x, [it], it.start >= end - 0.05 ? main.id : x.tracks.filter((t) => t.type === "visual")[1]?.id));
-    } else if (d.kind === "picture" && it.type === "image" && !allItems(d).length) {
-      const a = factsOf(it.asset);
-      edit((x) => place(a?.width ? { ...x, w: Math.min(4096, a.width), h: Math.min(4096, a.height) } : x, [it]));
     } else edit((x) => place(x, [it]));
     select([it.id]);
     after?.(it.id);
@@ -302,7 +299,7 @@ function Captions({ editing, doc, select, setBusy, selected }: { editing: Return
         {track && track.items.length > 0 && <div className="flex flex-wrap gap-1 pt-2"><Chip onClick={() => select(track.items.map((i) => i.id))}>Choose all captions</Chip><Chip onClick={() => editing.edit((d) => ({ ...d, tracks: d.tracks.filter((t) => t.name !== "Captions") }))}>Take them away</Chip></div>}
       </Group>
       {track && track.items.length > 0 && <Group title="The words">{track.items.map((i) => <div key={i.id} className="flex items-center gap-1.5 py-0.5"><button type="button" onClick={() => select([i.id])} className="w-10 shrink-0 text-left text-[10px] tabular-nums text-faint hover:text-white">{clock(i.start)}</button><input aria-label={`Caption at ${clock(i.start)}`} value={i.text ?? ""} onChange={(e) => editing.edit((d) => change(d, i.id, (x) => ({ ...x, text: e.target.value })), `cap${i.id}`)} className="h-7 min-w-0 flex-1 rounded bg-white/[0.06] px-2 text-[12px] text-text outline-none focus:ring-1 focus:ring-primary" /></div>)}</Group>}
-      <Group title="Cut the pauses out">
+      <Group title="Pauses">
         <Slide label="Longer than" value={least} min={0.2} max={2} step={0.05} rest={0.5} unit="s" onChange={setLeast} />
         <Button size="sm" variant="secondary" className="mt-2 w-full" loading={working} disabled={!from.length} onClick={() => void quiet()}>Cut the pauses out</Button>
         <p className="pt-1.5 text-[11px] text-faint">{mine.length ? "Only in what is chosen." : "In everything with speech."}</p>

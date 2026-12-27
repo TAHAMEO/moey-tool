@@ -84,6 +84,8 @@ export class Player {
   private paint: Paint | null = null;
   private raf = 0;
   private began = { wall: 0, at: 0 };
+  private held = 0;
+  private told = 0;
   private light = new Map<string, number>();
   private shade: HTMLCanvasElement | null = null;
   meter: AnalyserNode | null = null;
@@ -180,13 +182,28 @@ export class Player {
       if (this.loop) this.seek(this.loop[0]);
       else { this.time = Math.max(0, end - 0.001); this.stop(); return; }
     }
-    this.sound(now);
+    // a video that is still loading or jumping: the clock waits for it, so picture and sound never run apart
+    const wait = this.late() && now - (this.held || now) < 8000;
+    this.held = this.late() ? this.held || now : 0;
+    if (wait) this.began = { wall: now, at: this.time };
+    this.sound(now, wait);
     this.draw();
-    this.onTime(this.time, true);
+    if (now - this.told > 45) { this.told = now; this.onTime(this.time, true); }
     this.raf = requestAnimationFrame(this.step);
   };
 
-  private sound(now: number) {
+  /** Whether something that should be seen or heard now isn't there yet. */
+  private late(): boolean {
+    for (const tr of this.doc.tracks) if (!tr.hidden) for (const it of tr.items) {
+      if ((it.type !== "video" && it.type !== "audio") || it.hidden || it.reverse || this.time < it.start || this.time >= endOf(it)) continue;
+      const el = this.media.get(it.id)?.el;
+      if (!el) return true;
+      if (!el.error && (el.readyState < 2 || el.seeking)) return true;
+    }
+    return false;
+  }
+
+  private sound(now: number, wait: boolean) {
     const t = this.time, ctx = this.ctx!;
     this.master!.gain.value = this.doc.master.volume;
     // music that steps back while somebody speaks
@@ -201,9 +218,9 @@ export class Player {
       const local = t - it.start, inside = local >= 0 && local < it.duration;
       const want = sourceTime(it, clamp(local, 0, it.duration));
       const speed = speedAt(it, clamp(local, 0, it.duration)) * this.rate;
-      if (!inside || it.freeze || it.reverse || speed > 8 || speed < 0.07) {
+      if (wait || !inside || it.freeze || it.reverse || speed > 8 || speed < 0.07) {
         if (!m.el.paused) m.el.pause();
-        if (Math.abs(m.el.currentTime - want) > (it.reverse ? 0.08 : 0.02) && !m.el.seeking) m.el.currentTime = want;
+        if (Math.abs(m.el.currentTime - want) > (it.reverse ? 0.08 : wait ? 0.12 : 0.02) && !m.el.seeking) m.el.currentTime = want;
       } else {
         const off = m.el.currentTime - want;
         const rate = clamp(speed * (Math.abs(off) > 0.03 && Math.abs(off) < 0.25 ? 1 - clamp(off, -0.2, 0.2) * 0.8 : 1), 0.0625, 16);

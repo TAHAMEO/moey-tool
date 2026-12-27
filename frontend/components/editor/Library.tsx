@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Blend, Brush, Eye, EyeOff, Image as ImageIcon, Layo
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, uploadMedia } from "@/lib/api";
 import { useToast } from "../toast";
-import { Chip, Group } from "./fields";
+import { Chip, Group, Thumb } from "./fields";
 import { type Doc, type Item, type Options, asset, clock, newId } from "./model";
 import { type Editing, about } from "./state";
 
@@ -87,7 +87,7 @@ function Media({ add, picture }: { add: Add; picture: boolean }) {
       <div className="grid grid-cols-2 gap-1.5">
         {shown.map((f) => (
           <button key={f.asset} type="button" onClick={() => void use(f)} title={`${f.name}: click to use it`} className="group relative overflow-hidden rounded-md border border-white/10 bg-black/40 text-left hover:border-primary">
-            <span className="flex h-[72px] items-center justify-center">{f.type === "audio" ? <Music className="size-5 text-muted" /> : <img alt="" loading="lazy" className="size-full object-cover" src={f.type === "image" ? f.url : `${asset(f.asset, "strip")}?start=${((f.duration ?? 1) / 3).toFixed(1)}&end=${((f.duration ?? 1) / 3 + 0.5).toFixed(1)}&count=1`} />}</span>
+            <span className="flex h-[72px] items-center justify-center">{f.type === "audio" ? <Music className="size-5 text-muted" /> : <Thumb className="size-full" src={f.type === "image" ? f.url : `${asset(f.asset, "strip")}?start=${((f.duration ?? 1) / 3).toFixed(1)}&end=${((f.duration ?? 1) / 3 + 0.5).toFixed(1)}&count=1`} />}</span>
             {f.duration ? <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[10px] tabular-nums text-white">{clock(f.duration, false)}</span> : null}
             <span className="block truncate px-1.5 py-1 text-[10px] text-muted group-hover:text-white">{f.name}</span>
           </button>
@@ -110,7 +110,9 @@ function Designs({ editing, doc, options, select }: { editing: Editing; doc: Doc
     setBusy(key);
     try {
       const r = await api<{ doc: Doc }>("/editor/design", { body: { key, w: doc.w, h: doc.h, headline: text, photos } });
-      editing.edit(() => r.doc);
+      // what was done to a photo by hand stays on it
+      const own = new Map(items.filter((i) => i.type === "image" && (i.retouch || i.colour)).map((i) => [i.asset, i]));
+      editing.edit(() => ({ ...r.doc, tracks: r.doc.tracks.map((t) => ({ ...t, items: t.items.map((i) => { const was = own.get(i.asset); return was && !(i as Item).colour ? { ...i, ...(was.retouch ? { retouch: was.retouch } : {}), ...(was.colour ? { colour: was.colour } : {}) } : i; }) })) }));
       select([]);
     } catch (e) { toast("error", e instanceof Error ? e.message : "That didn't work."); } finally { setBusy(""); }
   };
@@ -151,7 +153,7 @@ function Stickers({ options, add, picture }: { options: Options; add: Add; pictu
     <>
       <Group title="Stickers"><div className="grid grid-cols-5 gap-1">{options.icons.map((i) => <button key={i.asset} type="button" aria-label={i.label} onClick={() => add({ type: "image", asset: i.asset, name: "Sticker", fit: "contain", scale: 0.25, duration: 3 })} className="aspect-square rounded-md p-1.5 hover:bg-white/10"><img alt="" loading="lazy" src={asset(i.asset, "play")} className="size-full object-contain" /></button>)}</div></Group>
       <Group title="Backgrounds"><div className="grid grid-cols-3 gap-1">{options.backgrounds.map((i) => <button key={i.asset} type="button" title={i.label} aria-label={i.label} onClick={() => add({ type: "image", asset: i.asset, name: i.label, duration: 5 })} className="h-14 overflow-hidden rounded-md border border-white/10 hover:border-primary"><img alt="" loading="lazy" src={asset(i.asset, "play")} className="size-full object-cover" /></button>)}</div></Group>
-      {!picture && <Group title="Moving pictures"><div className="grid grid-cols-3 gap-1">{options.loops.map((i) => <button key={i.asset} type="button" title={i.label} aria-label={i.label} onClick={() => void about(i.asset).then((a) => add({ type: "video", asset: i.asset, name: i.label, duration: a.duration }))} className="h-14 overflow-hidden rounded-md border border-white/10 hover:border-primary"><img alt="" loading="lazy" src={`${asset(i.asset, "strip")}?start=1&end=1.5&count=1`} className="size-full object-cover" /></button>)}</div></Group>}
+      {!picture && <Group title="Moving pictures"><div className="grid grid-cols-3 gap-1">{options.loops.map((i) => <button key={i.asset} type="button" title={i.label} aria-label={i.label} onClick={() => void about(i.asset).then((a) => add({ type: "video", asset: i.asset, name: i.label, duration: a.duration }))} className="h-14 overflow-hidden rounded-md border border-white/10 hover:border-primary"><Thumb src={`${asset(i.asset, "strip")}?start=1&end=1.5&count=1`} className="size-full" /></button>)}</div></Group>}
     </>
   );
 }

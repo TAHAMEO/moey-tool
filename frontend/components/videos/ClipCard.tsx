@@ -123,7 +123,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
           )}
         </div>
 
-        <div className="p-5">
+        <div className="min-w-0 p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[12px] font-medium text-faint">Clip {clip.rank} · {fmt(clip.start_s)}–{fmt(clip.end_s)} · {Math.round(clipSeconds(clip))}s</p>

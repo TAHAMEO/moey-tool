@@ -238,7 +238,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
         <main className="min-w-0 flex-1">{children}</main>
       </div>
-      <Companion canEdit={can("editor")} />
+      {!/^\/editor\/./.test(pathname) && <Companion canEdit={can("editor")} />}
     </div>
   );
 }

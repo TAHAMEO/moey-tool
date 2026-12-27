@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { Eye, EyeOff, Lock, LockOpen, Music, Plus, Trash2, Type, Volume2, VolumeX } from "lucide-react";
 import { type PointerEvent as Down, memo, useEffect, useMemo, useRef, useState } from "react";
 import { type About, type Doc, type Item, type Options, type Track, allItems, asset, change, clamp, clock, endOf, lengthOf, moveItems, newId, played, settle, sourceTime, together, trackOf, trim } from "./model";
+import { Thumb } from "./fields";
 import { type Editing, gesture, peaks } from "./state";
 
 const HEAD = 116;
@@ -222,7 +223,7 @@ const Clip = memo(function Clip({ it, zoom, height, on, long, sound, seen, muted
         {keys.map((t) => <span key={t} className="pointer-events-none absolute bottom-0.5 size-1.5 -translate-x-1/2 rotate-45 bg-[#ffd400]" style={{ left: t * zoom }} />)}
         {width > 16 && (["start", "end"] as const).map((s) => <span key={s} data-side={s} onPointerDown={(e) => pull(e, it, s)} className={clsx("absolute inset-y-0 w-2 cursor-ew-resize", s === "start" ? "left-0" : "right-0", on ? "bg-white/80" : "group-hover:bg-white/40")} />)}
       </div>
-      {joined && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onTransition(it.id)} title={it.transition ? options?.transitions.find((t) => t.key === it.transition!.type)?.label : "Add a transition"} aria-label="Transition"
+      {joined && (it.transition || it.type === "video" || it.type === "image") && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onTransition(it.id)} title={it.transition ? options?.transitions.find((t) => t.key === it.transition!.type)?.label : "Add a transition"} aria-label="Transition"
         className={clsx("absolute z-10 flex size-5 -translate-x-1/2 items-center justify-center rounded border text-[9px]", it.transition ? "border-white bg-brand text-white" : "border-white/40 bg-[#12132b] text-white/70 opacity-60 hover:opacity-100")} style={{ left: it.start * zoom, top: height / 2 - 10 }}>{it.transition ? "⧓" : "+"}</button>}
     </>
   );
@@ -235,7 +236,7 @@ function Strip({ it, zoom, height, seen, long }: { it: Item; zoom: number; heigh
   for (let a = Math.max(0, Math.floor((seen[0] - it.start) / each) * each); a < it.duration && a < seen[1] - it.start; a += each) {
     const d = Math.min(each, it.duration - a), s0 = it.freeze ? it.in ?? 0 : sourceTime(it, it.reverse ? a + d : a), s1 = it.freeze ? s0 + 0.1 : s0 + Math.abs(played(it, a + d) - played(it, a));
     if (s0 >= long) continue;
-    tiles.push(<img key={a} alt="" draggable={false} loading="lazy" className="pointer-events-none absolute top-0 h-full max-w-none object-cover" style={{ left: a * zoom, width: d * zoom + 1, transform: it.reverse ? "scaleX(-1)" : undefined, height }}
+    tiles.push(<Thumb key={a} className="pointer-events-none absolute top-0" style={{ left: a * zoom, width: d * zoom + 1, transform: it.reverse ? "scaleX(-1)" : undefined, height }}
       src={`${asset(it.asset!, "strip")}?start=${s0.toFixed(1)}&end=${Math.min(long, Math.max(s0 + 0.2, s1)).toFixed(1)}&count=${clamp(Math.round((d * zoom) / 90), 1, 8)}`} />);
   }
   return <>{tiles}</>;

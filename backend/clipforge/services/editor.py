@@ -111,6 +111,9 @@ def describe(row: StudioProject, *, full: bool = False) -> dict[str, Any]:
            "width": doc.get("w"), "height": doc.get("h"), "preview_url": f"/api/media/{row.preview_asset_id}" if row.preview_asset_id else None,
            "result_url": f"/api/media/{row.result_asset_id}" if row.result_asset_id else None, "updated_at": row.updated_at.isoformat() if row.updated_at else None,
            "duration": round(document.duration(doc), 2) if row.kind == "video" and doc.get("tracks") else 0}
+    if not full and not row.preview_asset_id:  # something to know it by in the list
+        first = next((i for t in doc.get("tracks") or [] for i in t.get("items") or [] if i.get("type") in ("video", "image") and i.get("asset")), None)
+        out["poster"] = {"asset": first["asset"], "type": first["type"], "t": round(float(first.get("in") or 0) + 0.5, 1)} if first else None
     if full:
         out["doc"] = document.clean(doc)
     return out

@@ -151,3 +151,27 @@ export function Wheel({ label, value, onChange }: { label: string; value: { h?: 
     </div>
   );
 }
+
+let running = 0;
+const line: (() => void)[] = [];
+const next = () => { while (running < 2 && line.length) { running++; line.shift()!(); } };
+/** A small picture the server has to make first: two at a time, so they never keep the player waiting for its video. */
+export function Thumb({ src, className, style }: { src: string; className?: string; style?: React.CSSProperties }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    let alive = true, mine = "";
+    const eye = new IntersectionObserver((seen) => {
+      if (!seen.some((x) => x.isIntersecting)) return;
+      eye.disconnect();
+      line.push(() => {
+        if (!alive) { running--; next(); return; }
+        fetch(src, { credentials: "same-origin" }).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b && alive) setUrl((mine = URL.createObjectURL(b))); }, () => undefined).finally(() => { running--; next(); });
+      });
+      next();
+    }, { rootMargin: "100px" });
+    if (box.current) eye.observe(box.current);
+    return () => { alive = false; eye.disconnect(); if (mine) URL.revokeObjectURL(mine); };
+  }, [src]);
+  return <span ref={box} className={clsx("block", className)} style={style}>{url && <img alt="" draggable={false} src={url} className="pointer-events-none size-full max-w-none object-cover" />}</span>;
+}

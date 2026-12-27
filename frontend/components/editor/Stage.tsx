@@ -234,7 +234,7 @@ export function Stage({ editing, doc, options, time, playing, canvas, selected, 
           style={{ width: W, height: H, cursor: tool.kind === "pick" || tool.kind === "follow" ? "crosshair" : brushing ? "none" : "default", background: doc.background.type === "none" ? "repeating-conic-gradient(#2a2b3c 0 25%, #1c1d2c 0 50%) 0 0/16px 16px" : "#000" }}
           onPointerDown={onDown} onPointerMove={(e) => brushing && setCursor(at(e))} onPointerLeave={() => setCursor(null)}
           onDoubleClick={(e) => { const got = hit(...at(e)); if (got?.type === "text") { select([got.id]); onEditText(); } }}>
-          <canvas ref={canvas} width={Math.max(2, Math.round(Math.min(960, W)))} height={Math.max(2, Math.round((Math.min(960, W) * doc.h) / doc.w))} className={clsx("absolute inset-0 size-full", !playing && "opacity-0")} />
+          <canvas ref={canvas} width={Math.max(2, Math.round(Math.min(960, W * ratio)))} height={Math.max(2, Math.round((Math.min(960, W * ratio) * doc.h) / doc.w))} className={clsx("absolute inset-0 size-full", !playing && "opacity-0")} />
           {shot && !playing && <img src={shot.image} alt="" draggable={false} className="absolute inset-0 size-full" />}
           {lift1 && info?.image && liftBox && drag && (
             <img src={info.image} alt="" draggable={false} className="pointer-events-none absolute" style={{

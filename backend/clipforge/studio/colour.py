@@ -465,11 +465,13 @@ def suggest(rgb: np.ndarray, faces: list[tuple[float, float, float, float]] | No
     grey = (most - least < 0.16) & (y > 0.18) & (y < 0.92)
     if float(grey.mean()) > 0.05:
         r, g, b = (float(f[..., i][grey].mean()) for i in range(3))
-        warm = (r - b) / max(0.1, g)
+        # few grey parts between strong colours (a red suit) say little about the light: then only a little is corrected
+        sure = min(1.0, float(grey.mean()) / 0.3) * min(1.0, max(0.25, 1.35 - sat))
+        warm = (r - b) / max(0.1, g) * sure
         if abs(warm) > 0.05:
             out["temperature"] = -round(max(-24, min(24, warm * 95)))
             why.append("White balance: the greys were too " + ("orange" if warm > 0 else "blue"))
-        green = (g - (r + b) / 2) / max(0.1, g)
+        green = (g - (r + b) / 2) / max(0.1, g) * sure
         if abs(green) > 0.03:
             out["tint"] = round(max(-18, min(18, green * 130)))
             why.append("White balance: a " + ("green" if green > 0 else "pink") + " cast taken out")
@@ -487,4 +489,10 @@ def suggest(rgb: np.ndarray, faces: list[tuple[float, float, float, float]] | No
     if p50 < 0.3 and noise > 9:
         out["denoise"] = 30
         why.append("Noise from the dark taken out")
+    if p50 <= 0.62:  # never darker than it was, except where it was too bright
+        for _ in range(3):
+            after = float(np.median((apply_table(small, table({k: v for k, v in out.items() if v}, None)).astype(np.float32) / 255) @ _W))
+            if after >= p50 * 0.98:
+                break
+            out["exposure"] = round(min(40, out.get("exposure", 0) + 6 + (p50 / max(after, 0.01) - 1) * 40))
     return {k: v for k, v in out.items() if v}, why or ["The picture was already good: only a little more depth"]

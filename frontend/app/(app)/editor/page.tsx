@@ -4,6 +4,8 @@ import clsx from "clsx";
 import { Copy, Film, Image as ImageIcon, PenTool, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { Thumb } from "@/components/editor/fields";
+import { asset as fileUrl } from "@/components/editor/model";
 import { useOptions } from "@/components/editor/state";
 import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, ProgressBar, Skeleton } from "@/components/ui";
@@ -12,7 +14,7 @@ import { api, timeAgo, uploadMedia } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 
-type Row = { id: string; kind: "video" | "picture"; title: string; cover: string | null; width: number; height: number; preview_url: string | null; updated_at: string | null; duration: number };
+type Row = { id: string; kind: "video" | "picture"; title: string; cover: string | null; width: number; height: number; preview_url: string | null; updated_at: string | null; duration: number; poster?: { asset: string; type: string; t: number } | null };
 const SHAPES = [{ label: "Upright 9:16", w: 1080, h: 1920 }, { label: "Wide 16:9", w: 1920, h: 1080 }, { label: "Square 1:1", w: 1080, h: 1080 }, { label: "Post 4:5", w: 1080, h: 1350 }];
 
 /** 0.10.0: edit videos and pictures by hand. */
@@ -105,7 +107,9 @@ export default function EditorHome() {
             <Link href={`/editor/${p.id}`} className="block">
               <span className="flex aspect-square items-center justify-center bg-black/90">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {p.preview_url ? <img alt="" src={p.preview_url} className="size-full object-contain" /> : p.kind === "video" ? <Film className="size-6 text-white/40" /> : <ImageIcon className="size-6 text-white/40" />}
+                {p.preview_url ? <img alt="" src={p.preview_url} className="size-full object-contain" />
+                  : p.poster ? <Thumb className="size-full" src={p.poster.type === "image" ? fileUrl(p.poster.asset, "play") : `${fileUrl(p.poster.asset, "strip")}?start=${p.poster.t}&end=${p.poster.t + 0.5}&count=1`} />
+                  : p.kind === "video" ? <Film className="size-6 text-white/40" /> : <ImageIcon className="size-6 text-white/40" />}
               </span>
               <span className="block truncate px-3 pt-2 text-[13px] font-medium">{p.title}</span>
             </Link>

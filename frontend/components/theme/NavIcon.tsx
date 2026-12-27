@@ -10,6 +10,7 @@ const PAGES: Record<string, [GlyphName, string, string, string?]> = {
   "/today": ["today", "#3ee0c4", "#0d9488"],
   "/videos": ["videos", "#ff7ab8", "#db2777"],
   "/doctor": ["heart", "#ff8fa3", "#e11d48"],
+  "/editor": ["pen", "#5fd0ff", "#0369a1"],
   "/editing": ["skills", "#a78bfa", "#6d28d9"],
   "/templates": ["today", "#5eead4", "#0f766e"],
   "/pictures": ["image", "#ffd45e", "#d97706"],
