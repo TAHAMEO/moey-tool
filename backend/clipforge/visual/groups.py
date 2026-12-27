@@ -140,16 +140,22 @@ def window(group: list[Person], others: list[Person], aspect: float, src: tuple[
             y = min(max(statistics.fmean(p.cy for p in group) - 0.42 * h, 0.0), sh - h)
             y = min(y, top) if y > top else max(y, bottom - h) if y + h < bottom else y
             y = min(max(y, 0.0), sh - h)
-            cut = 0
+            cut = twice = 0
             for p in others:
                 a, b = p.cx - 0.5 * p.w, p.cx + 0.5 * p.w
                 inside = max(0.0, min(b, x + w) - max(a, x)) / max(1.0, b - a)
                 shown = min(p.cy + 0.6 * p.w, y + h) - max(p.cy - 0.6 * p.w, y) > 0.3 * p.w
                 cut += shown and 0.04 < inside < 0.96
-            score = -3.0 * cut - abs(shift) - 0.25 * abs(h - max(need, roomy * face)) / h
+                twice += shown and inside >= 0.96
+            score = -3.0 * cut - 0.6 * twice - abs(shift) - 0.25 * abs(h - max(need, roomy * face)) / h
             if best is None or score > best[0]:
                 best = (score, (x, y, w, h))
     return best[1] if best else None
+
+
+def _shown_in(p: Person, box: tuple[float, float, float, float]) -> bool:
+    x, y, w, h = box
+    return x < p.cx < x + w and y < p.cy < y + h
 
 
 def _parts(items: list, n: int):
@@ -171,6 +177,8 @@ def rows(persons: list[Person], src: tuple[int, int], out: tuple[int, int]) -> l
             sizes = [p.w * out[0] / w[2] for g, w in zip(groups, placed, strict=True) for p in g]
             score = min(min(sizes), 330) + 0.35 * min(statistics.fmean(sizes), 330)
             score *= {2: 1.0, 3: 0.93, 4: 0.78}[n]
+            # 0.9.0: three people close together: the one in the middle stood in both rows
+            score *= 0.72 ** sum(_shown_in(p, w) for g, w in zip(groups, placed, strict=True) for p in line if p not in g)
             if best is None or score > best[0]:
                 best = (score, list(zip(groups, placed, strict=True)))
     return best[1] if best else None

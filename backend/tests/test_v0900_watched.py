@@ -527,3 +527,11 @@ def test_a_late_scene_holds_no_pictures_back(tmp_path):
 
     top = int(re.search(r"maxrss=(\d+)", proc.stderr)[1])
     assert top < 420_000, f"{top} KB"  # holding six seconds back takes more than 450 MB on top
+
+
+def test_nobody_stands_in_two_rows():
+    from clipforge.visual import groups
+
+    people = [groups.Person([(t / 3, x, y, 150) for t in range(9)], 0.9) for x, y in ((420, 300), (700, 280), (980, 310))]
+    for group, window in groups.rows(people, (1280, 720), (1080, 1920)):
+        assert not [p for p in people if p not in group and groups._shown_in(p, window)]
