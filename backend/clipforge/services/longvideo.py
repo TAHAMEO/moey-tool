@@ -64,6 +64,22 @@ def _named(title: str) -> str:
     return "" if re.search(r"(?i)\.(mp4|mov|mkv|webm|m4v|avi|mp3|wav|m4a)$", title.strip()) or not re.search(r"\s", title.strip()) else title.strip()
 
 
+def _intro(rows: list, most: int = 400) -> str:
+    """Whole sentences from the start of the video, none twice."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for r in rows:
+        text = " ".join(r.text.split())
+        key = re.sub(r"\W+", " ", text.lower()).strip()
+        if r.runway or r.cta or r.dangling or not key or key in seen:
+            continue
+        if out and sum(len(t) + 1 for t in out) + len(text) > most:
+            break
+        seen.add(key)
+        out.append(text if len(text) <= most else text[:most].rsplit(" ", 1)[0] + " …")
+    return " ".join(out)
+
+
 def _words_alone(words: list[dict], title: str, chapters: list[dict], rows: list) -> _Asked:
     """Without an AI model: the video's own strongest lines and the subjects of its chapters."""
     from ..media import metadata
@@ -74,7 +90,7 @@ def _words_alone(words: list[dict], title: str, chapters: list[dict], rows: list
     subjects = list(dict.fromkeys(" ".join(str(c.get("title") or "").split()) for c in chapters if c.get("title")))
     copy = metadata.local_copy(text[:6000], strong[0] if strong else title, source_title=title)
     titles = list(dict.fromkeys(t for t in [_named(title), *(s.rstrip(".") for s in strong[:4]), *([" · ".join(subjects[:3])] if len(subjects) > 1 else [])] if t)) or [title]
-    return _Asked(titles=[t[:100] for t in titles], intro=" ".join(r.text for r in rows if not (r.runway or r.cta or r.dangling))[:400].rsplit(" ", 1)[0], tags=copy.youtube_tags[:15],
+    return _Asked(titles=[t[:100] for t in titles], intro=_intro(rows), tags=copy.youtube_tags[:15],
                   thumbnail_texts=[t for t in subjects if 1 < len(t.split()) <= 5][:4] or [" ".join(s.rstrip(".?!").split()[:5]) for s in strong[:3]] or [title])
 
 
@@ -146,7 +162,7 @@ def make(project_id: uuid.UUID, *, job_id=None, progress=lambda *a: None) -> dic
             for n, (a, b) in enumerate(_moments(chapters, heat, duration, 3)):
                 progress(0.5 + 0.15 * n, "Making thumbnails")
                 try:
-                    still = thumbnails.extract_frame(paths["mezzanine"], thumbnails.best_frame_time(paths["mezzanine"], a, b), Path(tmp) / f"{n}.jpg")
+                    still = thumbnails.extract_frame(paths["mezzanine"], thumbnails.best_frame_time(paths["mezzanine"], a, b, people_first=True), Path(tmp) / f"{n}.jpg")
                     text = texts.thumbnail_texts[n % len(texts.thumbnail_texts)] if texts.thumbnail_texts else title
                     for one in picture_text.make(still, text, shape="16:9", colour=accent if kit is not None else "", font=font, most=2):
                         key = f"projects/{project_id}/longkit/{uuid.uuid4().hex}.jpg"
@@ -190,12 +206,12 @@ def _moments(chapters: list[dict], heat: list[tuple[float, float, float]], durat
     out: list[tuple[float, float]] = []
     for a, b, _v in sorted(heat, key=lambda h: -h[2]):
         if len(out) < count - 1 and all(abs(a - x) > duration / 12 for x, _ in out):
-            out.append((max(0.0, a - 4), min(duration, max(b, a + 12))))
+            out.append((max(0.0, a - 6), min(duration, max(b, a + 16))))
     k = 0
     while len(out) < count and k < count * 3:
         at = duration * (0.12 + 0.76 * (k + 0.5) / count) if k < count else duration * k / (count * 3)
         if all(abs(at - x) > min(20.0, duration / 8) for x, _ in out):
-            out.append((max(0.0, at - 10), min(duration, at + 10)))
+            out.append((max(0.0, at - 15), min(duration, at + 15)))
         k += 1
     return out[:count]
 

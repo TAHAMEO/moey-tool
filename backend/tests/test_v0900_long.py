@@ -169,3 +169,15 @@ def test_the_texts_of_a_part_and_of_the_whole(db, monkeypatch):
     packaging.finish(db, project, whole, c)
     assert c.title == "My talk" and c.description.split("\n\n")[-1] == "0:00 Start\n1:40 Middle\n4:20 End" and "#Shorts" not in c.description
     assert get_storage() and Transcript and subprocess
+
+
+def test_the_intro_has_whole_sentences_and_none_twice():
+    from types import SimpleNamespace as Row
+
+    from clipforge.services.longvideo import _intro
+
+    def row(text, **k):
+        return Row(text=text, runway=False, cta=False, dangling=False, **k)
+
+    said = _intro([row("Patriarchy, am I right?"), row("Patriarchy, am I right?"), row("We had ten seasons."), row("x" * 300 + " end."), row("y" * 200 + " end.")])
+    assert said.startswith("Patriarchy, am I right? We had ten seasons.") and said.endswith("end.") and "y" not in said.split("seasons.")[1]

@@ -17,8 +17,9 @@ from .textutils import strip_discourse
 log = logging.getLogger(__name__)
 
 
-def best_frame_time(video: Path, start_s: float, end_s: float, *, scene_cuts: list[float] | None = None) -> float:
-    """Pick the sharpest, best-exposed moment with a visible face."""
+def best_frame_time(video: Path, start_s: float, end_s: float, *, scene_cuts: list[float] | None = None, people_first: bool = False) -> float:
+    """Pick the sharpest, best-exposed moment with a visible face. ``people_first`` (0.9.0, thumbnails that get text on them):
+    any person, also a small one in a group, beats a title card, however sharp that is."""
     import cv2
 
     detector = None
@@ -50,7 +51,7 @@ def best_frame_time(video: Path, start_s: float, end_s: float, *, scene_cuts: li
 
                 faces = _detect_faces_tiled(detector, mp, frame)
                 face = min(1.0, max((f["area"] for f in faces), default=0.0) * 12) if faces else 0.0
-            score = 0.4 * sharp + 0.15 * bright + 0.1 * contrast + 0.35 * face
+            score = 0.4 * sharp + 0.15 * bright + 0.1 * contrast + 0.35 * face + (0.7 if people_first and face > 0 else 0.0)
             if score > best_score:
                 best_t, best_score = t, score
     finally:

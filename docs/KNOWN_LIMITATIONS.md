@@ -165,6 +165,18 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Assistant** (0.8.5): it hears its name only while CLIPFORGE is open in a tab, and noise can hide it. Calls were tested with
   computer voices played into the browser, not in a real room. Short words are sometimes misheard; it then asks again. Without
   an AI model it knows small talk and CLIPFORGE's own tasks, nothing more.
+- **0.9.0 LinkedIn, Threads, Bluesky; new videos of your own channel; what works for others; Kick; what viewers replayed**: tested against
+  local copies of what these services document, **not against the real sites**. Kick often refuses downloads by programs; then download the
+  video yourself and attach the file. YouTube shows what was replayed only for videos with enough views.
+- **0.9.0 captions in another language, better titles, summary and trailer** need a connected AI model. Without one the captions stay in the
+  spoken language (the clip says so), and titles and descriptions are made of the video's own sentences, which are plainer. No captions yet
+  in Chinese, Japanese, Korean, Thai and Hebrew.
+- **0.9.0 cuts for Premiere Pro and DaVinci Resolve**: checked against the file format, not opened in the two programs. The moving frame, effects and
+  music don't come along.
+- **0.9.0 music made by the tool** is simple background music, not songs. There are no tracks by other musicians.
+- **0.9.0 failed tries** are found by their words. A try with quite different words stays; use *Edit by words* for it.
+- **Not in the tool**: a version in the browser without installing, a phone app, several people in one account, made-up presenters who speak,
+  a copy of your own voice, lips that follow another language, eye correction, whole film scenes made by AI.
 - **0.8.8 Clip Doctor**: YouTube only, and only your own Shorts. Tested against a local copy of YouTube's documented API with real videos,
   speech recognition and rendering, **not on a real channel**. YouTube gives no graph for Shorts with very few views; then only the words are
   judged. A finished Short from elsewhere is cut as it is, so its burnt-in captions stay, and the cuts are heard in its music. Whether a new version gets
@@ -286,7 +298,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   of the scores measure, and it needs at least 3 👍 and 3 👎 before it changes what to look for.
 - **Scores are heuristics**: the 10 "potential" scores rank moments within a video; they are not
   view predictions.
-- **Music, B-roll and logos** come only from the owner's own library (rights confirmed). There is
+- **B-roll and logos** come only from the owner's own library (rights confirmed). Music: from there, or made by the tool (0.9.0). There is
   no stock music library.
 - **Live ingest**: SRT only (RTMP isn't offered because FFmpeg's RTMP listener does not check
   stream keys), 4 concurrent sessions per main worker, OBS or another SRT-capable encoder. On

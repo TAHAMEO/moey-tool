@@ -47,6 +47,12 @@ Instagram accounts, then learns from the results.
   Story, a post or a thumbnail.
 - **An assistant you can switch by word (0.8.6).** "Chup raho", "bolkar jawab do", "so jao": quiet, aloud, off. It reaches every
   setting by its everyday name and tells you where you left off.
+- **Everything by hand, when you want it (0.9.0).** Correct a caption word, type the opening line, add name strips, drag the picture, cut
+  and reorder on a real timeline with the sound drawn on it. Your own word list keeps names right; swear words get stars or a beep.
+- **More from one video (0.9.0).** The whole video in parts, a summary, a trailer, the whole recording cleaned up, several clips joined, and
+  titles, chapters and thumbnails for the long video. Music made on your own computer, captions in 35 languages.
+- **For people who work for clients (0.9.0).** A look and accounts for each client, paid adverts with a record of where they ran, a month
+  calendar, LinkedIn, Threads and Bluesky, new videos of your own channel clipped by themselves, cuts for Premiere Pro and DaVinci Resolve.
 - **Clip Doctor: dead Shorts get a second chance (0.8.8).** It finds the Shorts of your YouTube channel that got stuck, reads YouTube's own graph
   of the second people left, says why (a long greeting, a filler line, a silence, the best line too late), and makes a better cut of the
   same clip. You decide whether it is posted; later it shows old against new. Runs on an ordinary laptop, without a graphics card.

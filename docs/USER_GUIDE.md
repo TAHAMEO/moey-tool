@@ -276,6 +276,50 @@ Instagram posts that need a sign-in say so. **Only use videos you own or have pe
 reuse.** Clips from another creator's video are never published automatically — you confirm
 them, with a reminder about rights.
 
+## New in 0.9.0
+
+### Fix a word, a name, a swear word
+
+- **Fix words** (on every clip in *My Videos*): all words of the clip stand there, the ones the tool was not sure about are yellow. Click a
+  word, type it right, press *Make this clip*. Tick a box to change it everywhere in this video, or to remember it for later videos.
+- **Your own word list** (*Video editing → Words*): names and brands, spelled your way in every caption, title and post.
+- **Swear words** (same place): leave them, put stars in the captions, or stars and a beep over the sound.
+
+### Change one clip by hand (*Adjust* and *Timeline*)
+
+- **Text on the picture**: type the opening line yourself or switch it off, a small label ("Part 2 of 5"), and name strips for who is speaking.
+- **The part of the picture**: drag the frame where you want it, closer or whole, and another part from any moment on.
+- **Shape and cuts**: upright, square or wide; failed tries, pauses and "um" cut out or not.
+- **Music, language and client**: music that CLIPFORGE makes itself on your computer (calm, inspiring, happy, lofi, tense, epic, sad, energetic;
+  *Listen* first), captions in 35 languages (this needs a connected AI model; the voice stays as it is), and the client's look.
+- **Adverts**: a picture or video from your Library (type *Advert*), where and when it shows. *Somebody paid for this clip* puts "#ad" under
+  the post. *Settings → Publishing* shows where each advert ran and how often it was seen.
+- **Timeline**: the pictures and the sound of the clip. Split it, take a piece out, copy it, move it, pull its ends. Keys: S, Delete, Space, ← →.
+- **Other files → For Premiere Pro or DaVinci**: a ZIP with the cuts, the video and the captions.
+
+### More from one video (on the page of the video)
+
+| Button | What you get |
+|---|---|
+| All of it in parts | "Part 1 of 5" …, each ends where a sentence ends; planned one a day if you like |
+| Summary | the most important sentences in one clip |
+| Trailer | strong moments that make people want more |
+| The whole video, edited | pauses, ums and failed tries out, even sound, captions in; up to 20 minutes |
+| Join clips into one | clips of one or of several videos, in your order, as a new video |
+| Titles, chapters, thumbnails | six titles, a description with chapters, tags and thumbnails for the long video on YouTube |
+
+For public YouTube videos with enough views, the parts people watched again are orange on the timeline and count when clips are chosen.
+
+### Clients, posting and your own channel
+
+- **Looks for clients** (*Settings → Publishing*): colours, logo, captions, music, a last line for posts, and accounts of their own. Say
+  "5 clips for Nova Coffee"; those clips never go to somebody else's account.
+- **LinkedIn, Threads and Bluesky**, connected through Zernio like Instagram and TikTok.
+- **Schedule → Month**: every planned and posted clip; drag one to another day and the hour stays.
+- **Full automation → My new videos become clips by themselves**: every half hour CLIPFORGE looks at your channel. Older videos are left alone.
+- **Full automation → What works for others**: up to six channels like yours, which of their videos did far better than usual, and why.
+- **Kick**: paste the link of a video or a clip, like any other link.
+
 ## Clip Doctor (0.8.8)
 
 Some Shorts get stuck at a few hundred views. *Clip Doctor* (in the menu) finds the second where people left, says why, and makes a
