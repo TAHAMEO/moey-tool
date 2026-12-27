@@ -30,12 +30,16 @@ class Card:
     word: str      # the spoken word, shown under the icon
 
 
+#: 0.9.0: these say nothing a viewer doesn't see or hear anyway; "VIDEO" and "FUNNY" stood over the face of somebody laughing
+NOT_WORTH_A_CARD = {"video", "funny", "question", "yes", "no", "look", "best", "shock"}
+
+
 def plan_cards(words: list, total_s: float, *, busy: list[tuple[float, float]] | None = None) -> list[Card]:
     found = icon_mod.plan_icons(words, total_s - SHOW_S + icon_mod.SHOW_S, busy=busy)
     by_time = {round(float(w.start), 3): w.text for w in words}
     cards: list[Card] = []
     for icon in found:
-        if icon.at < 2.0 or icon.at + SHOW_S > total_s - 0.4:
+        if icon.concept in NOT_WORTH_A_CARD or icon.at < 2.0 or icon.at + SHOW_S > total_s - 0.4:
             continue
         if any(a - 0.3 < icon.at + SHOW_S and icon.at < b + 0.3 for a, b in busy or []):
             continue

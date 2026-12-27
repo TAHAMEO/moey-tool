@@ -354,6 +354,22 @@ def validate_context(cand: Candidate, idx_sents: list[tu.Sentence], words: list[
     return cand
 
 
+def without_lead(cand: Candidate, idx_sents: list[tu.Sentence], words: list[dict], req: SelectionRequest) -> Candidate:
+    """0.9.0: "And finally, number three, and potentially most importantly, how trashy is it?" begins at "how trashy is it?"."""
+    first = idx_sents[cand.first]
+    lead = tu.LIST_LEAD.match(first.text.strip())
+    skip = len(first.text.strip()[:lead.end()].split()) if lead else 0
+    if not skip or first.last - first.first + 1 - skip < 3 or cand.start != first.start:
+        return cand
+    start = words[first.first + skip]["start"]
+    if cand.end - start < min(req.min_s, cand.end - cand.start) * 0.85:
+        return cand
+    cand.adjusted.append(f"starts after “{first.text.strip()[:lead.end()].strip()[:60]}”")
+    cand.start, cand.text = start, cand.text.strip()[lead.end():].strip()
+    cand.hook = cand.hook.strip()[lead.end():].strip() if cand.hook.strip().startswith(first.text.strip()) else cand.hook
+    return cand
+
+
 #: Two chosen clips may share at most this share of the shorter one (0.7.15; it was 30 %, and two
 #: of five test clips repeated the same 10.7 s). Only when too few clips are left is 30 % allowed.
 DISTINCT_OVERLAP = 0.05
@@ -545,6 +561,7 @@ def select(words: list[dict], sigs: SourceSignals, req: SelectionRequest) -> tup
             chosen.append(fixed)
         if len(chosen) >= req.count:
             break
+    chosen = [without_lead(c, sents, words, req) for c in chosen]
     for cand in chosen:
         cand.features.pop("_vec", None)
     for cand in shortlist:

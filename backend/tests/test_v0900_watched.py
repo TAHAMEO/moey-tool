@@ -301,3 +301,34 @@ def test_a_clip_without_words_is_called_like_its_video():
     assert metadata.local_copy("", "", source_title="my_first_parkour_run.mp4").youtube_title.startswith("My first parkour run")
     for name in ("VID_20260114_1200.mp4", "1234567.mov", "", None):
         assert metadata.local_copy("", "", source_title=name).youtube_title.startswith("Watch This")
+
+
+def test_a_clip_begins_after_the_number_in_the_list():
+    from clipforge.media import highlights as h
+
+    talk = "And finally, number three, and potentially most importantly, how trashy is it? " + "Every good reality show needs a winner that nobody expected at all. " * 9
+    words = [{**w, "conf": 1.0} for w in _said(talk)]
+    chosen, _s = h.select(words, h.SourceSignals(duration=words[-1]["end"]), h.SelectionRequest(count=1, min_s=15, max_s=90, llm_rerank=False, target_s=36))
+    first = [c for c in chosen if c.first == 0]
+    for c in first:
+        assert c.text.startswith("how trashy is it?") and c.start == words[8]["start"]
+    from types import SimpleNamespace
+
+    from clipforge.media import textutils as tu
+
+    sents = tu.sentences(words)
+    cand = SimpleNamespace(first=0, start=sents[0].start, end=words[-1]["end"], text=talk, hook=sents[0].text, adjusted=[])
+    out = h.without_lead(cand, sents, words, h.SelectionRequest(count=1, min_s=15, max_s=90))
+    assert out.text.startswith("how trashy") and out.hook == "how trashy is it?" and out.start == words[8]["start"]
+
+
+def test_one_glimpse_of_a_face_is_nobody_to_follow(tmp_path):
+    from clipforge.media import render
+    from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropPath, CropSegment, Strategy
+
+    src = _clip(tmp_path / "s.mp4", "color=c=0x101030:s=640x360:r=30,drawtext=text='Singing and Dancing Shows':fontsize=44:fontcolor=white:x=30:y=160", 3)
+    plan = render.plan_edits(0, 3, [], [], remove_silences=False, aspect="9:16")
+    path = CropPath(source_width=640, source_height=360, faces=[(1.2, 500.0, 60.0)], segments=[CropSegment(0.0, 3.0, 202, 360, [CropKeyframe(0.0, 399.0, 0.0)], Strategy.TRACK, subject_width=60.0)])
+    render._part_from_slides(src, path, plan)
+    render._protect_offscreen_content(src, path, plan)
+    assert path.segments[0].fit and path.segments[0].width > 500 and plan.reading

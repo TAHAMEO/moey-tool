@@ -940,6 +940,11 @@ def _part_from_slides(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
         seen = sorted(t for t, _cx, _w in path.faces if seg.start_s <= t < seg.end_s)
         if seg.strategy == Strategy.GENERAL or seg.fit or seg.duration_s < 1.6 or not seen:
             continue
+        if len(set(seen)) == 1 and seg.duration_s >= 1.5 and not seg.tiles:
+            # seen in one look out of many: a light on a slide taken for a face, and the crop held on to it
+            seg.strategy, seg.subject_width, seg.subject_top, seg.subject_bottom, seg.subject_cx = Strategy.GENERAL, 0.0, 0.0, 0.0, 0.0
+            seg.keyframes = [CropKeyframe(t=seg.start_s, x=(path.source_width - seg.width) / 2, y=0.0)]
+            continue
         ends = seg.end_s - seen[-1] >= 1.2
         if not ends and seen[0] - seg.start_s < 1.2:
             continue
@@ -954,7 +959,12 @@ def _part_from_slides(mezzanine: Path, path: CropPath, plan: EditPlan) -> None:
             continue  # the same picture with the person turned away
         like = [t for t, look in looks if float(np.abs(look - slide).mean()) < 0.45 * apart]
         at = round(min(like) if ends else max(like) + 1 / 6, 4)
-        if not seg.start_s + 0.3 < at < seg.end_s - 0.5 and ends or not ends and not seg.start_s + 0.5 < at < seg.end_s - 0.3:
+        if at <= seg.start_s + 0.3 if ends else at >= seg.end_s - 0.3:
+            # the person is only the end of the picture before (or the beginning of the next): all of it is the slide
+            seg.strategy, seg.subject_width, seg.subject_top, seg.subject_bottom, seg.subject_cx = Strategy.GENERAL, 0.0, 0.0, 0.0, 0.0
+            seg.keyframes = [CropKeyframe(t=seg.start_s, x=(path.source_width - seg.width) / 2, y=0.0)]
+            continue
+        if at >= seg.end_s - 0.5 if ends else at <= seg.start_s + 0.5:
             continue
         other = CropSegment(start_s=at if ends else seg.start_s, end_s=seg.end_s if ends else at, width=seg.width, height=seg.height)
         other.keyframes = [CropKeyframe(t=other.start_s, x=(path.source_width - seg.width) / 2, y=0.0)]
