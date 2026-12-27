@@ -79,31 +79,42 @@ def norm(text: str) -> str:
     return "".join(TOKEN_RE.findall(text)) if text else ""
 
 
+#: Unicode blocks of the scripts captions can be in; everything else that is a letter counts as Latin.
+_BLOCKS = (("devanagari", 0x0900, 0x097F), ("bengali", 0x0980, 0x09FF), ("gurmukhi", 0x0A00, 0x0A7F), ("gujarati", 0x0A80, 0x0AFF),
+           ("tamil", 0x0B80, 0x0BFF), ("telugu", 0x0C00, 0x0C7F), ("kannada", 0x0C80, 0x0CFF), ("malayalam", 0x0D00, 0x0D7F),
+           ("arabic", 0x0600, 0x06FF), ("arabic", 0x0750, 0x077F), ("arabic", 0xFB50, 0xFDFF), ("arabic", 0xFE70, 0xFEFF),
+           ("cyrillic", 0x0400, 0x052F), ("greek", 0x0370, 0x03FF), ("greek", 0x1F00, 0x1FFF))
+
+
 def script_of(text: str) -> str:
-    """'devanagari', 'arabic' or 'latin' — the script most letters of ``text`` are written in."""
-    counts = {"devanagari": 0, "arabic": 0, "latin": 0}
+    """'devanagari', 'arabic', 'bengali', … or 'latin' — the script most letters of ``text`` are written in."""
+    counts: dict[str, int] = {}
     for ch in text:
         code = ord(ch)
-        if 0x0900 <= code <= 0x097F:
-            counts["devanagari"] += 1
-        elif 0x0600 <= code <= 0x06FF or 0x0750 <= code <= 0x077F or 0xFB50 <= code <= 0xFDFF or 0xFE70 <= code <= 0xFEFF:
-            counts["arabic"] += 1
-        elif ch.isalpha():
-            counts["latin"] += 1
-    best = max(counts, key=counts.get)
-    return best if counts[best] else "latin"
+        name = next((n for n, a, b in _BLOCKS if a <= code <= b), None) if code >= 0x0370 else None
+        if name or ch.isalpha():
+            counts[name or "latin"] = counts.get(name or "latin", 0) + 1
+    return max(counts, key=lambda k: (counts[k], k == "latin")) if counts else "latin"
 
 
 #: Bundled fonts (assets/fonts, OFL) for scripts Anton/Inter cannot draw: family and file.
 SCRIPT_FONTS = {
     "devanagari": ("Noto Sans Devanagari", "NotoSansDevanagari-Bold.ttf"),
     "arabic": ("Noto Naskh Arabic", "NotoNaskhArabic-Bold.ttf"),
+    # 0.9.0: captions in more languages
+    **{name.lower(): (f"Noto Sans {name}", f"NotoSans{name}-Bold.ttf") for name in
+       ("Bengali", "Gurmukhi", "Gujarati", "Tamil", "Telugu", "Kannada", "Malayalam")},
+    "cyrillic": ("Montserrat", "Montserrat-ExtraBold.ttf"), "greek": ("Manrope", "Manrope-ExtraBold.ttf"),
 }
 
 
 #: 0.8.0: a few letters each script's captions can't do without (Hindi; Urdu's own letters included).
 _SCRIPT_LETTERS = {"latin": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
-                   "devanagari": "कखगचटतनपमरलसहािीुेैोौ्ं", "arabic": "ابپتٹجچدڈرڑزسشعغفقکگلمنںوہھےی"}
+                   "devanagari": "कखगचटतनपमरलसहािीुेैोौ्ं", "arabic": "ابپتٹجچدڈرڑزسشعغفقکگلمنںوہھےی",
+                   "bengali": "কখগচজটতদনপবমযরলশসহ", "gurmukhi": "ਕਖਗਚਜਟਤਦਨਪਬਮਰਲਸਹ", "gujarati": "કખગચજટતદનપબમરલસહ",
+                   "tamil": "கஙசடதநபமயரலவழ", "telugu": "కఖగచజటతదనపబమరలసహ", "kannada": "ಕಖಗಚಜಟತದನಪಬಮರಲಸಹ",
+                   "malayalam": "കഖഗചജടതദനപബമരലസഹ", "cyrillic": "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЬЮЯабвгдежзийклмнопрстуфхцчшщьюяіїєґ",
+                   "greek": "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψωάέήίόύώς"}
 
 
 @functools.lru_cache(maxsize=128)
@@ -130,7 +141,23 @@ def font_for(text: str, chosen_file: str | None = None) -> tuple[str, str] | Non
     script = script_of(text)
     if chosen_file and script in SCRIPT_FONTS and font_covers(chosen_file, script):
         return None
+    if chosen_file and script == "latin" and (own := "".join(sorted({c for c in text if c.isalpha() and ord(c) > 0xFF and ord(c) < 0x3000}))) and not _has(chosen_file, own):
+        return ("Montserrat", "Montserrat-ExtraBold.ttf")  # 0.9.0: Turkish, Polish, Vietnamese… letters this font lacks
     return SCRIPT_FONTS.get(script)
+
+
+@functools.lru_cache(maxsize=512)
+def _has(font_file: str, letters: str) -> bool:
+    try:
+        from fontTools.ttLib import TTFont
+
+        from ..vendor.autoclip.captions import font_path
+
+        with TTFont(str(font_path(font_file)), lazy=True) as font:
+            known = font.getBestCmap()
+        return all(ord(ch) in known for ch in letters)
+    except Exception:  # noqa: BLE001 - unknown: leave the choice alone
+        return True
 
 
 def decoding_hints(language: str | None) -> str | None:

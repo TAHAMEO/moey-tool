@@ -46,7 +46,7 @@ from ..media import (
     transcription,
     wordcare,
 )
-from ..services import app_settings
+from ..services import adverts, app_settings, brands
 from ..storage import asset_present, get_storage
 
 log = logging.getLogger(__name__)
@@ -624,6 +624,9 @@ def _render_job(ctx: JobContext) -> dict:
         adjust = dict((project.request or {}).get("adjust") or {})  # 0.9.0: what was set for every clip of this video
         adjust.update((clip.features or {}).get("adjust") or {})
         adjust.update(options.get("adjust") or {})
+        kit = brands.of(db, project, clip)  # 0.9.0: the client's own look over the owner's settings
+        if kit is not None:
+            clips_cfg = clips_cfg.model_copy(update=brands.clip_settings(kit))
         # 0.8.0: a ready-made template: the clip's, the project's, or the one in Settings
         from .. import templates
 
@@ -666,7 +669,7 @@ def _render_job(ctx: JobContext) -> dict:
             from ..analytics import retention
 
             learned_band = retention.best_length_band(db, shorts_cfg)
-        brand = app_settings.get_section(db, "brand")
+        brand = brands.look(db, kit)
         aspects = [adjust["aspect"]] if adjust.get("aspect") else project.request.get("aspects") or clips_cfg.aspects
         result = ((clip.features or {}).get("result") or {}).get("kind")
         if result == "whole":  # 0.9.0: a whole talk is no Short: none of the opening and holding tricks
@@ -698,7 +701,9 @@ def _render_job(ctx: JobContext) -> dict:
 
             stock_key = _stock_key(db)
             visual_cfg = visual_cfg.model_copy(update={"broll": True})
-        if clips_cfg.use_licensed_music:
+        wanted_adverts, no_adverts = adverts.resolve(db, adjust.get("adverts") or []) if not as_it_is else ([], [])
+        own_names = brands.names(db, kit)
+        if clips_cfg.music == "library" or (clips_cfg.use_licensed_music and clips_cfg.music == "off" and "music" not in adjust):
             item = db.execute(select(LibraryItem).where(LibraryItem.kind == "music", LibraryItem.rights_confirmed.is_(True))
                               .order_by(LibraryItem.created_at.desc())).scalars().first()
             if item is not None and item.asset_id:
@@ -716,7 +721,7 @@ def _render_job(ctx: JobContext) -> dict:
         background_path = _own_background(db, clips_cfg.background_swap)
         options = {**library, **options}
     paths = _source_paths(source_id)
-    words = load_words(source_id, clean=adjust.get("clean_language"))
+    words = load_words(source_id, clean=adjust.get("clean_language"), names=own_names)
     if stock_key and paths["has_video"]:
         # 0.7.50: stock B-roll from Pexels for what this clip says (downloaded once, kept in a cache)
         from ..visual import stock
@@ -928,9 +933,17 @@ def _render_job(ctx: JobContext) -> dict:
             from ..speech import hinglish
 
             shown = hinglish.words(words)
+        said_words = [{"text": w.text, "start": w.start, "end": w.end} for w in render.remap_words(words, plan.keep)]
         if adjust.get("speech") and not plan.source_shows_words:
             _another_voice(ctx, plan, adjust["speech"], words, work, project_id, latin=clips_cfg.caption_script == "latin")
         by_hand(plan, adjust, words)
+        if clips_cfg.caption_language and not plan.source_shows_words:
+            _other_captions(ctx, plan, clips_cfg.caption_language, said_words, project_id, spoken=spoken_language(source_id, "auto"),
+                            dubbed=(adjust.get("speech") or {}).get("language"), names=own_names, latin=clips_cfg.caption_script == "latin")
+        plan.adverts = wanted_adverts
+        plan.notes += no_adverts
+        if clips_cfg.music not in ("off", "library") and not plan.music:
+            _own_music(plan, clips_cfg.music, clip_text or " ".join(w["text"] for w in said_words), said_words, clip_id, work)
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
@@ -1082,6 +1095,45 @@ def _another_voice(ctx: JobContext, plan, wanted: dict, words: list[dict], work:
     plan.spoken_words = hinglish.words(made.words) if latin else made.words
     plan.caption_power = {}
     plan.notes += made.notes
+
+
+def _other_captions(ctx: JobContext, plan, language: str, said: list[dict], project_id, *, spoken: str, dubbed: str | None, names: list[str], latin: bool) -> None:
+    """0.9.0: the captions in ``language`` while the voice stays as it is (speech/caption_language.py)."""
+    from ..speech import caption_language as cl
+    from ..speech import hinglish, narration
+
+    if language not in cl.LANGUAGES:
+        plan.notes.append(f"captions: the language {language!r} isn't known, so they stay as spoken")
+        return
+    if language == cl.short(dubbed) or (not dubbed and language == cl.short(spoken)) or not said:
+        return
+    if dubbed and language == cl.short(spoken):  # the new voice, the original words
+        plan.spoken_words = [dict(w) for w in said]
+        plan.notes.append(f"captions in {cl.plain_name(language)}, as it was said")
+        plan.caption_language = language
+        return
+    ctx.progress(0.04, label="Translating the captions", stage="captions", message=f"Captions in {cl.plain_name(language)}")
+    try:
+        shown, note = cl.captions(said, plan.output_duration, language, names=names, job_id=ctx.job_id, project_id=project_id)
+    except narration.CantTranslate as exc:
+        raise PermanentError(str(exc), code="caption_language") from exc
+    if shown:
+        plan.spoken_words = hinglish.words(shown) if latin and language in ("hi", "ur") else shown
+        plan.caption_power, plan.caption_language = {}, language
+        plan.notes.append(note)
+
+
+def _own_music(plan, mood: str, text: str, said: list[dict], clip_id: uuid.UUID, work: Path) -> None:
+    """0.9.0: a piece made for this clip, as long as it is (media/music.py)."""
+    from ..media import music
+
+    long = plan.output_duration
+    if mood == "auto":
+        mood = music.mood_for(text, pace=len(said) / max(1.0, long))
+    seed = int(str(clip_id).replace("-", "")[:6], 16) % 97
+    plan.music = str(music.write(mood, min(long + 0.05, 1200.0), work / f"music-{mood}.wav", seed))
+    plan.music_db += 3.0  # a finished song is about this much louder than these pieces
+    plan.notes.append(f"music made for this clip: {music.MOODS[mood][0].lower()}")
 
 
 def _extras_onto(plan, clips_cfg, spec, *, text: str, decided: dict | None = None, own_memes: list[dict] | None = None, background_path: str | None = None,

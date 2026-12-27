@@ -174,7 +174,7 @@ AS_IT_IS: dict[str, dict[str, Any]] = {
               "explainer_cards": "off", "focus_blur": "off", "reactions": "off", "memes": "off", "animated_scenes": "off", "decoration": "off", "frame": "off",
               "background_swap": "off", "color_correct": False, "color_boost": False, "color_look": "none", "color_lut": "", "auto_sharpen": False, "color_per_shot": False,
               "screen_focus": False, "hide_source_subtitles": False, "text_card_audiogram": False, "close_framing": False, "voice_cleanup": False, "progress_bar": False,
-              "remove_silences": False, "remove_filler_words": False, "remove_retakes": False, "use_licensed_music": False, "watch_video": False, "sound_leads": False, "framing": "fill"},
+              "remove_silences": False, "remove_filler_words": False, "remove_retakes": False, "use_licensed_music": False, "music": "off", "caption_language": "", "watch_video": False, "sound_leads": False, "framing": "fill"},
     "shorts": {"text_hook": False, "rehook": False, "loop_seam": False, "hook_reconstruct": False, "alternate_hooks": False, "alternate_hooks_apply": False,
                "adaptive_length": False, "complete_moments": False, "kinetic_captions": False, "tension_first": False},
     "visual": {"motion_effects": False, "camera_drift": False, "pacing": False, "split_screen": "off", "broll": False, "broll_stock": False, "broll_free": False},
@@ -400,6 +400,10 @@ class ClipSettings(_Section):
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)
     use_licensed_music: bool = False
+    #: 0.9.0: music the tool makes itself (media/music.py): off, the mood that fits what is said, or one mood
+    music: Literal["off", "auto", "calm", "inspiring", "happy", "lofi", "tense", "epic", "sad", "energetic"] = "off"
+    #: 0.9.0: captions in another language than the one spoken ("" = the spoken one; speech/caption_language.py)
+    caption_language: str = Field("", max_length=3)
     #: Check every cut on the waveform so no word is clipped (media/cutpoints.py).
     refine_cuts: bool = True
     #: Kept pieces shorter than this are tidied (joined, or removed when silent) — no choppy edits.
@@ -587,11 +591,37 @@ class AutomationSettings(_Section):
     reuse_after_days: int = Field(30, ge=1, le=365)
 
 
+class BrandKit(_Section):
+    """0.9.0: the look of one client or channel (services/brands.py). An empty value: as in the owner's own settings."""
+
+    id: str = Field(..., min_length=1, max_length=60, pattern=r"^[a-z0-9-]+$")
+    name: str = Field(..., min_length=1, max_length=80)
+    accent_color: str = Field("", pattern=r"^(#[0-9A-Fa-f]{6})?$")
+    channel_name: str = Field("", max_length=120)
+    watermark_library_item_id: str | None = None
+    watermark_position: Literal["top_left", "top_right", "bottom_left", "bottom_right"] = "top_right"
+    caption_font: str = Field("", max_length=80)
+    caption_text_color: str = Field("", pattern=r"^(#[0-9A-Fa-f]{6})?$")
+    caption_highlight_color: str = Field("", pattern=r"^(#[0-9A-Fa-f]{6})?$")
+    template: str = Field("", max_length=80)
+    edit_style: str = Field("", max_length=80)
+    music: Literal["", "off", "auto", "calm", "inspiring", "happy", "lofi", "tense", "epic", "sad", "energetic"] = ""
+    caption_language: str = Field("", max_length=3)
+    #: names said in this client's videos, spelled right (as in Settings → Words)
+    names: list[str] = Field(default_factory=list, max_length=100)
+    #: put under every post: a link, hashtags, a line about the client
+    post_ending: str = Field("", max_length=1000)
+    #: platform -> the account these clips go out on; with any of them set, never on another one
+    accounts: dict[str, str] = Field(default_factory=dict)
+
+
 class BrandSettings(_Section):
     accent_color: str = Field("#FFD400", pattern=r"^#[0-9A-Fa-f]{6}$")
     watermark_library_item_id: str | None = None
     watermark_position: Literal["top_left", "top_right", "bottom_left", "bottom_right"] = "top_right"
     channel_name: str = ""
+    #: 0.9.0: a look of its own for each client or channel
+    kits: list[BrandKit] = Field(default_factory=list, max_length=60)
 
 
 class AnalyticsSettings(_Section):

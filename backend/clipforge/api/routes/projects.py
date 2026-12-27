@@ -67,6 +67,16 @@ class HandFrame(BaseModel):
         return self
 
 
+class AdvertInClip(BaseModel):
+    """0.9.0: a file of the Library shown as an advert: from second ``at`` of the finished clip."""
+    model_config = {"extra": "forbid"}
+    item_id: uuid.UUID
+    at: float = Field(3.0, ge=0, le=1200)
+    seconds: float = Field(5.0, ge=1, le=120)
+    place: Literal["banner", "badge", "full"] = "banner"
+    note: str = Field("Ad", max_length=28)
+
+
 class ClipAdjust(BaseModel):
     """0.7.40: one clip's own editing, over the project's (Adjust on the clip). None = as the project."""
     model_config = {"extra": "forbid"}
@@ -113,6 +123,22 @@ class ClipAdjust(BaseModel):
     remove_retakes: bool | None = None
     remove_silences: bool | None = None
     remove_filler_words: bool | None = None
+    #: music made by the tool ("auto": the mood that fits), a song of the Library, or none; captions in another language ("" = as spoken)
+    music: Literal["off", "auto", "library", "calm", "inspiring", "happy", "lofi", "tense", "epic", "sad", "energetic"] | None = None
+    caption_language: str | None = Field(None, max_length=3)
+    #: the look of a client ("none": the owner's own), paid adverts in the picture, and whether somebody paid for this clip
+    brand: str | None = Field(None, max_length=60)
+    adverts: list[AdvertInClip] | None = Field(None, max_length=6)
+    paid_promotion: bool | None = None
+
+    @field_validator("caption_language")
+    @classmethod
+    def _language(cls, value: str | None) -> str | None:
+        from ...speech.caption_language import LANGUAGES
+
+        if value and value not in LANGUAGES:
+            raise ValueError(f"Captions can be in: {', '.join(LANGUAGES.values())}.")
+        return value
 
     @field_validator("background_swap")
     @classmethod
@@ -309,7 +335,7 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     try:
         job = clip_edits.edit_clip(db, clip, start_s=body.start_s, end_s=body.end_s, title=body.title,
                                    caption_style=body.caption_style, burn_captions=body.burn_captions,
-                                   adjust=body.adjust.model_dump(exclude_unset=True, by_alias=True) if body.adjust else None, pieces=body.pieces,
+                                   adjust=body.adjust.model_dump(mode="json", exclude_unset=True, by_alias=True) if body.adjust else None, pieces=body.pieces,
                                    rerender=body.rerender, user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
@@ -443,7 +469,7 @@ def add_clip(project_id: uuid.UUID, body: ClipAdd, request: Request, db: Session
         raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
     try:
         clip, job = clip_edits.add_clip(db, project, start_s=body.start_s, end_s=body.end_s,
-                                        adjust=body.adjust.model_dump(exclude_none=True, by_alias=True) if body.adjust else None,
+                                        adjust=body.adjust.model_dump(mode="json", exclude_none=True, by_alias=True) if body.adjust else None,
                                         user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
@@ -511,7 +537,7 @@ def ask_result(project_id: uuid.UUID, body: ResultAsk, request: Request, db: Ses
             raise _schedule_error(exc) from exc
     options = {**body.model_dump(exclude={"kind", "adjust", "post_from"}, exclude_none=True),
                **({"post_from": body.post_from.isoformat()} if body.post_from else {}),
-               **({"adjust": body.adjust.model_dump(exclude_none=True, by_alias=True)} if body.adjust else {})}
+               **({"adjust": body.adjust.model_dump(mode="json", exclude_none=True, by_alias=True)} if body.adjust else {})}
     try:
         job = results.ask(db, project, body.kind, options, user_id=principal.id)
     except results.ResultError as exc:
@@ -546,7 +572,7 @@ def ask_mix(body: MixAsk, request: Request, db: Session = Depends(get_db, scope=
 
     try:
         project, job = results.ask_mix(db, [i.model_dump(mode="json", exclude_none=True) for i in body.items],
-                                       {"adjust": body.adjust.model_dump(exclude_none=True, by_alias=True)} if body.adjust else {}, title=body.title, user_id=principal.id)
+                                       {"adjust": body.adjust.model_dump(mode="json", exclude_none=True, by_alias=True)} if body.adjust else {}, title=body.title, user_id=principal.id)
     except results.ResultError as exc:
         raise _result_error(exc) from exc
     audit(db, "project.mix", user_id=principal.id, target_type="project", target_id=project.id, details={"pieces": len(body.items)}, ip=client_ip(request))

@@ -171,13 +171,14 @@ class UploadProgress:
     resource: dict | None = None
 
 
-def start_upload(auth: Auth, file_size: int, snippet: dict, status: dict) -> str:
+def start_upload(auth: Auth, file_size: int, snippet: dict, status: dict, *, paid: bool = False) -> str:
+    """``paid`` (0.9.0): tells YouTube that the video contains a paid promotion, which it then shows to viewers."""
     response = request(
         "youtube", "POST", f"{_upload_api()}/videos",
-        params={"uploadType": "resumable", "part": "snippet,status"},
+        params={"uploadType": "resumable", "part": "snippet,status" + (",paidProductPlacementDetails" if paid else "")},
         headers={**auth.headers(), "Content-Type": "application/json; charset=UTF-8",
                  "X-Upload-Content-Length": str(file_size), "X-Upload-Content-Type": "video/mp4"},
-        content=json.dumps({"snippet": snippet, "status": status}).encode(),
+        content=json.dumps({"snippet": snippet, "status": status, **({"paidProductPlacementDetails": {"hasPaidProductPlacement": True}} if paid else {})}).encode(),
     )
     if response.status_code != 200 or not response.headers.get("location"):
         raise google_error(response)

@@ -119,7 +119,7 @@ def publish_tiktok(prep: Prepared, *, cancelled=None, poll_interval_s: float | N
                                   disable_comment=not publishing.tiktok_allow_comments or bool(info.get("comment_disabled")),
                                   disable_duet=not publishing.tiktok_allow_duet or bool(info.get("duet_disabled")),
                                   disable_stitch=not publishing.tiktok_allow_stitch or bool(info.get("stitch_disabled")),
-                                  cover_ms=int(ctx["cover_s"] * 1000))
+                                  cover_ms=int(ctx["cover_s"] * 1000), paid=prep.paid and privacy != "SELF_ONLY")
         state = {**init, "mode": mode, "uploaded_chunks": 0, "username": info.get("creator_username")}
         _update(prep.publication_id, status="uploading", upload_state=state)
     if state["uploaded_chunks"] < state["chunks"]:

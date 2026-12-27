@@ -35,7 +35,7 @@ from ..ingestion import acquire as acq
 from ..ingestion import resolver as rs
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..media import highlights, metadata
-from ..services import app_settings
+from ..services import app_settings, brands, packaging
 from .media_jobs import load_analysis, load_words
 
 log = logging.getLogger(__name__)
@@ -413,7 +413,7 @@ def package_node(state: VideoState, config) -> VideoState:
     with session_scope() as db:
         project = db.get(Project, uuid.UUID(state["project_id"]))
         source = db.get(Source, project.source_id)
-        brand = app_settings.get_section(db, "brand")
+        brand = brands.look(db, brands.of(db, project))
         publishing = app_settings.get_section(db, "publishing")
         shorts_cfg = app_settings.get_section(db, "shorts")
         # A project asked for before Pinterest was removed (0.7.72) gets no Pinterest package.
@@ -463,6 +463,7 @@ def package_node(state: VideoState, config) -> VideoState:
                     apply_variant(package, chosen.to_dict())
                     package.metadata_method = f"variant:{chosen.template}"
                 package.status = "ready"
+                packaging.finish(db, project, clip, package)
                 db.flush()
                 hook = (clip.shorts or {}).get("hook") or {}
                 packages.append({"package_id": str(package.id), "platform": platform, "rank": clip.rank,

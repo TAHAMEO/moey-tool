@@ -1,0 +1,66 @@
+"""The last words of a post (0.9.0): which part it is, the link to the whole video, the client's own ending, and that it was paid for."""
+
+from __future__ import annotations
+
+import re
+
+from sqlalchemy.orm import Session
+
+from ..db.models import Clip, OutputPackage, Project, Source
+from ..media.metadata import IG_CAPTION_MAX, TIKTOK_CAPTION_MAX, YT_DESCRIPTION_MAX
+from . import adverts, brands
+
+FULL = {"hi": "पूरा वीडियो", "ur": "پوری ویڈیو"}
+
+
+def _text_field(package: OutputPackage) -> tuple[str, int]:
+    return ("description", YT_DESCRIPTION_MAX) if package.platform == "youtube" else ("caption", TIKTOK_CAPTION_MAX if package.platform == "tiktok" else IG_CAPTION_MAX)
+
+
+def _add(package: OutputPackage, line: str) -> None:
+    """``line`` under the text, once; the text is shortened when both don't fit."""
+    name, most = _text_field(package)
+    text = getattr(package, name) or ""
+    if not line or line in text:
+        return
+    room = most - len(line) - 2
+    setattr(package, name, f"{text[:room].rstrip()}\n\n{line}".strip()[:most])
+
+
+def part_title(title: str, label: str, most: int = 100) -> str:
+    """"How I lost it all (Part 2 of 5)": the label always fits, the title gives way."""
+    if not label or label.lower() in title.lower():
+        return title
+    tag = " #shorts" if title.lower().endswith("#shorts") else ""
+    bare = title[:len(title) - len(tag)].rstrip() if tag else title.rstrip()
+    ending = f" ({label})"
+    room = most - len(ending) - len(tag)
+    if len(bare) > room:
+        bare = re.sub(r"\s+\S*$", "", bare[:room - 1]).rstrip(" ,;:-–—") + "…"
+    return f"{bare}{ending}{tag}"
+
+
+def finish(db: Session, project: Project, clip: Clip, package: OutputPackage) -> None:
+    """Safe to call again: nothing is added twice."""
+    result = (clip.features or {}).get("result") or {}
+    label = str(((clip.features or {}).get("adjust") or {}).get("label") or "") if result.get("kind") == "parts" else ""
+    if label:
+        if package.title:
+            package.title = part_title(package.title, label)
+        if package.platform not in ("youtube",) and package.caption and label.lower() not in package.caption.lower():
+            first, _, rest = package.caption.partition("\n")
+            package.caption = (part_title(first, label, 150) + ("\n" + rest if rest else ""))[:_text_field(package)[1]]
+    source = db.get(Source, project.source_id) if project.source_id else None
+    owned = source is not None and bool((source.access_detail or {}).get("owned"))
+    if owned and source.normalized_url and package.platform in ("youtube", "facebook"):
+        language = ((project.request or {}).get("languages") or ["en"])[0][:2]
+        _add(package, f"{FULL.get(language, 'Full video')}: {source.normalized_url}")
+    kit = brands.of(db, project, clip)
+    if kit is not None and kit.post_ending.strip():
+        _add(package, kit.post_ending.strip())
+    if adverts.paid(clip, project) and not re.search(r"(?i)#ad\b|#sponsored\b|paid (partnership|promotion)", getattr(package, _text_field(package)[0]) or ""):
+        _add(package, "#ad")
+    if package.account_id is None:
+        decided, account = brands.account(db, package)
+        if decided and account is not None:
+            package.account_id = account

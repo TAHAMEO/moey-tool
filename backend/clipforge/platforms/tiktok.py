@@ -180,7 +180,7 @@ def chunk_plan(size: int) -> tuple[int, int]:
 
 def init_upload(token: str, size: int, *, mode: str, caption: str = "", privacy: str = "SELF_ONLY",
                 disable_comment: bool = False, disable_duet: bool = False, disable_stitch: bool = False,
-                cover_ms: int | None = None) -> dict:
+                cover_ms: int | None = None, paid: bool = False) -> dict:
     """Start a direct post (``mode="direct"``) or a draft in the creator's inbox (``"draft"``)."""
     chunk, count = chunk_plan(size)
     body: dict = {"source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": chunk,
@@ -190,7 +190,8 @@ def init_upload(token: str, size: int, *, mode: str, caption: str = "", privacy:
         path = "/v2/post/publish/video/init/"
         body["post_info"] = {"title": caption[:2200], "privacy_level": privacy, "disable_comment": disable_comment,
                              "disable_duet": disable_duet, "disable_stitch": disable_stitch,
-                             **({"video_cover_timestamp_ms": int(cover_ms)} if cover_ms is not None else {})}
+                             **({"video_cover_timestamp_ms": int(cover_ms)} if cover_ms is not None else {}),
+                             **({"brand_content_toggle": True} if paid else {})}
     response = request("tiktok", "POST", _api(path), json=body,
                        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"})
     data = _ok(response)

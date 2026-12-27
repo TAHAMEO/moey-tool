@@ -310,7 +310,7 @@ def package_new_clip(db: Session, clip: Clip) -> int:
     clip): what the workflow's packaging does for the others. Returns the packages made."""
     from ..db.models import Project, Source
     from ..media import metadata
-    from . import app_settings
+    from . import app_settings, brands, packaging
 
     if db.execute(select(OutputPackage).where(OutputPackage.clip_id == clip.id)).scalars().first() is not None:
         return 0
@@ -320,7 +320,7 @@ def package_new_clip(db: Session, clip: Clip) -> int:
     vertical = renders.get("9:16") or next(iter(renders.values()), None)
     if vertical is None or source is None:
         return 0
-    brand = app_settings.get_section(db, "brand")
+    brand = brands.look(db, brands.of(db, project, clip))
     publishing = app_settings.get_section(db, "publishing")
     owned = bool((source.access_detail or {}).get("owned")) or source.platform in ("upload", "gdrive")
     copy = metadata.generate(clip.transcript_text, clip.hook, channel=brand.channel_name,
@@ -344,6 +344,7 @@ def package_new_clip(db: Session, clip: Clip) -> int:
         else:
             package.cover_asset_id = vertical.thumbnail_asset_id
         package.status = "ready"
+        packaging.finish(db, project, clip, package)
         made += 1
     db.flush()
     return made

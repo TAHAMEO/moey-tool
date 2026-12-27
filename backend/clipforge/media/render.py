@@ -247,6 +247,8 @@ class EditPlan:
     #: 0.9.0 (media/wordcare.py, media/signs.py): covered swear words [(from, to)] on the finished clip, the names shown
     #: ({name, role, at, seconds}), a label in the corner ("PART 2 OF 5"), and the framing the owner chose by hand.
     beeps: list = field(default_factory=list)
+    #: 0.9.0: the captions are in this language and not in the spoken one ("" = the spoken one)
+    caption_language: str = ""
     names: list = field(default_factory=list)
     names_used: list = field(default_factory=list)
     label: str = ""
@@ -1827,7 +1829,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       still_at: float | None = None, broll_indices: list[int] | None = None,
                       source_fps: float | None = None, piece_inputs: bool = False, second_index: int | None = None, page_index: int | None = None, sound_index: int | None = None, voice_index: int | None = None,
                       sfx_inputs: dict[str, int] | None = None, icons: list | None = None,
-                      cards: list | None = None, extras=None, leads: dict[int, dict] | None = None) -> tuple[str, str]:
+                      cards: list | None = None, extras=None, leads: dict[int, dict] | None = None,
+                      ads: list | None = None, ad_indices: list[int] | None = None) -> tuple[str, str]:
     """Build the filter graph. With ``still_at`` a caption- and watermark-free frame of the
     reframed edit is also exposed as ``[still]`` (used for thumbnails). ``source_fps`` is the
     mezzanine's frame rate (motion interpolation only applies above it).
@@ -2031,6 +2034,10 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                                                      out_w=out_w_, out_h=out_h_, tops=[x[2] for x in icons], places=[x[3] for x in icons])
         parts += icon_parts
     current = extras_mod.overlay_chain(parts, current, extras)
+    if ads:
+        from . import adverts
+
+        current = adverts.chain(parts, current, ads, ad_indices or [], width=out_w, height=out_h)
     if watermark_index is not None:
         margin = 40
         x = {"top_left": f"{margin}", "bottom_left": f"{margin}"}.get(plan.watermark_position, f"W-w-{margin}")
@@ -2514,7 +2521,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         ass_path = add_headline(ass_path or workspace / "captions.ass", headline, output_length(plan, path) + 1.0,
                                 width=out_w, height=out_h, font=str(plan.caption_look.get("font") or ""),
                                 away=[(float(b["start"]), float(b["end"])) for b in plan.broll if not plan.panel])
-    if plan.names or plan.label or plan.adverts:
+    if plan.names or plan.label:
         from . import signs
 
         length_s = output_length(plan, path)
@@ -2529,6 +2536,17 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                 ass_path or workspace / "captions.ass", wanted, width=out_w, height=out_h, accent=accent,
                 faces=lambda a, b: [(t, m) for s0, s1, t, m in here if s0 < b and s1 > a], busy_low=low[0] - 0.01 if low else None)
             extras.busy += [(s["at"] - 0.2, s["at"] + s["seconds"] + 0.2) for s in plan.names_used]
+    ads: list = []
+    if plan.adverts:
+        from . import adverts, signs
+
+        ads = adverts.place(plan.adverts, aspect=plan.aspect, width=out_w, height=out_h, total=output_length(plan, path), workspace=workspace,
+                            low=bool(plan.top_title or plan.panel and plan.panel.get("title")))
+        for ad in ads:
+            under = (ad.top + ad.size[1]) / out_h + 0.006 if ad.place != "full" else 0.085
+            ass_path = signs.add_label(ass_path or workspace / "captions.ass", ad.note, width=out_w, height=out_h, accent="#FFFFFF", start=ad.at,
+                                       end=ad.at + ad.seconds, left=ad.place != "badge", top=under, size=0.0165)
+            extras.busy.append((ad.at - 0.2, ad.at + ad.seconds + 0.2))
     if any(r.look == "blackout" for r in extras.reactions):
         ass_path = extras_mod.blackout_words(ass_path or workspace / "captions.ass", extras.reactions, width=out_w, height=out_h,
                                              font=vcaptions.FONTS.get(str(plan.caption_look.get("font") or ""), ("Anton",))[0])
@@ -2712,6 +2730,14 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             broll_indices.append(next_index)
             next_index += 1
     next_index = extras_mod.add_inputs(extras, inputs, next_index, total=output_length(plan, path), fps=_rate(plan.fps))
+    ad_indices: list[int] = []
+    if ads:
+        from . import adverts
+
+        for one in adverts.inputs(ads, _rate(plan.fps)):
+            inputs += one
+            ad_indices.append(next_index)
+            next_index += 1
     source_fps = ffmpeg_tools.probe(mezzanine).fps if has_video and plan.interpolate else None
     graph, audio_label = build_filtergraph(plan, path, has_video=has_video, has_audio=has_audio,
                                            subtitle_name=subtitle_name, watermark_index=watermark_index,
@@ -2719,7 +2745,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
                                            broll_indices=broll_indices, source_fps=source_fps,
                                            piece_inputs=piece_inputs, second_index=second_index, page_index=page_index, sound_index=sound_index, voice_index=voice_index, sfx_inputs=sfx_inputs,
                                            icons=[(i, idx, top, place) for (i, top, place), idx in zip(icon_plan, icon_indices, strict=True)],
-                                           cards=list(zip(card_plan, card_indices, strict=True)), extras=extras, leads=leads)
+                                           cards=list(zip(card_plan, card_indices, strict=True)), extras=extras, leads=leads,
+                                           ads=ads, ad_indices=ad_indices)
     length = output_length(plan, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     head = [*inputs, "-filter_complex", graph, "-map", "[vout]"]
@@ -2855,7 +2882,8 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "names": plan.names_used,
         "label": plan.label,
         "hand_frames": len(plan.hand_frames),
-        "adverts": [{k: v for k, v in a.items() if k != "path"} for a in plan.adverts],
+        "adverts": [{"at": a.at, "seconds": a.seconds, "place": a.place, "note": a.note} for a in ads],
+        "caption_language": plan.caption_language,
     }
 
 

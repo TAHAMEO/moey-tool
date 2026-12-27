@@ -1551,6 +1551,34 @@ def _signature_events(group: CaptionGroup, style: CaptionStyle, offset: float, p
     return events
 
 
+def keep_inside(subs: pysubs2.SSAFile, style: CaptionStyle, *, width: int) -> int:
+    """CLIPFORGE 0.9.0: one word too long for the picture (Tamil, German, a web address) is drawn smaller, just that one, so
+    that it stays inside while it pops. Lines of several words are kept short enough when they are made."""
+    import copy
+    import re
+
+    changed = 0
+    for event in subs.events:
+        look = subs.styles.get(event.style)
+        if look is None or "\\p1" in event.text:
+            continue
+        widest = max((re.sub(r"\{[^}]*\}", "", line).strip() for line in event.text.split("\\N")), key=len, default="")
+        if len(widest) < 9 or " " in widest:
+            continue
+        pop = min(118, max([100, *(int(v) for v in re.findall(r"\\fscx(\d+)", event.text))])) / 100
+        wide = _text_width(widest, style, look.fontsize) * pop + 2 * look.outline
+        if wide <= width * 0.93:
+            continue
+        smaller = max(0.45, width * 0.93 / wide)
+        name = f"{event.style}-{round(smaller * 100)}"
+        if name not in subs.styles:
+            subs.styles[name] = copy.copy(look)
+            subs.styles[name].fontsize = round(look.fontsize * smaller)
+        event.style = name
+        changed += 1
+    return changed
+
+
 def write_ass(
     path: Path,
     words: list[Word],
@@ -1565,6 +1593,7 @@ def write_ass(
     """Render captions to an .ass file and return its path."""
     subs = build_ass(words, style, width=width, height=height, time_offset_s=time_offset_s, emphasis=emphasis,
                      placement=placement)
+    keep_inside(subs, style, width=width)
     path.parent.mkdir(parents=True, exist_ok=True)
     subs.save(str(path), encoding="utf-8")
     return path

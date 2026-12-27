@@ -74,6 +74,8 @@ class Prepared:
     publish_at: datetime | None = None
     #: True when YouTube's scheduler makes it public at ``publish_at``.
     youtube_scheduler: bool = False
+    #: 0.9.0: somebody paid for something in this clip (services/adverts.py): the platform is told
+    paid: bool = False
 
 
 def idempotency_key(platform: str, account_id: uuid.UUID, video_sha: str) -> str:
@@ -104,7 +106,13 @@ def mark_needs_reconnect(account_id: uuid.UUID) -> None:
 def account_for(db, package: OutputPackage) -> SocialAccount | None:
     """The account a package goes out on: the one chosen for it, else the platform's default account,
     else the first connected one."""
+    from ..services import brands
+
     chosen = package.account_id
+    if not chosen:  # 0.9.0: a client's clips go out on the client's accounts, or not at all
+        decided, chosen = brands.account(db, package)
+        if decided and not chosen:
+            return None
     if chosen:
         account = db.get(SocialAccount, chosen)
         return account if account is not None and account.status == "connected" else None
@@ -187,8 +195,21 @@ def prepare(package_id: uuid.UUID) -> Prepared:
         if publication.status in ("failed", "cancelled") and publication.external_id:
             publication.status = "processing"  # the video exists already: carry on from there
         return Prepared(package.id, package.platform, account.id, path, asset.sha256, publication.id, duplicate=False,
-                        publish_at=when, youtube_scheduler=not zernio.is_via(account)
+                        paid=_paid(db, package), publish_at=when, youtube_scheduler=not zernio.is_via(account)
                         and schedule.uses_youtube_scheduler(package, when, now))
+
+
+def _paid(db, package) -> bool:
+    from ..services import adverts
+
+    clip = db.get(Clip, package.clip_id)
+    return adverts.paid(clip, db.get(Project, clip.project_id) if clip is not None else None)
+
+
+def _caption_track(db, package, spoken: str) -> str:
+    """The language of the .srt that goes with the video: 0.9.0 captions may be translated."""
+    render = db.get(Render, package.render_id) if package.render_id else None
+    return ((render.edit_decisions or {}).get("caption_language") if render is not None else "") or spoken
 
 
 def _package_language(db, package, configured: str) -> str:
@@ -234,7 +255,8 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
             status["privacyStatus"] = "private"  # held: uploaded early, made public/unlisted at the exact minute
         srt_key = db.get(MediaAsset, package.subtitle_asset_id).storage_key if package.subtitle_asset_id else None
         thumb_key = db.get(MediaAsset, package.thumbnail_asset_id).storage_key if package.thumbnail_asset_id else None
-        captions_enabled = publishing.upload_youtube_captions and language != "auto"
+        track_language = _caption_track(db, package, language)
+        captions_enabled = publishing.upload_youtube_captions and track_language != "auto"
         playlist = publishing.youtube_playlist_id
     auth = youtube.Auth(access_token=token)
     video_id = state.get("video_id")
@@ -250,7 +272,7 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
                     raise
                 progress = None  # expired before any video was created: start over safely
         if progress is None:
-            session_uri = youtube.start_upload(auth, size, snippet, status)
+            session_uri = youtube.start_upload(auth, size, snippet, status, paid=prep.paid)
             with session_scope() as db:
                 google.record_quota(db, "videos.insert")
             state = {"session_uri": session_uri, "confirmed": 0,
@@ -277,15 +299,15 @@ def publish_youtube(prep: Prepared, *, on_progress=None, cancelled=None, verify_
         digest = hashlib.sha256(srt_text.encode()).hexdigest()
         with session_scope() as db:
             track = db.execute(select(CaptionTrack).where(CaptionTrack.publication_id == prep.publication_id,
-                                                          CaptionTrack.language == language)).scalar_one_or_none()
+                                                          CaptionTrack.language == track_language)).scalar_one_or_none()
             needs_upload = track is None or track.content_sha256 != digest or track.status not in ("serving", "uploaded")
         if needs_upload:
             try:
-                inserted = youtube.insert_caption(auth, video_id, language, f"{language.upper()} (CLIPFORGE)", srt_text)
+                inserted = youtube.insert_caption(auth, video_id, track_language, f"{track_language.upper()} (CLIPFORGE)", srt_text)
                 with session_scope() as db:
                     google.record_quota(db, "captions.insert")
                     if track is None:
-                        db.add(CaptionTrack(publication_id=prep.publication_id, language=language,
+                        db.add(CaptionTrack(publication_id=prep.publication_id, language=track_language,
                                             external_id=inserted["id"], content_sha256=digest, status="uploaded"))
                     else:
                         row = db.get(CaptionTrack, track.id)

@@ -24,7 +24,7 @@ from ...storage import get_storage, looks_like_media, sha256_file
 from ..deps import Principal, client_ip, editor, viewer
 
 router = APIRouter(prefix="/library", tags=["library"])
-KINDS = {"music": {".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg"}, "sfx": {".mp3", ".m4a", ".wav", ".ogg"},
+KINDS = {"advert": {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm"}, "music": {".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg"}, "sfx": {".mp3", ".m4a", ".wav", ".ogg"},
          "broll": {".mp4", ".mov", ".webm", ".mkv"}, "logo": {".png"}, "master": {".mp4", ".mov", ".mkv", ".webm", ".m4v"},
          # 0.7.50: colour-grading LUTs (Adobe/Resolve .cube text files)
          "lut": {".cube"},

@@ -136,7 +136,8 @@ def add_names(ass_path: Path, strips: list[dict], *, width: int, height: int, ac
     return ass_path, placed
 
 
-def add_label(ass_path: Path, text: str, *, width: int, height: int, accent: str, end: float, left: bool = True, top: float = LABEL_TOP) -> Path:
+def add_label(ass_path: Path, text: str, *, width: int, height: int, accent: str, end: float, start: float = 0.0, left: bool = True,
+              top: float = LABEL_TOP, size: float = 0.0205) -> Path:
     """A small label in the corner for the whole clip: "PART 2 OF 5", "Paid promotion"."""
     import pysubs2
 
@@ -147,19 +148,19 @@ def add_label(ass_path: Path, text: str, *, width: int, height: int, accent: str
         return ass_path
     subs = _open(ass_path, width, height)
     family, file = _font(text)
-    size = _same_size(file, height * 0.0205)
+    tallness, size = size, _same_size(file, height * size)
     wide = vcaptions.line_width(text, file) * size
-    pad = height * 0.0085
-    tall, box_w = height * 0.0205 + 2 * pad, wide + pad * 3.2
+    pad = height * 0.0085 * tallness / 0.0205
+    tall, box_w = height * tallness + 2 * pad, wide + pad * 3.2
     x0 = width * 0.055 if left else width * 0.945 - box_w
     y0 = height * top
     subs.styles.setdefault("SignBox", pysubs2.SSAStyle(fontname="Arial", fontsize=20, outline=0, shadow=0, alignment=pysubs2.Alignment.TOP_LEFT))
     name = f"SignLabel{len(subs.events)}"
     subs.styles[name] = _style(family, size, "#111111" if _light(accent) else "#FFFFFF")
-    stop = pysubs2.make_time(s=end)
-    subs.events.append(pysubs2.SSAEvent(start=0, end=stop, style="SignBox", layer=11,
+    begin, stop = pysubs2.make_time(s=start), pysubs2.make_time(s=end)
+    subs.events.append(pysubs2.SSAEvent(start=begin, end=stop, style="SignBox", layer=11,
                                         text=f"{{\\pos(0,0){_colour(accent)}\\p1}}" + _round_box(x0, y0, x0 + box_w, y0 + tall, tall / 2)))
-    subs.events.append(pysubs2.SSAEvent(start=0, end=stop, style=name, layer=12,
+    subs.events.append(pysubs2.SSAEvent(start=begin, end=stop, style=name, layer=12,
                                         text=f"{{\\pos({round(x0 + pad * 1.6)},{round(y0 + tall / 2)})}}{text}"))
     subs.save(str(ass_path), encoding="utf-8")
     return ass_path
