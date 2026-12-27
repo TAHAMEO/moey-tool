@@ -174,7 +174,7 @@ AS_IT_IS: dict[str, dict[str, Any]] = {
               "explainer_cards": "off", "focus_blur": "off", "reactions": "off", "memes": "off", "animated_scenes": "off", "decoration": "off", "frame": "off",
               "background_swap": "off", "color_correct": False, "color_boost": False, "color_look": "none", "color_lut": "", "auto_sharpen": False, "color_per_shot": False,
               "screen_focus": False, "hide_source_subtitles": False, "text_card_audiogram": False, "close_framing": False, "voice_cleanup": False, "progress_bar": False,
-              "remove_silences": False, "remove_filler_words": False, "use_licensed_music": False, "watch_video": False, "sound_leads": False, "framing": "fill"},
+              "remove_silences": False, "remove_filler_words": False, "remove_retakes": False, "use_licensed_music": False, "watch_video": False, "sound_leads": False, "framing": "fill"},
     "shorts": {"text_hook": False, "rehook": False, "loop_seam": False, "hook_reconstruct": False, "alternate_hooks": False, "alternate_hooks_apply": False,
                "adaptive_length": False, "complete_moments": False, "kinetic_captions": False, "tension_first": False},
     "visual": {"motion_effects": False, "camera_drift": False, "pacing": False, "split_screen": "off", "broll": False, "broll_stock": False, "broll_free": False},
@@ -394,6 +394,8 @@ class ClipSettings(_Section):
     min_silence_to_cut_s: float = Field(0.5, ge=0.2, le=5)
     #: Cut single hesitation words ("um", "uh", Hindi/Urdu equivalents) found by speech recognition.
     remove_filler_words: bool = True  # 0.7.15: on by default
+    #: 0.9.0: a sentence begun again, or said twice after a slip: the failed try is cut out (media/retakes.py)
+    remove_retakes: bool = True
     punch_in_zoom: bool = True
     loudness_lufs: float = Field(-14.0, ge=-30, le=-8)
     music_volume_db: float = Field(-22.0, ge=-40, le=-6)

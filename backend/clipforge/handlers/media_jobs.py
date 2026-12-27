@@ -36,6 +36,7 @@ from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..media import (
     analysis,
     ffmpeg_tools,
+    longcut,
     machine,
     own_fonts,
     render,
@@ -413,8 +414,10 @@ def _transcribe(ctx: JobContext, source_id: uuid.UUID, language: str, engine) ->
 # ------------------------------------------------------------------- analyze
 @handler("media.analyze", queue="media")
 def analyze_job(ctx: JobContext) -> dict:
-    source_id = uuid.UUID(ctx.payload["source_id"])
-    has_video = bool(ctx.payload.get("has_video", True))
+    return analyze_source(ctx, uuid.UUID(ctx.payload["source_id"]), has_video=bool(ctx.payload.get("has_video", True)))
+
+
+def analyze_source(ctx: JobContext, source_id: uuid.UUID, *, has_video: bool, quiet: bool = False) -> dict:
     with session_scope() as db:
         done = {a.kind for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
     steps = [("audio_events", lambda: analysis.audio_events(_local(f"sources/{source_id}/asr.wav")))]
@@ -427,7 +430,8 @@ def analyze_job(ctx: JobContext) -> dict:
         if kind in done:
             summary[kind] = "reused"
             continue
-        ctx.progress(n / len(steps), label="Analyzing", stage="analyze", message=f"Analyzing {kind.replace('_', ' ')}")
+        if not quiet:
+            ctx.progress(n / len(steps), label="Analyzing", stage="analyze", message=f"Analyzing {kind.replace('_', ' ')}")
         try:
             data = fn()
         except Exception as exc:  # noqa: BLE001 - one failed analysis must not sink the project
@@ -663,7 +667,13 @@ def _render_job(ctx: JobContext) -> dict:
 
             learned_band = retention.best_length_band(db, shorts_cfg)
         brand = app_settings.get_section(db, "brand")
-        aspects = project.request.get("aspects") or clips_cfg.aspects
+        aspects = [adjust["aspect"]] if adjust.get("aspect") else project.request.get("aspects") or clips_cfg.aspects
+        result = ((clip.features or {}).get("result") or {}).get("kind")
+        if result == "whole":  # 0.9.0: a whole talk is no Short: none of the opening and holding tricks
+            shorts_cfg = shorts_cfg.model_copy(update={"text_hook": False, "rehook": False, "kinetic_captions": False, "loop_seam": False})
+            visual_cfg_calm = {"motion_effects": False, "pacing": False}
+        else:
+            visual_cfg_calm = {}
         scores = dict(clip.scores or {})
         done = {r.aspect for r in db.execute(select(Render).where(Render.clip_id == clip_id, Render.status == "done")).scalars()}
         # Owner-licensed assets only (rights explicitly confirmed in the media library).
@@ -672,7 +682,7 @@ def _render_job(ctx: JobContext) -> dict:
             item = db.get(LibraryItem, uuid.UUID(brand.watermark_library_item_id))
             if item is not None and item.rights_confirmed and item.kind == "logo" and item.asset_id:
                 library["watermark_path"] = str(_local(db.get(MediaAsset, item.asset_id).storage_key))
-        visual_cfg = app_settings.get_section(db, "visual")
+        visual_cfg = app_settings.get_section(db, "visual").model_copy(update=visual_cfg_calm)
         visual_request = dict(project.request.get("visual") or {})
         if as_it_is:
             visual_cfg, visual_request = visual_cfg.model_copy(update=app_settings.AS_IT_IS["visual"]), {}
@@ -840,6 +850,7 @@ def _render_job(ctx: JobContext) -> dict:
             remove_silences=options.get("remove_silences", clips_cfg.remove_silences),
             min_silence_s=clips_cfg.min_silence_to_cut_s, aspect=aspect,
             remove_hesitations=options.get("remove_filler_words", clips_cfg.remove_filler_words),
+            remove_retakes=clips_cfg.remove_retakes,
             caption_style=options.get("caption_style") or ("kinetic" if shorts_cfg.kinetic_captions else None)
             or project.request.get("caption_style") or style_caption or clips_cfg.caption_style,
             burn_captions=options.get("burn_captions", project.request.get("burn_captions", clips_cfg.burn_captions)),
@@ -935,7 +946,7 @@ def _render_job(ctx: JobContext) -> dict:
             offset += b - a
         # 0.7.60: the plan, grade, thumbnail moment and visual plan above are about a tenth of the job
         ctx.progress((n + 0.1) / len(aspects))
-        decisions = render.render(paths["mezzanine"], plan, shown, out_path, work, has_video=paths["has_video"],
+        decisions = longcut.render_long(paths["mezzanine"], plan, shown, out_path, work, has_video=paths["has_video"],
                                   has_audio=True, cancelled=ctx.cancelled,
                                   on_progress=_throttled(lambda f, n=n: ctx.progress((n + 0.1 + 0.82 * f) / len(aspects))),
                                   still_at=out_t, still_path=work / f"{slug}_frame.jpg")
@@ -1009,6 +1020,9 @@ def _render_job(ctx: JobContext) -> dict:
             try:  # 0.7.40: a clip marked on the timeline gets its titles and packages now
                 db.flush()
                 clip_edits.package_new_clip(db, clip)
+                from .result_jobs import after_render
+
+                after_render(db, clip)
             except Exception as exc:  # noqa: BLE001 - the clip is made; packaging can be redone
                 log.warning("Packaging the hand-marked clip failed: %s", exc)
         if shorts_plan["record"]:

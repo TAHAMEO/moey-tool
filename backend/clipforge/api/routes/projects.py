@@ -108,6 +108,11 @@ class ClipAdjust(BaseModel):
     label: str | None = Field(None, max_length=28)
     picture: list[HandFrame] | None = Field(None, max_length=60)
     clean_language: Literal["off", "text", "beep"] | None = None
+    #: the shape of this clip, and whether failed takes and pauses are cut out of it
+    aspect: Literal["9:16", "1:1", "16:9"] | None = None
+    remove_retakes: bool | None = None
+    remove_silences: bool | None = None
+    remove_filler_words: bool | None = None
 
     @field_validator("background_swap")
     @classmethod
@@ -279,6 +284,9 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "cost": clip_costs["clips"].get(str(clip.id)), "editorial": clip.editorial,
                           "rating": clip.rating, "rating_reason": clip.rating_reason,
                           "adjust": (clip.features or {}).get("adjust") or {},
+                          "result": (clip.features or {}).get("result"),
+                          # 0.9.0: a clip put together from far-apart stretches plays from a source of its own
+                          "own_source": clip.source_id != project.source_id,
                           "can_undo": len((clip.features or {}).get("versions") or []),
                           "can_redo": len((clip.features or {}).get("undone") or [])})
     jobs = db.execute(select(Job).where(Job.project_id == project.id, Job.parent_id.is_(None)).order_by(Job.created_at)).scalars()
@@ -467,6 +475,82 @@ def auto_clips(project_id: uuid.UUID, body: ClipAuto, request: Request, db: Sess
     audit(db, "clip.auto", user_id=principal.id, target_type="project", target_id=project_id,
           details=body.model_dump(), ip=client_ip(request))
     return {"ok": True, "clips": [{"clip_id": str(c.id), "start_s": c.start_s, "end_s": c.end_s} for c, _ in made]}
+
+
+class ResultAsk(BaseModel):
+    """0.9.0: all of the video in parts, a summary, a trailer, or the whole recording edited."""
+    model_config = {"extra": "forbid"}
+    kind: Literal["parts", "summary", "trailer", "whole"]
+    #: parts: how many, or about how long each; summary and trailer: how long it is
+    count: int | None = Field(None, ge=2, le=40)
+    seconds: float | None = Field(None, ge=8, le=178)
+    start_s: float | None = Field(None, ge=0)
+    end_s: float | None = Field(None, gt=0)
+    #: parts: write "Part 2 of 5" on each, and plan them one a day from this time on
+    label: bool = True
+    post_from: datetime | None = None
+    adjust: ClipAdjust | None = None
+
+
+def _result_error(exc) -> HTTPException:
+    return HTTPException(exc.status, {"code": exc.code, "message": str(exc)})
+
+
+@router.post("/projects/{project_id}/results")
+def ask_result(project_id: uuid.UUID, body: ResultAsk, request: Request, db: Session = Depends(get_db, scope="function"),
+               principal: Principal = Depends(editor)) -> dict:
+    from ...services import results
+
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    if body.post_from is not None:
+        try:
+            schedule.normalise(body.post_from)
+        except schedule.ScheduleError as exc:
+            raise _schedule_error(exc) from exc
+    options = {**body.model_dump(exclude={"kind", "adjust", "post_from"}, exclude_none=True),
+               **({"post_from": body.post_from.isoformat()} if body.post_from else {}),
+               **({"adjust": body.adjust.model_dump(exclude_none=True, by_alias=True)} if body.adjust else {})}
+    try:
+        job = results.ask(db, project, body.kind, options, user_id=principal.id)
+    except results.ResultError as exc:
+        raise _result_error(exc) from exc
+    audit(db, "project.result", user_id=principal.id, target_type="project", target_id=project_id, details={"kind": body.kind}, ip=client_ip(request))
+    return {"job_id": str(job.id)}
+
+
+class MixItem(BaseModel):
+    clip_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    start_s: float | None = Field(None, ge=0)
+    end_s: float | None = Field(None, gt=0)
+
+    @model_validator(mode="after")
+    def _one_of(self) -> MixItem:
+        if self.clip_id is None and (self.project_id is None or self.start_s is None or self.end_s is None):
+            raise ValueError("give a clip_id, or a project_id with start_s and end_s")
+        return self
+
+
+class MixAsk(BaseModel):
+    items: list[MixItem] = Field(min_length=1, max_length=60)
+    title: str = Field("", max_length=200)
+    adjust: ClipAdjust | None = None
+
+
+@router.post("/mix")
+def ask_mix(body: MixAsk, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """0.9.0: one clip out of several clips or videos, in the order given. It becomes a video of its own under My Videos."""
+    from ...services import results
+
+    try:
+        project, job = results.ask_mix(db, [i.model_dump(mode="json", exclude_none=True) for i in body.items],
+                                       {"adjust": body.adjust.model_dump(exclude_none=True, by_alias=True)} if body.adjust else {}, title=body.title, user_id=principal.id)
+    except results.ResultError as exc:
+        raise _result_error(exc) from exc
+    audit(db, "project.mix", user_id=principal.id, target_type="project", target_id=project.id, details={"pieces": len(body.items)}, ip=client_ip(request))
+    return {"project_id": str(project.id), "job_id": str(job.id)}
 
 
 @router.put("/clips/{clip_id}/rating")

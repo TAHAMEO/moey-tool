@@ -45,7 +45,14 @@ def snapshot(db: Session, clip: Clip) -> dict:
                                                    .order_by(Render.created_at)).scalars()]}
 
 
-def set_pieces(db: Session, clip: Clip, pieces: list[tuple[float, float]]) -> None:
+def longest(clip: Clip) -> float:
+    """0.9.0: a whole recording, or several videos in one, may be longer than a Short."""
+    from . import results
+
+    return results.WHOLE_MAX_S if ((clip.features or {}).get("result") or {}).get("kind") in ("whole", "mix") else 180.0
+
+
+def set_pieces(db: Session, clip: Clip, pieces: list[tuple[float, float]], *, most_s: float | None = None) -> None:
     """0.8.0 (edit by the words): the clip becomes exactly these stretches of the source, in this order."""
     from ..handlers.media_jobs import load_words
 
@@ -62,7 +69,7 @@ def set_pieces(db: Session, clip: Clip, pieces: list[tuple[float, float]]) -> No
     total = sum(b - a for a, b in kept)
     if total < 2:
         raise EditError("Keep at least 2 seconds.", code="range")
-    if total > 180:
+    if total > (most_s or longest(clip)) + 0.5:
         raise EditError("A Short can be at most 3 minutes long.", code="range")
     try:
         words = load_words(clip.source_id)

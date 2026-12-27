@@ -253,6 +253,8 @@ class EditPlan:
     hand_frames: list = field(default_factory=list)
     #: an advert in the clip (services/adverts.py): {"path", "at", "seconds", "place", "note"}
     adverts: list = field(default_factory=list)
+    #: 0.9.0: a part of a long video (media/longcut.py): its sound stays plain samples, levelled once over the whole
+    plain_sound: bool = False
     removed_silence_s: float = 0.0
     notes: list[str] = field(default_factory=list)
 
@@ -332,7 +334,7 @@ QUIET_SHARE = 0.25
 def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, float]], words: list[dict], *,
                remove_silences: bool = True, min_silence_s: float = 0.7, keep_pad_s: float = 0.15,
                remove_fillers: bool = True, remove_hesitations: bool = False, wav: Path | None = None,
-               min_piece_s: float = 0.8, **options) -> EditPlan:
+               min_piece_s: float = 0.8, remove_retakes: bool = False, **options) -> EditPlan:
     """Keep everything except internal pauses longer than ``min_silence_s`` and filler asides
     (and, when ``remove_hesitations`` is on, single "um"/"uh" words).
 
@@ -346,6 +348,14 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
     filler_cuts = _filler_sentence_cuts(words, clip_start, clip_end) if remove_fillers else []
     hesitation_cuts = _hesitation_cuts(words, clip_start, clip_end, gap=wav is not None) if remove_hesitations else []
     filler_cuts = filler_cuts + hesitation_cuts
+    failed: list[dict] = []
+    if remove_retakes:  # 0.9.0: a sentence begun again, or said twice: the first try goes
+        from . import retakes
+
+        failed = retakes.find(words, clip_start, clip_end)
+        filler_cuts += [(t["start"], t["end"]) for t in failed]
+        if failed:
+            notes.append(f"{len(failed)} failed take(s) taken out: " + "; ".join(f"“{t['text'][:60]}” ({t['why']})" for t in failed[:4]))
     if remove_silences or filler_cuts:
         speech = [(w["start"], w["end"]) for w in words if w["end"] > clip_start and w["start"] < clip_end]
         cuts: list[tuple[float, float, str]] = []
@@ -415,8 +425,8 @@ def plan_edits(clip_start: float, clip_end: float, silences: list[tuple[float, f
             removed = (clip_end - clip_start) - sum(b - a for a, b in keep)
             done = len(keep) - 1 + (keep[0][0] > clip_start + 0.01) + (keep[-1][1] < clip_end - 0.01)
             notes.append(f"removed {done} pause(s)/aside(s), {removed:.1f}s total"
-                         + (f" incl. {len(filler_cuts) - len(hesitation_cuts)} filler aside(s)"
-                            if len(filler_cuts) > len(hesitation_cuts) else "")
+                         + (f" incl. {len(filler_cuts) - len(hesitation_cuts) - len(failed)} filler aside(s)"
+                            if len(filler_cuts) > len(hesitation_cuts) + len(failed) else "")
                          + (f" and {len(hesitation_cuts)} um/uh" if hesitation_cuts else ""))
     return EditPlan(clip_start=clip_start, clip_end=clip_end, keep=keep, removed_silence_s=round(removed, 2), notes=notes,
                     **options)
@@ -428,7 +438,7 @@ KEEP_TIMING_ROLES = ("punchline", "reaction")
 
 def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], words: list[dict], *,
                   remove_silences: bool = True, min_silence_s: float = 0.7, remove_hesitations: bool = False,
-                  wav: Path | None = None, min_piece_s: float = 0.8, **options) -> EditPlan:
+                  wav: Path | None = None, min_piece_s: float = 0.8, remove_retakes: bool = False, **options) -> EditPlan:
     """An edit plan for an editorial timeline: source segments in PLAY order (a cold open may come
     from later in the source). Each segment gets the usual clean-up of long pauses and filler
     asides — except punchlines and reactions, whose pauses are the timing of the joke."""
@@ -440,7 +450,8 @@ def plan_timeline(segments: list[dict], silences: list[tuple[float, float]], wor
         timing = seg.get("role") in KEEP_TIMING_ROLES
         sub = plan_edits(a, b, silences, words, remove_silences=remove_silences and not timing,
                          min_silence_s=min_silence_s, remove_fillers=not timing,
-                         remove_hesitations=remove_hesitations and not timing, wav=wav, min_piece_s=min_piece_s)
+                         remove_hesitations=remove_hesitations and not timing, wav=wav, min_piece_s=min_piece_s,
+                         remove_retakes=remove_retakes and not timing)
         keep += sub.keep
         removed += sub.removed_silence_s
         notes += [f"{seg.get('role', 'segment')}: {n}" for n in sub.notes]
@@ -2088,7 +2099,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[tone]",
                       "[prebeep][tone]amix=inputs=2:normalize=0:duration=first[beeped]"]
             speech, leveler = "[beeped]", ""
-        parts.append(f"{speech}{leveler}loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,aresample=48000,"
+        level_all = "" if plan.plain_sound else f"loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,"
+        parts.append(f"{speech}{leveler}{level_all}aresample=48000,"
                      f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]")
         audio_out = "[aout]"
     return ";".join(parts), audio_out
@@ -2714,7 +2726,7 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
     if audio_label:
         # 320k (0.7.15; was 192k): YouTube recommends 384 kbps stereo AAC for uploads, and the
         # platforms encode the sound once more after upload.
-        head += ["-map", audio_label, "-c:a", "aac", "-b:a", "320k", "-ar", "48000"]
+        head += ["-map", audio_label, *(["-c:a", "pcm_s16le"] if plan.plain_sound else ["-c:a", "aac", "-b:a", "320k"]), "-ar", "48000"]
     # No colour tags (tried in 0.7.15): players already show untagged HD video as BT.709, and tagged
     # outputs then differed from their JPEG cover frame (6x the colour difference in a test).
     tail = ["-r", _rate(plan.fps), "-g", str(round(plan.fps * 2)), "-movflags", "+faststart",
