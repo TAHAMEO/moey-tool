@@ -83,7 +83,7 @@ function ForClient({ project, onChanged }: { project: ProjectDetail; onChanged: 
   }
   return (
     <>
-      <Select aria-label="For which client" className="w-52" value={now} onChange={(v) => v !== now && setNext(v)} options={[{ value: "", label: "For me: my own look" }, ...kits.map((k) => ({ value: k.id, label: `For ${k.name}` }))]} />
+      <Select aria-label="For which client" className="sm:max-w-72" value={now} onChange={(v) => v !== now && setNext(v)} options={[{ value: "", label: "For me: my own look" }, ...kits.map((k) => ({ value: k.id, label: `For ${k.name}` }))]} />
       <Modal open={next !== null} onClose={() => setNext(null)} title={next ? `Use the look of ${kits.find((k) => k.id === next)?.name}?` : "Use your own look?"}
         footer={<><Button variant="ghost" disabled={busy} onClick={() => void save(false)}>Only new clips</Button><Button loading={busy} onClick={() => void save(true)}>Make the clips again</Button></>}>
         <p className="text-sm text-muted">Colours, logo, captions, music and accounts of this look are used. Clips that are already posted stay as they are.</p>

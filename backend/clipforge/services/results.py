@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 KINDS = ("parts", "summary", "trailer", "whole", "mix")
 LABELS = {"parts": "Cutting it into parts", "summary": "Making the summary", "trailer": "Making the trailer", "whole": "Editing the whole video", "mix": "Putting the clips together"}
 #: Stretches of one video that lie within this are cut straight out of it.
-NEAR_S = 480.0
+NEAR_S = 60.0
 #: The longest clip, and the longest "whole video".
 CLIP_MAX_S, WHOLE_MAX_S = 178.0, 1200.0
 PARTS_MOST = 40
@@ -362,6 +362,13 @@ def put_clip(db: Session, project: Project, source_id: uuid.UUID, stretches: lis
     clip_edits.set_pieces(db, clip, stretches, most_s=most_s)
     clip.hook = (clip.transcript_text or "").split(".")[0][:200]
     return clip, clip_edits.edit_clip_render(db, clip, {}, user_id)
+
+
+def far_apart(stretches: list[tuple[float, float]]) -> bool:
+    """Whether they are put together first. The edit looks at every second from the first stretch to the last one (faces, cuts,
+    subtitles in the picture): a 30-second trailer out of two minutes took 3.5 minutes on four cores, most of it for seconds nobody sees."""
+    span = max(b for _, b in stretches) - min(a for a, _ in stretches)
+    return span > max(NEAR_S, 1.5 * sum(b - a for a, b in stretches))
 
 
 def adjust_for(kind: str, options: dict) -> dict:

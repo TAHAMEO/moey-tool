@@ -279,7 +279,8 @@ def scene_for(words: list, *, power: dict | None = None) -> tuple[Scene, float]:
             under = _key_words(rest, 3, power) if any(_core(x.text) not in _SMALL for x in rest) else ""
             return Scene(a, b, "place", under, data={"name": name, "at": float(w.start) - a}), 0.8
     parts = [p.strip() for p in re.split(r"[,،]| and | aur | और ", text) if p.strip()]
-    if len(parts) >= 3 and all(len(p.split()) <= 4 for p in parts[:4]):
+    # "… shut up. First round, singing and dancing": a list doesn't run over the end of a sentence (0.9.0)
+    if len(parts) >= 3 and all(len(p.split()) <= 4 for p in parts[:4]) and not any(re.search(r"[.?!।؟]\s+\S", p) for p in parts[:4]):
         items, clock = [], 0
         for p in parts[:4]:
             named = p.split()

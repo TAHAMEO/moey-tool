@@ -127,12 +127,14 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
               <p className="text-[12px] font-medium text-faint">Clip {clip.rank} · {fmt(clip.start_s)}–{fmt(clip.end_s)} · {Math.round(clipSeconds(clip))}s</p>
               <h3 className="mt-0.5 text-[15px] font-semibold leading-snug">{clip.title || clip.hook}</h3>
             </div>
-            <div className="text-right">
-              <p className="text-[11px] text-faint">Potential score</p>
-              <p className="text-xl font-semibold tabular-nums">{Math.round(clip.total_score * 100)}</p>
-            </div>
+            {clip.total_score > 0 && (
+              <div className="text-right">
+                <p className="text-[11px] text-faint">Potential score</p>
+                <p className="text-xl font-semibold tabular-nums">{Math.round(clip.total_score * 100)}</p>
+              </div>
+            )}
           </div>
-          <p className="mt-1 text-[12px] text-faint">Scores estimate potential from content signals — they are not a prediction of views.</p>
+          {clip.total_score > 0 && <p className="mt-1 text-[12px] text-faint">Scores estimate potential from content signals — they are not a prediction of views.</p>}
 
           {clip.reasons.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">{clip.reasons.map((r) => <Badge key={r} tone="primary">{r}</Badge>)}</div>

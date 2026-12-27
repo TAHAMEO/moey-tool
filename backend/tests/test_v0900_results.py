@@ -248,3 +248,20 @@ def test_a_long_edit_is_made_in_parts_and_joined_without_a_seam(tmp_path, monkey
     assert [round(n["at"], 1) for n in made["names"]] == [15.0]
     quality = render.quality_check(tmp_path / "out.mp4", expected_duration=plan.output_duration, aspect="16:9", loudness_target=-14.0, expected_fps=25.0, dark_by_design=False, expect_audio=True)
     assert quality["passed"], [c for c in quality["checks"] if not c["ok"]]
+
+
+def test_a_list_card_stays_inside_one_sentence():
+    from types import SimpleNamespace as W
+
+    from clipforge.media import scenes
+
+    def card(text):
+        return scenes.scene_for([W(text=t, start=i * 0.3, end=i * 0.3 + 0.25) for i, t in enumerate(text.split())])[0]
+
+    assert card("shut up. First round, singing and dancing competition").kind != "list"
+    assert card("we have breads, pies and ham").kind == "list"
+
+
+def test_far_apart_sentences_are_put_together_first():
+    assert results.far_apart([(5.0, 15.0), (100.0, 110.0)]) and not results.far_apart([(5.0, 15.0), (40.0, 50.0)])
+    assert not results.far_apart([(0.0, 60.0), (70.0, 130.0)]), "nearly everything between them is used"

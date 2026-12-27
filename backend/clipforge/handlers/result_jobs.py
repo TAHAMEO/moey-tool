@@ -110,9 +110,8 @@ def _make(ctx: JobContext, project_id: uuid.UUID, kind: str, options: dict) -> d
     ctx.progress(0.1, label=results.LABELS[kind], message="Choosing what matters most" if kind == "summary" else "Choosing the strongest lines")
     choose = results.choose_summary if kind == "summary" else results.choose_trailer
     choice = choose(words, analyses, seconds, job_id=ctx.job_id, project_id=project_id, ai=True)
-    span = max(b for _, b in choice.stretches) - min(a for a, _ in choice.stretches)
     stretches = choice.stretches
-    if span > results.NEAR_S:
+    if results.far_apart(stretches):
         source_id = assemble(ctx, [(source_id, a, b) for a, b in choice.stretches], title=kind.title(), project_id=project_id)
         stretches = joined_at(source_id)
     with session_scope() as db:
