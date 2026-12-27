@@ -24,7 +24,7 @@ IG_HOSTS = {"instagram.com", "www.instagram.com", "m.instagram.com"}
 PLATFORM_NAMES = {"youtube": "YouTube", "instagram": "Instagram", "gdrive": "Google Drive", "google_drive": "Google Drive",
                   "direct": "Direct link", "upload": "Upload", "live_ingest": "Live stream", "tiktok": "TikTok",
                   "facebook": "Facebook", "twitch": "Twitch", "pinterest": "Pinterest", "x": "X", "vimeo": "Vimeo",
-                  "reddit": "Reddit", "dailymotion": "Dailymotion"}
+                  "reddit": "Reddit", "dailymotion": "Dailymotion", "kick": "Kick", "assembled": "Several videos"}
 
 
 def display_name(platform: str) -> str:
@@ -138,6 +138,13 @@ def _social(raw: str, host: str, path: str, query: dict[str, list[str]]) -> Dete
             return bad("twitch", "This is a Twitch channel. Live streams can't be downloaded while they run.",
                        "When the stream ends, paste the link of its past broadcast (twitch.tv/videos/…) or a clip.")
         return bad("twitch", "This Twitch link is not a past broadcast or clip.", "Paste a twitch.tv/videos/… or clip link.")
+    if host in ("kick.com", "www.kick.com"):
+        clip = (query.get("clip") or [None])[0] or (parts[2] if len(parts) >= 3 and parts[1] == "clips" else None)
+        if clip and re.fullmatch(r"clip_[\w-]+", clip) and parts:
+            return ok("kick", "clip", clip, f"https://kick.com/{parts[0]}/clips/{clip}")
+        if len(parts) >= 3 and parts[1] == "videos" and re.fullmatch(r"[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}", parts[2]):
+            return ok("kick", "video", parts[2], f"https://kick.com/{parts[0]}/videos/{parts[2]}")
+        return bad("kick", "This Kick link is not a past broadcast or clip.", "Open the channel's Videos or Clips, open one, and copy its link.")
     if host.endswith("pinterest.com") or host == "pin.it" or ".pinterest." in host:
         if host == "pin.it" and parts:
             return ok("pinterest", "pin", f"s:{parts[0]}", f"https://pin.it/{parts[0]}")
@@ -169,7 +176,7 @@ def _social(raw: str, host: str, path: str, query: dict[str, list[str]]) -> Dete
 
 
 #: Platforms downloaded with yt-dlp only (no official API to fetch the media).
-SOCIAL_SOURCES = ("tiktok", "facebook", "twitch", "pinterest", "x", "vimeo", "reddit", "dailymotion")
+SOCIAL_SOURCES = ("tiktok", "facebook", "twitch", "pinterest", "x", "vimeo", "reddit", "dailymotion", "kick")
 
 
 def detect(url: str) -> DetectedSource:

@@ -29,7 +29,7 @@ from ...jobs import queue
 from ...media.caption_styles import CaptionStyleName
 from ...publishing import by_hand, schedule
 from ...security.audit import audit
-from ...services import app_settings, auth
+from ...services import app_settings, auth, longvideo
 from ...speech.narration import ClipSpeech
 from ...storage import get_storage
 from ..deps import Principal, client_ip, editor, viewer
@@ -247,6 +247,12 @@ def list_projects(limit: int = 50, batch_id: uuid.UUID | None = None, db: Sessio
     return [_project_summary(db, p) for p in db.execute(query).scalars()]
 
 
+def _replayed(source: Source | None) -> list[tuple[float, float, float]]:
+    """0.9.0: what viewers of the original watched again, for the timeline."""
+    heat = (((source.source_metadata or {}).get("download") or {}).get("heatmap")) if source is not None else None
+    return longvideo.replayed({"replayed": heat}) if heat else []
+
+
 def _chapters(source_id: uuid.UUID) -> list[dict]:
     from ...editorial.service import load_chapters
 
@@ -320,6 +326,7 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
             "limitations": project.limitations, "errors": project.errors,
             "access": (source.access_detail if source else None), "clips": clips_out, "cost": clip_costs["total"],
             "chapters": _chapters(source.id) if source else [],
+            "replayed": _replayed(source), "long_kit": longvideo.view(db, project) if source else None,
             "source_video": _source_video(db, source.id) if source else None,
             "jobs": [queue.job_summary(j) for j in jobs]}
 
@@ -520,6 +527,20 @@ class ResultAsk(BaseModel):
 
 def _result_error(exc) -> HTTPException:
     return HTTPException(exc.status, {"code": exc.code, "message": str(exc)})
+
+
+@router.post("/projects/{project_id}/long-kit")
+def ask_long_kit(project_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """Titles, a description with chapters, tags and thumbnails for the whole video."""
+    from ...services import results
+
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    try:
+        return {"job_id": str(longvideo.ask(db, project, user_id=principal.id).id)}
+    except results.ResultError as exc:
+        raise _result_error(exc) from exc
 
 
 @router.post("/projects/{project_id}/results")

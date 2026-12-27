@@ -367,13 +367,15 @@ def auto_clips(db: Session, project, *, start_s: float | None = None, end_s: flo
     inside = [w for w in words if a <= w["start"] and w["end"] <= b]
     if len(inside) < 8:
         raise EditError("There is too little speech in that stretch to make a clip.", code="range")
+    from . import longvideo
+
     analyses = load_analysis(project.source_id)
     profile = analyses.get("audio_profile") or {}
     sigs = highlights.SourceSignals(duration=duration, levels_db=profile.get("levels_db", []),
                                     silences=[tuple(x) for x in profile.get("silences", [])],
                                     scenes=analyses.get("scenes") if isinstance(analyses.get("scenes"), list) else [],
                                     visual=analyses.get("visual") if isinstance(analyses.get("visual"), list) else [],
-                                    events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [])
+                                    events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [], replayed=longvideo.replayed(analyses))
     req = highlights.SelectionRequest(count=max(1, count) + len(existing), min_s=min(20.0, (b - a) * 0.8),
                                       max_s=min(179.0, b - a), length_free=True, llm_rerank=False)
     chosen, _stats = highlights.select(inside, sigs, req)

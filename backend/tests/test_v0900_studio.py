@@ -261,16 +261,20 @@ def test_the_timeline_gets_pictures_and_sound(owner_client, db):
     assert ffmpeg_tools.probe(path).width == 320 and db.get(Render, uuid.uuid4()) is None
 
 
-def test_a_word_too_long_for_the_picture_is_drawn_smaller(tmp_path):
+@pytest.mark.parametrize(("font", "file", "text"), [("Noto Sans Tamil", "NotoSansTamil-Bold.ttf", "யாரும் எனக்கு உண்மையைச் சொல்லவில்லை நாற்பதாயிரம் டாலர்களை இழந்தேன்"),
+                                                    ("Noto Sans Malayalam", "NotoSansMalayalam-Bold.ttf", "ആരും എന്നോട് സത്യം പറഞ്ഞില്ലായിരുന്നു സുഹൃത്തുക്കളേ"),
+                                                    ("Montserrat", "Montserrat-ExtraBold.ttf", "Достопримечательности переосвидетельствование сегодня")])
+def test_wide_letters_stay_inside_the_picture(font, file, text):
+    import dataclasses
+    import re
+
     from clipforge.vendor.autoclip import captions as vcaptions
     from clipforge.vendor.autoclip.transcript import Word
 
-    style = vcaptions.get_style(next(iter(vcaptions.PRESETS)))
-    words = [Word(text=t, start=i * 0.5, end=i * 0.5 + 0.45) for i, t in enumerate(["We", "love", "INTERNATIONALISATIONSPROZESSE", "today"])]
+    style = dataclasses.replace(vcaptions.get_style("bold_pop"), font=font, font_file=file, all_caps=False)
+    words = [Word(text=t, start=i * 0.5, end=i * 0.5 + 0.45) for i, t in enumerate(text.split())]
     subs = vcaptions.build_ass(words, style, width=1080, height=1920)
-    assert vcaptions.keep_inside(subs, style, width=1080) >= 1
-    small = [e for e in subs.events if e.style.rsplit("-", 1)[-1].isdigit()]
-    assert small and all("INTERNATIONAL" in e.text.upper() for e in small)
-    look = subs.styles[small[0].style]
-    assert vcaptions._text_width("INTERNATIONALISATIONSPROZESSE", style, look.fontsize) < 1080 * 0.95
-    assert vcaptions.keep_inside(subs, style, width=1080) == 0, "once is enough"
+    for event in subs.events:
+        plain = re.sub(r"\{[^}]*\}", "", event.text).replace("\\N", " ")
+        longest = max(plain.split(), key=len)
+        assert vcaptions._text_width(longest, style, subs.styles[event.style].fontsize) * 1.18 < 1080 * 0.97, plain

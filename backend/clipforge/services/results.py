@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 
 import numpy as np
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -161,6 +162,7 @@ def _table(words: list[dict], analyses: dict):
     from ..editorial import chapters as chap
     from ..editorial import signals
     from ..media import highlights
+    from . import longvideo
 
     profile = analyses.get("audio_profile") or {}
 
@@ -168,7 +170,7 @@ def _table(words: list[dict], analyses: dict):
         return analyses.get(kind) if isinstance(analyses.get(kind), list) else []
 
     sigs = highlights.SourceSignals(duration=words[-1]["end"], levels_db=profile.get("levels_db", []), silences=[tuple(x) for x in profile.get("silences", [])],
-                                    scenes=rows("scenes"), visual=rows("visual"), events=rows("audio_events"))
+                                    scenes=rows("scenes"), visual=rows("visual"), events=rows("audio_events"), replayed=longvideo.replayed(analyses))
     table = signals.build(words, sigs)
     return table, chap.detect(table, min_chapter_s=max(20.0, min(60.0, words[-1]["end"] / 14)))
 
@@ -200,13 +202,73 @@ def _passages(table, *, shortest: float, longest: float) -> list[dict]:
     return out
 
 
-def choose_summary(words: list[dict], analyses: dict, seconds: float) -> Choice:
+class _Pieces(BaseModel):
+    pieces: list[list[int]] = []
+
+
+_WANTED = {
+    "summary": ("a SUMMARY: somebody who sees only this knows what the whole video says. Take whole thoughts from the beginning, the middle and the end, in their own "
+                "order; each piece must make sense alone (no \"that is why\" without what came before) and nothing is said twice."),
+    "trailer": ("a TRAILER: it makes people want to watch the whole video. Take short strong lines (a number, a feeling, a secret, a conflict, a question). NEVER include the "
+                "answer or the solution. Start with the strongest line; the last piece leaves something open, best a question.")}
+
+
+def _chosen_by_ai(kind: str, table, seconds: float, *, job_id=None, project_id=None) -> tuple[list[tuple[int, int]], str] | None:
+    """The sentences an AI model picks, checked against the same rules; None: no model, or its choice breaks them."""
+    from ..editorial.contracts import dangling_end
+    from ..editorial.perfect30 import _bounds
+    from ..providers.base import ChatMessage
+    from ..providers.hub import TaskSpec, hub
+    from ..security.untrusted import GUARD_INSTRUCTION, fence
+
+    rows = table.rows
+    step = max(1, -(-len(rows) // 420))  # a very long talk: every sentence can't be read, so blocks of it are offered
+    shown = [k for k in range(len(rows)) if (k // 12) % step == 0]
+    listed = "\n".join(f"{k}. [{rows[k].end - rows[k].start:.0f}s] {rows[k].text[:220]}" for k in shown)
+    messages = [ChatMessage("system", (
+        f"You cut {_WANTED[kind]} Together the pieces last about {seconds:.0f} seconds. Each line below is one sentence with its number and length. "
+        f'Return JSON only: {{"pieces": [[first sentence number, last sentence number], ...]}} in play order. {GUARD_INSTRUCTION}')),
+        ChatMessage("user", fence("sentences", listed, 60000))]
+    try:
+        parsed, result = hub.complete_json(TaskSpec(f"choose_{kind}", quality=3, temperature=0.3, max_tokens=900, job_id=job_id, project_id=project_id, timeout_s=240), messages, _Pieces)
+    except Exception as exc:  # noqa: BLE001 - no model, no answer: the words decide alone
+        log.info("The %s is chosen without an AI model: %s", kind, exc)
+        return None
+    pieces: list[tuple[int, int]] = []
+    for p in parsed.pieces[:40]:
+        if len(p) != 2 or not 0 <= p[0] <= p[1] < len(rows) or any(p[0] <= y and p[1] >= x for x, y in pieces) or p[1] - p[0] > 25:
+            continue
+        a, b = p
+        if kind == "trailer" and any(rows[k].question for k in range(a, b)):
+            b = next(k for k in range(a, b) if rows[k].question)  # not the answer
+        if kind == "trailer" and any(rows[y].question and a == y + 1 for _, y in pieces):
+            continue
+        if kind == "summary" and (rows[b].question or dangling_end(rows[b].text)):
+            continue
+        pieces.append((a, b))
+    if kind == "summary":
+        pieces.sort()
+    length = sum(_bounds(table, a, b)[1] - _bounds(table, a, b)[0] for a, b in pieces)
+    while len(pieces) > 2 and length > seconds * 1.3:
+        a, b = pieces.pop(-2)
+        length -= _bounds(table, a, b)[1] - _bounds(table, a, b)[0]
+    if len(pieces) < 2 or not 0.55 * seconds <= length <= 1.35 * seconds:
+        log.info("The AI model's %s doesn't fit (%d pieces, %.0f s); chosen from the words", kind, len(pieces), length)
+        return None
+    return pieces, result.model
+
+
+def choose_summary(words: list[dict], analyses: dict, seconds: float, *, job_id=None, project_id=None, ai: bool = False) -> Choice:
     """The passages that carry the video, in their own order: something from every subject, nothing said twice."""
+    from ..editorial.perfect30 import _bounds
+
     table, chapters = _table(words, analyses)
     if len(table.rows) < 4:
         raise ResultError("There is too little speech for a summary.", code="range", status=409)
     spoken = table.rows[-1].end - table.rows[0].start
     seconds = min(seconds, 0.7 * spoken, CLIP_MAX_S)
+    if ai and (picked := _chosen_by_ai("summary", table, seconds, job_id=job_id, project_id=project_id)):
+        return Choice(_joined([_bounds(table, a, b) for a, b in picked[0]]), [f"{len(picked[0])} passages from {spoken / 60:.0f} minutes, chosen by {picked[1]}"])
     pool = _passages(table, shortest=3.5, longest=max(9.0, min(24.0, seconds / 3)))
     if not pool:
         raise ResultError("No passage of this video can stand alone.", code="nothing", status=409)
@@ -238,7 +300,17 @@ def choose_summary(words: list[dict], analyses: dict, seconds: float) -> Choice:
     return Choice([(a, b) for a, b in out], [f"{len(out)} passages from {spoken / 60:.0f} minutes", *([f"about {', '.join(names[:5])}"] if names else [])])
 
 
-def choose_trailer(words: list[dict], analyses: dict, seconds: float) -> Choice:
+def _joined(stretches: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    out: list[tuple[float, float]] = []
+    for a, b in stretches:
+        if out and 0 <= a - out[-1][1] < 1.0:
+            out[-1] = (out[-1][0], b)
+        else:
+            out.append((a, b))
+    return out
+
+
+def choose_trailer(words: list[dict], analyses: dict, seconds: float, *, job_id=None, project_id=None, ai: bool = False) -> Choice:
     """Short strong lines that make people want the whole: numbers, feelings, questions. A question's answer is never shown, and
     the last thing heard is something left open."""
     from ..editorial.perfect30 import _bounds
@@ -247,10 +319,12 @@ def choose_trailer(words: list[dict], analyses: dict, seconds: float) -> Choice:
     rows = table.rows
     spoken = rows[-1].end - rows[0].start
     seconds = max(8.0, min(seconds, 0.5 * spoken, 90.0))
+    if ai and (picked := _chosen_by_ai("trailer", table, seconds, job_id=job_id, project_id=project_id)):
+        return Choice([_bounds(table, a, b) for a, b in picked[0]], [f"{len(picked[0])} strong lines, chosen by {picked[1]}", *(["ends on an open question"] if rows[picked[0][-1][1]].question else [])])
     lines = []
     for k, r in enumerate(rows):
         a, b = _bounds(table, k, k)
-        if not 1.2 <= b - a <= 9.0 or r.runway or r.cta or r.words < 4 or (r.dangling and not r.question):
+        if not 1.5 <= b - a <= 9.0 or r.runway or r.cta or r.words < (4 if r.question else 5) or (r.dangling and not r.question):
             continue
         answer = k > 0 and rows[k - 1].question  # it would give away what was asked
         lines.append({"k": k, "start": a, "end": b, "question": r.question, "answer": answer,

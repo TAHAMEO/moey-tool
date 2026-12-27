@@ -40,16 +40,42 @@ def part_title(title: str, label: str, most: int = 100) -> str:
     return f"{bare}{ending}{tag}"
 
 
+def _whole(db: Session, project: Project, clip: Clip, package: OutputPackage) -> None:
+    """The whole recording is a video of its own: no "#shorts", and chapters where the parts are after the cuts."""
+    from ..db.models import Render
+    from ..editorial.service import load_chapters
+    from . import longvideo
+
+    package.title = re.sub(r"\s*#shorts\b", "", package.title or "", flags=re.IGNORECASE)
+    if package.platform != "youtube":
+        return
+    render = db.get(Render, package.render_id) if package.render_id else None
+    keep = [(float(a), float(b)) for a, b in ((render.edit_decisions or {}).get("kept_intervals") or [])] if render is not None else []
+    if not keep or not clip.source_id:
+        return
+    out, at = [], 0.0
+    chapters = load_chapters(clip.source_id)
+    for a, b in keep:
+        out += [{**c, "start_s": at + max(0.0, float(c["start_s"]) - a)} for c in chapters if a - 1.0 <= float(c["start_s"]) < b]
+        at += b - a
+    lines = longvideo.chapter_lines(out, at)
+    if lines and lines[0] not in (package.description or ""):
+        package.description = f"{(package.description or '').strip()}\n\n" + "\n".join(lines)
+        package.description = re.sub(r"\s*#shorts\b", "", package.description, flags=re.IGNORECASE)[:YT_DESCRIPTION_MAX].strip()
+
+
 def finish(db: Session, project: Project, clip: Clip, package: OutputPackage) -> None:
     """Safe to call again: nothing is added twice."""
     result = (clip.features or {}).get("result") or {}
-    label = str(((clip.features or {}).get("adjust") or {}).get("label") or "") if result.get("kind") == "parts" else ""
+    label = str(((clip.features or {}).get("adjust") or {}).get("label") or "") if result.get("kind") == "part" else ""
     if label:
         if package.title:
             package.title = part_title(package.title, label)
         if package.platform not in ("youtube",) and package.caption and label.lower() not in package.caption.lower():
             first, _, rest = package.caption.partition("\n")
             package.caption = (part_title(first, label, 150) + ("\n" + rest if rest else ""))[:_text_field(package)[1]]
+    if result.get("kind") == "whole":
+        _whole(db, project, clip, package)
     source = db.get(Source, project.source_id) if project.source_id else None
     owned = source is not None and bool((source.access_detail or {}).get("owned"))
     if owned and source.normalized_url and package.platform in ("youtube", "facebook"):

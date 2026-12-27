@@ -544,7 +544,11 @@ def _is_uuid(value: str) -> bool:
 
 def load_analysis(source_id: uuid.UUID) -> dict:
     with session_scope() as db:
-        return {a.kind: a.data for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
+        found = {a.kind: a.data for a in db.execute(select(Analysis).where(Analysis.source_id == source_id)).scalars()}
+        source = db.get(Source, source_id)
+        if source is not None and (heat := ((source.source_metadata or {}).get("download") or {}).get("heatmap")):
+            found["replayed"] = heat  # 0.9.0: what viewers watched again, from YouTube (services/longvideo.py)
+        return found
 
 
 def _need_disk(path: Path, need_gb: float, what: str) -> None:

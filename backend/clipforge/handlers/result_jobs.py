@@ -97,7 +97,8 @@ def _make(ctx: JobContext, project_id: uuid.UUID, kind: str, options: dict) -> d
         return {"clips": made}
     seconds = seconds or (90.0 if kind == "summary" else 30.0)
     ctx.progress(0.1, label=results.LABELS[kind], message="Choosing what matters most" if kind == "summary" else "Choosing the strongest lines")
-    choice = results.choose_summary(words, analyses, seconds) if kind == "summary" else results.choose_trailer(words, analyses, seconds)
+    choose = results.choose_summary if kind == "summary" else results.choose_trailer
+    choice = choose(words, analyses, seconds, job_id=ctx.job_id, project_id=project_id, ai=True)
     span = max(b for _, b in choice.stretches) - min(a for a, _ in choice.stretches)
     stretches = choice.stretches
     if span > results.NEAR_S:
@@ -108,6 +109,17 @@ def _make(ctx: JobContext, project_id: uuid.UUID, kind: str, options: dict) -> d
         made.append(str(clip.id))
     ctx.save_checkpoint(clips=made)
     return {"clips": made}
+
+
+@handler("media.long_kit", queue="media")
+def long_kit_job(ctx: JobContext) -> dict:
+    """Titles, chapters, tags and thumbnails for the whole video (services/longvideo.py)."""
+    from ..services import longvideo
+
+    try:
+        return longvideo.make(uuid.UUID(ctx.payload["project_id"]), job_id=ctx.job_id, progress=lambda f, what: ctx.progress(f, label=what, stage="long_kit"))
+    except results.ResultError as exc:
+        raise PermanentError(str(exc), code=exc.code, label="Not made") from exc
 
 
 def _length(source_id: uuid.UUID) -> float:

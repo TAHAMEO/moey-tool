@@ -687,7 +687,7 @@ def build_ass(
 
     scale = height / REFERENCE_HEIGHT
     subs.styles[STYLE_NAME] = _build_ass_style(style, height=height, scale=scale)
-    max_chars = line_chars(style, width=width, height=height)
+    max_chars = line_chars(style, width=width, height=height, sample="".join(w.text for w in words[:150]))
 
     # CLIPFORGE 0.8.4: a line never runs over a change of layout (split-screen): its place would be wrong after it
     groups, start = [], 0
@@ -727,9 +727,14 @@ def build_ass(
             subs.events.append(_static_event(group, style, time_offset_s))
         events = subs.events[first:]
         chars = len(group.text)
-        if max_chars and chars > max_chars:
+        factor = max_chars / chars if max_chars and chars > max_chars else 1.0
+        if chars > 6 and any(ord(c) > 0x2FF for c in group.text):  # 0.9.0: letters of very different widths: measured
+            word = max(group.text.split(), key=len)
+            size = subs.styles[STYLE_NAME].fontsize
+            wide = _text_width(word, style, size) * max(100, style.scale_percent) / 100 + 2 * style.outline_width * scale
+            factor = min(factor, width * 0.93 / wide)
+        if factor < 0.995:
             # One word wider than the frame: a smaller copy of the style, so it still fits one line.
-            factor = max_chars / chars
             name = f"{STYLE_NAME}{round(factor * 100)}"
             if name not in subs.styles:
                 small = subs.styles[STYLE_NAME].copy()
@@ -879,13 +884,17 @@ def _drawn_width(font_file: str) -> float:
     return 1.0
 
 
-def line_chars(style: CaptionStyle, *, width: int, height: int) -> int:
-    """CLIPFORGE 0.7.15: how many characters fit on one caption line, the spoken word's pop included."""
+def line_chars(style: CaptionStyle, *, width: int, height: int, sample: str = "") -> int:
+    """CLIPFORGE 0.7.15: how many characters fit on one caption line, the spoken word's pop included. 0.9.0: with ``sample``
+    letters that aren't Latin are measured as they are (Tamil is twice as wide as English)."""
     fontsize = height * style.size_ratio
     usable = width - 2 * round(height * 0.03) - 2 * style.outline_width * height / REFERENCE_HEIGHT
     grow = max(100, style.scale_percent) / 100
     measured = char_width(style.font_file, style.all_caps) if style.font not in _CHAR_WIDTH else None
     measured = measured / _drawn_width(style.font_file) if measured else None
+    foreign = [c for c in sample if ord(c) > 0x2FF]
+    if measured and len(foreign) > len(sample) * 0.5:
+        measured = line_width(sample, style.font_file) / len(sample) * 1.06
     per_char = fontsize * (measured or _CHAR_WIDTH.get(style.font, 0.52)) * (
         1.0 if measured or style.all_caps or style.font in _CHAR_WIDTH else 0.95)
     return max(6, int(usable / (per_char * (1 + (grow - 1) / 2))))
@@ -1551,34 +1560,6 @@ def _signature_events(group: CaptionGroup, style: CaptionStyle, offset: float, p
     return events
 
 
-def keep_inside(subs: pysubs2.SSAFile, style: CaptionStyle, *, width: int) -> int:
-    """CLIPFORGE 0.9.0: one word too long for the picture (Tamil, German, a web address) is drawn smaller, just that one, so
-    that it stays inside while it pops. Lines of several words are kept short enough when they are made."""
-    import copy
-    import re
-
-    changed = 0
-    for event in subs.events:
-        look = subs.styles.get(event.style)
-        if look is None or "\\p1" in event.text:
-            continue
-        widest = max((re.sub(r"\{[^}]*\}", "", line).strip() for line in event.text.split("\\N")), key=len, default="")
-        if len(widest) < 9 or " " in widest:
-            continue
-        pop = min(118, max([100, *(int(v) for v in re.findall(r"\\fscx(\d+)", event.text))])) / 100
-        wide = _text_width(widest, style, look.fontsize) * pop + 2 * look.outline
-        if wide <= width * 0.93:
-            continue
-        smaller = max(0.45, width * 0.93 / wide)
-        name = f"{event.style}-{round(smaller * 100)}"
-        if name not in subs.styles:
-            subs.styles[name] = copy.copy(look)
-            subs.styles[name].fontsize = round(look.fontsize * smaller)
-        event.style = name
-        changed += 1
-    return changed
-
-
 def write_ass(
     path: Path,
     words: list[Word],
@@ -1593,7 +1574,6 @@ def write_ass(
     """Render captions to an .ass file and return its path."""
     subs = build_ass(words, style, width=width, height=height, time_offset_s=time_offset_s, emphasis=emphasis,
                      placement=placement)
-    keep_inside(subs, style, width=width)
     path.parent.mkdir(parents=True, exist_ok=True)
     subs.save(str(path), encoding="utf-8")
     return path

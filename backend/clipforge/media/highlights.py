@@ -56,6 +56,8 @@ class SourceSignals:
     visual: list[dict] = field(default_factory=list)
     events: list[dict] = field(default_factory=list)
     has_video: bool = True
+    #: 0.9.0: what viewers watched again: (from, to, 0-1), only the clear peaks (services/longvideo.replayed)
+    replayed: list[tuple[float, float, float]] = field(default_factory=list)
 
 
 @dataclass
@@ -249,13 +251,17 @@ def _window(idx: _Index, i: int, j: int, req: SelectionRequest, focus_vec, inter
     total = sum(weights[k] * scores[k] for k in SCORE_KEYS) / max(1e-9, sum(weights.values()))
     top = sorted(SCORE_KEYS, key=lambda k: weights[k] * scores[k], reverse=True)
     reasons = [REASONS[k] for k in top if scores[k] >= 0.6][:3]
+    again = max((v * min(1.0, max(0.0, min(b, end) - max(a, start)) / max(0.5, b - a)) for a, b, v in idx.sigs.replayed), default=0.0)
+    if again >= 0.3:  # viewers have already shown that they like it
+        total += 0.2 * again
+        reasons = [("Viewers replayed this the most" if again > 0.85 else "Viewers replayed this part"), *reasons][:4]
     return Candidate(
         first=i, last=j, start=start, end=end, text=text, hook=sents[0].text, scores={k: round(v, 3) for k, v in scores.items()},
         total=round(total, 4), reasons=reasons,
         features={"duration": round(duration, 2), "words": n_words, "wps": round(wps, 2), "sentences": len(sents),
                   "first_word": tu.tokens(sents[0].text)[:1], "question_hook": first["question"],
                   "number_in_hook": first["numbers"] > 0, "face_ratio": round(features_faces, 2),
-                  "energy_z": round(energy_z, 2), "reactions": round(reaction, 2), "filler_ratio": round(filler_ratio, 3),
+                  "energy_z": round(energy_z, 2), "reactions": round(reaction, 2), "replayed": round(again, 2), "filler_ratio": round(filler_ratio, 3),
                   "_vec": window_vec},
     )
 

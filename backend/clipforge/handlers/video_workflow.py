@@ -35,7 +35,7 @@ from ..ingestion import acquire as acq
 from ..ingestion import resolver as rs
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..media import highlights, metadata
-from ..services import app_settings, brands, packaging
+from ..services import app_settings, brands, longvideo, packaging
 from .media_jobs import load_analysis, load_words
 
 log = logging.getLogger(__name__)
@@ -251,7 +251,7 @@ def select_node(state: VideoState, config) -> VideoState:
         scenes=analyses.get("scenes") if isinstance(analyses.get("scenes"), list) else [],
         visual=analyses.get("visual") if isinstance(analyses.get("visual"), list) else [],
         events=analyses.get("audio_events") if isinstance(analyses.get("audio_events"), list) else [],
-        has_video=prepared.get("has_video", True),
+        has_video=prepared.get("has_video", True), replayed=longvideo.replayed(analyses),
     )
     with session_scope() as db:
         from ..learning.engine import assign_strategy

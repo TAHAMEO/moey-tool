@@ -1,4 +1,4 @@
-"""Download publicly viewable videos with yt-dlp: YouTube, Instagram, TikTok, Facebook, Twitch (past
+"""Download publicly viewable videos with yt-dlp: YouTube, Instagram, TikTok, Facebook, Twitch and Kick (past
 broadcasts and clips), Pinterest, X, Vimeo, Reddit and Dailymotion — in up to Full HD (1080 on the
 short side, so vertical videos stay 1080x1920).
 
@@ -41,7 +41,7 @@ log = logging.getLogger(__name__)
 #: Extractor names yt-dlp may load (full, case-insensitive match). Tests narrow
 #: this to the generic extractor to exercise the pipeline against a local server.
 ALLOWED_EXTRACTORS = ["youtube", "instagram", "tiktok", r"vm\.tiktok", "facebook", "facebook:reel", "twitch:vod",
-                      "twitch:clips", "pinterest", "twitter", "twitter:shortener", "vimeo", "reddit", "dailymotion"]
+                      "twitch:clips", "kick:vod", "kick:clip", "pinterest", "twitter", "twitter:shortener", "vimeo", "reddit", "dailymotion"]
 
 RIGHTS_NOTE = "Use it only if you own the video or have permission to reuse it."
 
@@ -67,6 +67,9 @@ _ERRORS: list[tuple[str, str, str, bool]] = [
      False),
     (r"this live event will begin|premieres in|is_upcoming|scheduled to start", r.METADATA_ONLY,
      "The stream or premiere hasn't started yet.", False),
+    (r"kick(?:.|\n)*(403|forbidden|impersonat)|(403|forbidden)(?:.|\n)*kick", r.LOGIN_REQUIRED,
+     ("Kick only answers web browsers here, and CLIPFORGE doesn't pretend to be one. Download the video in your browser "
+      "and add the file instead."), False),
     (r"429|too many requests|rate.?limit", r.SOURCE_UNAVAILABLE,
      "The platform is limiting downloads right now; I'll try again later.", True),
     ((r"video unavailable|has been removed|no longer available|terminated|does not exist|not found|404|"
@@ -323,6 +326,9 @@ def download(url: str, out_dir: Path, *, max_bytes: int, max_seconds: float, cac
         raise DownloadError(f"The video file is larger than the {max_bytes // (1024 * 1024)} MB download limit.",
                             state=r.ACCESS_DENIED)
     kept = {k: info.get(k) for k in KEEP if info.get(k) is not None}
+    if isinstance(info.get("heatmap"), list):  # 0.9.0: how often each part was watched again, as [from, to, 0-1]
+        kept["heatmap"] = [[round(float(h["start_time"]), 1), round(float(h["end_time"]), 1), round(float(h["value"]), 3)] for h in info["heatmap"][:400]
+                           if isinstance(h, dict) and all(isinstance(h.get(k), (int, float)) for k in ("start_time", "end_time", "value"))]
     if kept.get("description"):
         kept["description"] = str(kept["description"])[:2000]
     return Downloaded(path=path, info=kept)
