@@ -513,20 +513,23 @@ def test_a_name_with_a_number_and_a_place_in_the_list_are_no_cards():
 
 def test_a_late_scene_holds_no_pictures_back(tmp_path):
     """A scene at 80 seconds took 6 GB: every picture before it waited in memory."""
+    import re
     import subprocess
 
     from clipforge.media import render
 
-    parts = ["[0:v]setpts=PTS-STARTPTS[in]"]
-    out = render.share_chain(parts, "[in]", {"start": 6.0, "end": 8.0, "share": 0.42, "shift": 0.086}, 1, 0, 1080, 1920, fps="25")
-    assert not any("trim=start" in p for p in parts)
     red = _clip(tmp_path / "red.mp4", "color=c=red:s=1080x806:r=25", 2)
-    proc = subprocess.run(["ffmpeg", "-v", "error", "-benchmark", "-loglevel", "info", "-y", "-f", "lavfi", "-t", "9", "-i", "testsrc2=s=1080x1920:r=25", "-i", str(red),
-                           "-filter_complex", ";".join(parts), "-map", out, "-c:v", "libx264", "-preset", "ultrafast", str(tmp_path / "o.mp4")], capture_output=True, text=True, check=True)
-    import re
 
-    top = int(re.search(r"maxrss=(\d+)", proc.stderr)[1])
-    assert top < 420_000, f"{top} KB"  # holding six seconds back takes more than 450 MB on top
+    def memory(at: float) -> int:
+        parts = ["[0:v]setpts=PTS-STARTPTS[in]"]
+        out = render.share_chain(parts, "[in]", {"start": at, "end": at + 2, "share": 0.42, "shift": 0.086}, 1, 0, 1080, 1920, fps="25")
+        assert not any("trim=start" in p for p in parts)
+        proc = subprocess.run(["ffmpeg", "-loglevel", "info", "-benchmark", "-y", "-f", "lavfi", "-t", "13", "-i", "testsrc2=s=1080x1920:r=25", "-i", str(red), "-filter_complex",
+                               ";".join(parts), "-map", out, "-c:v", "libx264", "-preset", "ultrafast", str(tmp_path / "o.mp4")], capture_output=True, text=True, check=True)
+        return int(re.search(r"maxrss=(\d+)", proc.stderr)[1])
+
+    early, late = memory(0.5), memory(10.0)
+    assert late < early + 300_000, (early, late)  # ten seconds held back are 780 MB more
 
 
 def test_nobody_stands_in_two_rows():

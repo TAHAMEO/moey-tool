@@ -134,7 +134,7 @@ def test_eased_zoom_renders_without_jitter(tmp_path):
 @pytest.fixture(scope="module")
 def talk_video(tmp_path_factory):
     out = tmp_path_factory.mktemp("v") / "talk.mp4"
-    _ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=12", "-f", "lavfi", "-i", "sine=f=330:d=12",
+    _ffmpeg("-f", "lavfi", "-i", "testsrc2=s=720x1280:r=30", "-t", "12", "-f", "lavfi", "-i", "sine=f=330:d=12",  # upright: nothing is outside, so it is no slide to keep still
             "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(out))
     return out
 

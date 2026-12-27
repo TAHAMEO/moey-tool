@@ -74,8 +74,8 @@ def test_rehook_uses_framing_when_the_next_line_is_not_a_hook():
 
 def test_rehook_zoom_and_text_are_rendered(tmp_path):
     src = tmp_path / "src.mp4"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=8",
-                    "-f", "lavfi", "-i", "sine=frequency=220:duration=8", "-c:v", "libx264", "-preset", "ultrafast",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=25",  # upright: nothing is outside, so it is no slide to keep still
+                    "-f", "lavfi", "-i", "sine=frequency=220:duration=8", "-t", "8", "-c:v", "libx264", "-preset", "ultrafast",
                     "-c:a", "aac", "-shortest", str(src)], check=True, timeout=120)
 
     def frame(plan, t):

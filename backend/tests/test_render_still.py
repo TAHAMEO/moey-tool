@@ -22,7 +22,7 @@ def _gray(path: Path, w: int = 270, h: int = 480) -> np.ndarray:
 
 def test_render_writes_caption_free_still(tmp_path):
     src = tmp_path / "src.mp4"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=6",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=6,hue=s=0",
                     "-f", "lavfi", "-i", "sine=frequency=220:duration=6", "-c:v", "libx264", "-preset", "ultrafast",
                     "-c:a", "aac", "-shortest", str(src)], check=True, timeout=120)
     words = [{"text": w, "start": 0.3 + i * 0.45, "end": 0.7 + i * 0.45, "conf": 1.0}
