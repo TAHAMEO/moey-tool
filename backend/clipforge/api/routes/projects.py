@@ -267,11 +267,14 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
     source = db.get(Source, project.source_id) if project.source_id else None
     clips_out = []
     from ...analytics import costs
+    from ...services import own_work
 
     clip_costs = costs.project_costs(db, project.id)
     for clip in db.execute(select(Clip).where(Clip.project_id == project.id).order_by(Clip.rank)).scalars():
         renders = []
+        newest = None
         for r in db.execute(select(Render).where(Render.clip_id == clip.id).order_by(Render.created_at)).scalars():
+            newest = r if r.status == "done" else newest
             live = r.status != "expired"  # expired renders' files were removed by storage clean-up
             renders.append({"id": str(r.id), "aspect": r.aspect, "status": r.status,
                             "video_url": _asset_url(r.video_asset_id) if live else None,
@@ -317,6 +320,7 @@ def project_detail(project_id: uuid.UUID, db: Session = Depends(get_db, scope="f
                           "rating": clip.rating, "rating_reason": clip.rating_reason,
                           "adjust": (clip.features or {}).get("adjust") or {},
                           "result": (clip.features or {}).get("result"),
+                          "own_work": own_work.check(db, clip, project, source, newest) if newest is not None else None,
                           # 0.9.0: a clip put together from far-apart stretches plays from a source of its own
                           "own_source": clip.source_id != project.source_id, "source_id": str(clip.source_id),
                           "can_undo": len((clip.features or {}).get("versions") or []),
@@ -828,6 +832,8 @@ class ProjectLook(BaseModel):
     #: a client's look (Settings → Looks for clients), or None: the owner's own
     brand: str | None = Field(None, max_length=60)
     remake: bool = False
+    #: 0.10.0: the owner says whose video it is (for the originality check); left out: nothing changes
+    mine: bool | None = None
 
 
 @router.patch("/projects/{project_id}")
@@ -838,6 +844,10 @@ def project_look(project_id: uuid.UUID, body: ProjectLook, request: Request, db:
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    if body.mine is not None and "brand" not in body.model_fields_set:
+        project.request = {**(project.request or {}), "mine": body.mine}
+        audit(db, "project.mine", user_id=principal.id, target_type="project", target_id=project_id, details={"mine": body.mine}, ip=client_ip(request))
+        return {"ok": True, "remaking": 0}
     if body.brand and brands.find(db, body.brand) is None:
         raise HTTPException(422, {"code": "brand", "message": "There is no such client look."})
     project.request = {**{k: v for k, v in (project.request or {}).items() if k != "brand"}, **({"brand": body.brand} if body.brand else {})}

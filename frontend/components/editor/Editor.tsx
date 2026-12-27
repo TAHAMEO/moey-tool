@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, timeAgo } from "@/lib/api";
 import { useToast } from "../toast";
-import { Button, Modal, ProgressBar } from "../ui";
+import { Button, LinkButton, Modal, ProgressBar } from "../ui";
 import { Check, Chip, Group, Pick, Slide } from "./fields";
 import { Inspector } from "./Inspector";
 import { type Add, Library, fresh } from "./Library";
@@ -400,7 +400,12 @@ function Export({ project, doc, editing, onClose }: { project: Project; doc: Doc
   const [made, setMade] = useState<Made | null>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const [used, setUsed] = useState<{ project_id: string; posts: number } | null>(null);
   const marks = doc.markers, video = doc.kind === "video";
+  const use = async () => {
+    setBusy(true); setProblem("");
+    try { setUsed(await api(`/editor/projects/${project.id}/use`, { method: "POST" })); } catch (e) { setProblem(e instanceof Error ? e.message : "That didn't work."); } finally { setBusy(false); }
+  };
   const go = async () => {
     setBusy(true); setProblem("");
     try {
@@ -411,10 +416,12 @@ function Export({ project, doc, editing, onClose }: { project: Project; doc: Doc
   };
   return (
     <Modal open wide={!!made} title={made ? "Finished" : project.cover ? "Use this thumbnail" : "Export"} onClose={onClose}
-      footer={made ? <><a href={`${made.url}?download=true`} download={made.filename} className="inline-flex h-8 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white"><Download className="size-4" />Download</a></> : <Button size="sm" loading={busy} onClick={() => void go()}>{project.cover ? "Use it" : "Export"}</Button>}>
+      footer={made ? <><a href={`${made.url}?download=true`} download={made.filename} className="inline-flex h-8 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white"><Download className="size-4" />Download</a>{video && project.clip_id && !project.cover && (used ? <LinkButton size="sm" variant="secondary" href={`/videos/${used.project_id}`}>Back to the clip</LinkButton> : <Button size="sm" variant="secondary" loading={busy} onClick={() => void use()}>Use it for the clip</Button>)}</> : <Button size="sm" loading={busy} onClick={() => void go()}>{project.cover ? "Use it" : "Export"}</Button>}>
       {made ? (
         <div className="space-y-3 text-[13px]">
           {video ? <video src={made.url} controls playsInline className="mx-auto max-h-[52vh] rounded-lg bg-black" /> : <img alt="The finished picture" src={made.url} className="mx-auto max-h-[52vh] rounded-lg" />}
+          {video && project.clip_id && !project.cover && !problem && <p className="text-center text-muted">{used ? `The clip is this version now${used.posts ? `, and ${used.posts === 1 ? "its post goes" : `its ${used.posts} posts go`} out with it` : ""}. “Undo” at the clip brings the old one back.` : "“Use it for the clip” posts this version in place of the old one."}</p>}
+          {made && problem && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-danger">{problem}</p>}
           {made.cover && <p className="text-center text-muted">The video uses it now{made.posts ? `, and so ${made.posts === 1 ? "does its post" : `do its ${made.posts} posts`}` : ""}. It is published together with the video.</p>}
         </div>
       ) : (

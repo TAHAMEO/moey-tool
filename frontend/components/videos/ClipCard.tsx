@@ -13,6 +13,7 @@ import { api, platformName, wentOut } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { Clip } from "@/lib/types";
 import { EditorialPanel, VisualPanel } from "./EditorialPanel";
+import { OwnWork } from "./OwnWork";
 import { PackageEditor } from "./PackageEditor";
 import { RateClip } from "./RateClip";
 import { ThumbnailPanel, useHandEdit } from "./ThumbnailPanel";
@@ -165,6 +166,8 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
               Please check with “Fix words”: {reviewWords.map((w) => `“${w.word}” at ${w.time.toFixed(1)}s (${w.reason})`).join("; ")}
             </div>
           )}
+
+          <OwnWork clip={clip} projectId={projectId} canEdit={can("editor")} busy={hand.busy} onEdit={() => void hand.open({ clip_id: clip.id })} onChanged={onChanged} />
 
           <div className="mt-4 flex flex-wrap gap-2">
             {render?.video_url && <a href={`${render.video_url}?download=true`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-surface-2"><Download className="size-3.5" /> MP4</a>}

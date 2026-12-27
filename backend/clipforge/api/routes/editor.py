@@ -217,6 +217,15 @@ def follow(studio_id: uuid.UUID, body: Follow, _: Principal = Depends(editor)) -
         return tools.follow(body.doc, body.video, body.item, body.t, body.box, end=body.end, size=body.size)
 
 
+@router.post("/projects/{studio_id}/use")
+def use(studio_id: uuid.UUID, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """The exported video becomes the clip it was made from, and goes out with its posts."""
+    with _said():
+        out = service.use_for_clip(db, service.get(db, studio_id))
+        audit(db, "editor.use", user_id=principal.id, target_type="studio_project", target_id=studio_id, details=out, ip=client_ip(request))
+        return out
+
+
 @router.post("/projects/{studio_id}/export")
 def export(studio_id: uuid.UUID, body: Export, request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
     """A picture comes back at once, a video as a job."""

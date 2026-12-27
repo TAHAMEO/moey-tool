@@ -360,6 +360,41 @@ def export_video(studio_id: uuid.UUID, *, quality: str, progress: Callable[[floa
         return {"asset_id": str(asset.id), "url": f"/api/media/{asset.id}", **made}
 
 
+def use_for_clip(db: Session, row: StudioProject) -> dict[str, Any]:
+    """The version edited by hand becomes the clip: it is shown, and its posts go out with it. Undo at the clip brings the old one back."""
+    from ..db.models import Render
+    from ..handlers.media_jobs import repoint_packages
+    from ..media import render as media_render
+    from . import clip_edits, covers
+
+    clip = db.get(Clip, row.clip_id) if row.clip_id else None
+    made = db.get(MediaAsset, row.result_asset_id) if row.result_asset_id else None
+    if clip is None or row.cover or row.kind != "video":
+        raise EditorError("This project doesn't come from a clip.", code="no_clip")
+    if not asset_present(made):
+        raise EditorError("Export it first.", code="not_exported", status=409)
+    size = (made.width, made.height)
+    aspect = next((k for k, v in media_render.RATIOS.items() if v == size), None)
+    if aspect is None:
+        shape = next((k for k, v in media_render.RATIOS.items() if made.width and made.height and abs(made.width / made.height - v[0] / v[1]) < 0.01), None)
+        raise EditorError("Export it in “Good” or “Best” quality to post it." if shape else "A post needs one of the shapes 9:16, 1:1 or 16:9.", code="shape", status=409)
+    old = covers.newest(db, clip.id)
+    report = media_render.quality_check(get_storage().local_path(made.storage_key), expected_duration=float(made.duration_s or 0), aspect=aspect, loudness_target=-14.0)
+    if not report["passed"]:
+        wrong = "; ".join(c["detail"] for c in report["checks"] if c["blocking"] and not c["ok"])
+        raise EditorError(f"This file can't be posted: {wrong}.", code="quality", status=409)
+    before = clip_edits.snapshot(db, clip)
+    for render in db.execute(select(Render).where(Render.clip_id == clip.id, Render.status == "done")).scalars():
+        render.status = "superseded"
+    # the words' times may have moved, so the old subtitle files don't belong to this one; what is written in the picture stays
+    db.add(Render(clip_id=clip.id, aspect=aspect, status="done", video_asset_id=made.id, thumbnail_asset_id=old.thumbnail_asset_id if old else None, captions_burned=True,
+                  edit_decisions={"by_hand": {"studio_id": str(row.id), "revision": row.revision}, "notes": ["edited by hand"]}, quality_report=report, subtitle_report={"passed": True}))
+    clip.status = "rendered"
+    clip.features = {**(clip.features or {}), "versions": [*(clip.features or {}).get("versions", []), before][-clip_edits.MAX_VERSIONS:], "undone": []}
+    db.flush()
+    return {"clip_id": str(clip.id), "project_id": str(clip.project_id), "posts": repoint_packages(db, clip.id)}
+
+
 # ------------------------------------------------------------------ playing, hearing, seeing what is in a file
 #: What every browser can play and jump in without help.
 _PLAYS = {"h264", "vp8", "vp9", "av1"}

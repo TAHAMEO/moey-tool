@@ -212,6 +212,8 @@ export type Clip = {
   can_undo?: number; can_redo?: number;
   /** 0.9.0: part, summary, trailer, whole or mix; a clip put together from far-apart stretches has a source of its own. */
   result?: { kind?: string; n?: number; of?: number } | null; own_source?: boolean; source_id?: string;
+  /** 0.10.0: how much of the clip is the owner's own work. */
+  own_work?: { whose: "yours" | "others" | "file"; level: "yours" | "enough" | "some" | "little"; points: number; has: string[]; add: { key: string; text: string }[]; note: string } | null;
 };
 
 export type EditorialSegment = {
