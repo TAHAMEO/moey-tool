@@ -226,6 +226,8 @@ class EditPlan:
     #: 0.8.3 the sound of the next moment starts a little before its picture (see sound_leads)
     sound_leads: bool = False
     leads_used: int = 0
+    #: 0.9.0: the stretch is perfectly silent (a video without a sound track, a muted part)
+    silent_source: bool = False
     #: 0.9.0: where the source shows words to read (a slide, a title), clip time
     reading: list = field(default_factory=list)
     screen_focus: bool = False  # follow what changes on a screen recording (media/screen_focus.py)
@@ -2282,7 +2284,9 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                       "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[tone]"),
                       "[prebeep][tone]amix=inputs=2:normalize=0:duration=first[beeped]"]
             speech, leveler = "[beeped]", ""
-        level_all = "" if plan.plain_sound else f"loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,"
+        if plan.silent_source:
+            leveler = ""  # nothing to clean, and the noise reduction and loudnorm turn perfect silence into "not a number"
+        level_all = "" if plan.plain_sound else "alimiter=limit=0.84:level=disabled," if plan.silent_source else f"loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,"
         parts.append(f"{speech}{leveler}{level_all}aresample=48000,"
                      f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]")
         audio_out = "[aout]"
@@ -2539,6 +2543,42 @@ def apply_caption_look(style: vcaptions.CaptionStyle, look: dict | None) -> vcap
     return dataclasses.replace(style, **changes) if changes else style
 
 
+def _firmer_captions(mezzanine: Path, plan: EditPlan, path: CropPath, style: vcaptions.CaptionStyle) -> vcaptions.CaptionStyle:
+    """0.9.0: thin white words are fine over a dark, quiet place. Over a shirt with a print, a name strip or a white wall nobody
+    could read them: there they get a real outline."""
+    import cv2
+    import numpy as np
+
+    if style.boxed or style.outline_width >= 3.0 or plan.panel or not path.segments or not plan.keep:
+        return style
+    hard = seen = 0
+    for a, b in plan.keep if len(plan.keep) >= 8 else [(a + (b - a) * k / 4, a + (b - a) * (k + 1) / 4) for a, b in plan.keep for k in range(4)]:
+        if seen >= 12:
+            break
+        at = (a + b) / 2
+        seg = next((s for s in path.segments if s.start_s <= at - plan.clip_start < s.end_s), None)
+        if seg is not None and seg.tiles:  # on the line between two people
+            seen, hard = seen + 1, hard + 1
+        if seg is None or seg.tiles or seg.fit:
+            continue
+        frame = next((f for _t, f in ffmpeg_tools.sample_frames(mezzanine, fps=1, width=960, start_s=at, end_s=at + 0.9)), None)
+        if frame is None:
+            continue
+        scale = frame.shape[1] / path.source_width
+        k = max((k for k in seg.keyframes if k.t <= at - plan.clip_start), key=lambda k: k.t, default=seg.keyframes[0] if seg.keyframes else None)
+        x, y = (k.x, k.y) if k else ((path.source_width - seg.width) / 2, 0.0)
+        low = y + seg.height * (1 - style.margin_v_ratio + 0.01)
+        band = frame[max(0, int((low - 0.09 * seg.height) * scale)):int(low * scale), int((x + 0.12 * seg.width) * scale):int((x + 0.88 * seg.width) * scale)]
+        if band.size < 300:
+            continue
+        gray = cv2.cvtColor(band, cv2.COLOR_RGB2GRAY)
+        seen += 1
+        hard += bool((cv2.Canny(gray, 70, 150) > 0).mean() > 0.035 or np.percentile(gray, 60) > 150)
+    if not seen or hard < max(1, 0.25 * seen):
+        return style
+    return dataclasses.replace(style, outline_width=4.6, shadow=max(style.shadow, 3.0))
+
+
 def caption_style_for(plan: EditPlan, text: str = "") -> vcaptions.CaptionStyle:
     """The preset caption style, with the brand accent colour on the highlighted word. Hindi
     (Devanagari) and Urdu (Arabic script) captions switch to a bundled Noto font that has their
@@ -2599,6 +2639,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             plan.zoom_windows = [z for z in plan.zoom_windows if not any(z[0] < b and z[1] > a for a, b in still)]
             plan.notes.append(f"framing: {len(by_hand)} stretch(es) as you set them by hand")
     report(PROGRESS_PREPARED)
+    if has_audio and not (plan.music and Path(plan.music).exists()) and not (plan.voice_track and Path(plan.voice_track).exists()):
+        from . import sound_check
+
+        plan.silent_source = sound_check.is_silent(mezzanine, plan.clip_start, plan.clip_end)
     if plan.audiogram:
         has_video = False  # the picture is not used: waveform and captions (0.7.60)
     if has_video:
@@ -2649,6 +2693,11 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             style = dataclasses.replace(style, margin_v_ratio=0.36, size_ratio=style.size_ratio * 1.25)
         if plan.panel and not plan.panel.get("second") and dark_on_light(style.primary, plan.panel.get("background")):
             style = dataclasses.replace(style, outline=plan.panel["background"].split(",")[-1], shadow=0.0)  # dark words on a light page need no dark edge
+        if has_video and not all_scenes and split_layout(plan) is None:
+            try:
+                style = _firmer_captions(mezzanine, plan, path, style)
+            except Exception as exc:  # noqa: BLE001 - the captions stay as the look has them
+                log.warning("Looking at what is behind the captions failed: %s", exc)
         emphasis = None
         # 0.8.0: every animation that colours key words gets them (rise, smooth, bounce, typewriter and
         # hollow never did, so their key-word colour was never seen)

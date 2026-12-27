@@ -332,3 +332,30 @@ def test_one_glimpse_of_a_face_is_nobody_to_follow(tmp_path):
     render._part_from_slides(src, path, plan)
     render._protect_offscreen_content(src, path, plan)
     assert path.segments[0].fit and path.segments[0].width > 500 and plan.reading
+
+
+def test_a_silent_clip_is_rendered(tmp_path):
+    """"Input contains NaN": perfect silence stopped the whole render."""
+    from clipforge.media import ffmpeg_tools, render, sound_check
+
+    src = ffmpeg_tools.with_silence(_clip(tmp_path / "mute.mp4", "testsrc2=s=320x180:r=25", 4), tmp_path / "v.mkv", 4.0)
+    assert sound_check.is_silent(src, 0, 4)
+    plan = render.plan_edits(0, 4, [], [], remove_silences=False, aspect="9:16")
+    plan.voice_cleanup = plan.voice_leveling = True
+    render.render(src, plan, [], tmp_path / "out.mp4", tmp_path / "w", has_video=True, has_audio=True)
+    assert plan.silent_source and abs(ffmpeg_tools.probe(tmp_path / "out.mp4").duration_s - 4.0) < 0.15
+
+
+def test_thin_captions_get_an_outline_where_the_picture_is_busy(tmp_path):
+    from clipforge.media import render
+    from clipforge.vendor.autoclip import captions as vcaptions
+    from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropPath, CropSegment, Strategy
+
+    thin = vcaptions.get_style("smooth")
+    for name, picture, firm in (("print", "testsrc2=s=640x360:r=25", True), ("wall", "color=c=0xF0F0F0:s=640x360:r=25", True), ("dark", "color=c=0x15181C:s=640x360:r=25", False)):
+        src = _clip(tmp_path / f"{name}.mp4", picture, 4)
+        plan = render.plan_edits(0, 4, [], [], remove_silences=False, aspect="9:16")
+        path = CropPath(source_width=640, source_height=360, segments=[CropSegment(0.0, 4.0, 202, 360, [CropKeyframe(0.0, 219.0, 0.0)], Strategy.TRACK)])
+        assert (render._firmer_captions(src, plan, path, thin).outline_width > 4) is firm, name
+    heavy = vcaptions.get_style("kinetic")
+    assert render._firmer_captions(src, plan, path, heavy) is heavy
