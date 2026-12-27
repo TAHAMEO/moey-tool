@@ -15,12 +15,15 @@ people:
 |---|---|
 | Opening line typed, a name strip, the frame dragged, "Happy" music, all in one save | the clip with exactly these; 36 s |
 | A word corrected in *Fix words*, then a piece taken out and the rest swapped on the *Timeline* | 23.8 s clip in the new order |
-| All of it in parts | 3 parts (65, 35 and 56 s), each ends with a sentence, "Part 1 of 3" on the picture |
+| All of it in parts | 3 parts (65, 35 and 56 s) in one look, each ends with a sentence, "Part 1 of 3" on the picture |
+| The whole video, edited | 160 s became 155.5 s, wide, with captions and without the added effects |
 | Trailer | 31.6 s; made in 112 s, before the change below in 227 s |
 | Two clips joined | 68.7 s, a video of its own with its own captions |
 | Titles, chapters, thumbnails | 5 titles, 5 chapters, 6 thumbnails in 13 s |
 | A post planned and dragged to another day in the month | moved, same hour |
 | A client added and chosen for the video | new clips in the client's colour |
+| *For Premiere Pro or DaVinci (ZIP)* | 5 files: the cuts, the recording, captions, the finished clip, a read-me; the cut list is valid XML |
+| A joined video deleted | gone; the clips it was made of are still there |
 | The app stopped and started again in the middle of a render | it went on by itself |
 
 Sound of all these clips: -13.4 to -14.5 LUFS, peaks at or under -1.4 dBFS, no silence longer than 0.8 s. The new pages were also opened in the
@@ -30,7 +33,7 @@ width of a phone (nothing sticks out) and the calendar in the dark look.
 a video being joined said "no clips were produced"; thumbnails were made of title cards although people were to be seen; descriptions said a
 sentence twice and stopped in the middle; titles ended on "and" or "how"; the parts of one video each had another look and an opening line out of
 half a sentence; a trailer looked through all the seconds between its sentences; a list card ran over the end of a sentence; clips that are not
-scored showed "0".
+scored showed "0"; the assistant took "old trains" for a question about trailers.
 
 **Not tested**: posting to LinkedIn, Threads and Bluesky, a real channel, Kick and YouTube's replay curve with the real services; captions in another
 language and the AI model's choice for titles, summary and trailer with a real model (only with recorded answers); opening the ZIP in Premiere Pro or
