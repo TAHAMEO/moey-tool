@@ -343,6 +343,9 @@ def test_a_silent_clip_is_rendered(tmp_path):
     plan = render.plan_edits(0, 4, [], [], remove_silences=False, aspect="9:16")
     plan.voice_cleanup = plan.voice_leveling = True
     render.render(src, plan, [], tmp_path / "out.mp4", tmp_path / "w", has_video=True, has_audio=True)
+    import json
+
+    json.loads(json.dumps(ffmpeg_tools.measure_loudness(tmp_path / "out.mp4"), allow_nan=False))  # "-Infinity" was refused by the database
     assert plan.silent_source and abs(ffmpeg_tools.probe(tmp_path / "out.mp4").duration_s - 4.0) < 0.15
 
 

@@ -300,7 +300,9 @@ def measure_loudness(path: Path) -> dict:
         idx = summary.find(label)
         if idx != -1:
             try:
-                out[key] = float(summary[idx + len(label):].split()[0])
+                value = float(summary[idx + len(label):].split()[0])
+                if math.isfinite(value):  # 0.9.0: perfect silence peaks at "-inf", which the database can't keep
+                    out[key] = value
             except (ValueError, IndexError):
                 pass
     return out
