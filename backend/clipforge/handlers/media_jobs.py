@@ -605,6 +605,16 @@ def recent_looks(db, clip_id: uuid.UUID, of: str, limit: int = 24) -> list[str]:
     return [x[of] for x in looks[:limit]]
 
 
+def series_look(db, clip: Clip) -> dict:
+    """0.9.0: the parts of one video are one series: every part gets the look of the first one that was made."""
+    group = ((clip.features or {}).get("result") or {}).get("group")
+    if not group:
+        return {}
+    rows = db.execute(select(Clip.features).where(Clip.project_id == clip.project_id, Clip.id != clip.id).order_by(Clip.created_at)).scalars()
+    looks = [f["auto_look"] for f in rows if ((f or {}).get("result") or {}).get("group") == group and f.get("auto_look")]
+    return dict(min(looks, key=lambda x: x.get("at", ""))) if looks else {}
+
+
 def _render_job(ctx: JobContext) -> dict:
     clip_id = uuid.UUID(ctx.payload["clip_id"])
     options = ctx.payload.get("options", {})
@@ -634,7 +644,7 @@ def _render_job(ctx: JobContext) -> dict:
         # 0.8.0: a ready-made template: the clip's, the project's, or the one in Settings
         from .. import templates
 
-        own_look = dict((clip.features or {}).get("auto_look") or {})  # 0.8.5: what Auto chose for this clip before
+        own_look = dict((clip.features or {}).get("auto_look") or {}) or series_look(db, clip)  # 0.8.5: what Auto chose for this clip before
         sent_back = (clip.features or {}).get("look_sent_back")
         template = templates.resolve(
             adjust.get("template") or project.request.get("template") or clips_cfg.template, clips_cfg.custom_templates,
@@ -993,7 +1003,7 @@ def _render_job(ctx: JobContext) -> dict:
             thumbnails.extract_frame(out_path, out_t, work / f"{slug}_frame.jpg")
         size = (1080, 1920) if aspect == "9:16" else (1080, 1080) if aspect == "1:1" else (1280, 720)
         thumb_key = f"{base_key}/{slug}_thumb.jpg"
-        cover_text = options.get("thumbnail_text") or adjust.get("hook_text") or hook
+        cover_text = options.get("thumbnail_text") or adjust.get("hook_text") or (adjust.get("label") if adjust.get("hook_text") == "" else None) or hook
         thumb_path = thumbnails.compose(frame, _writable(thumb_key), size=size, text=cover_text,
                                         accent=brand.accent_color)
         _commit(thumb_key, thumb_path)

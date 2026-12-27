@@ -95,6 +95,7 @@ def _make(ctx: JobContext, project_id: uuid.UUID, kind: str, options: dict) -> d
                                   start=float(options.get("start_s") or 0.0), end=options.get("end_s"))
         language = spoken_language(source_id, "auto")
         group = uuid.uuid4().hex[:12]
+        adjust.setdefault("hook_text", "")  # a part begins where the last one ended: no opening line out of its first words
         with session_scope() as db:
             project = db.get(Project, project_id)
             for n, (a, b) in enumerate(parts, 1):

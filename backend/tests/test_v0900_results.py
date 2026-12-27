@@ -202,6 +202,23 @@ def test_parts_are_labelled_and_go_out_one_a_day(owner_client, db, tmp_path):
     assert package.status == "scheduled" and package.scheduled_at == start + timedelta(days=1)
 
 
+def test_the_parts_of_a_video_are_one_series(db, tmp_path):
+    from clipforge.handlers.media_jobs import series_look
+
+    def clip(group, look=None):
+        c = Clip(project_id=project.id, source_id=project.source_id, rank=1, start_s=0.0, end_s=5.0, status="rendered",
+                 features={"result": {"kind": "part", **({"group": group} if group else {})}, **({"auto_look": look} if look else {})})
+        db.add(c)
+        db.commit()
+        return c
+
+    words = say("one two three four five six seven eight.")
+    project = _video(db, tmp_path, "a.mp4", "320x240", words, 5.0, 300)
+    clip("other", {"style": "y", "at": "2026-01-01"})
+    first, second, alone = clip("g", {"style": "x", "template": "t", "at": "2026-01-02"}), clip("g"), clip("")
+    assert series_look(db, second)["style"] == "x" and series_look(db, first) == {} and series_look(db, alone) == {}
+
+
 def test_a_whole_recording_may_be_longer_than_a_short(db, tmp_path):
     project = _video(db, tmp_path, "talk", "320x180", say(TALK), 95.0, 300)
     clip, _ = results.put_clip(db, project, project.source_id, [(0.0, 90.0)], kind="whole", most_s=results.WHOLE_MAX_S)
