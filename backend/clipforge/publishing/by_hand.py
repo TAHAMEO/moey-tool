@@ -45,7 +45,7 @@ def filename(title: str, rank: int | None = None) -> str:
     """A name the owner recognises in Downloads ("My best tip.mp4"), safe on every system."""
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", title or "")
     name = re.sub(r"#\w+", "", name)
-    name = re.sub(r"\s+", " ", name).strip(" .")[:80].rstrip(" .")
+    name = re.sub(r"\s+", " ", name).strip(" .")[:80].rstrip(" .,;:-")
     if not name or re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", name):
         name = f"Short {rank}" if rank else "Short"
     return f"{name}.mp4"

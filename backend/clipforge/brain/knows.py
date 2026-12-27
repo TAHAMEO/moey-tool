@@ -29,6 +29,7 @@ _SMALL = ["a", "an", "the", "this", "that", "these", "those", "it", "its", "is",
 _SMALL_DESI = frozenset(["क्यो", "आरहे", "आरहा", "आरही", "जो", "किन", "बातों", "बातें", "बनेंगी", "चुनना", "हर", "उसको", "हटेगा", "दबाया", "दिख", "दोनों", "हमारे", "शो", "ज़रूरी", "चली", "चले", "चलाने", "अरे", "अच्छा", "देखकर", "रही", "जाती", "देता", "गई", "गए", "भेजनी", "लिखा", "इलाज", "पढ़ाने", "वजह", "मान", "मानो", "होने", "बनते", "दिखता", "दिखती", "का", "की", "के", "को", "से", "में", "मे", "पर", "पे", "ने", "और", "या", "भी", "ही", "तो", "ना", "न", "नहीं", "नही", "मत", "है", "हैं", "हूँ", "हूं", "हो", "था", "थी", "थे", "होता", "होती", "होते", "होगा", "होगी", "होंगे", "हुआ", "हुई", "हुए", "होना", "हों", "जो", "जब", "अगर", "तब", "अब", "अभी", "यह", "ये", "वह", "वो", "इस", "उस", "इसे", "उसे", "इसका", "इसकी", "इसके", "उसका", "उसकी", "उसके", "इससे", "उससे", "इसमें", "उसमें", "इसको", "उसको", "इन", "उन", "उनको", "इनको", "उनका", "इनका", "क्या", "क्यों", "क्यूँ", "कैसे", "कैसा", "कैसी", "कौन", "कौनसा", "कौनसी", "किस", "किसका", "कहाँ", "कहां", "किधर", "कब", "कितना", "कितने", "कितनी", "मैं", "मैंने", "मुझे", "मुझको", "मुझसे", "मेरा", "मेरी", "मेरे", "हम", "हमें", "हमारा", "हमारी", "आप", "आपका", "आपकी", "आपके", "तुम", "तुम्हारा", "तुम्हारी", "तू", "एक", "कोई", "कुछ", "सब", "सबसे", "सारे", "सारी", "कर", "करना", "करने", "करनी", "करके", "करें", "करे", "करूँ", "करूं", "करूंगा", "करते", "करता", "करती", "किया", "की", "कीजिए", "करो", "सकता", "सकती", "सकते", "सकूँ", "दे", "देना", "देने", "देता", "देती", "देते", "दिया", "दो", "दूँ", "दें", "ले", "लेना", "लेता", "लेती", "लेते", "लिया", "लूँ", "जा", "जाता", "जाती", "जाते", "जाना", "जाए", "जाएगा", "जाएगी", "गया", "गई", "गए", "आ", "आता", "आती", "आते", "आना", "आए", "आएगा", "रहा", "रही", "रहे", "रख", "रखता", "रखना", "रखूँ", "लग", "लगता", "लगती", "लगाना", "लगाऊँ", "लगाऊं", "लगा", "लगे", "बता", "बताना", "बताओ", "बताता", "बताते", "बताए", "पता", "चल", "चला", "चलता", "चलती", "चलेगा", "चलेगी", "डाल", "डालना", "डालने", "डालें", "डालूँ", "डालूं", "दिख", "दिखेगा", "दिखेगी", "दिखेंगे", "दिखता", "देख", "देखना", "देखें", "देखूँ", "मिल", "मिलेगा", "मिलेगी", "मिलेंगे", "मिलता", "बना", "बनाते", "बनाना", "बनता", "बनती", "बने", "बनेगा", "पड़ता", "पड़ेगा", "पड़ेगी", "चाहिए", "चाहता", "चाहती", "वाला", "वाली", "वाले", "तरह", "लिए", "लिये", "साथ", "तक", "फिर", "बाद", "पहले", "यहाँ", "वहाँ", "इधर", "उधर", "अपना", "अपनी", "अपने", "जैसे", "ऐसे", "ऐसा", "वैसे", "ठीक", "अच्छा", "अच्छी", "बस", "सिर्फ़", "सिर्फ", "बहुत", "थोड़ा", "ज़रा", "जी", "भाई", "यार", "प्लीज़", "ऐप", "वीडियो", "क्लिप", "क्लिप्स", "शॉर्ट", "शॉर्ट्स", "चीज़", "काम", "इस्तेमाल", "यूज़", "यूज", "बारे", "मतलब", "जाते", "कह", "कहते", "کا", "کی", "کے", "کو", "سے", "میں", "پر", "نے", "اور", "یا", "بھی", "ہی", "تو", "نہ", "نہیں", "ہے", "ہیں", "ہوں", "ہو", "تھا", "تھی", "تھے", "ہوتا", "ہوتی", "ہوتے", "ہوگا", "ہوگی", "ہوا", "ہوئی", "جو", "جب", "اگر", "اب", "ابھی", "یہ", "وہ", "اس", "کیا", "کیوں", "کیسے", "کیسا", "کیسی", "کون", "کہاں", "کب", "کتنا", "کتنے", "کتنی", "مجھے", "میرا", "میری", "میرے", "ہم", "ہمارا", "آپ", "آپکا", "تم", "ایک", "کوئی", "کچھ", "سب", "کر", "کرنا", "کرنے", "کروں", "کرتے", "کرتا", "کرتی", "سکتا", "سکتی", "سکتے", "دے", "دینا", "دیتا", "لے", "لینا", "لیتا", "جا", "جاتا", "جاتی", "گیا", "گئی", "آ", "آتا", "آتی", "رہا", "رہی", "رہے", "لگتا", "لگاؤں", "لگا", "بتا", "چلتا", "چلے", "گا", "گی", "گے", "ڈال", "ڈالنا", "دیکھ", "دیکھنا", "ملے", "ملتا", "بنا", "بناتے", "بنتا", "چاہیے", "والا", "والی", "والے", "لیے", "ساتھ", "پھر", "بعد", "پہلے", "ویڈیو", "کلپ", "شارٹ", "شارٹس", "چیز", "کام", "استعمال", "بارے", "ایپ", "اچھا", "بس", "صرف", "بہت"])
 #: said in another way, so it is found all the same: everyday word -> the words of knows_topics
 _ALSO = {
+    "पार्ट्स": "part", "पार्ट": "part", "پارٹس": "part", "trailor": "trailer", "tralier": "trailer",
     "व्यूज़": "views", "व्यूज": "views", "व्यू": "views", "वियुज": "views", "व्युज": "views", "vyuz": "views", "viewz": "views",
     "helper": "assistant", "sidekick": "assistant", "buddy": "assistant", "robot": "assistant character", "साथी": "assistant", "sathi": "assistant", "saathi": "assistant", "avatar": "assistant character",
     "cartoon": "assistant character", "akshar": "caption", "अक्षर": "caption", "harf": "caption", "likhawat": "caption", "text": "words", "writing": "caption", "translate": "dub", "bulwa": "dub", "bulwana": "dub",
@@ -167,11 +168,17 @@ def _alike() -> dict[str, set[str]]:
     return out
 
 
+#: one letter off a word of the tool, and still another word: "old trains" is no trailer
+_WORDS_OF_THEIR_OWN = frozenset(_stem(w) for w in ("train", "trains", "training"))
+_JOIN = re.compile(r"\b(do|two|dono|sab|teen|three) (clips?|shorts?|videos?) (ko )?(ek|one|mila)\b|(दो|दोनों|सब|तीन|सारी) (क्लिप|क्लिप्स|वीडियो|शॉर्ट्स?) ?(को )?(एक|मिला)", re.IGNORECASE)
+_WHERE_IT = re.compile(r"\bwhere (is|are|did) (my|the) (videos?|shorts?|clips?)\b|\b(meri|mera|mere) (video|clips?|shorts?) (kahan|kidhar)\b|(मेरी|मेरा|मेरे) (वीडियो|क्लिप|क्लिप्स|शॉर्ट्स?) (कहाँ|कहां|किधर)", re.IGNORECASE)
+
+
 def _near(word: str, known: dict[str, float]) -> set[str]:
     """A word that nobody wrote down here: one letter off in a long word ("captoin", "shedule")."""
     from .smalltalk import _one_off
 
-    if len(word) < 5:
+    if len(word) < 5 or word in _WORDS_OF_THEIR_OWN:
         return set()
     return {k for k in known if len(k) >= 5 and k[0] == word[0] and _one_off(k, word)}
 
@@ -215,7 +222,7 @@ def find(text: str, *, about: str = "") -> list[Found]:
             loose += bool(known)
         said.append((known, max((weight[k] for k in known), default=rare)))  # a word nobody uses about the tool: it is about something else
     if not said:  # "isse shorts kaise bante hain?": only small words, and still a question
-        plain = "problem" if _BROKEN.search(text or "") else "status" if _HOW_LONG.search(text or "") else "make" if _MAKING.search(text or "") else "app" if _THIS.search(text or "") else ""
+        plain = "problem" if _BROKEN.search(text or "") else "join" if _JOIN.search(text or "") else "where_clips" if _WHERE_IT.search(text or "") else "status" if _HOW_LONG.search(text or "") else "make" if _MAKING.search(text or "") else "app" if _THIS.search(text or "") else ""
         return [Found(e.topic, 0.6) for e in entries if e.topic.key == plain]
     total = sum(w for _, w in said)
     strange, many = sum(w for known, w in said if not known) / total, sum(bool(known) for known, _ in said)

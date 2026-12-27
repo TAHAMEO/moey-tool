@@ -110,6 +110,7 @@ def test_a_name_the_owner_recognises():
     assert by_hand.filename("///", 3) == "Short 3.mp4" and by_hand.filename("CON", 1) == "Short 1.mp4"
     assert by_hand.filename("قیمت کم نہ کریں") == "قیمت کم نہ کریں.mp4"
     assert len(by_hand.filename("a" * 300)) == 84
+    assert by_hand.filename("Number three, and potentially most importantly,") == "Number three, and potentially most importantly.mp4"
 
 
 def test_posting_by_hand(owner_client, tmp_path):

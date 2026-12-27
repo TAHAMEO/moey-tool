@@ -265,3 +265,17 @@ def test_a_list_card_stays_inside_one_sentence():
 def test_far_apart_sentences_are_put_together_first():
     assert results.far_apart([(5.0, 15.0), (100.0, 110.0)]) and not results.far_apart([(5.0, 15.0), (40.0, 50.0)])
     assert not results.far_apart([(0.0, 60.0), (70.0, 130.0)]), "nearly everything between them is used"
+
+
+def test_the_assistant_knows_the_new_results():
+    from clipforge.brain import knows
+
+    def about(text):
+        found = knows.find(text)
+        return found[0].topic.key if found else None
+
+    assert about("पूरी वीडियो को पार्ट्स में कैसे बनाऊँ") == "parts"
+    assert about("do clips ko ek kaise karu") == about("दो क्लिप्स को एक कैसे करूँ") == "join"
+    assert about("where is my video") == "where_clips"
+    assert about("how do i delete a post") == "delete" and about("who can delete videos") == "who_delete"
+    assert about("tell me what you think about old trains") != "trailer"

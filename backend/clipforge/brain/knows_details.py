@@ -149,7 +149,7 @@ DETAILS: tuple[T, ...] = (
       "That shouldn't happen: every cut is checked on the sound and moved into real silence. See that Check every cut on the audio is on under Video editing, Clips and cuts. Where there is no clean place, I leave the cut out. A clip also ends only where a thought is finished.",
       "ऐसा नहीं होना चाहिए: हर कट आवाज़ पर जाँचा जाता है और असली ख़ामोशी में रखा जाता है। Video editing के Clips and cuts में देखिए कि Check every cut on the audio चालू है। साफ़ जगह न मिले तो कट होता ही नहीं।",
       page=("/editing", "Open Video editing"), asks="the cuts keep chopping the ends off my words|the end of my sentence gets cut off|cut se lafz adhure reh jate hain|कट से शब्द अधूरे रह जाते हैं|does it cut words in half|cut lagne se aadha lafz to nahi kat jata"),
-    T("who_delete", ("who may delete", "कौन मिटा सकता है"), "सामान+मिटा मिटा+कौन कौन+मिटा saman+mita who+delete who+can+delete delete+everything delete+all kaun+mita kaun+delete sab+mita mita+sakta sab+delete",
+    T("who_delete", ("who may delete", "कौन मिटा सकता है"), "सामान+मिटा मिटा+कौन कौन+मिटा saman+mita who+can+delete delete+everything delete+all kaun+mita kaun+delete sab+mita mita+sakta sab+delete",
       "Only the owner can delete everything, under Settings, Safety and data, and it asks twice. Editors can make and post clips, viewers can only look. I never delete a video by voice.",
       "सब कुछ सिर्फ़ मालिक मिटा सकता है, Settings के Safety and data में, और दो बार पूछा जाता है। एडिटर क्लिप बनाता और पोस्ट करता है, व्यूअर सिर्फ़ देखता है। बोलने से मैं कोई वीडियो नहीं {मिटाता|मिटाती}।",
       page=("/settings#data", "Open Safety and data"), asks="who can delete everything|sab kuch kaun delete kar sakta hai"),
