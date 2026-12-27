@@ -6,7 +6,10 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 
 ## By hand, more from one video, clients, more networks (2026-12-27, 0.9.0)
 
-Whole backend suite, slow media tests included: **still running, no result yet**. Frontend type check passes. The Windows installer of this version is not built yet.
+Whole backend suite, slow media tests included: **1629 passed, 0 failed, 6 skipped**. Frontend type check passes. On real Windows
+(Server 2022 and 2025) the *Windows installer* workflow installed, started, updated and removed the app from this version's code ([run
+52154242324](https://github.com/TAHAMEO/moey-tool/actions/runs/52154242324)). The file in `dist/windows` was built from the same program code;
+only these documents are newer in it.
 
 **Used in a real browser, through the running app** (4 CPU cores, no graphics card, no AI model connected), with a real 2:40 minute talk of three
 people:
@@ -34,6 +37,32 @@ a video being joined said "no clips were produced"; thumbnails were made of titl
 sentence twice and stopped in the middle; titles ended on "and" or "how"; the parts of one video each had another look and an opening line out of
 half a sentence; a trailer looked through all the seconds between its sentences; a list card ran over the end of a sentence; clips that are not
 scored showed "0"; the assistant took "old trains" for a question about trailers.
+
+**Thirteen real videos, 0.8.8 against 0.9.0.** Talks on a sofa, podcasts with five people, a talk show, hosts of a game news show, game scenes, a
+game with a face in the corner, a reaction, two travel and car vlogs, three memes. Each was given to both versions with the same sentence ("Make 1
+Short of 30 to 45 seconds"), every finished clip was looked at in pictures spread over its length and measured.
+
+| | 0.8.8 | 0.9.0 |
+|---|---|---|
+| Videos that gave a finished clip | 11 of 13 | **13 of 13** |
+| Loudness within 1 LU of -14 LUFS (clips that have sound) | 8 of 11 | **12 of 12** |
+| Time for the 11 videos both can do, together (4 CPU cores, two videos at a time) | 50 min 14 s | **40 min 4 s (20 % less)** |
+| Shots of a clip in which a face is seen, average of the same 11 | 87 % | 90 % |
+| Faces cut off at the side | 0 % | 0 % |
+| Subtitles that are part of the video found (7 videos, with and without) | 4 of 7, 3 false alarms | **7 of 7, no false alarm** |
+| Most memory FFmpeg took for a video of three minutes edited whole | - | 1.8 GB (7.2 GB before the fix below) |
+
+One video (the reaction) took 4 % longer than before, all others less. The time is one run each; it depends on what else the computer does.
+Summary, trailer, parts, whole video and the titles were made from eight of these videos; all finished. A game video without
+speech has no summary or trailer, and the app says so.
+
+**Faults these videos found, fixed**: a game video ran out of memory; a meme without any sound failed; a step that broke left the project on
+"working" for ever; a scene card late in a long clip kept every picture before it in memory; memes were cut from 7 to 3 seconds; title slides were cut
+at the side or zoomed; people in a row were shown twice; a stage with five people was a thin strip; streets were shown between two wide bars;
+captions in thin letters could not be read on a bright picture; "Quest 3" became a card with the number 3; clips began with "And finally, number three".
+
+**Known and left as it is**: words can stand on writing that is on somebody's shirt or on a name strip that is there for a second or two; game scenes with
+their numbers around the edge are shown whole, with a soft background above and below.
 
 **Not tested**: posting to LinkedIn, Threads and Bluesky, a real channel, Kick and YouTube's replay curve with the real services; captions in another
 language and the AI model's choice for titles, summary and trailer with a real model (only with recorded answers); opening the ZIP in Premiere Pro or
