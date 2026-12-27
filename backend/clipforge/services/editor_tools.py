@@ -92,6 +92,18 @@ def sprite(key: str, doc: dict[str, Any], item_id: str, *, width: int, t: float 
     if it is None:
         raise EditorError("That item isn't in the project any more.", code="not_found", status=404)
     w = max(64, min(1920, width, doc["w"]))
+    if it["type"] == "video":  # the browser plays the video itself; it only needs the shape of its mask
+        from ..studio import drawing
+
+        if not it.get("mask") or it["mask"]["shape"] in ("person", "background"):
+            return {"image": None}
+        size = 360
+        c = Composer(doc, editor.sources())
+        info = editor.about(it["asset"])
+        nw, nh = c._natural(it, int(info["width"] or 1), int(info["height"] or 1))
+        k = size / max(nw, nh)
+        a = (drawing.mask_of(it["mask"], max(2, round(nw * k)), max(2, round(nh * k))) * 255).astype(np.uint8)
+        return {"image": _coded(np.dstack([np.full((*a.shape, 3), 255, np.uint8), a])), "mask": True}
     with editor.desk.at(key) as src:
         got = Composer(doc, src, (w, max(2, round(doc["h"] * w / doc["w"]))), lut=editor.find).sprite(it, it["duration"] / 2 if t is None else t)
     if got is None:

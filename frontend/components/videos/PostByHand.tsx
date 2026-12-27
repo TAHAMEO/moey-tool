@@ -103,6 +103,8 @@ export function PostByHand({ packageId, platform, onClose, onPosted }: {
             <div className="flex flex-wrap gap-2">
               <a href={info.video_url} download={info.filename}
                 className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-2"><Download className="size-4" /> Save the video</a>
+              {info.cover_url && <a href={info.cover_url} download={info.filename.replace(/\.\w+$/, "") + " thumbnail.jpg"}
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-medium hover:bg-surface-2"><Download className="size-4" /> Save the thumbnail</a>}
               {info.upload_page && <LinkButton href={info.upload_page} external variant="secondary" icon={<ExternalLink className="size-4" />}>Open {name}</LinkButton>}
               {info.phone && !phone && <Button variant="secondary" icon={<Smartphone className="size-4" />} loading={busy === "phone"} onClick={() => void makeCode()}>Send to my phone</Button>}
             </div>

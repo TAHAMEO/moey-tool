@@ -137,7 +137,7 @@ export type Publication = {
 };
 
 export type ByHand = {
-  platform: string; title: string; text: string; upload_page: string | null; video_url: string; filename: string;
+  platform: string; title: string; text: string; upload_page: string | null; video_url: string; filename: string; cover_url?: string | null;
   /** A phone in the same home network can open it (the Windows app). */
   phone: boolean;
 };
@@ -430,7 +430,7 @@ export type ClipSettings = {
   sound_effects?: "auto" | "full" | "soft" | "transitions" | "off"; sfx_volume_db?: number; transitions?: "auto" | "off" | "flash" | "dip" | "blur" | "paparazzi";
   keyword_icons?: "auto" | "on" | "off"; length_mode?: "auto" | "20" | "30" | "45" | "60" | "custom"; camera_moves?: "auto" | "podcast" | "still"; focus_look?: "auto" | "blur" | "dim" | "mono" | "dream" | "warm" | "cool"; focus_span?: "moments" | "whole"; explainer_cards?: "auto" | "on" | "off";
   color_correct?: boolean; color_look?: "auto" | "none" | "cinematic" | "warm" | "cool" | "moody" | "vivid" | "film" | "bw" | "vintage";
-  color_look_strength?: number; color_lut?: string; color_exposure?: number; color_contrast?: number; color_saturation?: number;
+  color_look_strength?: number; color_lut?: string; auto_thumbnail?: boolean; color_exposure?: number; color_contrast?: number; color_saturation?: number;
   color_temperature?: number; color_tint?: number; auto_sharpen?: boolean; focus_blur?: "auto" | "on" | "off"; animations?: "auto" | "more" | "off";
   animation_kinds?: ("counter" | "check" | "cross" | "arrow_up" | "arrow_down" | "step" | "burst")[]; text_behind?: "auto" | "on" | "off"; bottom_blur?: "auto" | "on" | "off";
   bottom_fade?: "auto" | "on" | "off"; behind_text_color?: string;

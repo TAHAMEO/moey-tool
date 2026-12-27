@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, GanttChart, Mic2, Redo2, Scissors, Shuffle, SlidersHorizontal, SpellCheck, Undo2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, GanttChart, Image as ImageIcon, Mic2, PenTool, Redo2, Scissors, Shuffle, SlidersHorizontal, SpellCheck, Undo2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { ClipAdjustPanel } from "./ClipAdjust";
 import { CutTimeline } from "./CutTimeline";
@@ -15,6 +15,7 @@ import type { Clip } from "@/lib/types";
 import { EditorialPanel, VisualPanel } from "./EditorialPanel";
 import { PackageEditor } from "./PackageEditor";
 import { RateClip } from "./RateClip";
+import { ThumbnailPanel, useHandEdit } from "./ThumbnailPanel";
 import { ScoreBars } from "./ScoreBars";
 import { VoicePanel } from "./VoicePanel";
 import { WordEditor } from "./WordEditor";
@@ -40,9 +41,10 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
   const expired = renders.length === 0 && clip.renders.some((r) => r.status === "expired");
   const [aspect, setAspect] = useState(renders[0]?.aspect);
   const [details, setDetails] = useState(false);
-  const [panel, setPanel] = useState<"" | "fix" | "words" | "cut" | "voice" | "adjust">("");
+  const [panel, setPanel] = useState<"" | "thumb" | "fix" | "words" | "cut" | "voice" | "adjust">("");
   const toggle = (name: typeof panel) => setPanel(panel === name ? "" : name);
   const done = () => { setPanel(""); onChanged(); };
+  const hand = useHandEdit();
   const [stepping, setStepping] = useState(false);
   const render = renders.find((r) => r.aspect === aspect) ?? renders[0];
   const reviewWords = render?.subtitles.review_words ?? [];
@@ -179,6 +181,8 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
             )}
             {can("editor") && clip.status !== "candidate" && (
               <>
+                {render && <Button size="sm" variant="secondary" icon={<ImageIcon className="size-3.5" />} aria-expanded={panel === "thumb"} onClick={() => toggle("thumb")}>Thumbnail</Button>}
+                {render?.video_url && <Button size="sm" variant="secondary" icon={<PenTool className="size-3.5" />} loading={hand.busy} onClick={() => void hand.open({ clip_id: clip.id })}>Edit by hand</Button>}
                 {projectId && <Button size="sm" variant="secondary" icon={<SpellCheck className="size-3.5" />} aria-expanded={panel === "fix"} onClick={() => toggle("fix")}>Fix words</Button>}
                 {projectId && !clip.own_source && <Button size="sm" variant="secondary" icon={<Scissors className="size-3.5" />} aria-expanded={panel === "words"} onClick={() => toggle("words")}>Edit by words</Button>}
                 {projectId && <Button size="sm" variant="secondary" icon={<GanttChart className="size-3.5" />} aria-expanded={panel === "cut"} onClick={() => toggle("cut")}>Timeline</Button>}
@@ -190,6 +194,7 @@ export function ClipCard({ clip, onChanged, technical = false, selected, onSelec
             )}
           </div>
 
+          {panel === "thumb" && <ThumbnailPanel clipId={clip.id} onChanged={onChanged} />}
           {panel === "fix" && projectId && <FixWords clip={clip} projectId={projectId} video={sourceVideo} onDone={done} />}
           {panel === "cut" && projectId && <CutTimeline clip={clip} projectId={projectId} video={sourceVideo} onDone={done} />}
           {panel === "words" && projectId && <WordEditor clip={clip} projectId={projectId} video={sourceVideo} onDone={done} />}

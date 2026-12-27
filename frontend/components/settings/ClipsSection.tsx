@@ -62,6 +62,8 @@ export function HooksSection({ settings, save, editable }: SectionProps) {
           label="Make clips loop" description="Ends on a sentence that flows back into the opening, or blends the last frames into the first, so the replay doesn't jump." />
         <Toggle checked={s.rehook} disabled={!editable} onChange={(v) => set({ rehook: v })}
           label="Re-hook at 20–25 seconds" description="Where people usually swipe, a quick zoom and a text line (a preview of what comes next). Clips under 20 s are left alone." />
+        <Toggle checked={settings.clips.auto_thumbnail ?? true} disabled={!editable} onChange={(v) => save("clips", { auto_thumbnail: v })}
+          label="Make a thumbnail for every clip" description="The best picture of the clip with a headline, in a design that suits it. It goes out with the video. You can change it on every clip." />
         <Toggle checked={s.packaging_variants} disabled={!editable} onChange={(v) => set({ packaging_variants: v })}
           label="Make 2–3 title and cover options" description="Titles keyword first, big words on the first frame, a description and hashtags per platform. The best one is used; switch with one click on each clip." />
       </Row>

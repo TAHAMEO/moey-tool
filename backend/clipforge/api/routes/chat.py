@@ -27,7 +27,9 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 ALLOWED_UPLOAD_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".mp3", ".m4a", ".wav", ".aac", ".flac", ".ogg"}
 #: 0.8.6: photos to write on, and your own caption fonts
 ALLOWED_PICTURES, ALLOWED_FONTS = {".png", ".jpg", ".jpeg", ".webp"}, {".ttf", ".otf", ".woff", ".zip"}
-ALLOWED_UPLOAD_EXT |= ALLOWED_PICTURES | ALLOWED_FONTS
+#: 0.10.0: an own colour look for the editor
+ALLOWED_LOOKS = {".cube"}
+ALLOWED_UPLOAD_EXT |= ALLOWED_PICTURES | ALLOWED_FONTS | ALLOWED_LOOKS
 
 
 class NewConversation(BaseModel):
@@ -183,6 +185,11 @@ def _store_upload(db: Session, request: Request, principal: Principal, path: Pat
         if not readable(path):
             raise HTTPException(400, {"code": "not_media", "message": "That picture can't be read. Save it as PNG or JPG and add it again."})
         mime = {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
+    elif ext in ALLOWED_LOOKS:
+        from ...studio.colour import read_cube
+        if size > 20 * 1024**2 or read_cube(path) is None:
+            raise HTTPException(400, {"code": "not_media", "message": "That colour look can't be read. It has to be a 3D .cube file."})
+        mime = "text/plain"
     elif size == 0 or ext not in ALLOWED_FONTS and not looks_like_media(path):  # a font is looked at when it is added (media/own_fonts.py)
         raise HTTPException(400, {"code": "not_media", "message": "That file doesn't look like a video or audio file."})
     sha = sha256_file(path)

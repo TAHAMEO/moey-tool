@@ -174,7 +174,7 @@ def auto_values(model: Any = None) -> dict[str, Any]:
 
 #: 0.8.8: a finished Short that is only cut again (Clip Doctor): nothing is put on top of what is already in the picture
 AS_IT_IS: dict[str, dict[str, Any]] = {
-    "clips": {"template": "", "full_auto": False, "edit_style": "clean_podcast", "punch_in_zoom": False, "word_zoom": "off", "camera_moves": "still", "eye_focus": "off",
+    "clips": {"template": "", "full_auto": False, "auto_thumbnail": False, "edit_style": "clean_podcast", "punch_in_zoom": False, "word_zoom": "off", "camera_moves": "still", "eye_focus": "off",
               "sound_effects": "off", "transitions": "off", "keyword_icons": "off", "animations": "off", "text_behind": "off", "bottom_blur": "off", "bottom_fade": "off",
               "explainer_cards": "off", "focus_blur": "off", "reactions": "off", "memes": "off", "animated_scenes": "off", "decoration": "off", "frame": "off",
               "background_swap": "off", "color_correct": False, "color_boost": False, "color_look": "none", "color_lut": "", "auto_sharpen": False, "color_per_shot": False,

@@ -74,11 +74,15 @@ def video(db: Session, package: OutputPackage) -> MediaAsset:
 
 
 def details(db: Session, package: OutputPackage) -> dict:
+    from ..services import covers
+
     asset = video(db, package)
     clip = db.get(Clip, package.clip_id)
+    cover = covers.of(db, clip)  # 0.10.0: posting by hand, the thumbnail is chosen in the app
     return {"platform": package.platform, "title": package.title if package.platform == "youtube" else "",
             "text": text(package), "upload_page": UPLOAD_PAGES.get(package.platform),
             "video_url": f"/api/media/{asset.id}?download=true&package={package.id}",
+            "cover_url": f"/api/media/{cover.id}?download=true" if cover is not None else None,
             "filename": filename(package.title or clip.title, clip.rank)}
 
 

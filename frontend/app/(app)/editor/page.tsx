@@ -1,0 +1,124 @@
+"use client";
+
+import clsx from "clsx";
+import { Copy, Film, Image as ImageIcon, PenTool, Trash2, Upload } from "lucide-react";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { useOptions } from "@/components/editor/state";
+import { useToast } from "@/components/toast";
+import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, ProgressBar, Skeleton } from "@/components/ui";
+import { useHandEdit } from "@/components/videos/ThumbnailPanel";
+import { api, timeAgo, uploadMedia } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useResource } from "@/lib/hooks";
+
+type Row = { id: string; kind: "video" | "picture"; title: string; cover: string | null; width: number; height: number; preview_url: string | null; updated_at: string | null; duration: number };
+const SHAPES = [{ label: "Upright 9:16", w: 1080, h: 1920 }, { label: "Wide 16:9", w: 1920, h: 1080 }, { label: "Square 1:1", w: 1080, h: 1080 }, { label: "Post 4:5", w: 1080, h: 1350 }];
+
+/** 0.10.0: edit videos and pictures by hand. */
+export default function EditorHome() {
+  const toast = useToast();
+  const { can } = useAuth();
+  const editable = can("editor");
+  const { data, error, reload } = useResource<{ projects: Row[] }>("/editor/projects");
+  const options = useOptions();
+  const hand = useHandEdit();
+  const [kind, setKind] = useState<"" | "video" | "picture">("");
+  const [progress, setProgress] = useState<number | null>(null);
+  const [gone, setGone] = useState<Row | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+
+  async function take(f?: File | null) {
+    if (!f) return;
+    setProgress(0);
+    try {
+      const sent = await uploadMedia(f, setProgress);
+      await hand.open({ kind: /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name) ? "picture" : "video", asset: sent.asset_id, title: f.name.replace(/\.[^.]+$/, "").slice(0, 200) });
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setProgress(null);
+    }
+  }
+  async function act(path: string, method: "POST" | "DELETE") {
+    try {
+      await api(path, { method });
+      reload();
+    } catch (err) {
+      toast("error", err instanceof Error ? err.message : "That didn't work.");
+    }
+  }
+
+  const rows = (data?.projects ?? []).filter((p) => !kind || p.kind === kind);
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <PageHeader title="Editor" description="Edit a video or a picture by hand. Everything is saved by itself, with earlier versions to go back to." />
+      {editable && (
+        <div className="mb-8 grid gap-4 md:grid-cols-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void take(e.dataTransfer.files?.[0]); }}>
+          {([["video", "New video", Film], ["picture", "New picture or thumbnail", ImageIcon]] as const).map(([k, label, Icon]) => (
+            <Card key={k} className="p-5">
+              <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><Icon className="size-4 text-primary" />{label}</h2>
+              <div className="flex flex-wrap gap-2">
+                {SHAPES.map((s) => (
+                  <button key={s.label} type="button" disabled={hand.busy} onClick={() => void hand.open({ kind: k, w: s.w, h: s.h, title: "" })}
+                    className="flex h-24 w-24 flex-col items-center justify-end gap-2 rounded-xl border border-border pb-2 text-[11px] text-muted transition-colors hover:border-primary hover:text-text disabled:opacity-50">
+                    <span className="rounded-[3px] border-2 border-current" style={{ width: (s.w / Math.max(s.w, s.h)) * 44, height: (s.h / Math.max(s.w, s.h)) * 44 }} />{s.label}
+                  </button>
+                ))}
+              </div>
+            </Card>
+          ))}
+          <div className="md:col-span-2">
+            <input ref={file} type="file" hidden accept="video/*,image/*,audio/*,.mkv" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+            <button type="button" disabled={progress !== null || hand.busy} onClick={() => file.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border py-5 text-[14px] font-medium transition-colors hover:border-primary/50 hover:bg-surface-2">
+              <Upload className="size-4 text-primary" />Open a video or picture from this computer
+            </button>
+            {progress !== null && <div className="mt-2"><ProgressBar value={progress} /></div>}
+          </div>
+          {options && (
+            <div className="md:col-span-2">
+              <p className="mb-2 text-[13px] font-medium">Start a thumbnail from a design</p>
+              <div className="flex gap-2 overflow-x-auto pb-2">
+                {options.designs.map((d) => (
+                  <button key={d.key} type="button" title={d.about} disabled={hand.busy} className="w-24 shrink-0 overflow-hidden rounded-xl border border-border text-left hover:border-primary disabled:opacity-60"
+                    onClick={() => void api<{ doc: object }>("/editor/design", { body: { key: d.key, w: 1080, h: 1920, headline: "Your *headline*", photos: [] } }).then((r) => hand.open({ kind: "picture", title: d.label, doc: r.doc }), (e) => toast("error", e.message))}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img alt="" loading="lazy" src={`/api/editor/designs/${d.key}/tall.jpg`} className="aspect-[9/16] w-full object-cover" />
+                    <span className="block truncate px-2 py-1 text-[11px] text-muted">{d.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="mr-auto text-[15px] font-semibold">Your projects</h2>
+        {([["", "All"], ["video", "Videos"], ["picture", "Pictures"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={clsx("rounded-full border px-3 py-1 text-[12px] font-medium", kind === k ? "border-primary/50 bg-primary-soft text-primary" : "border-border text-muted hover:text-text")}>{l}</button>)}
+      </div>
+      {error && !data && <ErrorState title="Couldn't load your projects" message={error} onRetry={reload} />}
+      {!data && !error && <Skeleton className="h-48" />}
+      {data && !rows.length && <EmptyState icon={<PenTool className="size-5" />} title="Nothing here yet" description="Start one above, or click “Edit by hand” on a clip in My Videos." />}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        {rows.map((p) => (
+          <div key={p.id} className="group overflow-hidden rounded-2xl border border-border bg-surface">
+            <Link href={`/editor/${p.id}`} className="block">
+              <span className="flex aspect-square items-center justify-center bg-black/90">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {p.preview_url ? <img alt="" src={p.preview_url} className="size-full object-contain" /> : p.kind === "video" ? <Film className="size-6 text-white/40" /> : <ImageIcon className="size-6 text-white/40" />}
+              </span>
+              <span className="block truncate px-3 pt-2 text-[13px] font-medium">{p.title}</span>
+            </Link>
+            <div className="flex items-center gap-1 px-3 pb-2 text-[11px] text-faint">
+              <span className="flex-1 truncate">{p.cover ? "Thumbnail" : p.kind === "video" ? `${Math.round(p.duration)} s` : `${p.width} × ${p.height}`}{p.updated_at && ` · ${timeAgo(p.updated_at)}`}</span>
+              {editable && <><button type="button" aria-label={`Copy ${p.title}`} onClick={() => void act(`/editor/projects/${p.id}/copy`, "POST")} className="rounded p-1 text-muted hover:text-text"><Copy className="size-3.5" /></button>
+                <button type="button" aria-label={`Delete ${p.title}`} onClick={() => setGone(p)} className="rounded p-1 text-muted hover:text-danger"><Trash2 className="size-3.5" /></button></>}
+            </div>
+          </div>
+        ))}
+      </div>
+      {gone && <Modal open title="Delete this project?" onClose={() => setGone(null)} footer={<><Button variant="ghost" onClick={() => setGone(null)}>Keep it</Button><Button variant="danger" onClick={() => { void act(`/editor/projects/${gone.id}`, "DELETE"); setGone(null); }}>Delete</Button></>}>
+        <p className="text-[14px]">“{gone.title}” and its earlier versions are removed. Exported files stay in your media.</p></Modal>}
+    </div>
+  );
+}
