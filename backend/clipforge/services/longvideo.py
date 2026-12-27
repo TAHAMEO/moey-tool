@@ -87,6 +87,9 @@ def _words_alone(words: list[dict], title: str, chapters: list[dict], rows: list
     text = " ".join(w["text"] for w in words)
     strong = [r.text.strip() for r in sorted((r for r in rows if 5 <= r.words <= 14 and not (r.dangling or r.runway or r.cta)), key=lambda r: -(0.6 * r.hook + 0.3 * r.info + 0.3 * r.emotion + 0.2 * r.question))]
     strong = [t for t in strong if not re.match(r"(?i)(so|it'?s|let'?s|here|well|okay|and|but|he|she|they)\b[,\s]", t)] or strong
+    # 0.9.0: "Alright, so let's try and cross here", "Oh, wow, look at this" and "A quarter in, West Ham" are no titles
+    says = [t for t in strong if metadata.says_something(t)]
+    strong = says or strong
     subjects = list(dict.fromkeys(" ".join(str(c.get("title") or "").split()) for c in chapters if c.get("title")))
     copy = metadata.local_copy(text[:6000], strong[0] if strong else title, source_title=title)
     titles = list(dict.fromkeys(t for t in [_named(title), *(s.rstrip(".") for s in strong[:4]), *([" · ".join(subjects[:3])] if len(subjects) > 1 else [])] if t)) or [title]

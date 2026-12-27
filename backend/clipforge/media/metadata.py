@@ -163,6 +163,22 @@ def title_line(clip_text: str, hook: str, keywords: list[str]) -> str:
     return best if most >= (0.7 if says_nothing else 1.2) else ""
 
 
+_CALLS_OUT = re.compile(r"^(?:(?:and|so|but)\b,?\s+)*(?:oh|wow|whoa|alright|all right|okay|ok|hey|hi|hello|yeah|yep|guys|right|look at (?:this|that|it))\b", re.IGNORECASE)
+_DOES = re.compile(r"\b(?:is|are|was|were|am|do|does|did|have|has|had|can|can't|will|won't|would|should|could|must|get|gets|got|make|makes|made|need|needs|want|wants|know|think|go|goes|"
+                   r"went|take|takes|took|say|says|said|never|always|why|how|what|who|when|where|\w{2,}(?:ed|ing|n't|'s|'re|'ve|'ll|'m))\b", re.IGNORECASE)
+
+
+def says_something(line: str) -> bool:
+    """0.9.0: whether a line can be the title of a video: it tells or asks something. "Oh, wow, look at this" and "A quarter in,
+    West Ham" don't. Lines in other scripts are let through."""
+    line = line.strip()
+    if not line.isascii() and not re.search(r"[A-Za-z]{3}", line):
+        return True
+    return (not _CALLS_OUT.match(line) and bool(_DOES.search(line.replace("’", "'"))) and len(tu.content_words(line)) >= 2
+            and not re.search(r"\b(?:in|to|at|of|the|a|and|or|incredibly|really|very|like)[.!]?$", line, re.IGNORECASE)
+            and not (tu.is_stub(line) or tu.SELF_INTRO.match(line) or tu.REPLY_START.match(line) or tu.LIST_LEAD.match(line)))
+
+
 def local_copy(clip_text: str, hook: str, *, channel: str = "", source_title: str | None = None,
                source_url: str | None = None, owned_source: bool = True, llm_title: str | None = None,
                credit_text: str | None = None) -> PlatformCopy:

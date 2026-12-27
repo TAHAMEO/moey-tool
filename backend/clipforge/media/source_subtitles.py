@@ -31,65 +31,71 @@ log = logging.getLogger(__name__)
 
 #: Only the lower part of the frame is searched (subtitles sit there; faces and titles mostly don't).
 SEARCH_FROM = 0.70
-#: A row is part of a subtitle line above this share of "changing text" pixels (per frame, averaged).
-ROW_THRESHOLD = 0.010
+#: A row is part of a line of text above this share of its pixels (subtitles, and the words of a text card).
+ROW_THRESHOLD = 0.008
+CARD_ROW = 0.010
 #: The band may be at most this tall (share of the height).
 MAX_BAND = 0.20
 #: Frames sampled, and the share of them that must show text in the band.
 SAMPLES = 12
-MIN_PRESENT = 0.33
+MIN_PRESENT = 0.25
 
 
 def detect_band(video: Path, start_s: float, end_s: float, *, samples: int = SAMPLES,
                 search_from: float = SEARCH_FROM) -> float | None:
     """The top of a burned-in subtitle band as a share of the frame height, or None. ``search_from``
     (0.7.20): how far down the search starts (lower values also find subtitles placed higher)."""
-    import cv2
-
-    span = max(0.5, end_s - start_s)
-    frames = _gray_frames(video, start_s, span, samples)
+    frames = _gray_frames(video, start_s, max(0.5, end_s - start_s), samples)
     if len(frames) < 4:
         return None
-    gray = np.stack(frames)
-    height = gray.shape[1]
-    edges = np.stack([cv2.Canny(f, 80, 160) > 0 for f in gray])
-    static = np.median(edges.astype(np.uint8), axis=0) > 0
-    changing = edges & ~static
-    bright = np.stack([cv2.dilate((f > 190).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0 for f in gray])
-    text = changing & bright
-    first = int(height * (search_from - 0.08))  # a little above, to see whether the band starts there
-    rows = text[:, first:, :].mean(axis=(0, 2))
-    hot = np.flatnonzero(rows > ROW_THRESHOLD)
-    if hot.size == 0:
+    strokes = np.stack([_strokes(f) for f in frames])
+    strokes &= ~(np.median(strokes.astype(np.uint8), axis=0) > 0)  # what stands there all the time is a logo or a sign
+    height = strokes.shape[1]
+    first = int(height * (search_from - 0.08))  # a little above: something that reaches up from there is no line of text
+    lines = [line for f in strokes[:, first:, :] if (line := _line_of_text(f)) and first + line[0] >= height * search_from]
+    if not lines:
         return None
-    # The longest run of hot rows, gaps of up to 3 % of the height joined (two-line subtitles).
-    gap = max(2, int(height * 0.03))
-    runs, run = [], [hot[0], hot[0]]
-    for y in hot[1:]:
-        if y - run[1] <= gap:
-            run[1] = y
-        else:
-            runs.append(run)
-            run = [y, y]
-    runs.append(run)
-    top, bottom = max(runs, key=lambda r: r[1] - r[0])
-    if (bottom - top) / height > MAX_BAND or bottom - top < 3:
+    # one place: the line's lower edge is where most of them have it
+    foot = float(np.median([b for _a, b in lines]))
+    lines = [(a, b) for a, b in lines if abs(b - foot) <= 0.03 * height]
+    if len(lines) < max(3, MIN_PRESENT * len(frames)):
         return None
-    if first + top < height * search_from:
-        return None  # it reaches up into the picture: a moving object, not a line of text
-    band = text[:, first + top:first + bottom + 1, :]
-    shown = band.mean(axis=(1, 2)) > ROW_THRESHOLD / 2
-    present = shown.mean()
-    if present < MIN_PRESENT:
-        return None
-    # Subtitles are centred: on the frames that show them, the text sits around the middle.
-    columns = np.arange(band.shape[2]) / band.shape[2]
-    centres = [float((f.sum(axis=0) * columns).sum() / max(1, f.sum())) for f, on in zip(band, shown) if on]
-    if abs(float(np.median(centres)) - 0.5) > 0.12:
-        return None
-    band_top = (first + top) / height
-    log.info("Burned-in subtitles found from %.0f%% of the height (%d%% of the frames)", band_top * 100, present * 100)
+    band_top = (first + min(a for a, _b in lines)) / height
+    log.info("Burned-in subtitles found from %.0f%% of the height (%d%% of the frames)", band_top * 100, 100 * len(lines) / len(frames))
     return round(max(0.0, band_top - 0.015), 4)
+
+
+def _strokes(gray: np.ndarray) -> np.ndarray:
+    """Letters as subtitles have them: thin bright strokes with something dark (their edge or their box) right beside them."""
+    import cv2
+
+    around = np.ones((7, 7), np.uint8)
+    return (gray > 200) & (cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, around) > 90) & (cv2.erode(gray, around) < 90)
+
+
+def _line_of_text(marks: np.ndarray) -> tuple[int, int] | None:
+    """(top, bottom) of the strongest line of one picture when it looks like a subtitle: low, in the middle, and thick with
+    strokes from its first letter to its last. 0.9.0: a white shirt with a bow tie, a slide and a road had passed for one,
+    and subtitles over a busy street were not found."""
+    height, width = marks.shape
+    rows = np.convolve(marks.mean(axis=1), np.ones(5) / 5, "same")
+    peak = int(rows.argmax())
+    if rows[peak] < ROW_THRESHOLD:
+        return None
+    a = b = peak
+    while a > 0 and rows[a - 1] > 0.3 * rows[peak]:
+        a -= 1
+    while b < height - 1 and rows[b + 1] > 0.3 * rows[peak]:
+        b += 1
+    if (b - a) / (width * 9 / 16) > MAX_BAND:
+        return None
+    box = marks[a:b + 1]
+    left, right = (int(v) for v in np.percentile(np.flatnonzero(box.any(axis=0)), [8, 92]))
+    inside = box[:, left:right + 1]
+    if not 0.1 * width <= right - left <= 0.92 * width or abs((left + right) / 2 / width - 0.5) > 0.08 or inside.mean() < 0.08:
+        return None
+    filled = np.mean([part.any() for part in np.array_split(inside.any(axis=0), max(1, (right - left) // 8))])
+    return (a, b) if filled >= 0.75 else None
 
 
 #: A "text card" (the words said, written on a plain background, mid-frame) is recognised when the
@@ -124,7 +130,7 @@ def detect_text_card(video: Path, start_s: float, end_s: float, *, samples: int 
     if shown.mean() < CARD_MIN_PRESENT or static.mean() > CARD_MAX_STATIC:
         return False
     rows = text.mean(axis=(0, 2))
-    hot = np.flatnonzero(rows > ROW_THRESHOLD)
+    hot = np.flatnonzero(rows > CARD_ROW)
     if hot.size == 0:
         return False
     height = gray.shape[1]
@@ -212,12 +218,14 @@ def _gray_frames(video: Path, start_s: float, span: float, samples: int) -> list
     return frames
 
 
-def crop_above(path, band_top: float) -> int:
+def crop_above(path, band_top: float, keep: list[tuple[float, float]] | None = None) -> int:
     """Shrink every crop window so it ends above the subtitle band (keeping its shape and its
-    horizontal centre). Returns how many shots were changed."""
+    horizontal centre). Returns how many shots were changed. ``keep``: stretches with words to read, which stay whole."""
     limit = band_top * path.source_height
     changed = 0
     for seg in path.segments:
+        if any(a < seg.end_s - 0.05 and b > seg.start_s + 0.05 for a, b in keep or []):
+            continue
         bottom = max((k.y for k in seg.keyframes), default=0.0) + seg.height
         if bottom <= limit:
             continue

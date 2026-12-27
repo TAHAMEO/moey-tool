@@ -822,7 +822,7 @@ def _hide_source_subtitles(mezzanine: Path, path: CropPath, plan: EditPlan) -> N
     if band is None:
         _skip_captions_on_text_card(mezzanine, path, plan)
         return
-    changed = source_subtitles.crop_above(path, band)
+    changed = source_subtitles.crop_above(path, band, plan.reading)
     if changed:
         plan.notes.append(f"the source has subtitles burned in (from {band * 100:.0f}% of the height): "
                           f"{changed} shot(s) framed above them so only CLIPFORGE's captions show")

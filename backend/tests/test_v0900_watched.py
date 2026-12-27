@@ -473,3 +473,27 @@ def test_a_card_never_says_actually():
 
     assert not scenes._says_something(scenes.Scene(0, 2, "question", "ACTUALLY"))
     assert scenes._says_something(scenes.Scene(0, 2, "question", "PLAYS POKER"))
+
+
+def test_a_title_tells_or_asks_something():
+    from clipforge.media import metadata
+
+    for line in ("Oh, wow, look at this", "A quarter in, West Ham", "Alright, so let's try and cross here", "I mean, just Beat Saber, like, is incredibly"):
+        assert not metadata.says_something(line), line
+    for line in ("The video quality is not good", "Kenny's keeping his head perfectly still to be a tripod for this video", "You don't know who Little Mix is?", "यह सबसे अच्छा है"):
+        assert metadata.says_something(line), line
+
+
+def test_subtitles_of_the_video_are_found_and_a_shirt_is_none(tmp_path):
+    from clipforge.media import source_subtitles as subs
+    from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropPath, CropSegment, Strategy
+
+    said = ["We came out to Kansas", "nobody knew anything", "and they built a town", "it is here today", "my family is part", "that is the dream"]
+    busy = "testsrc2=s=1280x720:r=25,hue=s=0,eq=brightness=-0.15"
+    lines = ",".join(f"drawtext=text='{t}':fontsize=36:fontcolor=white:borderw=3:x=(w-text_w)/2:y=630:enable='between(t,{i},{i + 0.95})'" for i, t in enumerate(said))
+    shirts = ",".join(f"drawbox=x={300 + 90 * i}:y={520 - 12 * i}:w=170:h=200:color=white:t=fill:enable='between(t,{i},{i + 0.95})'" for i in range(6))
+    with_lines, shirt = _clip(tmp_path / "a.mp4", f"{busy},{lines}", 6), _clip(tmp_path / "b.mp4", f"color=c=0x202428:s=1280x720:r=25,{shirts}", 6)
+    assert 0.8 < subs.detect_band(with_lines, 0, 6) < 0.88
+    assert subs.detect_band(shirt, 0, 6) is None
+    path = CropPath(source_width=1280, source_height=720, segments=[CropSegment(k * 2.0, k * 2.0 + 2.0, 404, 720, [CropKeyframe(k * 2.0, 400.0, 0.0)], Strategy.GENERAL) for k in range(2)])
+    assert subs.crop_above(path, 0.85, [(0.0, 2.0)]) == 1 and path.segments[0].height == 720 and path.segments[1].height < 620
