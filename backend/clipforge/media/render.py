@@ -1411,6 +1411,8 @@ def punch_flags(plan: EditPlan, pieces: list[tuple[float, float, CropSegment]]) 
         mid = plan.clip_start + (pa + pb) / 2
         k = next((i for i, (a, b) in enumerate(plan.keep) if a - 0.01 <= mid <= b + 0.01), None)
         flags[n] = bool(k is not None and zoomed[k])
+        if flags[n] and any(a < pb and b > pa for a, b in plan.reading):
+            flags[n] = False  # 0.9.0: no zoom on a slide: its first and last letters were cut
     return flags
 
 
@@ -2698,6 +2700,10 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
             plan.motion = [m for m in plan.motion if not any(float(m.get("start", 0)) < b and float(m.get("end", 0)) > a for a, b in still)]
             plan.zoom_windows = [z for z in plan.zoom_windows if not any(z[0] < b and z[1] > a for a, b in still)]
             plan.notes.append(f"framing: {len(by_hand)} stretch(es) as you set them by hand")
+    if plan.reading and has_video:  # 0.9.0: words to read stand still
+        slides = [span for a, b in plan.reading for span in on_output(plan, a, b)]
+        plan.motion = [m for m in plan.motion if not any(float(m.get("start", 0)) < b and float(m.get("end", 0)) > a for a, b in slides)]
+        plan.zoom_windows = [z for z in plan.zoom_windows if not any(z[0] < b and z[1] > a for a, b in slides)]
     report(PROGRESS_PREPARED)
     if has_audio and not (plan.music and Path(plan.music).exists()) and not (plan.voice_track and Path(plan.voice_track).exists()):
         from . import sound_check

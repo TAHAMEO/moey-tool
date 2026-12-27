@@ -453,3 +453,23 @@ def test_a_meme_keeps_its_length_and_its_letters(tmp_path):
         path = CropPath(source_width=640, source_height=360, segments=[CropSegment(0.0, 3.0, 202, 360, [CropKeyframe(0.0, 420.0, 0.0)], Strategy.TRACK, subject_width=150.0)])
         render._keep_letters_beside_a_face(src, path, plan)
         assert path.segments[0].fit is whole and bool(plan.reading) is whole, name
+
+
+def test_nothing_zooms_on_a_slide():
+    from clipforge.media import render
+    from clipforge.vendor.autoclip.reframe.croppath import CropKeyframe, CropSegment, Strategy
+
+    plan = render.plan_edits(0, 20, [(8.0, 10.0)], [{"text": "a", "start": k * 0.5, "end": k * 0.5 + 0.4} for k in range(40) if not 7.9 < k * 0.5 < 10.1], remove_silences=True, aspect="9:16")
+    seg = CropSegment(0.0, 20.0, 202, 360, [CropKeyframe(0.0, 0.0, 0.0)], Strategy.GENERAL)
+    plan.punch_in = True
+    pieces = [(plan.keep[0][0], plan.keep[0][1], seg), (plan.keep[1][0], plan.keep[1][1], seg)]
+    assert render.punch_flags(plan, pieces) == [False, True]
+    plan.reading = [(12.0, 14.0)]
+    assert render.punch_flags(plan, pieces) == [False, False]
+
+
+def test_a_card_never_says_actually():
+    from clipforge.media import scenes
+
+    assert not scenes._says_something(scenes.Scene(0, 2, "question", "ACTUALLY"))
+    assert scenes._says_something(scenes.Scene(0, 2, "question", "PLAYS POKER"))

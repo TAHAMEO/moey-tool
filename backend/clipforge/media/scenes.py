@@ -121,6 +121,8 @@ def _says_something(scene) -> bool:
         return True
     said = [_core(x) for x in str(scene.text).split()]
     said = [x for x in said if len(x) >= 3 and not _FILLER.match(x) and x not in _SMALL]
+    if scene.kind in ("question", "quote", "icon"):
+        said = [x for x in said if x not in _CHATTER]  # 0.9.0: "Actually, you know what?" became a card with "? ACTUALLY"
     if scene.kind == "list":
         items = [str(x) for x, _at in scene.data.get("items", [])]
         real = [x for x in items if any(len(_core(y)) >= 3 and not _FILLER.match(_core(y)) and _core(y) not in _SMALL for y in x.split())]
