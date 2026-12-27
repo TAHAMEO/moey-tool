@@ -60,6 +60,7 @@ _WORDS: dict[str, str] = {
     "pehla": "pehla pehle pehli pahla pahle phle pehlay पहला पहले पहली پہلا پہلے پہلی", "aakhri": "aakhri akhri आखिरी आख़िरी آخری", "second": "second seconds sec sekand सेकंड सेकेंड सैकंड سیکنڈ",
     "acha": "acha accha achha achi best behtar अच्छा अच्छे अच्छी बेहतर اچھا اچھے بہتر", "views": "views व्यूज़ व्यूज ویوز", "kharcha": "kharcha paisa paise kharch खर्चा ख़र्चा पैसा पैसे خرچہ خرچ پیسے پیسہ",
     "time": "time waqt samay टाइम समय वक़्त वक्त ٹائم وقت", "namaste": "namaste namaskar salam salaam assalam asalam नमस्ते नमस्कार सलाम سلام السلام", "suprabhat": "suprabhat shubh sbh सुप्रभात शुभ",
+    "linkedin": "linkedin लिंक्डइन لنکڈان", "threads": "threads थ्रेड्स تھریڈز", "bluesky": "bluesky ब्लूस्काई بلوسکائی",
     "youtube": "youtube यूट्यूब यूटूब یوٹیوب", "instagram": "instagram insta इंस्टाग्राम इंस्टा انسٹاگرام انسٹا", "tiktok": "tiktok टिकटॉक टिकटोक ٹک‌ٹاک", "facebook": "facebook फेसबुक فیس‌بک",
     "tum": "tum tu aap ap तुम आप तू تم آپ", "force": "force zabardasti फोर्स ज़बरदस्ती زبردستی",
     "aur": "aur or और اور", "good": "good गुड گڈ", "morning": "morning मॉर्निंग मोर्निंग مارننگ", "evening": "evening इवनिंग ایوننگ", "night": "night नाइट نائٹ",
@@ -182,7 +183,7 @@ def to_english(text: str) -> tuple[str, bool]:
     asks = "?" in text or "؟" in text or bool(has & {"kab", "kitna", "kahan", "kaise", "kyun", "kaun"}) or bool(raw and raw[0] in ("kya", "kia", "क्या", "کیا"))
     no = "mat" in has
     past = bool(has & {"hua", "gaya", "tha"}) or "kiya" in raw or "کیا" in raw[1:]
-    places = [p for p in ("youtube", "instagram", "tiktok", "facebook") if p in has]
+    places = [p for p in ("youtube", "instagram", "tiktok", "facebook", "linkedin", "threads", "bluesky") if p in has]
     on = f" to {' and '.join(places)}" if places else ""
 
     refs = [int(raw[i + 1]) for i, w in enumerate(t[:-1]) if w in ("clip", "clips", "shorts", "reels", "video") and raw[i + 1].isdigit()

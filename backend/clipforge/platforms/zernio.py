@@ -38,13 +38,14 @@ from ..db.models import OAuthState, Secret, SocialAccount
 from ..security.crypto import delete_secret, store_secret
 from . import apps, social
 from .http import PlatformError, request
+from .names import PUBLISH
 
 log = logging.getLogger(__name__)
 
 PLATFORM = "zernio"
-PLATFORMS = ("youtube", "instagram", "tiktok", "facebook")
+PLATFORMS = PUBLISH
 #: One letter per platform: the list travels in the sign-in's address.
-LETTERS = {"youtube": "y", "instagram": "i", "tiktok": "t", "facebook": "f"}
+LETTERS = {"youtube": "y", "instagram": "i", "tiktok": "t", "facebook": "f", "linkedin": "l", "threads": "h", "bluesky": "b"}
 PREFIX = "zernio:"
 SCOPES = "posts:read posts:write accounts:read accounts:write"
 #: 0.8.4: only asked for when the owner connects WhatsApp (messenger/whatsapp.py)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import subprocess
 import uuid
@@ -64,7 +65,7 @@ def test_parts_cover_everything_in_order_and_end_with_a_sentence(count, seconds)
     words = say(TALK)
     parts = results.cut_parts(words, words[-1]["end"] + 1.0, count=count, seconds=seconds)
     assert len(parts) == (count or round((words[-1]["end"] + 0.6) / 25.0))
-    assert all(a[1] == b[0] for a, b in zip(parts, parts[1:], strict=False)) and parts[0][0] <= words[0]["start"] and parts[-1][1] >= words[-1]["end"]
+    assert all(a[1] == b[0] for a, b in itertools.pairwise(parts)) and parts[0][0] <= words[0]["start"] and parts[-1][1] >= words[-1]["end"]
     for a, b in parts[:-1]:
         last = [w["text"] for w in words if w["end"] <= b][-1]
         assert last[-1] in ".!" , last  # never after a question: its answer belongs to it

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
 from ..media.caption_styles import CaptionStyleName
+from ..platforms.names import Platform
 
 TIME_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
@@ -42,7 +43,7 @@ class Recipe(BaseModel):
     count: int | None = Field(None, ge=1, le=30)
     min_seconds: float | None = Field(None, ge=3, le=180)
     max_seconds: float | None = Field(None, ge=5, le=900)
-    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook"]] = Field(
+    platforms: list[Platform] = Field(
         default_factory=lambda: ["youtube", "instagram"], min_length=1)
 
     @field_validator("platforms", mode="before")

@@ -7,14 +7,15 @@ import re
 from sqlalchemy.orm import Session
 
 from ..db.models import Clip, OutputPackage, Project, Source
-from ..media.metadata import IG_CAPTION_MAX, TIKTOK_CAPTION_MAX, YT_DESCRIPTION_MAX
+from ..media.metadata import YT_DESCRIPTION_MAX
+from ..platforms.names import TEXT_MAX, fit_text
 from . import adverts, brands
 
 FULL = {"hi": "पूरा वीडियो", "ur": "پوری ویڈیو"}
 
 
 def _text_field(package: OutputPackage) -> tuple[str, int]:
-    return ("description", YT_DESCRIPTION_MAX) if package.platform == "youtube" else ("caption", TIKTOK_CAPTION_MAX if package.platform == "tiktok" else IG_CAPTION_MAX)
+    return ("description", YT_DESCRIPTION_MAX) if package.platform == "youtube" else ("caption", TEXT_MAX.get(package.platform, 2200))
 
 
 def _add(package: OutputPackage, line: str) -> None:
@@ -24,7 +25,7 @@ def _add(package: OutputPackage, line: str) -> None:
     if not line or line in text:
         return
     room = most - len(line) - 2
-    setattr(package, name, f"{text[:room].rstrip()}\n\n{line}".strip()[:most])
+    setattr(package, name, f"{fit_text(text, room) if room > 20 else ''}\n\n{line}".strip()[:most])
 
 
 def part_title(title: str, label: str, most: int = 100) -> str:

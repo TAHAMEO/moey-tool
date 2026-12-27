@@ -55,6 +55,7 @@ DEFAULT_SCHEDULES = [
     ("backup-daily", "maintenance.backup", 24 * 3600),
     # Checks every 30 minutes whether Full automation is on and its own interval has passed.
     ("automation-run", "automation.run", 30 * 60),
+    ("own-channel", "automation.own_channel", 30 * 60),  # 0.9.0
     ("doctor-scan", "doctor.scan", 24 * 3600),  # 0.8.8
 ]
 
@@ -97,6 +98,10 @@ def _worth_running(db, job_type: str) -> bool:
         from ..automation import due
 
         return due(db)
+    if job_type == "automation.own_channel":
+        from ..automation import new_uploads_due
+
+        return new_uploads_due(db)
     return True
 
 

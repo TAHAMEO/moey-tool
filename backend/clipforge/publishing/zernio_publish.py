@@ -11,18 +11,24 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 import time
 from datetime import timedelta
+from pathlib import Path
 
 from ..db.base import session_scope, utcnow
 from ..db.models import MediaAsset, OutputPackage, SocialAccount
 from ..platforms import zernio
 from ..platforms.http import PlatformError
+from ..platforms.names import TEXT_MAX, VIA_ONLY, fit_text
 from ..services import app_settings
 from ..storage import get_storage
 from . import schedule
 from .service import Prepared, PublishError, _finish, _package_language, _update
 from .social_publish import INBOX_NOTE, _context, _hold_until_due
+
+#: Bluesky takes videos up to 50 MB and 3 minutes
+BLUESKY_BYTES = 49_000_000
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +44,7 @@ def _details(prep: Prepared) -> dict:
         package = db.get(OutputPackage, prep.package_id)
         publishing = ctx["publishing"]
         language = _package_language(db, package, app_settings.get_section(db, "clips").languages[0]) \
-            if prep.platform == "youtube" else "auto"
+            if prep.platform in ("youtube", "bluesky") else "auto"
         storage = get_storage()
 
         def local(asset_id):
@@ -76,6 +82,9 @@ def options(platform: str, ctx: dict, media: dict) -> dict:
         return out
     if platform == "instagram":
         return {"shareToFeed": publishing.instagram_share_to_feed, "thumbOffset": int(ctx["cover_s"] * 1000)}
+    if platform in VIA_ONLY:
+        lang = ctx["language"] if platform == "bluesky" and ctx["language"] != "auto" else ""
+        return {"langs": [lang]} if lang else {}
     if platform == "facebook":
         return {"contentType": "reel", **({"title": ctx["title"][:100]} if ctx["title"] else {})}
     if tiktok_draft(publishing):
@@ -94,11 +103,27 @@ def request_body(platform: str, ctx: dict, media: dict, reference: str) -> dict:
     video = {"type": "video", "url": media["video"]}
     if media.get("subtitles"):
         video["subtitles"] = [{"url": media["subtitles"], "language": ctx["language"]}]
-    text = ctx["description"][:5000] if platform == "youtube" else ctx["caption"][:2200]
+    text = ctx["description"][:5000] if platform == "youtube" else fit_text(ctx["caption"], TEXT_MAX[platform])
     return {"content": text or ctx["title"] or "New video", "mediaItems": [video], "publishNow": True,
             "externalId": reference,
             "platforms": [{"platform": platform, "accountId": ctx["remote"],
                            "platformOptions": options(platform, ctx, media)}]}
+
+
+def _light(path: Path) -> Path:
+    """Bluesky takes videos up to 50 MB: a bigger one is made smaller first, with the same picture size when it can."""
+    if path.stat().st_size <= BLUESKY_BYTES:
+        return path
+    out = path.with_name(f"{path.stem}-bluesky.mp4")
+    if out.is_file() and 0 < out.stat().st_size <= BLUESKY_BYTES:
+        return out
+    seconds = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True, timeout=60).stdout)
+    if seconds > 180:
+        raise PublishError("Bluesky takes videos up to 3 minutes; this one is longer.", code="too_long")
+    rate = int(BLUESKY_BYTES * 8 * 0.93 / seconds) - 128_000
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-c:v", "libx264", "-preset", "fast", "-b:v", str(rate), "-maxrate", str(int(rate * 1.2)), "-bufsize", str(rate * 2),
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(out)], check=True, capture_output=True, timeout=1800)
+    return out
 
 
 def _upload(prep: Prepared, ctx: dict, state: dict, cancelled) -> dict:
@@ -107,7 +132,8 @@ def _upload(prep: Prepared, ctx: dict, state: dict, cancelled) -> dict:
     if media.get("video") and at and at > utcnow() - timedelta(hours=MEDIA_HOURS):
         return media
     _update(prep.publication_id, status="uploading")
-    media = {"video": zernio.upload(prep.video_path, "video/mp4", cancelled=cancelled), "at": utcnow().isoformat()}
+    video = _light(prep.video_path) if prep.platform == "bluesky" else prep.video_path
+    media = {"video": zernio.upload(video, "video/mp4", cancelled=cancelled), "at": utcnow().isoformat()}
     for name, path, kind in (("thumbnail", ctx["thumb_path"], "image/jpeg"), ("subtitles", ctx["srt_path"], "application/x-subrip")):
         if path is None:
             continue

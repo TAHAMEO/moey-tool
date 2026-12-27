@@ -18,7 +18,17 @@ from ..jobs.registry import JobContext, PermanentError, handler
 from ..media import analysis, ffmpeg_tools, hardware
 from ..services import results
 from ..services.clip_edits import EditError
-from .media_jobs import _asset, _commit, _local, _need_disk, _source_paths, _writable, analyze_source, load_words, spoken_language
+from .media_jobs import (
+    _asset,
+    _commit,
+    _local,
+    _need_disk,
+    _source_paths,
+    _writable,
+    analyze_source,
+    load_words,
+    spoken_language,
+)
 
 log = logging.getLogger(__name__)
 

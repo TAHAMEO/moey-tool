@@ -31,10 +31,11 @@ from ..db.base import session_scope
 from ..db.models import SocialAccount
 from ..platforms import facebook, google, instagram, tiktok, youtube, zernio
 from ..platforms.http import PlatformError, sign_in_refused
+from ..platforms.names import PUBLISH, VIA_ONLY
 
 log = logging.getLogger(__name__)
 
-PLATFORMS = ("youtube", "instagram", "facebook", "tiktok")
+PLATFORMS = PUBLISH
 TEST_SECONDS = 6
 CAPTION = "CLIPFORGE test upload: checking the connection. It is not posted."
 #: YouTube quota a test upload spends besides the upload itself: one status check and the delete.
@@ -50,6 +51,7 @@ UPLOAD_EXPLAINED = {
                 "never posted, then deletes it.",
     "tiktok": f"Sends a {TEST_SECONDS}-second test video to your TikTok inbox as a draft. Only you see it there; "
               "delete it in the TikTok app afterwards.",
+    **{p: f"Sends a {TEST_SECONDS}-second test video to Zernio and asks for the platform's rules. Nothing is posted." for p in VIA_ONLY},
 }
 
 

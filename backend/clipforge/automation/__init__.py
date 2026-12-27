@@ -43,7 +43,7 @@ def due(db) -> bool:
     cfg = app_settings.get_section(db, "automation")
     if not cfg.enabled or control.is_paused(db):
         return False
-    last = db.execute(select(AutomationRun).where(AutomationRun.status.in_(("done", "running")))
+    last = db.execute(select(AutomationRun).where(AutomationRun.status.in_(("done", "running")), AutomationRun.trigger != "new_video")
                       .order_by(AutomationRun.started_at.desc())).scalars().first()
     return last is None or last.started_at <= utcnow() - timedelta(hours=cfg.run_every_hours) + timedelta(minutes=5)
 
@@ -137,6 +137,57 @@ def run(*, trigger: str = "schedule", user_id: uuid.UUID | None = None) -> dict[
     return {"status": status, "run_id": str(run_id), **summary}
 
 
+def new_uploads_due(db) -> bool:
+    return app_settings.get_section(db, "automation").new_uploads and not control.is_paused(db)
+
+
+def own_channel(*, user_id: uuid.UUID | None = None, lister=None) -> dict[str, Any]:
+    """0.9.0: looks at the owner's own channel; each new long video becomes a project. Runs every half hour, also when
+    the search for trends is off."""
+    from ..ingestion import resolver
+    from ..services import channels
+    from .sources import Candidate
+
+    with session_scope() as db:
+        cfg = app_settings.get_section(db, "automation")
+        if not new_uploads_due(db):
+            return {"status": "skipped", "reason": "off or paused"}
+        if not resolver.public_downloads_enabled(db):
+            return {"status": "failed", "error": "New videos can only be fetched with “Download public videos” on (Settings → Sources)."}
+    try:
+        with session_scope() as db:
+            fresh, note = channels.new_uploads(db, cfg, lister=lister)
+            if not fresh:
+                return {"status": "done", "new": 0, "note": note}
+            row = AutomationRun(trigger="new_video", status="running", summary={})
+            db.add(row)
+            db.flush()
+            run_id = row.id
+    except channels.ChannelError as exc:
+        return {"status": "failed", "error": str(exc)}
+    started, picks, notes = [], [], []
+    for video in fresh:
+        pick = Candidate(source_key=f"youtube:{video['id']}", url=video["url"], title=video["title"], topic="new video", rights="owned", score=1.0,
+                         reason="a new video on your channel", meta={"focus": False, "own_channel": True, "channel": video.get("channel"), "channel_id": video.get("channel_id")})
+        try:
+            project_id = _start(pick, cfg, run_id, user_id)
+        except Exception as exc:
+            log.exception("The new video %s could not be started", video["id"])
+            project_id = None
+            notes.append(f"“{video['title']}” could not be started: {exc}"[:300])
+        if project_id is None:
+            with session_scope() as db:
+                channels.forget(db, video["id"])
+            continue
+        started.append(project_id)
+        picks.append(pick.to_dict())
+    with session_scope() as db:
+        row = db.get(AutomationRun, run_id)
+        row.status, row.finished_at = "done" if started or not fresh else "failed", utcnow()
+        row.summary = {"projects": started, "picks": picks, "notes": [f"{len(started)} new video(s) on your channel.", *notes]}
+    return {"status": "done", "new": len(started), "projects": started}
+
+
 def _owner(db) -> uuid.UUID | None:
     user = db.execute(select(User).where(User.role == "owner").order_by(User.created_at)).scalars().first()
     return user.id if user else None
@@ -181,10 +232,10 @@ def _start(pick, cfg, run_id: uuid.UUID, user_id: uuid.UUID | None) -> str | Non
             "automation": {"run_id": str(run_id), "topic": pick.topic, "rights": pick.rights, "reason": pick.reason},
             # Other creators' videos are always credited in every description.
             **({"credit": pick.credit} if pick.rights != "owned" and pick.credit else {}),
-            **({"rights_cleared": pick.rights} if cleared else {}),
+            **({"rights_cleared": pick.rights} if cleared or pick.meta.get("own_channel") else {}),
         }
         project = Project(user_id=user_id, source_id=source.id, title=pick.title or "Automated video",
-                          instruction=f"Full automation: Shorts about “{pick.topic}”", request=request,
+                          instruction="Autopilot: clips from your new video" if pick.reason == "a new video on your channel" else f"Full automation: Shorts about “{pick.topic}”", request=request,
                           status="queued", status_label="Checking link")
         db.add(project)
         db.flush()

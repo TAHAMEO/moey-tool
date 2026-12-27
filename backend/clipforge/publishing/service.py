@@ -44,6 +44,7 @@ from ..db.models import (
 from ..ingestion.urls import display_name
 from ..platforms import google, instagram, youtube, zernio
 from ..platforms.http import PlatformError, sign_in_refused
+from ..platforms.names import VIA_ONLY
 from ..services import app_settings, control
 from ..storage import get_storage, sha256_file
 
@@ -659,6 +660,8 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
             return publish_youtube(prep, on_progress=on_progress, cancelled=cancelled)
         if prep.platform in social_publish.PUBLISHERS:
             return social_publish.PUBLISHERS[prep.platform](prep, cancelled=cancelled)
+        if prep.platform in VIA_ONLY:
+            raise PublishError(f"{display_name(prep.platform)} is connected through Zernio: Settings → Accounts → Connect all.", code="not_connected")
         if prep.platform != "instagram":  # e.g. Pinterest, removed in 0.7.72: never posted anywhere else
             raise PublishError(f"CLIPFORGE no longer publishes to {prep.platform.title()}.", code="unsupported_platform")
         return publish_instagram(prep, cancelled=cancelled)

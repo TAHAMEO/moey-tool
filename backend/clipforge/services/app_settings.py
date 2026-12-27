@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..db.models import AppSetting
 from ..media.caption_styles import CaptionStyleName
+from ..platforms.names import Platform
 from ..security.audit import audit
 
 #: Platforms CLIPFORGE no longer supports (0.7.72: Pinterest). Saved lists that still name one are
@@ -63,13 +64,17 @@ class AISettings(_Section):
 
 class PublishingSettings(_Section):
     policy: Literal["approval_required", "auto_publish", "draft_only"] = "approval_required"
-    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook"]] = Field(
+    platforms: list[Platform] = Field(
         default_factory=lambda: ["youtube", "instagram"])
     default_privacy: Literal["private", "unlisted", "public"] = "private"
     max_per_day_youtube: int = Field(3, ge=0, le=50)
     max_per_day_instagram: int = Field(3, ge=0, le=25)
     max_per_day_tiktok: int = Field(3, ge=0, le=15)
     max_per_day_facebook: int = Field(3, ge=0, le=25)
+    #: 0.9.0: posted through Zernio (Settings → Accounts → Connect all)
+    max_per_day_linkedin: int = Field(2, ge=0, le=25)
+    max_per_day_threads: int = Field(3, ge=0, le=50)
+    max_per_day_bluesky: int = Field(3, ge=0, le=50)
     #: TikTok: "draft" sends the video to your TikTok inbox to finish posting in the app (works for every
     #: TikTok app); "direct" posts it (public posts need a TikTok app that passed TikTok's audit).
     tiktok_mode: Literal["draft", "direct"] = "draft"
@@ -587,6 +592,11 @@ class AutomationSettings(_Section):
     #: Also publish Shorts from Creative Commons videos and creators who allow clipping by themselves
     #: (always credited).
     auto_publish_licensed: bool = False
+    #: 0.9.0: every new long video on the owner's own channel becomes clips by itself (services/channels.py), also when
+    #: the search for trends above is off. Empty channel: the connected YouTube channel.
+    new_uploads: bool = False
+    own_channel: str = Field("", max_length=200)
+    new_uploads_min_minutes: int = Field(4, ge=1, le=120)
     #: Use a source again for the same topic only after this many days.
     reuse_after_days: int = Field(30, ge=1, le=365)
 
@@ -815,7 +825,7 @@ def update_section(db: Session, name: str, patch: dict[str, Any], *, user_id: uu
 
 
 #: The longest Short the platforms take as one (YouTube Shorts: up to 3 minutes; Instagram Reels: 90 s).
-SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok": 179.0}
+SHORTS_LIMIT_S = {"youtube": 179.0, "instagram": 90.0, "facebook": 90.0, "tiktok": 179.0, "bluesky": 175.0}
 
 
 def caption_request(clips: ClipSettings) -> dict:

@@ -35,6 +35,7 @@ from ..ingestion import acquire as acq
 from ..ingestion import resolver as rs
 from ..jobs.registry import JobContext, PermanentError, RetryableError, handler
 from ..media import highlights, metadata
+from ..platforms import names as places
 from ..services import app_settings, brands, longvideo, packaging
 from .media_jobs import load_analysis, load_words
 
@@ -521,8 +522,10 @@ def apply_variant(package, variant: dict) -> None:
         package.description = variant["youtube_description"]
     else:
         package.title = variant["title"]
+        package.hashtags = variant["hashtags"]["instagram"][:{"tiktok": 4, "linkedin": 3, "threads": 1, "bluesky": 2}.get(package.platform)]
         package.caption = variant["instagram_caption"][:md.IG_CAPTION_MAX]
-        package.hashtags = variant["hashtags"]["instagram"][:4 if package.platform == "tiktok" else None]
+        if package.platform in places.VIA_ONLY:
+            package.caption = places.fit_text(variant["instagram_caption"].split("\n\n#")[0].strip() + "\n\n" + " ".join(package.hashtags), places.TEXT_MAX[package.platform])
 
 
 def _requested_schedule(state: VideoState, packages: list[dict], approved: list[str], config) -> tuple[list[str], list[str]]:
@@ -736,6 +739,7 @@ def _originality(packages: list[dict]) -> dict[str, list[str]]:
                     retry = originality.check(trial_fp, recent, ocfg)
                     if not retry.flagged:
                         apply_variant(package, variant)
+                        packaging.finish(db, db.get(Project, clip.project_id), clip, package)
                         package.metadata_method = f"variant:{variant['template']}"
                         retry.switched_to = variant["rank"]
                         retry.reasons = [f"switched to title option #{variant['rank']}: " + "; ".join(result.reasons)]

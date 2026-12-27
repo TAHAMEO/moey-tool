@@ -35,10 +35,11 @@ from ..db.models import (
 )
 from ..ingestion.urls import display_name
 from ..jobs import queue
+from ..platforms import names
 from .daily_report import cut, sentence
 
 #: Where CLIPFORGE posts (the accounts a Test can check).
-PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook")
+PUBLISH_PLATFORMS = names.PUBLISH
 #: Render states that mean a Short was made (it may have been re-made or cleaned up since).
 RENDERED = ("done", "superseded", "expired")
 #: The optional rating step: how many 👍/👎 teach CLIPFORGE enough to notice a taste.

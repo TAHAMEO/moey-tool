@@ -8,6 +8,7 @@ together; the sound is kept as plain samples, joined, and levelled once over the
 from __future__ import annotations
 
 import copy
+import itertools
 import shutil
 from pathlib import Path
 
@@ -25,7 +26,7 @@ def groups(keep: list[tuple[float, float]], words: list[dict], part_s: float = P
     pieces: list[tuple[float, float]] = []
     for a, b in keep:
         while b - a > part_s * 1.35:
-            near = [(w1["end"], w2["start"]) for w1, w2 in zip(words, words[1:], strict=False) if a + 0.6 * part_s < w1["end"] and w2["start"] < a + 1.3 * part_s]
+            near = [(w1["end"], w2["start"]) for w1, w2 in itertools.pairwise(words) if a + 0.6 * part_s < w1["end"] and w2["start"] < a + 1.3 * part_s]
             cut = max(near, key=lambda g: (g[1] - g[0]) - 0.004 * abs((g[0] + g[1]) / 2 - a - part_s), default=(a + part_s, a + part_s))
             m = round((cut[0] + cut[1]) / 2, 3)
             pieces.append((a, m))
@@ -50,7 +51,7 @@ def part_of(plan: EditPlan, keep: list[tuple[float, float]], at: float, *, first
     p = copy.deepcopy(plan)
     p.keep, p.clip_start, p.clip_end = list(keep), min(a for a, _ in keep), max(b for _, b in keep)
     long = sum(b - a for a, b in keep)
-    inside = lambda a, b: a < long + at and b > at  # noqa: E731
+    inside = lambda a, b: a < long + at and b > at
     p.overlays = [{**o, "start": float(o["start"]) - at} for o in plan.overlays if at <= float(o["start"]) < at + long - 0.5]
     p.zoom_windows = [[max(0.0, a - at), min(long, b - at)] for a, b in plan.zoom_windows if inside(a, b)]
     p.motion = [{**m, "start": max(0.0, float(m["start"]) - at), "end": min(long, float(m["end"]) - at)} for m in plan.motion if inside(float(m["start"]), float(m["end"]))]

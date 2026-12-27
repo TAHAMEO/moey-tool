@@ -11,6 +11,7 @@ import re
 from dataclasses import asdict, dataclass, field
 
 from ..media.caption_styles import STYLE_PATTERNS
+from ..platforms import names
 
 URL_RE = re.compile(
     r"(https?://[^\s<>\"'`]+|(?<![\w/])(?:www\.|m\.)?(?:youtube\.com|youtu\.be|instagram\.com|drive\.google\.com)/[^\s<>\"'`]+)",
@@ -81,7 +82,7 @@ def wants_edit(text: str) -> bool:
 
 
 #: Every platform CLIPFORGE can publish to.
-PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook")
+PUBLISH_PLATFORMS = names.PUBLISH
 
 #: Words that only make sense as settings ("60 fps", "framing", "watermark", "thinking"…).
 _SETTING_WORDS = re.compile(
@@ -259,8 +260,14 @@ def _platforms(lower: str) -> list[str]:
         platforms.append("tiktok")
     if re.search(r"\b(facebook|fb)\b", lower):
         platforms.append("facebook")
+    if re.search(r"\blinked ?in\b", lower):
+        platforms.append("linkedin")
+    if re.search(r"\b(on|to|for) threads\b", lower):
+        platforms.append("threads")
+    if re.search(r"\bblue ?sky\b", lower):
+        platforms.append("bluesky")
     if re.search(r"\b(all platforms|everywhere)\b", lower):
-        platforms = list(PUBLISH_PLATFORMS)
+        platforms = list(names.MAIN)
     elif re.search(r"\b(both|both platforms)\b", lower) and not platforms:
         platforms = ["youtube", "instagram"]
     return platforms

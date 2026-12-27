@@ -37,7 +37,7 @@ def test_only_a_clear_peak_counts_as_replayed():
 
 def test_the_part_viewers_replayed_wins_and_says_so():
     words = say(TALK)
-    sigs = lambda heat: highlights.SourceSignals(duration=words[-1]["end"], has_video=False, replayed=heat)  # noqa: E731
+    sigs = lambda heat: highlights.SourceSignals(duration=words[-1]["end"], has_video=False, replayed=heat)
     req = highlights.SelectionRequest(count=1, min_s=8, max_s=20, llm_rerank=False)
     plain = highlights.select(words, sigs([]), req)[0][0]
     far = words[-1]["end"] * (0.8 if plain.start < words[-1]["end"] / 2 else 0.15)

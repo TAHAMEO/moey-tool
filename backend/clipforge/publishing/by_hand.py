@@ -24,10 +24,13 @@ UPLOAD_PAGES = {
     "instagram": "https://www.instagram.com/",
     "tiktok": "https://www.tiktok.com/tiktokstudio/upload",
     "facebook": "https://www.facebook.com/reels/create",
+    "linkedin": "https://www.linkedin.com/feed/?shareActive=true",
+    "threads": "https://www.threads.com/",
+    "bluesky": "https://bsky.app/",
 }
 #: Links to a post, so the owner can keep one with it (nothing else is opened from CLIPFORGE).
 LINKS = {"youtube": ("youtube.com", "youtu.be"), "instagram": ("instagram.com",), "tiktok": ("tiktok.com",),
-         "facebook": ("facebook.com", "fb.watch")}
+         "facebook": ("facebook.com", "fb.watch"), "linkedin": ("linkedin.com", "lnkd.in"), "threads": ("threads.com", "threads.net"), "bluesky": ("bsky.app",)}
 #: The platform may be receiving it right now: posting it by hand too would make two.
 BUSY = ("uploading", "processing", "finalizing", "publishing")
 

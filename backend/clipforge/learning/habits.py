@@ -58,7 +58,7 @@ MIN_POSTS = 3
 POST_SHARE = 0.5
 MIN_DECISIONS = 10
 
-PLATFORM_NAMES = {"youtube": "YouTube", "instagram": "Instagram", "tiktok": "TikTok", "facebook": "Facebook"}
+PLATFORM_NAMES = {"youtube": "YouTube", "instagram": "Instagram", "tiktok": "TikTok", "facebook": "Facebook", "linkedin": "LinkedIn", "threads": "Threads", "bluesky": "Bluesky"}
 
 
 @dataclass

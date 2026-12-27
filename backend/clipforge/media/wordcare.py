@@ -14,7 +14,7 @@ from difflib import SequenceMatcher
 
 #: Punctuation that belongs to the sentence, not to the word.
 _EDGE = r"[\s\"'“”‘’«»()\[\]{}.,!?;:…।۔؟،؛—–-]*"
-_CORE = re.compile(rf"^({_EDGE})(.*?)({_EDGE})$", re.S)
+_CORE = re.compile(rf"^({_EDGE})(.*?)({_EDGE})$", re.DOTALL)
 #: How far apart (seconds) a stored correction and a word may be to be the same word.
 SAME_WORD_S = 0.06
 
@@ -41,7 +41,7 @@ def join_split(words: list[dict]) -> list[dict]:
                 re.fullmatch(r"[.,!?;:।؟۔،…]+", text) or
                 (re.match(r"[.,:]\d", text) and re.search(r"\d$", said["text"])) or
                 (re.match(r"[%°₹$€£](\W|$)", text) and re.search(r"\d$", said["text"])) or
-                (re.match(r"['’](s|re|ve|ll|d|m|t)\b", text, re.I) and re.search(r"\w$", said["text"]))):
+                (re.match(r"['’](s|re|ve|ll|d|m|t)\b", text, re.IGNORECASE) and re.search(r"\w$", said["text"]))):
             out[-1] = {**said, "text": said["text"] + text, "end": w["end"],
                        "conf": min(float(said.get("conf", 1.0)), float(w.get("conf", 1.0)))}
             continue
@@ -282,4 +282,4 @@ def replace_in_text(text: str, was: str, now: str) -> str:
     def swap(m: re.Match) -> str:
         return b.upper() if m.group(0).isupper() and len(a) > 1 else b
 
-    return re.sub(rf"(?<!\w){re.escape(a)}(?!\w)", swap, text, flags=re.I)
+    return re.sub(rf"(?<!\w){re.escape(a)}(?!\w)", swap, text, flags=re.IGNORECASE)

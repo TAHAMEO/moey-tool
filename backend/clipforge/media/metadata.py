@@ -60,6 +60,12 @@ class PlatformCopy:
             body = self.instagram_caption.split("\n\n#")[0].strip()
             return {"title": title, "caption": (body + ("\n\n" + " ".join(tags) if tags else ""))[:IG_CAPTION_MAX],
                     "hashtags": tags}
+        if platform in ("linkedin", "threads", "bluesky"):  # 0.9.0: words first, few hashtags
+            from ..platforms.names import TEXT_MAX, fit_text
+
+            tags = self.instagram_hashtags[:{"linkedin": 3, "threads": 1, "bluesky": 2}[platform]]
+            body = self.instagram_caption.split("\n\n#")[0].strip() if platform != "bluesky" else title
+            return {"title": title, "caption": fit_text(body + ("\n\n" + " ".join(tags) if tags else ""), TEXT_MAX[platform]), "hashtags": tags}
         return {"caption": self.instagram_caption, "hashtags": self.instagram_hashtags}
 
 

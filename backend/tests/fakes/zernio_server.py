@@ -23,6 +23,9 @@ OPTIONS = {
     "facebook": {"contentType", "title"},
     "tiktok": {"draft", "privacyLevel", "allowComment", "allowDuet", "allowStitch", "videoCoverTimestampMs",
                "contentPreviewConfirmed", "expressConsentGiven"},
+    "linkedin": {"organizationUrn", "firstComment"},
+    "threads": {"topicTag", "firstComment"},
+    "bluesky": {"langs"},
 }
 CONNECTION_FIELDS = {"platform", "profileId", "redirectUrl", "reconnectAccountId", "hostedSelection", "singleSelection",
                      "phoneHandoff", "welcome", "brandName"}

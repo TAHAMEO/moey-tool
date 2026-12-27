@@ -15,13 +15,14 @@ from ...automation import learn
 from ...db.base import get_db
 from ...db.models import AutomationRun, Job, Project, SocialAccount, TrendSignal
 from ...jobs import queue
+from ...platforms import names
 from ...security.audit import audit
-from ...services import app_settings
-from ..deps import Principal, admin, client_ip, viewer
+from ...services import app_settings, channels
+from ..deps import Principal, admin, client_ip, editor, viewer
 
 router = APIRouter(prefix="/automation", tags=["automation"])
 
-PUBLISH_PLATFORMS = ("youtube", "instagram", "tiktok", "facebook")
+PUBLISH_PLATFORMS = names.PUBLISH
 
 
 class AccountAutomation(BaseModel):
@@ -74,7 +75,7 @@ def status(db: Session = Depends(get_db, scope="function"), _: Principal = Depen
         "trends": [{"platform": s.platform, "kind": s.kind, "title": s.title, "url": s.url, "channel": s.channel,
                     "views": s.views, "velocity": s.velocity, "keywords": s.keywords[:6], "license": s.license,
                     "scanned_at": s.scanned_at} for s in signals],
-        "learned": learn.load(db),
+        "learned": learn.load(db), "own_channel": channels.own_state(db),
         "waiting": _waiting(db),
     }
 
@@ -85,6 +86,43 @@ def run_now(request: Request, db: Session = Depends(get_db, scope="function"), p
                         user_id=principal.id, dedupe_key="automation:manual", priority=50, max_attempts=1,
                         status_label="Looking for trends")
     audit(db, "automation.run", user_id=principal.id, target_type="automation", ip=client_ip(request))
+    return {"job_id": str(job.id)}
+
+
+@router.post("/own-channel")
+def look_now(request: Request, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
+    """0.9.0: look for new videos on the owner's channel now (it is also done every half hour)."""
+    cfg = app_settings.get_section(db, "automation")
+    if not cfg.new_uploads:
+        raise HTTPException(409, {"code": "off", "message": "Switch on “My new videos” first."})
+    try:
+        channels.own_channel(db, cfg)
+    except channels.ChannelError as exc:
+        raise HTTPException(422, {"code": "channel", "message": str(exc)}) from exc
+    job = queue.enqueue(db, "automation.own_channel", {"user_id": str(principal.id)}, user_id=principal.id, dedupe_key="automation:own-channel", priority=50, max_attempts=1,
+                        status_label="Looking for your new videos")
+    return {"job_id": str(job.id)}
+
+
+class Look(BaseModel):
+    links: list[str] = Field(..., min_length=1, max_length=6)
+
+
+@router.get("/channels")
+def other_channels(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """0.9.0: the last look at other channels: which of their videos did far better than usual."""
+    return channels.others(db)
+
+
+@router.post("/channels")
+def look_at_channels(body: Look, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    try:
+        links = list(dict.fromkeys(channels.page(link) for link in body.links if link.strip()))
+    except channels.ChannelError as exc:
+        raise HTTPException(422, {"code": "channel", "message": str(exc)}) from exc
+    if not links:
+        raise HTTPException(422, {"code": "channel", "message": "Paste the link of a channel."})
+    job = queue.enqueue(db, "channels.look", {"links": links}, user_id=principal.id, dedupe_key="channels:look", priority=50, max_attempts=2, status_label="Looking at the channels")
     return {"job_id": str(job.id)}
 
 

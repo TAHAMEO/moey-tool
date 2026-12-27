@@ -24,7 +24,7 @@ IG_HOSTS = {"instagram.com", "www.instagram.com", "m.instagram.com"}
 PLATFORM_NAMES = {"youtube": "YouTube", "instagram": "Instagram", "gdrive": "Google Drive", "google_drive": "Google Drive",
                   "direct": "Direct link", "upload": "Upload", "live_ingest": "Live stream", "tiktok": "TikTok",
                   "facebook": "Facebook", "twitch": "Twitch", "pinterest": "Pinterest", "x": "X", "vimeo": "Vimeo",
-                  "reddit": "Reddit", "dailymotion": "Dailymotion", "kick": "Kick", "assembled": "Several videos"}
+                  "reddit": "Reddit", "dailymotion": "Dailymotion", "kick": "Kick", "linkedin": "LinkedIn", "threads": "Threads", "bluesky": "Bluesky", "assembled": "Several videos"}
 
 
 def display_name(platform: str) -> str:

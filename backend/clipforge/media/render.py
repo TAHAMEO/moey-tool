@@ -2102,8 +2102,8 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             speech, leveler = "[withfx]", ""
         if plan.beeps:
             parts += [f"{speech}{leveler}anull[prebeep]",
-                      f"sine=frequency=1000:sample_rate=48000:duration={total:.3f},asetnsamples=n=256,volume=volume='if({rude},1.5,0)':eval=frame,"
-                      "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[tone]",
+                      (f"sine=frequency=1000:sample_rate=48000:duration={total:.3f},asetnsamples=n=256,volume=volume='if({rude},1.5,0)':eval=frame,"
+                      "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[tone]"),
                       "[prebeep][tone]amix=inputs=2:normalize=0:duration=first[beeped]"]
             speech, leveler = "[beeped]", ""
         level_all = "" if plan.plain_sound else f"loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,"

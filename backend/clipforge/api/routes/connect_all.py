@@ -13,7 +13,6 @@ import logging
 import secrets
 import uuid
 from datetime import timedelta
-from typing import Literal
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -27,20 +26,21 @@ from ...db.models import OAuthState, SocialAccount
 from ...ingestion.urls import display_name
 from ...platforms import zernio
 from ...platforms.http import PlatformError
+from ...platforms.names import Platform
 from ...security.audit import audit
 from ..deps import Principal, admin, client_ip, current_principal
 
 router = APIRouter(prefix="/connections/zernio", tags=["connections"])
 log = logging.getLogger(__name__)
 
-Platform = Literal["youtube", "instagram", "tiktok", "facebook"]
+
 #: One round through the platforms: long enough to look up a password or two.
 RUN = "zernio-run"
 RUN_TTL = timedelta(hours=1)
 
 
 class Start(BaseModel):
-    platforms: list[Platform] = Field(default_factory=list, max_length=4)
+    platforms: list[Platform] = Field(default_factory=list, max_length=7)
     #: Sign this account in again (instead of adding one).
     account_id: uuid.UUID | None = None
     origin: str | None = Field(None, max_length=100)

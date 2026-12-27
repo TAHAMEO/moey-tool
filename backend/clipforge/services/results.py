@@ -8,6 +8,7 @@ making the clip stays quick whatever the length of the original.
 
 from __future__ import annotations
 
+import itertools
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -150,12 +151,12 @@ def cut_parts(words: list[dict], duration: float, *, count: int | None = None, s
         elif fits:
             best = min(fits, key=lambda e: abs(e[0] - ideal))[0]
         else:  # one endless sentence: between two words
-            gaps = [(x["end"] + y["start"]) / 2 for x, y in zip(words, words[1:], strict=False) if lowest <= (x["end"] + y["start"]) / 2 <= highest]
+            gaps = [(x["end"] + y["start"]) / 2 for x, y in itertools.pairwise(words) if lowest <= (x["end"] + y["start"]) / 2 <= highest]
             best = min(gaps, key=lambda t: abs(t - ideal), default=min(max(ideal, lowest), highest))
         cuts.append(round(best, 3))
         at = best
     edges = [round(a0, 3), *cuts, round(b0, 3)]
-    return list(zip(edges, edges[1:], strict=False))
+    return list(itertools.pairwise(edges))
 
 
 def _table(words: list[dict], analyses: dict):
@@ -177,8 +178,8 @@ def _table(words: list[dict], analyses: dict):
 
 def _passages(table, *, shortest: float, longest: float) -> list[dict]:
     """Runs of whole sentences that can be understood alone: they don't begin by pointing back, and don't end in a question."""
-    from ..editorial.perfect30 import _bounds, _value
     from ..editorial.contracts import dangling_end
+    from ..editorial.perfect30 import _bounds, _value
 
     rows = table.rows
     out = []

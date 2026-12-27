@@ -43,6 +43,7 @@ from ..db.models import (
 )
 from ..ingestion.urls import detect, display_name
 from ..jobs import queue
+from ..platforms.names import Platform
 from ..providers.base import ChatMessage, NoProviderAvailable
 from ..providers.hub import TaskSpec, hub
 from ..publishing import best_time, schedule, when
@@ -94,7 +95,7 @@ class LLMIntent(BaseModel):
     intent: Literal["process_source", "publish", "approve", "status", "analytics", "learning", "remember",
                     "forget", "costs", "connect", "help", "question", "chat", "need_source", "edit", "today"]
     count: int | None = Field(None, ge=1, le=30)
-    platforms: list[Literal["youtube", "instagram", "tiktok", "facebook"]] = Field(default_factory=list)
+    platforms: list[Platform] = Field(default_factory=list)
     publish: bool = False
     focus: str | None = None
 

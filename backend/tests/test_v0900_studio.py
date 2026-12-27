@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import subprocess
 import uuid
@@ -11,13 +12,24 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from clipforge.db.models import Clip, LibraryItem, MediaAsset, MetricSnapshot, OutputPackage, Project, Publication, Render, SocialAccount, Source
+from clipforge.db.base import utcnow
+from clipforge.db.models import (
+    Clip,
+    LibraryItem,
+    MediaAsset,
+    MetricSnapshot,
+    OutputPackage,
+    Project,
+    Publication,
+    Render,
+    SocialAccount,
+    Source,
+)
 from clipforge.media import adverts as art
 from clipforge.media import ffmpeg_tools, music, render, speech
 from clipforge.services import adverts, app_settings, brands, packaging, studio
 from clipforge.speech import caption_language, narration
 from clipforge.storage import get_storage
-from clipforge.db.base import utcnow
 
 
 def say(text: str, start: float = 0.0) -> list[dict]:
@@ -50,7 +62,7 @@ def test_translated_captions_stay_with_the_voice(monkeypatch):
     assert "Spanish" in note and "Omar" in asked[0] and "Spanish" in asked[0]
     second = next(w for w in shown if w["text"] == "Nadie")
     assert second["start"] == pytest.approx(next(w for w in said if w["text"] == "Nobody")["start"], abs=0.02)
-    assert all(a["end"] <= b["start"] + 0.011 for a, b in zip(shown, shown[1:], strict=False)) and shown[-1]["end"] <= said[-1]["end"] + 2.0
+    assert all(a["end"] <= b["start"] + 0.011 for a, b in itertools.pairwise(shown)) and shown[-1]["end"] <= said[-1]["end"] + 2.0
 
 
 def test_an_answer_that_is_no_translation_is_refused(monkeypatch):
@@ -207,7 +219,7 @@ def test_two_adverts_never_lie_on_each_other(tmp_path):
     file = tmp_path / "a.png"
     Image.new("RGBA", (400, 400), (0, 0, 0, 0)).save(file)
     ads = art.place([{"path": str(file), "picture": True, "at": a, "seconds": 5, "place": "badge", "note": "Ad"} for a in (2.0, 3.0, 40.0)], aspect="9:16", width=1080, height=1920, total=20.0, workspace=tmp_path)
-    assert all(b.at >= a.at + a.seconds for a, b in zip(ads, ads[1:], strict=False)) and all(a.at + a.seconds <= 20.01 for a in ads)
+    assert all(b.at >= a.at + a.seconds for a, b in itertools.pairwise(ads)) and all(a.at + a.seconds <= 20.01 for a in ads)
     assert all(a.left + a.size[0] <= 1080 and a.top >= 0 for a in ads)
 
 
