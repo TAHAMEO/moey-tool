@@ -43,6 +43,7 @@ from ..media import (
     subtitles,
     thumbnails,
     transcription,
+    wordcare,
 )
 from ..services import app_settings
 from ..storage import asset_present, get_storage
@@ -264,6 +265,8 @@ def transcribe_job(ctx: JobContext) -> dict:
         engine = transcription.select_engine(language)
     except transcription.TranscriptionUnavailable as exc:
         engine = _download_speech_model(ctx, language, exc)
+    with session_scope() as db:  # 0.9.0: the owner's names are listened for
+        transcription.listen_for(wordcare.hint(app_settings.get_section(db, "words").names))
     try:
         if ctx.payload.get("check_language") and language != "auto":
             language = _spoken_in(ctx, source_id, language, engine)
@@ -449,14 +452,23 @@ def _source_paths(source_id: uuid.UUID) -> dict:
         return {"mezzanine": _local(mez.storage_key), "has_video": bool(mez.width), "duration": mez.duration_s or 0.0}
 
 
-def load_words(source_id: uuid.UUID) -> list[dict]:
+def load_words(source_id: uuid.UUID, *, clean: str | None = None, fixes: list[dict] | None = None, names: list[dict] | None = None) -> list[dict]:
+    """The words of a source as they are used everywhere: with the owner's corrections, their names spelled their way, and
+    swear words covered when that is on (``clean``: another choice for one clip). ``fixes``/``names``: ones that aren't
+    stored yet. media/wordcare.py"""
     with session_scope() as db:
+        cfg = app_settings.get_section(db, "words")
+        source = db.get(Source, source_id)
+        if fixes is None:
+            fixes = list(source.word_fixes or []) if source is not None else []
         transcript = db.execute(select(Transcript).where(Transcript.source_id == source_id, Transcript.status == "completed")
                                 .order_by(Transcript.word_level.desc(), Transcript.created_at.desc())).scalars().first()
         if transcript is None:
             return []
         key = transcript.storage_key
-    return json.loads(_local(key).read_text(encoding="utf-8"))["words"]
+    return wordcare.care(json.loads(_local(key).read_text(encoding="utf-8"))["words"], fixes=fixes,
+                         names=cfg.names if names is None else names,
+                         clean=clean or cfg.clean_language, extra=cfg.also_rude, fine=cfg.not_rude)
 
 
 def spoken_language(source_id: uuid.UUID, requested: str | None) -> str:
@@ -605,7 +617,8 @@ def _render_job(ctx: JobContext) -> dict:
 
             clips_cfg = habits.adapt_clip_settings(db, clips_cfg)
         # 0.7.40: this clip's own adjustments (Adjust on the clip) over the project's settings
-        adjust = dict((clip.features or {}).get("adjust") or {})
+        adjust = dict((project.request or {}).get("adjust") or {})  # 0.9.0: what was set for every clip of this video
+        adjust.update((clip.features or {}).get("adjust") or {})
         adjust.update(options.get("adjust") or {})
         # 0.8.0: a ready-made template: the clip's, the project's, or the one in Settings
         from .. import templates
@@ -693,7 +706,7 @@ def _render_job(ctx: JobContext) -> dict:
         background_path = _own_background(db, clips_cfg.background_swap)
         options = {**library, **options}
     paths = _source_paths(source_id)
-    words = load_words(source_id)
+    words = load_words(source_id, clean=adjust.get("clean_language"))
     if stock_key and paths["has_video"]:
         # 0.7.50: stock B-roll from Pexels for what this clip says (downloaded once, kept in a cache)
         from ..visual import stock
@@ -906,6 +919,7 @@ def _render_job(ctx: JobContext) -> dict:
             shown = hinglish.words(words)
         if adjust.get("speech") and not plan.source_shows_words:
             _another_voice(ctx, plan, adjust["speech"], words, work, project_id, latin=clips_cfg.caption_script == "latin")
+        by_hand(plan, adjust, words)
         slug = f"clip{rank:02d}_{aspect.replace(':', 'x')}"
         base_key = f"projects/{project_id}/clips/{clip_id}"
         video_key = f"{base_key}/{slug}.mp4"
@@ -951,7 +965,8 @@ def _render_job(ctx: JobContext) -> dict:
             thumbnails.extract_frame(out_path, out_t, work / f"{slug}_frame.jpg")
         size = (1080, 1920) if aspect == "9:16" else (1080, 1080) if aspect == "1:1" else (1280, 720)
         thumb_key = f"{base_key}/{slug}_thumb.jpg"
-        thumb_path = thumbnails.compose(frame, _writable(thumb_key), size=size, text=options.get("thumbnail_text") or hook,
+        cover_text = options.get("thumbnail_text") or adjust.get("hook_text") or hook
+        thumb_path = thumbnails.compose(frame, _writable(thumb_key), size=size, text=cover_text,
                                         accent=brand.accent_color)
         _commit(thumb_key, thumb_path)
         landscape_key = None
@@ -959,7 +974,7 @@ def _render_job(ctx: JobContext) -> dict:
             src_frame = thumbnails.extract_frame(paths["mezzanine"], best_src_t, work / f"{slug}_src.jpg")
             landscape_key = f"{base_key}/{slug}_yt_thumb.jpg"
             thumbnails.compose(src_frame, _writable(landscape_key), size=(1280, 720),
-                               text=options.get("thumbnail_text") or hook, accent=brand.accent_color)
+                               text=cover_text, accent=brand.accent_color)
             _commit(landscape_key, _local(landscape_key))
         with session_scope() as db:
             video_asset = _asset(db, kind="clip", key=video_key, project_id=project_id, mime="video/mp4", path=out_path,
@@ -1010,6 +1025,26 @@ def _render_job(ctx: JobContext) -> dict:
                 clip.transcript_text = spoken or clip.transcript_text
     shutil.rmtree(work, ignore_errors=True)
     return {"renders": results, "hook": (shorts_plan["record"].get("hook") or {}).get("status")}
+
+
+def by_hand(plan, adjust: dict, words: list[dict]) -> None:
+    """0.9.0: what the owner put on this clip themselves: the opening line, names, a label, the framing, covered words."""
+    if adjust.get("hook_text") is not None:
+        text = " ".join(str(adjust["hook_text"]).split())
+        plan.hook_text = text or None
+        if text:
+            plan.hook_text_s = float(adjust.get("hook_seconds") or max(plan.hook_text_s, min(4.0, 0.9 + 0.32 * len(text.split()))))
+            plan.fade_in = False
+    plan.names = list(adjust.get("names") or [])
+    plan.label = str(adjust.get("label") or "")
+    plan.hand_frames = list(adjust.get("picture") or [])
+    if plan.hand_frames and render.split_layout(plan) is not None:
+        plan.layout = None  # the owner said where to look; no second person beside it
+        plan.notes.append("the two-person layout was left out: the framing was set by hand")
+    if not plan.voice_track:
+        plan.beeps = wordcare.beeps(words, plan.keep)
+        if plan.beeps:
+            plan.notes.append(f"{len(plan.beeps)} swear word(s) covered with a beep")
 
 
 def _another_voice(ctx: JobContext, plan, wanted: dict, words: list[dict], work: Path, project_id, *, latin: bool) -> None:

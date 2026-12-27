@@ -244,6 +244,15 @@ class EditPlan:
     voice_track: str | None = None
     voice_original: str = "under"
     spoken_words: list = field(default_factory=list)
+    #: 0.9.0 (media/wordcare.py, media/signs.py): covered swear words [(from, to)] on the finished clip, the names shown
+    #: ({name, role, at, seconds}), a label in the corner ("PART 2 OF 5"), and the framing the owner chose by hand.
+    beeps: list = field(default_factory=list)
+    names: list = field(default_factory=list)
+    names_used: list = field(default_factory=list)
+    label: str = ""
+    hand_frames: list = field(default_factory=list)
+    #: an advert in the clip (services/adverts.py): {"path", "at", "seconds", "place", "note"}
+    adverts: list = field(default_factory=list)
     removed_silence_s: float = 0.0
     notes: list[str] = field(default_factory=list)
 
@@ -511,7 +520,7 @@ def remap_words(words: list[dict], keep: list[tuple[float, float]]) -> list[Word
             if heard <= 0 or heard < 0.5 * max(0.01, we - ws):
                 continue
             out.append(Word(text=w["text"], start=round(offset + max(0.0, ws - a), 3),
-                            end=round(offset + min(b, we) - a, 3), speaker=w.get("speaker")))
+                            end=round(offset + min(b, we) - a, 3), speaker=w.get("speaker"), fixed=bool(w.get("fixed"))))
         offset += b - a
     return out
 
@@ -1047,6 +1056,17 @@ def _tight_window(columns: list, path: CropPath, edge: float = 0.012) -> tuple[i
         return None
     x = min(max(0.0, (x0 + x1) / 2 * path.source_width - width / 2), path.source_width - width)
     return round(x), round(width / 2) * 2
+
+
+def on_output(plan: EditPlan, a: float, b: float) -> list[tuple[float, float]]:
+    """Where the stretch ``a``..``b`` (clip time) is on the finished clip."""
+    out, offset = [], 0.0
+    for ka, kb in plan.keep:
+        s, e = max(ka - plan.clip_start, a), min(kb - plan.clip_start, b)
+        if e > s:
+            out.append((offset + s - (ka - plan.clip_start), offset + e - (ka - plan.clip_start)))
+        offset += kb - ka
+    return out
 
 
 def _pieces(plan: EditPlan, path: CropPath) -> list[tuple[float, float, CropSegment]]:
@@ -2027,6 +2047,10 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
                 parts += [f"{speech}volume={'0' if plan.voice_original == 'mute' else '-20dB'}[own]",
                           "[nv][own]amix=inputs=2:normalize=0:duration=first[dub]"]
             speech = "[dub]"
+        if plan.beeps:  # 0.9.0: the word is not heard; the tone comes in after the clean-up, which would take it for noise
+            rude = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in plan.beeps)
+            parts.append(f"{speech}asetnsamples=n=256,volume=volume=0:enable='{rude}'[hush]")
+            speech = "[hush]"
         if music_index is not None:
             parts.append(f"{speech}asplit=2[sp1][sp2]")
             parts.append(f"[{music_index}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={plan.music_db}dB,"
@@ -2058,6 +2082,12 @@ def build_filtergraph(plan: EditPlan, path: CropPath, *, has_video: bool, has_au
             parts += fx_parts
             parts.append(f"[prefx]{''.join(fx_labels)}amix=inputs={len(fx_labels) + 1}:normalize=0:duration=first[withfx]")
             speech, leveler = "[withfx]", ""
+        if plan.beeps:
+            parts += [f"{speech}{leveler}anull[prebeep]",
+                      f"sine=frequency=1000:sample_rate=48000:duration={total:.3f},asetnsamples=n=256,volume=volume='if({rude},1.5,0)':eval=frame,"
+                      "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[tone]",
+                      "[prebeep][tone]amix=inputs=2:normalize=0:duration=first[beeped]"]
+            speech, leveler = "[beeped]", ""
         parts.append(f"{speech}{leveler}loudnorm=I={plan.loudness_lufs}:TP=-1.5:LRA=11,aresample=48000,"
                      f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aout]")
         audio_out = "[aout]"
@@ -2337,6 +2367,17 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         apply_panel(path, plan)
         plan.motion, plan.zoom_windows = [], []
         plan.text_behind = plan.focus_blur = plan.bottom_blur = plan.bottom_fade = plan.explainer_cards = False
+    if plan.hand_frames and has_video and not plan.audiogram:
+        from . import signs
+
+        shape = out_w / (plan.panel["h"] * out_h) if plan.panel else out_w / out_h
+        by_hand = signs.apply_hand(path, plan.hand_frames, clip_start=plan.clip_start, ratio=shape, fit=bool(plan.panel))
+        if by_hand:
+            plan.picture_in_picture = False
+            still = [span for a, b in by_hand for span in on_output(plan, a, b)]  # no zooms of our own over it
+            plan.motion = [m for m in plan.motion if not any(float(m.get("start", 0)) < b and float(m.get("end", 0)) > a for a, b in still)]
+            plan.zoom_windows = [z for z in plan.zoom_windows if not any(z[0] < b and z[1] > a for a, b in still)]
+            plan.notes.append(f"framing: {len(by_hand)} stretch(es) as you set them by hand")
     report(PROGRESS_PREPARED)
     if plan.audiogram:
         has_video = False  # the picture is not used: waveform and captions (0.7.60)
@@ -2461,6 +2502,21 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         ass_path = add_headline(ass_path or workspace / "captions.ass", headline, output_length(plan, path) + 1.0,
                                 width=out_w, height=out_h, font=str(plan.caption_look.get("font") or ""),
                                 away=[(float(b["start"]), float(b["end"])) for b in plan.broll if not plan.panel])
+    if plan.names or plan.label or plan.adverts:
+        from . import signs
+
+        length_s = output_length(plan, path)
+        accent = plan.caption_accent or "#FFE500"
+        if plan.label and not (plan.panel and plan.panel.get("title")) and not plan.top_title:
+            ass_path = signs.add_label(ass_path or workspace / "captions.ass", plan.label, width=out_w, height=out_h, accent=accent, end=length_s)
+        if plan.names:
+            wanted = signs.times(plan.names, length_s, first=(plan.hook_text_s + 0.2) if plan.hook_text else signs.NAME_FIRST_S)
+            here = panel_spans(plan, path) if plan.panel else obstacle_spans(plan, path) if has_video and split_layout(plan) is None else \
+                view_spans(plan, path, both=True) if has_video and split_layout(plan) is not None else []
+            ass_path, plan.names_used = signs.add_names(
+                ass_path or workspace / "captions.ass", wanted, width=out_w, height=out_h, accent=accent,
+                faces=lambda a, b: [(t, m) for s0, s1, t, m in here if s0 < b and s1 > a], busy_low=low[0] - 0.01 if low else None)
+            extras.busy += [(s["at"] - 0.2, s["at"] + s["seconds"] + 0.2) for s in plan.names_used]
     if any(r.look == "blackout" for r in extras.reactions):
         ass_path = extras_mod.blackout_words(ass_path or workspace / "captions.ass", extras.reactions, width=out_w, height=out_h,
                                              font=vcaptions.FONTS.get(str(plan.caption_look.get("font") or ""), ("Anton",))[0])
@@ -2782,7 +2838,12 @@ def render(mezzanine: Path, plan: EditPlan, words: list[dict], out_path: Path, w
         "smooth_camera": bool(plan.smooth_camera and has_video and split_layout(plan) is None and any(
             not s.fit and _smooth_crop(plan, s, path, plan.interpolate) for s in path.segments)),
         "notes": plan.notes,
-        "words": [{"text": w.text, "start": w.start, "end": w.end} for w in out_words],
+        "words": [{"text": w.text, "start": w.start, "end": w.end, **({"fixed": True} if w.fixed else {})} for w in out_words],
+        "beeps": len(plan.beeps),
+        "names": plan.names_used,
+        "label": plan.label,
+        "hand_frames": len(plan.hand_frames),
+        "adverts": [{k: v for k, v in a.items() if k != "path"} for a in plan.adverts],
     }
 
 

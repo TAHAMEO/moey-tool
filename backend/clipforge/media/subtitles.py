@@ -181,6 +181,8 @@ def validate(cues: list[Cue], *, expected_language: str = "en", duration: float 
             issues.append({"cue": n, "type": "beyond_media", "detail": "cue extends past the end of the video"})
         for word in cue.words:
             token = re.sub(r"[^a-z']", "", word["text"].lower())
+            if word.get("fixed"):
+                continue  # 0.9.0: the owner wrote or confirmed this word
             if token in SENSITIVE:
                 review.append({"cue": n, "word": word["text"], "reason": "sensitive word — confirm it was actually said",
                                "time": round(word["start"], 2)})

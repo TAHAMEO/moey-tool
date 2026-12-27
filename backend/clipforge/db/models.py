@@ -282,6 +282,8 @@ class Source(Base):
         ForeignKey("media_assets.id", ondelete="SET NULL", use_alter=True, name="fk_source_media_asset")
     )
     content_sha256: Mapped[str | None] = mapped_column(String(64), index=True)
+    #: 0.9.0: words the owner corrected: [{"at": seconds, "was": text, "now": text}] (media/wordcare.py)
+    word_fixes: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, server_default="[]")
     last_resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,34 @@ from ..deps import Principal, client_ip, editor, viewer
 log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["projects"])
+
+
+class NameOnClip(BaseModel):
+    """0.9.0: who is speaking, shown over the captions."""
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=40)
+    role: str = Field("", max_length=60)
+    #: seconds of the finished clip
+    at: float = Field(0.0, ge=0, le=900)
+    seconds: float = Field(4.0, ge=1, le=20)
+
+
+class HandFrame(BaseModel):
+    """0.9.0: the part of the picture the owner chose. ``from``/``to``: seconds of the source video; missing = the whole clip."""
+    model_config = {"extra": "forbid", "populate_by_name": True}
+    from_: float | None = Field(None, alias="from", ge=0)
+    to: float | None = Field(None, gt=0)
+    x: float = Field(0.5, ge=0, le=1)
+    y: float = Field(0.5, ge=0, le=1)
+    zoom: float = Field(1.0, ge=1, le=4)
+    #: show the whole picture there (over a blurred copy)
+    whole: bool = False
+
+    @model_validator(mode="after")
+    def _forward(self) -> HandFrame:
+        if self.from_ is not None and self.to is not None and self.to <= self.from_:
+            raise ValueError("a stretch ends after it starts")
+        return self
 
 
 class ClipAdjust(BaseModel):
@@ -73,6 +101,13 @@ class ClipAdjust(BaseModel):
     # 0.8.4: a voice-over or a dub on this clip, and Hindi captions in Latin letters
     speech: ClipSpeech | None = None
     caption_script: Literal["spoken", "latin"] | None = None
+    # 0.9.0: the opening line on the picture ("" = none), names, a label ("Part 2 of 5"), the framing, swear words
+    hook_text: str | None = Field(None, max_length=90)
+    hook_seconds: float | None = Field(None, ge=0.5, le=8)
+    names: list[NameOnClip] | None = Field(None, max_length=8)
+    label: str | None = Field(None, max_length=28)
+    picture: list[HandFrame] | None = Field(None, max_length=60)
+    clean_language: Literal["off", "text", "beep"] | None = None
 
     @field_validator("background_swap")
     @classmethod
@@ -266,7 +301,7 @@ def edit_clip(clip_id: uuid.UUID, body: ClipEdit, request: Request, db: Session 
     try:
         job = clip_edits.edit_clip(db, clip, start_s=body.start_s, end_s=body.end_s, title=body.title,
                                    caption_style=body.caption_style, burn_captions=body.burn_captions,
-                                   adjust=body.adjust.model_dump(exclude_unset=True) if body.adjust else None, pieces=body.pieces,
+                                   adjust=body.adjust.model_dump(exclude_unset=True, by_alias=True) if body.adjust else None, pieces=body.pieces,
                                    rerender=body.rerender, user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
@@ -323,17 +358,64 @@ def find_moments(project_id: uuid.UUID, body: MomentSearch, db: Session = Depend
 
 
 @router.get("/projects/{project_id}/transcript")
-def project_transcript(project_id: uuid.UUID, db: Session = Depends(get_db, scope="function"),
+def project_transcript(project_id: uuid.UUID, clip_id: uuid.UUID | None = None, db: Session = Depends(get_db, scope="function"),
                        _: Principal = Depends(viewer)) -> dict:
     """0.7.50: the source's words (start, end, text) for the timeline: shown under the player and used
     to snap a marked stretch to whole sentences."""
-    from ...handlers.media_jobs import load_words
+    from ...services import words as word_service
 
     project = db.get(Project, project_id)
     if project is None or project.source_id is None:
         raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
-    words = load_words(project.source_id)
-    return {"words": [[round(w["start"], 2), round(w["end"], 2), w["text"]] for w in words]}
+    clip = db.get(Clip, clip_id) if clip_id else None  # 0.9.0: a clip put together from several videos has words of its own
+    source_id = clip.source_id if clip is not None and clip.project_id == project.id else project.source_id
+    return {**word_service.view(source_id), "video": _source_video(db, source_id) if source_id != project.source_id else None}
+
+
+class WordChange(BaseModel):
+    #: when the word starts (seconds of the source video)
+    at: float = Field(ge=0)
+    #: its right spelling; "" = leave it out of the captions; null = as it was heard again
+    now: str | None = Field(None, max_length=80)
+
+
+class WordChanges(BaseModel):
+    changes: list[WordChange] = Field(min_length=1, max_length=300)
+    #: the same word everywhere in this video
+    everywhere: bool = False
+    #: keep the spelling for every video from now on (your word list)
+    remember: bool = False
+    #: "none": later; "clip": make ``clip_id`` again; "all": every clip that says one of these words
+    remake: Literal["none", "clip", "all"] = "none"
+    clip_id: uuid.UUID | None = None
+
+
+@router.put("/projects/{project_id}/words")
+def correct_words(project_id: uuid.UUID, body: WordChanges, request: Request, db: Session = Depends(get_db, scope="function"),
+                  principal: Principal = Depends(editor)) -> dict:
+    """0.9.0: correct words in the captions. Titles and posts that aren't out yet follow."""
+    from ...services import clip_edits
+    from ...services import words as word_service
+
+    project = db.get(Project, project_id)
+    clip = db.get(Clip, body.clip_id) if body.clip_id else None
+    if project is None or project.source_id is None or (body.clip_id and (clip is None or clip.project_id != project.id)):
+        raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
+    source = db.get(Source, clip.source_id if clip is not None else project.source_id)
+    try:
+        result = word_service.correct(db, source, [c.model_dump() for c in body.changes], everywhere=body.everywhere,
+                                      remember=body.remember, user_id=principal.id)
+        jobs = []
+        for cid in result["clips"]:
+            row = db.get(Clip, uuid.UUID(cid))
+            if body.remake == "all" and row.project_id == project.id or body.remake == "clip" and clip is not None and row.id == clip.id:
+                job = clip_edits.edit_clip(db, row, force_render=True, user_id=principal.id)
+                jobs += [str(job.id)] if job else []
+    except (word_service.WordError, clip_edits.EditError) as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc
+    audit(db, "words.correct", user_id=principal.id, target_type="project", target_id=project_id,
+          details={"words": [[c.at, c.now] for c in body.changes][:40], "everywhere": body.everywhere, "remember": body.remember}, ip=client_ip(request))
+    return {**result, "render_job_ids": jobs}
 
 
 class ClipAdd(BaseModel):
@@ -353,7 +435,7 @@ def add_clip(project_id: uuid.UUID, body: ClipAdd, request: Request, db: Session
         raise HTTPException(404, {"code": "not_found", "message": "Project not found."})
     try:
         clip, job = clip_edits.add_clip(db, project, start_s=body.start_s, end_s=body.end_s,
-                                        adjust=body.adjust.model_dump(exclude_none=True) if body.adjust else None,
+                                        adjust=body.adjust.model_dump(exclude_none=True, by_alias=True) if body.adjust else None,
                                         user_id=principal.id)
     except clip_edits.EditError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": str(exc)}) from exc

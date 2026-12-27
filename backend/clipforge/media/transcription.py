@@ -40,6 +40,15 @@ class TranscriptionUnavailable(RuntimeError):
     pass
 
 
+#: 0.9.0: names from the owner's word list, given to the speech model as a hint (set by the job before it starts).
+_listen_for = ""
+
+
+def listen_for(names: str) -> None:
+    global _listen_for
+    _listen_for = names.strip()
+
+
 @dataclass
 class WordOut:
     text: str
@@ -307,6 +316,7 @@ class FasterWhisperEngine(Engine):
             "multilingual": settings.asr_multilingual,
         }
         hint = speech.decoding_hints(language) if settings.asr_keep_fillers else None
+        hint = " ".join(x for x in (hint, _listen_for) if x) or None
         if hint:
             options["hotwords"] = hint  # applied to every 30 s window (initial_prompt only to the first)
         return options

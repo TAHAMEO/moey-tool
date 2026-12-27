@@ -618,6 +618,42 @@ class RetentionSettings(_Section):
     keep_renders_days: int = Field(365, ge=1, le=3650)
 
 
+def _clean_list(value: Any, longest: int = 60) -> list[str]:
+    return list(dict.fromkeys(" ".join(str(v).split())[:longest] for v in value or [] if str(v).strip()))
+
+
+class WordsSettings(_Section):
+    """0.9.0: how words are written and heard (media/wordcare.py)."""
+
+    #: Your own word list: names, brands and special words, spelled your way in every video
+    #: ({"word": "Khan", "heard": ["Con"]}; "heard" are the wrong spellings it was given before).
+    names: list[dict] = Field(default_factory=list, max_length=400)
+    #: Swear words: "off" leaves them, "text" writes them with stars, "beep" also puts a tone over the sound.
+    clean_language: Literal["off", "text", "beep"] = "off"
+    #: More words to cover, and words that are never covered.
+    also_rude: list[str] = Field(default_factory=list, max_length=200)
+    not_rude: list[str] = Field(default_factory=list, max_length=200)
+
+    @field_validator("names", mode="before")
+    @classmethod
+    def _names(cls, value: Any) -> list[dict]:
+        out: dict[str, dict] = {}
+        for raw in value or []:
+            raw = {"word": raw} if isinstance(raw, str) else dict(raw)
+            word = " ".join(str(raw.get("word", "")).split())[:60]
+            if not word:
+                continue
+            entry = out.setdefault(word.casefold(), {"word": word, "heard": []})
+            entry["word"] = word
+            entry["heard"] = [h for h in _clean_list([*entry["heard"], *(raw.get("heard") or [])]) if h != word][-12:]
+        return list(out.values())
+
+    @field_validator("also_rude", "not_rude", mode="before")
+    @classmethod
+    def _lists(cls, value: Any) -> list[str]:
+        return _clean_list(value)
+
+
 class UISettings(_Section):
     show_diagnostics: bool = False
 
@@ -693,6 +729,7 @@ SECTIONS: dict[str, type[_Section]] = {
     "analytics": AnalyticsSettings,
     "retention": RetentionSettings,
     "doctor": DoctorSettings,
+    "words": WordsSettings,
     "ui": UISettings,
     "companion": CompanionSettings,
     "messenger": MessengerSettings,

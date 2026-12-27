@@ -32,6 +32,8 @@ class Word:
     end: float
     #: Diarization label such as "SPEAKER_00". None when diarization didn't run.
     speaker: str | None = None
+    #: CLIPFORGE 0.9.0: corrected or confirmed by the owner, so nobody needs to look at it again.
+    fixed: bool = False
 
     @property
     def duration(self) -> float:
