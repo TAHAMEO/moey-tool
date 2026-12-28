@@ -87,7 +87,7 @@ def _name(asset: str) -> str:
 
 
 # ------------------------------------------------------------------ selecting (at once)
-def select(asset: str, how: str, *, x: float = 0.5, y: float = 0.5, tolerance: float = 25, joined: bool = True, line: list[list[float]] | None = None, before: list[Any] | None = None, mode: str = "new") -> dict[str, Any]:
+def select(asset: str, how: str, *, x: float = 0.5, y: float = 0.5, tolerance: float = 25, joined: bool = True, line: list[list[float]] | None = None, size: float = 0.05, before: list[Any] | None = None, mode: str = "new") -> dict[str, Any]:
     """An outline around what was meant: clicked on, the same colour, inside a line drawn by hand, or what the photo is about.
     ``mode``: a new selection, or added to / taken off the one there is."""
     im = np.ascontiguousarray(_photo(asset)[..., :3])
@@ -99,6 +99,8 @@ def select(asset: str, how: str, *, x: float = 0.5, y: float = 0.5, tolerance: f
         got = smart.wand(im, x, y, tolerance, joined=joined)
     elif how in ("lasso", "box"):
         got = drawing.selected([p for p in [line or []] if len(p) >= 3], w, h)
+    elif how == "paint":
+        got = drawing.brush(document._strokes([{"points": line or [], "size": size, "soft": 0}]), w, h)
     elif how == "main":
         with editor.sources() as src:
             got = src.matte(asset).astype(np.float32) / 255
@@ -132,7 +134,7 @@ def straighten(asset: str, crop: dict[str, float] | None = None) -> dict[str, An
 
 def red_eyes(asset: str) -> dict[str, Any]:
     im = np.ascontiguousarray(_photo(asset)[..., :3])
-    faces = _faces(im)
+    faces = _faces(im) or _every_face(im)
     return {"marks": smart.red_eyes(im, faces), "faces": len(faces)}
 
 
@@ -294,6 +296,14 @@ def _backwards(path: Path, start: float, at: float, box: tuple[float, float, flo
 
 
 # ------------------------------------------------------------------ faces: hide them, keep them in the picture
+def _every_face(im: np.ndarray, near: list[tuple[float, float, float, float]] | None = None, levels: tuple[float, ...] = (1, 0.5, 0.25, 0.125)) -> list[tuple[float, float, float, float]]:
+    try:
+        return smart.every_face(im, near, levels)
+    except Exception as exc:  # noqa: BLE001 - without the model the simpler way is still there
+        log.warning("Looking for every face failed: %s", exc)
+        return _faces(im)
+
+
 def _faces_along(ctx: Ctx, it: dict[str, Any], fps: float, label: str) -> list[tuple[float, list[tuple[float, float, float, float]]]]:
     """[(second of the item, faces)]. The item's own times; the video may be sped up or run backwards."""
     if it.get("freeze"):
@@ -304,10 +314,13 @@ def _faces_along(ctx: Ctx, it: dict[str, Any], fps: float, label: str) -> list[t
     grid = np.linspace(0, it["duration"], max(3, int(it["duration"] * 30)))
     there = np.array([document.source_time(it, g) for g in grid])
     order = np.argsort(there, kind="stable")
-    out = []
-    for at, im in _frames(path, a, b, 960, fps):
+    out, every = [], max(1, round(fps / 2))
+    last: list[tuple[float, float, float, float]] = []
+    for n, (at, im) in enumerate(_frames(path, a, b, 960, fps)):
         ctx.check()
-        out.append((float(np.interp(at, there[order], grid[order])), _faces(im)))
+        # twice a second the whole picture, in between only where faces were
+        last = _every_face(im, None, (1, 0.5, 0.25)) if n % every == 0 else _every_face(im, last) if last else []
+        out.append((float(np.interp(at, there[order], grid[order])), last))
         ctx.say(0.05 + 0.85 * min(1.0, (at - a) / max(0.1, b - a)), label)
     return sorted(out, key=lambda o: o[0])
 
@@ -317,7 +330,7 @@ def hide_faces(ctx: Ctx, doc: dict[str, Any], item: str, how: str = "pixelate", 
     doc = document.clean(doc)
     it = _item(doc, item, "video", "image")
     if it["type"] == "image":
-        found = [(0.0, _faces(np.ascontiguousarray(_photo(it["asset"])[..., :3])))]
+        found = [(0.0, _every_face(np.ascontiguousarray(_photo(it["asset"])[..., :3])))]
         h, w = _photo(it["asset"]).shape[:2]
     else:
         found = _faces_along(ctx, it, 10, "Finding every face")
@@ -342,12 +355,12 @@ def hide_faces(ctx: Ctx, doc: dict[str, Any], item: str, how: str = "pixelate", 
     where = Shown(doc, it, w, h)
     items = []
     group = document.new_id()
-    for n, tr in enumerate(tracks[:12]):
-        first, last = max(0.0, tr[0][0] - 0.2), min(it["duration"], tr[-1][0] + 0.25)
+    for n, tr in enumerate(tracks[:40]):
+        first, last = max(0.0, tr[0][0] - 0.5), min(it["duration"], tr[-1][0] + 0.5)
         moves: dict[str, list[dict[str, Any]]] = {"mask_x": [], "mask_y": [], "mask_w": [], "mask_h": []}
         for at, (x0, y0, x1, y1) in tr:
-            fw, fh = (x1 - x0) * 1.35, (y1 - y0) * 1.25
-            cx, cy = where.to_canvas((x0 + x1) / 2, (y0 + y1) / 2, at)
+            fw, fh = (x1 - x0) * 1.5, (y1 - y0) * 1.75  # what is found goes from the brows to the chin
+            cx, cy = where.to_canvas((x0 + x1) / 2, (y0 + y1) / 2 - (y1 - y0) * 0.12, at)
             _, _, sw, sh, _ = where.at(at)
             c = where.c
             for k, v in (("mask_x", cx), ("mask_y", cy), ("mask_w", fw * abs(sw) / (1 - c["l"] - c["r"]) / doc["w"]), ("mask_h", fh * abs(sh) / (1 - c["t"] - c["b"]) / doc["h"])):
@@ -375,7 +388,7 @@ def reframe(ctx: Ctx, doc: dict[str, Any], items: list[str], w: int, h: int, **_
         cw, ch = info["width"] * (1 - c["l"] - c["r"]), info["height"] * (1 - c["t"] - c["b"])
         k = max(doc["w"] / cw, doc["h"] / ch)
         room = (max(0.0, (cw * k / doc["w"] - 1) / 2), max(0.0, (ch * k / doc["h"] - 1) / 2))
-        seen = [(0.0, _faces(np.ascontiguousarray(_photo(it["asset"])[..., :3])))] if it["type"] == "image" else _faces_along(part, it, 5, "Looking where the people are")
+        seen = [(0.0, _every_face(np.ascontiguousarray(_photo(it["asset"])[..., :3])))] if it["type"] == "image" else _faces_along(part, it, 5, "Looking where the people are")
         cuts = [] if it["type"] == "image" or it.get("freeze") else [c for c in _cuts_of(it) if 0 < c < it["duration"]]
         side = 0 if room[0] >= room[1] else 1
 
@@ -686,7 +699,8 @@ def save_psd(studio_id: uuid.UUID) -> dict[str, Any]:
         c = Composer(doc, src, lut=editor.find)
         whole = c.frame(0.0)
         ground = c._ground(0.0)
-        layers.append(psd.Layer("Background", 0, 0, np.dstack([ground, np.full(ground.shape[:2], 255, np.uint8)])))
+        if doc["background"]["type"] != "none":
+            layers.append(psd.Layer("Background", 0, 0, np.dstack([ground, np.full(ground.shape[:2], 255, np.uint8)])))
         below = ground.copy()
         for tr in doc["tracks"]:
             for it in tr["items"]:

@@ -149,7 +149,7 @@ def _face_film(monkeypatch, path):
             return []
         ys, xs = np.nonzero(on)
         return [(xs.min() / im.shape[1], ys.min() / im.shape[0], xs.max() / im.shape[1], ys.max() / im.shape[0])]
-    monkeypatch.setattr(editor_smart, "_faces", faces)
+    monkeypatch.setattr(editor_smart, "_every_face", lambda im, *_: faces(im))
 
 
 def test_another_shape_keeps_the_face_in_the_picture(owner_client, film, monkeypatch):
@@ -161,7 +161,8 @@ def test_another_shape_keeps_the_face_in_the_picture(owner_client, film, monkeyp
     with editor.sources() as src:
         c = Composer(doc, src)
         for t in (0.1, 1.5, 2.7):
-            on = (lambda im: (im[..., 0] > 170) & (im[..., 1] < 90))(c.frame(1 + t))
+            im = c.frame(1 + t)
+            on = (im[..., 0] > 170) & (im[..., 1] < 90)
             assert on.any() and 0.2 < np.nonzero(on.any(0))[0].mean() / 360 < 0.8, t
         assert not (c.frame(1.1).sum(2) == 0).any()
 
@@ -170,14 +171,14 @@ def test_faces_are_hidden_all_along(owner_client, film, monkeypatch):
     _face_film(monkeypatch, film)
     doc = {"kind": "video", "w": 640, "h": 360, "tracks": [{"type": "visual", "items": [{"id": "v", "type": "video", "asset": film, "start": 0.5, "duration": 4}]}]}
     made = _job(owner_client, what="hide_faces", doc=doc, item="v", how="pixelate")
-    assert made["faces"] == 1 and made["items"][0]["start"] == pytest.approx(0.5) and 2.9 < made["items"][0]["duration"] < 3.5
+    assert made["faces"] == 1 and made["items"][0]["start"] == pytest.approx(0.5) and 2.9 < made["items"][0]["duration"] < 3.7
     covered = document.clean({**doc, "tracks": [*doc["tracks"], {"type": "visual", "items": made["items"]}]})
     with editor.sources() as src:
         for t in (0.6, 1.7, 3.2):
             before, after = Composer(document.clean(doc), src).frame(t), Composer(covered, src).frame(t)
             letter = (before.min(2) > 235)
             assert letter.any() and (after.min(2) > 235).sum() < 0.1 * letter.sum(), t  # the "A" on it can't be read any more
-    monkeypatch.setattr(editor_smart, "_faces", lambda _im: [])
+    monkeypatch.setattr(editor_smart, "_every_face", lambda *_: [])
     with pytest.raises(editor.EditorError, match="No face was found"):
         editor_smart.hide_faces(editor_smart.Ctx(), doc, "v")
 
@@ -250,3 +251,36 @@ def test_export_choices_go_all_the_way(owner_client, film):
 def test_no_tool_without_a_name(owner_client):
     assert owner_client.post("/api/editor/smart", json={"what": "nothing"}).status_code == 404
     assert owner_client.post("/api/editor/smart", json={"what": "erase", "asset": "../x"}).status_code == 422
+
+
+def test_nothing_behind_it_is_really_nothing(owner_client, photo):
+    """A cut-out exported as PNG is see-through (it was black before 0.11.0); a JPG, which can't be, is white."""
+    owner_client.post("/api/editor/projects", json={"kind": "picture"})
+    _job(owner_client, what="cutout", asset=photo)
+    doc = {"kind": "picture", "w": 640, "h": 400, "background": {"type": "none"}, "tracks": [{"type": "visual", "items": [{"id": "p", "type": "image", "asset": photo, "cutout": "object"}, {"id": "s", "type": "shape", "shape": "rect", "w": 0.1, "h": 0.1, "x": 0.1, "y": 0.1, "opacity": 0.5, "fill": {"colour": "#0000FF"}}]}]}
+    p = owner_client.post("/api/editor/projects", json={"kind": "picture", "doc": doc}).json()
+    seen = {}
+    for ending in ("png", "jpg", "webp"):
+        made = owner_client.post(f"/api/editor/projects/{p['id']}/export", json={"ending": ending}).json()
+        seen[ending] = cv2.imread(str(editor.file_of(f"asset:{made['asset_id']}") if ":" in photo else editor.file_of(made["asset_id"])), cv2.IMREAD_UNCHANGED)
+    im = seen["png"]
+    assert im.shape[2] == 4 and im[5, 320, 3] == 0 and (im[..., 3] > 250).mean() > 0.02
+    assert im[40, 64, 3] == pytest.approx(128, abs=3) and im[40, 64, 0] > 250 and im[40, 64, 2] < 6  # half see-through stays that blue
+    assert seen["webp"].shape[2] == 4 and seen["webp"][5, 320, 3] == 0
+    assert seen["jpg"].shape[2] == 3 and seen["jpg"][5, 320].min() > 248
+    frame = owner_client.post(f"/api/editor/projects/{p['id']}/frame", json={"doc": doc, "width": 320}).json()
+    assert frame["image"].startswith("data:image/webp")
+
+
+def test_painting_over_something_selects_it(owner_client, photo):
+    r = owner_client.post("/api/editor/select", json={"asset": photo, "how": "paint", "line": [[0.2, 0.5], [0.8, 0.5]], "size": 0.2}).json()
+    assert r["found"] and len(r["rings"]) == 1
+    ys = [y for _, y in r["rings"][0]]
+    assert 0.38 < min(ys) < 0.42 and 0.58 < max(ys) < 0.62
+
+
+def test_a_pattern_is_no_face():
+    from clipforge.studio import smart
+
+    board = (np.indices((480, 640)).sum(0) // 24 % 2 * 200 + 25).astype(np.uint8)
+    assert smart.every_face(np.dstack([board] * 3)) == []

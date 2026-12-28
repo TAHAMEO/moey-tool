@@ -16,13 +16,13 @@ export function Slide({ label, value, min, max, step = 1, rest = 0, unit = "", o
   const zero = clamp((rest - min) / (max - min), 0, 1), at = clamp((value - min) / (max - min), 0, 1);
   const done = () => { const v = parseFloat((text ?? "").replace(",", ".")); if (text !== null && Number.isFinite(v)) onChange(clamp(v, min, max)); setText(null); };
   return (
-    <div className="flex h-7 items-center gap-2 text-[12px]">
-      <button type="button" className={clsx("w-[92px] shrink-0 truncate text-left", Math.abs(value - rest) > 1e-6 ? "text-text" : "text-muted")} title={`${label}: double click brings it back`} onDoubleClick={() => onChange(rest)}>{label}</button>
+    <div className="flex h-8 items-center gap-2 text-[13px]">
+      <button type="button" className={clsx("w-[104px] shrink-0 truncate text-left", Math.abs(value - rest) > 1e-6 ? "text-text" : "text-muted")} title={`${label}: double click brings it back`} onDoubleClick={() => onChange(rest)}>{label}</button>
       <input type="range" aria-label={label} min={min} max={max} step={step} value={clamp(value, min, max)} onChange={(e) => onChange(Number(e.target.value))} onDoubleClick={() => onChange(rest)} className="cf-slide min-w-0 flex-1"
         style={{ background: `linear-gradient(90deg, rgba(255,255,255,.14) ${Math.min(zero, at) * 100}%, #8b7bff ${Math.min(zero, at) * 100}%, #8b7bff ${Math.max(zero, at) * 100}%, rgba(255,255,255,.14) ${Math.max(zero, at) * 100}%)` }} />
       <input aria-label={`${label}, typed`} value={text ?? `${print(value)}${unit}`} onFocus={(e) => { setText(print(value)); requestAnimationFrame(() => e.target.select()); }} onChange={(e) => setText(e.target.value)} onBlur={done}
         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); const v = clamp(value + (e.key === "ArrowUp" ? step : -step), min, max); onChange(v); setText(print(v)); } }}
-        className="h-6 w-12 shrink-0 rounded bg-white/[0.07] px-1 text-right tabular-nums text-text outline-none focus:ring-1 focus:ring-primary" />
+        className="h-7 w-13 shrink-0 rounded bg-white/[0.07] px-1 text-right tabular-nums text-text outline-none focus:ring-1 focus:ring-primary" />
       {keys && <Diamond {...keys} label={label} />}
     </div>
   );
@@ -39,9 +39,9 @@ export function Diamond({ on, here, toggle, label }: { on: boolean; here: boolea
 export function Pick({ label, value, onChange, options, grouped }: { label: string; value: string; onChange: (v: string) => void; options: { key: string; label: string; group?: string }[]; grouped?: boolean }) {
   const groups = grouped ? [...new Set(options.map((o) => o.group ?? ""))] : [];
   return (
-    <label className="flex h-8 items-center gap-2 text-[12px]">
-      <span className="w-[92px] shrink-0 truncate text-muted">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="h-7 min-w-0 flex-1 rounded-md border border-white/10 bg-[#1a1b2e] px-2 text-[12px] text-text outline-none focus:border-primary">
+    <label className="flex h-9 items-center gap-2 text-[13px]">
+      <span className="w-[104px] shrink-0 truncate text-muted">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-white/10 bg-[#1a1b2e] px-2 text-[13px] text-text outline-none focus:border-primary">
         {grouped ? groups.map((g) => <optgroup key={g} label={g || "More"}>{options.filter((o) => (o.group ?? "") === g).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</optgroup>) : options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
       </select>
     </label>
@@ -50,8 +50,8 @@ export function Pick({ label, value, onChange, options, grouped }: { label: stri
 
 export function Check({ label, value, onChange, hint }: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string }) {
   return (
-    <label className="flex min-h-7 cursor-pointer items-center gap-2 text-[12px] text-text" title={hint}>
-      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} className="size-3.5 accent-[#8b7bff]" />{label}
+    <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[13px] text-text" title={hint}>
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} className="size-4 shrink-0 accent-[#8b7bff]" />{label}
     </label>
   );
 }
@@ -62,15 +62,15 @@ export function Ink({ label, value, onChange, pick }: { label: string; value: st
   useEffect(() => setText(value), [value]);
   const [open, setOpen] = useState(false);
   return (
-    <div className="text-[12px]">
-      <div className="flex h-8 items-center gap-2">
-        <span className="w-[92px] shrink-0 truncate text-muted">{label}</span>
+    <div className="text-[13px]">
+      <div className="flex h-9 items-center gap-2">
+        <span className="w-[104px] shrink-0 truncate text-muted">{label}</span>
         <input type="color" aria-label={label} value={value.slice(0, 7)} onChange={(e) => onChange(e.target.value.toUpperCase())} className="h-7 w-9 shrink-0 cursor-pointer rounded border border-white/15 bg-transparent p-0.5" />
         <input aria-label={`${label}, code`} value={text} onChange={(e) => { setText(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toUpperCase()); }} onBlur={() => setText(value)} className="h-7 w-[74px] rounded bg-white/[0.07] px-1.5 text-text outline-none focus:ring-1 focus:ring-primary" />
         {pick && <button type="button" title="Take a colour out of the picture" aria-label="Take a colour out of the picture" onClick={pick} className="rounded p-1 text-muted hover:bg-white/10 hover:text-white"><Pipette className="size-3.5" /></button>}
         <button type="button" aria-label="Ready colours" aria-expanded={open} onClick={() => setOpen(!open)} className="rounded p-1 text-muted hover:bg-white/10 hover:text-white"><ChevronDown className={clsx("size-3.5 transition-transform", open && "rotate-180")} /></button>
       </div>
-      {open && <div className="mb-1 flex flex-wrap gap-1 pl-[100px]">{SWATCHES.map((c) => <button key={c} type="button" aria-label={c} onClick={() => onChange(c)} className="size-5 rounded border border-white/25" style={{ background: c }} />)}</div>}
+      {open && <div className="mb-1 flex flex-wrap gap-1 pl-[112px]">{SWATCHES.map((c) => <button key={c} type="button" aria-label={c} onClick={() => onChange(c)} className="size-6 rounded border border-white/25" style={{ background: c }} />)}</div>}
     </div>
   );
 }
@@ -80,8 +80,8 @@ export function Group({ title, children, action, start = true }: { title: string
   const [open, setOpen] = useState(() => (closed.has(title) ? false : closed.has(`+${title}`) ? true : start));
   return (
     <section className="border-b border-white/[0.07] px-3 py-1.5">
-      <div className="flex h-7 items-center justify-between">
-        <button type="button" aria-expanded={open} onClick={() => { closed.delete(title); closed.delete(`+${title}`); closed.add(open ? title : `+${title}`); setOpen(!open); }} className="flex items-center gap-1 text-[12px] font-semibold text-text"><ChevronDown className={clsx("size-3.5 text-muted transition-transform", !open && "-rotate-90")} />{title}</button>
+      <div className="flex h-8 items-center justify-between">
+        <button type="button" aria-expanded={open} onClick={() => { closed.delete(title); closed.delete(`+${title}`); closed.add(open ? title : `+${title}`); setOpen(!open); }} className="flex items-center gap-1 text-[13px] font-semibold text-text"><ChevronDown className={clsx("size-3.5 text-muted transition-transform", !open && "-rotate-90")} />{title}</button>
         {action}
       </div>
       {open && <div className="pb-1.5">{children}</div>}
@@ -90,7 +90,7 @@ export function Group({ title, children, action, start = true }: { title: string
 }
 
 export const Chip = ({ on, onClick, children, title }: { on?: boolean; onClick: () => void; children: ReactNode; title?: string }) => (
-  <button type="button" title={title} aria-pressed={on} onClick={onClick} className={clsx("rounded-md border px-2 py-1 text-[11px] transition-colors", on ? "border-primary bg-primary-soft text-white" : "border-white/10 bg-white/[0.04] text-muted hover:border-white/30 hover:text-white")}>{children}</button>
+  <button type="button" title={title} aria-pressed={on} onClick={onClick} className={clsx("rounded-md border px-2.5 py-1.5 text-[12px] transition-colors", on ? "border-primary bg-primary-soft text-white" : "border-white/10 bg-white/[0.04] text-muted hover:border-white/30 hover:text-white")}>{children}</button>
 );
 
 /** The tone curve: click to add a point, pull it, double click takes it away. */
@@ -139,7 +139,7 @@ export function Wheel({ label, value, onChange }: { label: string; value: { h?: 
   const v = { h: value.h ?? 0, s: value.s ?? 0, l: value.l ?? 0 }, a = (v.h * Math.PI) / 180, k = Math.min(1, v.s / 60);
   const set = (e: { clientX: number; clientY: number }) => { const r = box.current!.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5; onChange({ ...v, h: Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360), s: Math.round(Math.min(1, Math.hypot(x, y) * 2) * 60) }); };
   return (
-    <div className="text-center text-[11px] text-muted">
+    <div className="text-center text-[12px] text-muted">
       <div ref={box} role="slider" aria-label={`${label}: colour`} aria-valuenow={v.s} aria-valuemin={0} aria-valuemax={100} tabIndex={0} title="Pull to colour it, double click brings it back" className="relative mx-auto aspect-square w-[88px] cursor-crosshair touch-none rounded-full border border-white/15"
         style={{ background: "radial-gradient(circle, #6b6b78 0%, transparent 72%), conic-gradient(from 90deg, hsl(0 70% 50%), hsl(60 70% 50%), hsl(120 70% 45%), hsl(180 70% 45%), hsl(240 70% 58%), hsl(300 70% 50%), hsl(360 70% 50%))" }}
         onPointerDown={(e) => { set(e); const up = () => { window.removeEventListener("pointermove", set); window.removeEventListener("pointerup", up); }; window.addEventListener("pointermove", set); window.addEventListener("pointerup", up); }} onDoubleClick={() => onChange({ h: 0, s: 0, l: 0 })}

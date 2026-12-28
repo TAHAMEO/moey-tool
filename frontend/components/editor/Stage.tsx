@@ -10,10 +10,12 @@ import { type Editing, type Sprite, gesture, sprite, useShot } from "./state";
 export type Tool =
   | { kind: "select" }
   | { kind: "draw"; colour: string; size: number; soft: number; opacity: number; erase: boolean }
-  | { kind: "retouch"; mark: string; size: number; soft: number; amount: number }
+  | { kind: "retouch"; mark: string; size: number; soft: number; amount: number; from?: [number, number] }
   | { kind: "mask"; size: number; soft: number; erase: boolean }
   | { kind: "corners" }
   | { kind: "follow"; item: string }
+  | { kind: "point"; item: string; done: (x: number, y: number) => void }
+  | { kind: "choose"; item: string; how: "object" | "colour" | "lasso" | "box" | "paint"; mode: "new" | "add" | "less"; size: number }
   | { kind: "pick"; done: (hex: string) => void };
 
 type Box = [number, number, number, number, number];
@@ -23,10 +25,16 @@ const inside = (b: Box, px: number, py: number, W: number, H: number, it?: Item)
   const [x, y] = turn((px - b[0]) * W, (py - b[1]) * H, -b[4]);
   return [(it?.flip_h ? -1 : 1) * (x / (b[2] * W)) + 0.5, (it?.flip_v ? -1 : 1) * (y / (b[3] * H)) + 0.5];
 };
+/** And back: a point of the item's box as a point of the picture. */
+const outside = (b: Box, u: number, v: number, W: number, H: number, it?: Item): [number, number] => {
+  const [x, y] = turn((u - 0.5) * (it?.flip_h ? -1 : 1) * b[2] * W, (v - 0.5) * (it?.flip_v ? -1 : 1) * b[3] * H, b[4]);
+  return [b[0] + x / W, b[1] + y / H];
+};
+export type Mark = { x?: number; y?: number; line?: number[][]; size?: number };
 
-export function Stage({ editing, doc, options, time, playing, canvas, selected, select, tool, setTool, onFollow, onEditText, guides }: {
+export function Stage({ editing, doc, options, time, playing, canvas, selected, select, tool, setTool, onFollow, onEditText, guides, area: chosen, onChoose }: {
   editing: Editing; doc: Doc; options: Options | null; time: number; playing: boolean; canvas: RefObject<HTMLCanvasElement | null>; selected: string[]; select: (ids: string[]) => void; tool: Tool; setTool: (t: Tool) => void;
-  onFollow: (box: number[], item: string) => void; onEditText: () => void; guides: boolean;
+  onFollow: (box: number[], item: string) => void; onEditText: () => void; guides: boolean; area?: { item: string; rings: number[][][] } | null; onChoose?: (m: Mark) => void;
 }) {
   const room = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -192,6 +200,31 @@ export function Stage({ editing, doc, options, time, playing, canvas, selected, 
       track(e, (a, b) => { rect = [Math.min(x, a), Math.min(y, b), Math.abs(a - x), Math.abs(b - y)]; setLive({ points: [], rect }); }, () => { setLive(null); setTool({ kind: "select" }); if (rect[2] * W > 8 && rect[3] * H > 8) onFollow(rect, tool.item); });
       return;
     }
+    if (tool.kind === "point" || tool.kind === "choose") {
+      const it = find(doc, tool.item), b = it && boxOf(it);
+      if (!it || !b) return;
+      const c = it.crop ?? { l: 0, t: 0, r: 0, b: 0 }, ends = (n: number) => Math.round(clamp(n, 0, 1) * 1e4) / 1e4;
+      const file = (px: number, py: number): [number, number] => { const [u, v] = inside(b, px, py, W, H, it); return [ends(c.l + u * (1 - c.l - c.r)), ends(c.t + v * (1 - c.t - c.b))]; };
+      const [u, v] = inside(b, x, y, W, H, it);
+      if (tool.kind === "point" || tool.how === "object" || tool.how === "colour") {
+        if (u < 0 || u > 1 || v < 0 || v > 1) return;
+        const [fx, fy] = file(x, y);
+        if (tool.kind === "point") { setTool({ kind: "select" }); tool.done(fx, fy); } else onChoose?.({ x: fx, y: fy });
+        return;
+      }
+      const side = Math.min((b[2] * W) / (1 - c.l - c.r), (b[3] * H) / (1 - c.t - c.b)), way = [[x, y]];
+      setLive({ points: way });
+      track(e, (a, d) => {
+        if (tool.how === "box") { way.splice(1, 3, [a, y], [a, d], [x, d]); setLive({ points: [...way], rect: [Math.min(x, a), Math.min(y, d), Math.abs(a - x), Math.abs(d - y)] }); return; }
+        const last = way[way.length - 1];
+        if (Math.hypot((a - last[0]) * W, (d - last[1]) * H) > 2) { way.push([a, d]); setLive({ points: [...way] }); }
+      }, () => {
+        setLive(null);
+        if (tool.how === "paint") onChoose?.({ line: way.map(([a, d]) => file(a, d)), size: clamp(tool.size / side, 0.002, 1) });
+        else if (way.length > 2) onChoose?.({ line: way.map(([a, d]) => file(a, d)) });
+      });
+      return;
+    }
     if (tool.kind === "draw" || tool.kind === "retouch" || tool.kind === "mask") {
       const it = single;
       if (!it) return;
@@ -201,12 +234,14 @@ export function Stage({ editing, doc, options, time, playing, canvas, selected, 
       const spot = (px: number, py: number) => { const [u, v] = inside(b, px, py, W, H, it); return [c.l + u * (1 - c.l - c.r), c.t + v * (1 - c.t - c.b)].map((n) => Math.round(clamp(n, -1.9, 2.9) * 1e4) / 1e4); };
       const side = Math.min((b[2] * W) / (1 - c.l - c.r), (b[3] * H) / (1 - c.t - c.b)), size = clamp(tool.size / side, 0.002, tool.kind === "retouch" ? 0.6 : 1);
       const canvasPoints = [[x, y]], points = [spot(x, y)];
+      if (tool.kind === "retouch" && tool.mark === "clone" && (!tool.from || e.altKey)) { setTool({ ...tool, from: points[0] as [number, number] }); return; }
+      const from = tool.kind === "retouch" && tool.mark === "clone" ? { from: [clamp(tool.from![0] - points[0][0], -1, 1), clamp(tool.from![1] - points[0][1], -1, 1)] } : {};
       setLive({ points: canvasPoints });
       const add = (a: number, d: number) => { const last = canvasPoints[canvasPoints.length - 1]; if (Math.hypot((a - last[0]) * W, (d - last[1]) * H) < 2) return; canvasPoints.push([a, d]); points.push(spot(a, d)); setLive({ points: [...canvasPoints] }); };
       track(e, add, () => {
         setTimeout(() => setLive(null), 260);
         editing.edit((q) => change(q, it.id, (i) => tool.kind === "draw" ? { ...i, strokes: [...(i.strokes ?? []), { points, size, soft: tool.soft, colour: tool.colour, opacity: tool.opacity, erase: tool.erase }] }
-          : tool.kind === "retouch" ? { ...i, retouch: [...(i.retouch ?? []), { kind: tool.mark, points, size, soft: tool.soft, amount: tool.amount }] }
+          : tool.kind === "retouch" ? { ...i, retouch: [...(i.retouch ?? []), { kind: tool.mark, points, size, soft: tool.soft, amount: tool.amount, ...from }] }
           : i.mask ? { ...i, mask: { ...i.mask, strokes: [...(i.mask.strokes ?? []), { points, size, soft: tool.soft, colour: "#FFFFFF", opacity: 1, erase: tool.erase }] } } : i));
       });
       return;
@@ -222,7 +257,13 @@ export function Stage({ editing, doc, options, time, playing, canvas, selected, 
 
   const showHandles = !playing && tool.kind === "select" && single && !single.locked && single.type !== "adjust" && visible.some((v) => v.i.id === single.id && !v.locked);
   const box = showHandles || tool.kind === "corners" ? single && boxOf(single) : null;
-  const brushing = tool.kind === "draw" || tool.kind === "retouch" || tool.kind === "mask";
+  const painting = tool.kind === "choose" && tool.how === "paint", brushing = tool.kind === "draw" || tool.kind === "retouch" || tool.kind === "mask" || painting;
+  const brush = "size" in tool ? tool.size : 0;
+  /** Points of an item's file on the screen. */
+  const onScreen = (it: Item, b: Box, [fx, fy]: number[]) => { const c = it.crop ?? { l: 0, t: 0, r: 0, b: 0 }; return outside(b, (fx - c.l) / (1 - c.l - c.r), (fy - c.t) / (1 - c.t - c.b), W, H, it); };
+  const part = chosen?.rings.length ? find(doc, chosen.item) : undefined, partBox = part && boxOf(part);
+  const outline = part && partBox ? chosen!.rings.map((r) => `M${r.map((p) => { const [a, d] = onScreen(part, partBox, p); return `${(a * W).toFixed(1)} ${(d * H).toFixed(1)}`; }).join("L")}Z`).join("") : "";
+  const source = tool.kind === "retouch" && tool.mark === "clone" && tool.from && single && boxOf(single) ? onScreen(single, boxOf(single)!, tool.from) : null;
   const [cursor, setCursor] = useState<number[] | null>(null);
   const lift1 = lifted.length ? find(doc, lifted[0]) : undefined;
   const info = lift1 && drag?.sprites[lift1.id], liftBox = lift1 && boxOf(lift1), t1 = lift1 ? local(lift1) : 0;
@@ -231,7 +272,7 @@ export function Stage({ editing, doc, options, time, playing, canvas, selected, 
     <div ref={room} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-[#07070e]" onPointerDown={(e) => { if (e.target === e.currentTarget) select([]); }}>
       <div className="flex min-h-full min-w-full items-center justify-center p-4" style={{ width: W + 32, height: H + 32 }} onPointerDown={(e) => { if (e.target === e.currentTarget && tool.kind === "select") select([]); }}>
         <div ref={area} role="application" aria-label="The picture: click something to change it" data-testid="stage" className="relative shrink-0 touch-none select-none"
-          style={{ width: W, height: H, cursor: tool.kind === "pick" || tool.kind === "follow" ? "crosshair" : brushing ? "none" : "default", background: doc.background.type === "none" ? "repeating-conic-gradient(#2a2b3c 0 25%, #1c1d2c 0 50%) 0 0/16px 16px" : "#000" }}
+          style={{ width: W, height: H, cursor: tool.kind === "pick" || tool.kind === "follow" || tool.kind === "point" || (tool.kind === "choose" && !painting) ? "crosshair" : brushing ? "none" : "default", background: doc.background.type === "none" ? "repeating-conic-gradient(#2a2b3c 0 25%, #1c1d2c 0 50%) 0 0/16px 16px" : "#000" }}
           onPointerDown={onDown} onPointerMove={(e) => brushing && setCursor(at(e))} onPointerLeave={() => setCursor(null)}
           onDoubleClick={(e) => { const got = hit(...at(e)); if (got?.type === "text") { select([got.id]); onEditText(); } }}>
           <canvas ref={canvas} width={Math.max(2, Math.round(Math.min(960, W * ratio)))} height={Math.max(2, Math.round((Math.min(960, W * ratio) * doc.h) / doc.w))} className={clsx("absolute inset-0 size-full", !playing && "opacity-0")} />
@@ -249,9 +290,12 @@ export function Stage({ editing, doc, options, time, playing, canvas, selected, 
             {lines.y !== undefined && <line x1={0} x2={W} y1={lines.y * H} y2={lines.y * H} stroke="#ff4fd8" strokeWidth={1} />}
             {!playing && selected.map((id) => { const it = find(doc, id), b = it && it.type !== "audio" && it.type !== "adjust" && visible.some((v) => v.i.id === id) && boxOf(it);
               return b ? <rect key={id} x={-Math.abs(b[2] * W) / 2} y={-Math.abs(b[3] * H) / 2} width={Math.abs(b[2] * W)} height={Math.abs(b[3] * H)} fill="none" stroke="#b4a9ff" strokeWidth={1.5} strokeDasharray={it!.locked ? "4 3" : undefined} transform={`translate(${b[0] * W} ${b[1] * H}) rotate(${b[4]})`} /> : null; })}
-            {live && live.points.length > 0 && brushing && <polyline points={(live.points.length === 1 ? [live.points[0], [live.points[0][0] + 1e-4, live.points[0][1]]] : live.points).map(([x, y]) => `${x * W},${y * H}`).join(" ")} fill="none" stroke={tool.kind === "draw" && !tool.erase ? tool.colour : "#b4a9ff"} strokeOpacity={tool.kind === "draw" ? tool.opacity : 0.45} strokeWidth={tool.size} strokeLinecap="round" strokeLinejoin="round" />}
+            {outline && !playing && <><path d={outline} fillRule="evenodd" fill="#8b7bff" fillOpacity={0.28} /><path d={outline} fill="none" stroke="#000" strokeWidth={1.6} /><path d={outline} fill="none" stroke="#fff" strokeWidth={1.6} strokeDasharray="6 5" className="cf-ants" /></>}
+            {source && <g stroke="#fff" strokeWidth={1.5} style={{ mixBlendMode: "difference" }}><line x1={source[0] * W - 9} x2={source[0] * W + 9} y1={source[1] * H} y2={source[1] * H} /><line x1={source[0] * W} x2={source[0] * W} y1={source[1] * H - 9} y2={source[1] * H + 9} /></g>}
+            {live && live.points.length > 1 && tool.kind === "choose" && tool.how === "lasso" && <polygon points={live.points.map(([x, y]) => `${x * W},${y * H}`).join(" ")} fill="#b4a9ff33" stroke="#fff" strokeWidth={1.5} strokeDasharray="5 4" />}
+            {live && live.points.length > 0 && brushing && <polyline points={(live.points.length === 1 ? [live.points[0], [live.points[0][0] + 1e-4, live.points[0][1]]] : live.points).map(([x, y]) => `${x * W},${y * H}`).join(" ")} fill="none" stroke={tool.kind === "draw" && !tool.erase ? tool.colour : "#b4a9ff"} strokeOpacity={tool.kind === "draw" ? tool.opacity : 0.45} strokeWidth={brush} strokeLinecap="round" strokeLinejoin="round" />}
             {live?.rect && <rect x={live.rect[0] * W} y={live.rect[1] * H} width={live.rect[2] * W} height={live.rect[3] * H} fill="#b4a9ff22" stroke="#b4a9ff" strokeWidth={2} />}
-            {brushing && cursor && <circle cx={cursor[0] * W} cy={cursor[1] * H} r={tool.size / 2} fill="none" stroke="#fff" strokeWidth={1.2} style={{ mixBlendMode: "difference" }} />}
+            {brushing && cursor && <circle cx={cursor[0] * W} cy={cursor[1] * H} r={brush / 2} fill="none" stroke="#fff" strokeWidth={1.2} style={{ mixBlendMode: "difference" }} />}
           </svg>
           {box && single && showHandles && (
             <div className="absolute" style={{ left: box[0] * W, top: box[1] * H, transform: `rotate(${box[4]}deg)` }}>

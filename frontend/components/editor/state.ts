@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
-import { type About, type Doc, type Options, type Project, asset, find, learn } from "./model";
+import { type About, type Doc, type Item, type Options, type Project, type Word, asset, find, learn, played } from "./model";
 
 let gestures = 0;
 export const gesture = () => `!${++gestures}`;
@@ -199,6 +199,45 @@ export async function finished(id: string, tell?: (j: Job) => void, signal?: Abo
   }
 }
 
+/** One of the big buttons (0.11.0): a job of the server; ``say`` hears in words what is being done. */
+export async function smart<T = any>(body: Record<string, unknown>, say?: (text: string) => void, signal?: AbortSignal): Promise<T> {
+  const { job_id } = await api<{ job_id: string }>("/editor/smart", { body });
+  const stop = () => void api(`/jobs/${job_id}/cancel`, { method: "POST" }).catch(() => undefined);
+  signal?.addEventListener("abort", stop, { once: true });
+  try { return await finished(job_id, (j) => say?.(j.status === "queued" ? "Waiting for its turn…" : `${j.label ?? "Working"}${j.progress > 0.02 ? ` · ${Math.round(j.progress * 100)}%` : ""}`), signal); }
+  finally { signal?.removeEventListener("abort", stop); }
+}
+
+// ------------------------------------------------------------------ what is said in the files: heard once, used for captions, for cutting by words and for the zooms
+type Listened = { from: number; to: number; language: string; words: Word[] };
+const heardIn = new Map<string, Listened>();
+const HEARD = "clipforge.editor.words.";
+let tellHeard: (() => void)[] = [];
+export function wordsOf(id: string): Word[] | undefined { return listened(id)?.words; }
+function listened(id: string): Listened | undefined {
+  if (!heardIn.has(id)) try { const got = JSON.parse(localStorage.getItem(HEARD + id) || "null"); if (Array.isArray(got?.words)) heardIn.set(id, got); } catch { /* it is heard again */ }
+  return heardIn.get(id);
+}
+export function useHeard(): number {
+  const [n, tick] = useState(0);
+  useEffect(() => { const f = () => tick((x) => x + 1); tellHeard.push(f); return () => { tellHeard = tellHeard.filter((g) => g !== f); }; }, []);
+  return n;
+}
+/** What of these items still has to be listened to. */
+export const unheard = (items: Item[]) => items.filter((i) => { const h = listened(i.asset!), a = i.in ?? 0; return !h || h.from > a + 0.05 || h.to < a + played(i, i.duration) - 0.05; });
+export async function listen(items: Item[], language: string, say: (t: string) => void, signal?: AbortSignal, again = false): Promise<void> {
+  for (const id of new Set((again ? items : unheard(items)).map((i) => i.asset!))) {
+    const mine = items.filter((i) => i.asset === id), from = Math.min(...mine.map((i) => i.in ?? 0)), to = Math.max(...mine.map((i) => (i.in ?? 0) + played(i, i.duration)));
+    say("Listening to what is said…");
+    const { job_id } = await api<{ job_id: string }>(`/editor/files/${encodeURIComponent(id)}/words`, { body: { language, start: from, end: to } });
+    const words: Word[] = await finished(job_id, (j) => say(`${j.label ?? "Listening"} · ${Math.round(j.progress * 100)}%`), signal).then((r) => r.words, (e) => { if (/No speech/.test(String(e))) return []; throw e; });
+    const h: Listened = { from, to, language, words };
+    heardIn.set(id, h);
+    try { const text = JSON.stringify(h); if (text.length < 700_000) localStorage.setItem(HEARD + id, text); } catch { /* full: it is known until the page is closed */ }
+    tellHeard.forEach((f) => f());
+  }
+}
+
 // ------------------------------------------------------------------ the picture from the server: exactly what the export will have
 export type Shot = { image: string; boxes: Record<string, [number, number, number, number, number]>; t: number; doc: Doc };
 
@@ -244,18 +283,18 @@ export function useShot(id: string, doc: Doc | null, t: number, width: number, w
 export type Sprite = { image: string | null; w?: number; h?: number; middle?: [number, number]; mask?: boolean };
 const sprites = new Map<string, Promise<Sprite>>();
 /** One item alone as a picture with nothing behind it; the same looks are asked for once. */
-export function sprite(id: string, doc: Doc, item: string, width: number): Promise<Sprite> {
+export function sprite(id: string, doc: Doc, item: string, width: number, t?: number): Promise<Sprite> {
   const it = find(doc, item);
   if (!it) return Promise.resolve({ image: null });
   const { x: _x, y: _y, rotate: _r, start: _s, opacity: _o, keyframes: _k, anim_in: _i, anim_out: _u, anim_loop: _l, transition: _t, flip_h: _h, flip_v: _v, volume: _w, group: _g, ...looks } = it;
-  const key = `${id}|${width}|${doc.w}x${doc.h}|${JSON.stringify(looks)}`;
+  const key = `${id}|${t ?? ""}|${width}|${doc.w}x${doc.h}|${JSON.stringify(looks)}`;
   let p = sprites.get(key);
   if (!p) {
     const alone: Doc = { ...doc, tracks: [{ id: "one", type: "visual", name: "", items: [it] }], markers: [] };
-    p = api<Sprite>(`/editor/projects/${id}/item`, { body: { doc: alone, item, width: Math.round(width) } });
+    p = api<Sprite>(`/editor/projects/${id}/item`, { body: { doc: alone, item, width: Math.round(width), ...(t === undefined ? {} : { t }) } });
     p.catch(() => sprites.delete(key));
     sprites.set(key, p);
-    if (sprites.size > 300) sprites.delete(sprites.keys().next().value!);
+    if (sprites.size > 600) sprites.delete(sprites.keys().next().value!);
   }
   return p;
 }

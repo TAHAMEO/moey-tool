@@ -268,8 +268,10 @@ def item(raw: Any, *, picture: bool = False) -> dict[str, Any] | None:
                           "each_line": bool(b.get("each_line")), "slant": _n(b.get("slant"), -30, 30, 0)}
         # when each word is said (seconds into the item), for captions in which the word that is said stands out
         said = [_n(t, -60, MAX_SECONDS, 0) for t in (raw.get("said") if isinstance(raw.get("said"), list) else [])[:200]]
-        if said and raw.get("lit") in LIT:
-            out |= {"said": [max(said[: i + 1]) for i in range(len(said))], "lit": raw["lit"]}
+        if said:
+            out["said"] = [max(said[: i + 1]) for i in range(len(said))]
+            if raw.get("lit") in LIT:
+                out["lit"] = raw["lit"]
     if kind == "shape":
         out |= {"shape": _pick(raw.get("shape"), SHAPES, "rect"), "w": _n(raw.get("w"), 0.002, 4, 0.3), "h": _n(raw.get("h"), 0.002, 4, 0.2), "fill": _paint(raw.get("fill"), "#FF3B30"),
                 "filled": raw.get("filled") is not False, "radius": _n(raw.get("radius"), 0, 1, 0), "thick": _n(raw.get("thick"), 0.001, 1, 0.08)}

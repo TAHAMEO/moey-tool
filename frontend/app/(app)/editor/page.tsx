@@ -1,8 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import { Copy, Film, Image as ImageIcon, PenTool, Trash2, Upload } from "lucide-react";
+import { Copy, Film, Image as ImageIcon, Layers, PenTool, Sparkles, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Thumb } from "@/components/editor/fields";
 import { asset as fileUrl } from "@/components/editor/model";
@@ -29,11 +30,20 @@ export default function EditorHome() {
   const [progress, setProgress] = useState<number | null>(null);
   const [gone, setGone] = useState<Row | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const psd = useRef<HTMLInputElement>(null);
+  const router = useRouter();
 
   async function take(f?: File | null) {
     if (!f) return;
     setProgress(0);
     try {
+      if (/\.ps[db]$/i.test(f.name)) {  // Photoshop: its layers become the layers of a picture
+        const form = new FormData();
+        form.append("file", f);
+        const p = await api<{ id: string }>("/editor/photoshop", { form });
+        router.push(`/editor/${p.id}`);
+        return;
+      }
       const sent = await uploadMedia(f, setProgress);
       await hand.open({ kind: /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name) ? "picture" : "video", asset: sent.asset_id, title: f.name.replace(/\.[^.]+$/, "").slice(0, 200) });
     } catch (err) {
@@ -71,10 +81,15 @@ export default function EditorHome() {
             </Card>
           ))}
           <div className="md:col-span-2">
-            <input ref={file} type="file" hidden accept="video/*,image/*,audio/*,.mkv" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
-            <button type="button" disabled={progress !== null || hand.busy} onClick={() => file.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border py-5 text-[14px] font-medium transition-colors hover:border-primary/50 hover:bg-surface-2">
-              <Upload className="size-4 text-primary" />Open a video or picture from this computer
-            </button>
+            <input ref={file} type="file" hidden accept="video/*,image/*,audio/*,.mkv,.psd,.psb" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+            <input ref={psd} type="file" hidden accept=".psd,.psb" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+            <div className="grid gap-3 sm:grid-cols-3">
+              {([["Open a video or picture", "From this computer", Upload, () => file.current?.click()], ["Make a video out of my files", "Choose files and music, the rest goes by itself", Sparkles, () => void hand.open({ kind: "video", w: 1080, h: 1920, title: "" }, "?do=montage")], ["Open a Photoshop file", "PSD, with its layers", Layers, () => psd.current?.click()]] as const).map(([label, about, Icon, go]) => (
+                <button key={label} type="button" disabled={progress !== null || hand.busy} onClick={go} className="flex items-center gap-3 rounded-xl border-2 border-dashed border-border px-4 py-4 text-left transition-colors hover:border-primary/50 hover:bg-surface-2 disabled:opacity-50">
+                  <Icon className="size-5 shrink-0 text-primary" /><span><span className="block text-[14px] font-medium">{label}</span><span className="block text-[12px] text-muted">{about}</span></span>
+                </button>
+              ))}
+            </div>
             {progress !== null && <div className="mt-2"><ProgressBar value={progress} /></div>}
           </div>
           {options && (

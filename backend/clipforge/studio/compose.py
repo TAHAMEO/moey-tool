@@ -425,7 +425,7 @@ class Composer:
                 a = cut if a is None else a * cut
         elif kind == "text":
             state = {k: v for k, v in pose.items() if k in ("type", "rise", "grow", "each")}
-            if it.get("said"):
+            if it.get("said") and it.get("lit"):
                 now = bisect.bisect_right(it["said"], t + 1e-3) - 1
                 state |= {"now": now, "beat": 0.0 if now < 0 else min(4, int((t - it["said"][now]) / 0.03) + 1) / 4}
             im = drawing.text_picture(it, self.W, self.H, min(4.0, scale), state)
@@ -522,7 +522,7 @@ class Composer:
     def _rests(self, it: dict[str, Any]) -> bool:
         """Looks the same at every moment (only how strong it shows may change)."""
         fades = {"fade", None}
-        return (it["type"] in ("image", "text", "shape", "draw") and not it.get("said") and not it.get("effects") and not (set(it.get("keyframes") or {}) - {"opacity"}) and (it.get("anim_loop") or {}).get("type") in (None, "blink")
+        return (it["type"] in ("image", "text", "shape", "draw") and not it.get("lit") and not it.get("effects") and not (set(it.get("keyframes") or {}) - {"opacity"}) and (it.get("anim_loop") or {}).get("type") in (None, "blink")
                 and (it.get("anim_in") or {}).get("type") in fades and (it.get("anim_out") or {}).get("type") in fades and not any((it.get("colour") or {}).get(k) for k in ("grain", "look")))
 
     def _laid(self, it: dict[str, Any], t: float, pose: dict[str, float]) -> tuple:
@@ -650,6 +650,21 @@ class Composer:
                 else:
                     canvas = self._place(canvas, change[1], t - change[1]["start"])
         return canvas
+
+
+def see_through(c: Composer, t: float = 0.0, *, without: set[str] | None = None) -> np.ndarray:
+    """The picture with nothing behind it: RGBA. Drawn once over black and once over white; where both are the same it is solid."""
+    flat = c._flat
+    try:
+        c._flat = np.zeros((c.H, c.W, 3), np.uint8)
+        dark = c.frame(t, without=without)
+        c._flat = np.full((c.H, c.W, 3), 255, np.uint8)
+        light = c.frame(t, without=without)
+    finally:
+        c._flat = flat
+    a = 1 - np.clip(light.astype(np.float32) - dark, 0, 255).mean(axis=2) / 255
+    rgb = np.where(a[..., None] > 0.004, dark / np.maximum(a, 0.004)[..., None], 0)
+    return np.dstack([np.clip(rgb + 0.5, 0, 255).astype(np.uint8), np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)])
 
 
 def _changes(items: list[dict[str, Any]], t: float) -> list[tuple]:

@@ -68,7 +68,7 @@ const POINT = ["exposure", "brightness", "contrast", "highlights", "shadows", "w
 const colourOf = (it: Item) => (it.colour && Object.keys(it.colour).some((k) => POINT.includes(k)) ? Object.fromEntries(Object.entries(it.colour).filter(([k]) => POINT.includes(k))) : null);
 
 type Media = { el: HTMLVideoElement | HTMLAudioElement; gain: GainNode; eq: BiquadFilterNode[]; pan: StereoPannerNode; used: number; asset: string };
-type Look = { im?: HTMLImageElement; info?: Sprite; lut?: ImageBitmap; lutKey?: string; spriteKey?: string };
+type Look = { im?: HTMLImageElement; info?: Sprite; said?: ({ im: HTMLImageElement; info: Sprite } | undefined)[]; saidKey?: string; lut?: ImageBitmap; lutKey?: string; spriteKey?: string };
 
 export class Player {
   playing = false;
@@ -86,6 +86,7 @@ export class Player {
   private began = { wall: 0, at: 0 };
   private held = 0;
   private told = 0;
+  private readied = 0;
   private light = new Map<string, number>();
   private shade: HTMLCanvasElement | null = null;
   meter: AnalyserNode | null = null;
@@ -136,6 +137,13 @@ export class Player {
       if (it.type === "adjust" || (it.type === "video" && !it.mask)) { if (it.type === "video") look.im = undefined; continue; }
       const { x: _a, y: _b, rotate: _c, start: _d, opacity: _e, keyframes: _f, ...rest } = it;
       const key = JSON.stringify(rest);
+      if (it.said?.length && it.lit && it.start < this.time + 8 && look.saidKey !== key) {  // captions in which the spoken word stands out: a picture for every word
+        look.saidKey = key; look.said = [];
+        it.said.forEach((at, n) => void sprite(this.id, this.doc, it.id, width, clamp(at + 0.13, 0, it.duration)).then((s) => {
+          if (look.saidKey !== key || !s.image) return;
+          const im = new Image(); im.src = s.image; im.onload = () => { if (look.saidKey === key) look.said![n] = { im, info: s }; };
+        }, () => { look.saidKey = undefined; }));
+      }
       if (look.spriteKey === key) continue;
       look.spriteKey = key;
       void sprite(this.id, this.doc, it.id, width).then((s) => {
@@ -188,6 +196,7 @@ export class Player {
     if (wait) this.began = { wall: now, at: this.time };
     this.sound(now, wait);
     this.draw();
+    if (now - this.readied > 2000) { this.readied = now; this.prepare(); }
     if (now - this.told > 45) { this.told = now; this.onTime(this.time, true); }
     this.raf = requestAnimationFrame(this.step);
   };
@@ -297,8 +306,9 @@ export class Player {
         im ??= el;
         grown = valueAt(this.options, it, "scale", local);
       } else {
-        if (!look?.im || !look.info?.w) continue;
-        im = look.im; w = look.info.w * W; h = look.info.h! * H; [mx, my] = look.info.middle!;
+        const word = it.lit && it.said ? look?.said?.[it.said.findLastIndex((s) => s <= local + 0.001)] : undefined, shown = word ?? (look?.im && look.info ? { im: look.im, info: look.info } : null);
+        if (!shown?.info.w) continue;
+        im = shown.im; w = shown.info.w * W; h = shown.info.h! * H; [mx, my] = shown.info.middle!;
         grown = valueAt(this.options, it, "scale", local) / (it.scale || 1);
       }
       const s = grown * pose.scale * scale;
@@ -333,7 +343,7 @@ export class Player {
     return clamp(Math.max(...a.map(Math.abs)), 0, 1);
   }
   /** What has things the player can't show live, for the note under the picture. */
-  static simpler(doc: Doc): boolean { return allItems(doc).some((i) => i.cutout || i.effects?.length || i.stabilise || i.corners || (i.keyframes && Object.keys(i.keyframes).some((k) => k.startsWith("mask_") || k === "blur"))); }
+  static simpler(doc: Doc): boolean { return allItems(doc).some((i) => (i.type === "video" && (i.cutout || i.behind || i.skin)) || i.effects?.length || i.stabilise || i.corners || (i.keyframes && Object.keys(i.keyframes).some((k) => k.startsWith("mask_") || k === "blur"))); }
 }
 
 const MODES: Record<string, GlobalCompositeOperation> = {

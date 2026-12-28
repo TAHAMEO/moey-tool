@@ -142,6 +142,8 @@ class Select(BaseModel):
     tolerance: float = Field(25, ge=0, le=100)
     joined: bool = True
     line: list[tuple[float, float]] | None = Field(None, max_length=5000)
+    #: How wide the brush is, as a share of the shorter side.
+    size: float = Field(0.05, gt=0, le=1)
     before: list[Any] | None = Field(None, max_length=120)
     mode: str = Field("new", pattern="^(new|add|less)$")
 
@@ -329,7 +331,7 @@ def smart(body: Smart, db: Session = Depends(get_db, scope="function"), principa
 def select(body: Select, _: Principal = Depends(editor)) -> dict:
     """An outline around the thing somebody clicked on, a colour, or a line drawn by hand."""
     with _said():
-        return editor_smart.select(body.asset, body.how, x=body.x, y=body.y, tolerance=body.tolerance, joined=body.joined, line=[list(p) for p in body.line or []], before=body.before, mode=body.mode)
+        return editor_smart.select(body.asset, body.how, x=body.x, y=body.y, tolerance=body.tolerance, joined=body.joined, line=[list(p) for p in body.line or []], size=body.size, before=body.before, mode=body.mode)
 
 
 @router.post("/straighten")

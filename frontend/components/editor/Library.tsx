@@ -7,23 +7,23 @@ import { api, uploadMedia } from "@/lib/api";
 import { useToast } from "../toast";
 import { Chip, Group, Thumb } from "./fields";
 import { type Doc, type Item, type Options, asset, clock, newId } from "./model";
+import type { LibraryTab } from "./actions";
 import { type Editing, about } from "./state";
 
 type File_ = { asset: string; type: "video" | "image" | "audio"; kind: string; name: string; duration: number | null; url: string };
-export type Add = (item: Partial<Item> & { type: Item["type"] }, after?: (id: string) => void) => void;
-type Tab = "media" | "designs" | "text" | "stickers" | "shapes" | "sound" | "layers" | "captions";
+export type Add = (item: Partial<Item> & { type: Item["type"] }, after?: (id: string) => void, at?: number) => void;
+type Tab = LibraryTab;
 
-export function Library({ editing, doc, options, add, selected, select, onDraw, captions }: { editing: Editing; doc: Doc; options: Options; add: Add; selected: string[]; select: (ids: string[]) => void; onDraw: () => void; captions?: React.ReactNode }) {
+export function Library({ editing, doc, options, add, selected, select, onDraw, captions, tab, setTab, simple }: { editing: Editing; doc: Doc; options: Options; add: Add; selected: string[]; select: (ids: string[]) => void; onDraw: () => void; captions?: React.ReactNode; tab: Tab; setTab: (t: Tab) => void; simple: boolean }) {
   const picture = doc.kind === "picture";
   const tabs: { key: Tab; label: string; icon: typeof Type }[] = [
     { key: "media", label: picture ? "Photos" : "Media", icon: ImageIcon }, ...(picture ? [{ key: "designs" as const, label: "Designs", icon: LayoutTemplate }] : []), { key: "text", label: "Text", icon: Type },
-    ...(picture ? [] : [{ key: "captions" as const, label: "Captions", icon: Sparkles }, { key: "sound" as const, label: "Sound", icon: Music }]), { key: "stickers", label: "Stickers", icon: Smile }, { key: "shapes", label: "Shapes", icon: Shapes }, { key: "layers", label: "Layers", icon: Layers },
+    ...(picture ? [] : [{ key: "captions" as const, label: "Captions", icon: Sparkles }, { key: "sound" as const, label: "Sound", icon: Music }]), { key: "stickers", label: "Stickers", icon: Smile }, { key: "shapes", label: "Shapes", icon: Shapes }, ...(simple && !picture && tab !== "layers" ? [] : [{ key: "layers" as const, label: "Layers", icon: Layers }]),
   ];
-  const [tab, setTab] = useState<Tab>("media");
   return (
     <div className="flex h-full min-h-0">
-      <div role="tablist" aria-orientation="vertical" className="flex w-[66px] shrink-0 flex-col gap-0.5 border-r border-white/10 py-2">
-        {tabs.map(({ key, label, icon: Icon }) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={clsx("mx-1 flex flex-col items-center gap-1 rounded-lg py-2 text-[10px] font-medium", tab === key ? "bg-white/[0.09] text-white" : "text-muted hover:text-white")}><Icon className="size-4" />{label}</button>)}
+      <div role="tablist" aria-orientation="vertical" className="flex w-[76px] shrink-0 flex-col gap-1 border-r border-white/10 py-2">
+        {tabs.map(({ key, label, icon: Icon }) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={clsx("mx-1 flex flex-col items-center gap-1 rounded-lg py-2 text-[12px] font-medium", tab === key ? "bg-white/[0.09] text-white" : "text-muted hover:text-white")}><Icon className="size-5" />{label}</button>)}
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto">
         {tab === "media" && <Media add={add} picture={picture} />}
@@ -33,7 +33,7 @@ export function Library({ editing, doc, options, add, selected, select, onDraw, 
         {tab === "sound" && <Sounds options={options} add={add} />}
         {tab === "stickers" && <Stickers options={options} add={add} picture={picture} />}
         {tab === "shapes" && (
-          <Group title="Shapes"><div className="grid grid-cols-3 gap-1.5">{options.shapes.map((s) => <button key={s.key} type="button" onClick={() => add({ type: "shape", shape: s.key, w: 0.3, h: ["line", "underline"].includes(s.key) ? 0.02 : (0.3 * doc.w) / doc.h, fill: { colour: "#FFD400" }, ...(["frame", "ring", "bracket"].includes(s.key) ? { filled: false } : {}) })} className="truncate rounded-md border border-white/10 bg-white/[0.04] px-1 py-3 text-[11px] text-muted hover:border-white/30 hover:text-white">{s.label}</button>)}</div>
+          <Group title="Shapes"><div className="grid grid-cols-3 gap-1.5">{options.shapes.map((s) => <button key={s.key} type="button" onClick={() => add({ type: "shape", shape: s.key, w: 0.3, h: ["line", "underline"].includes(s.key) ? 0.02 : (0.3 * doc.w) / doc.h, fill: { colour: "#FFD400" }, ...(["frame", "ring", "bracket"].includes(s.key) ? { filled: false } : {}) })} className="truncate rounded-md border border-white/10 bg-white/[0.04] px-1 py-3 text-[12px] text-muted hover:border-white/30 hover:text-white">{s.label}</button>)}</div>
             <div className="flex flex-col gap-1.5 pt-3">
               <Wide icon={Brush} onClick={onDraw}>Draw by hand</Wide>
               <Wide icon={SlidersHorizontal} onClick={() => add({ type: "adjust", name: "Colours for all below", colour: { contrast: 10 } })}>Colours for everything below</Wide>
@@ -78,7 +78,7 @@ function Media({ add, picture }: { add: Add; picture: boolean }) {
   return (
     <div className={clsx("min-h-full p-3", over && "bg-primary-soft")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files); }}>
       <input ref={input} type="file" multiple hidden accept={picture ? "image/*" : "video/*,audio/*,image/*,.mkv"} onChange={(e) => { if (e.target.files) void take(e.target.files); e.target.value = ""; }} />
-      <button type="button" onClick={() => input.current?.click()} disabled={share !== null} className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/25 py-3 text-[12px] font-medium text-text hover:border-primary">
+      <button type="button" onClick={() => input.current?.click()} disabled={share !== null} className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/25 py-4 text-[14px] font-medium text-text hover:border-primary">
         {share !== null ? <><Loader2 className="size-4 animate-spin" />{Math.round(share * 100)}%</> : <><Upload className="size-4" />Add your files</>}
       </button>
       <div className="flex flex-wrap gap-1 py-2">{[["", "All"], ["uploads", "Mine"], ...(picture ? [] : [["clips", "Clips"], ["exports", "Exports"]]), ["pictures", "Pictures"], ["library", "Library"]].map(([k, l]) => <Chip key={k} on={k === kind} onClick={() => setKind(k)}>{l}</Chip>)}</div>
@@ -86,10 +86,10 @@ function Media({ add, picture }: { add: Add; picture: boolean }) {
       {files && !shown.length && <p className="py-6 text-center text-[12px] text-faint">Nothing here yet.</p>}
       <div className="grid grid-cols-2 gap-1.5">
         {shown.map((f) => (
-          <button key={f.asset} type="button" onClick={() => void use(f)} title={`${f.name}: click to use it`} className="group relative overflow-hidden rounded-md border border-white/10 bg-black/40 text-left hover:border-primary">
+          <button key={f.asset} type="button" onClick={() => void use(f)} title={`${f.name}: click to use it, or pull it onto the timeline`} draggable onDragStart={(e) => { e.dataTransfer.setData("text/x-clipforge", JSON.stringify({ asset: f.asset, name: f.name })); e.dataTransfer.effectAllowed = "copy"; }} className="group relative overflow-hidden rounded-md border border-white/10 bg-black/40 text-left hover:border-primary">
             <span className="flex h-[72px] items-center justify-center">{f.type === "audio" ? <Music className="size-5 text-muted" /> : <Thumb className="size-full" src={f.type === "image" ? f.url : `${asset(f.asset, "strip")}?start=${((f.duration ?? 1) / 3).toFixed(1)}&end=${((f.duration ?? 1) / 3 + 0.5).toFixed(1)}&count=1`} />}</span>
-            {f.duration ? <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[10px] tabular-nums text-white">{clock(f.duration, false)}</span> : null}
-            <span className="block truncate px-1.5 py-1 text-[10px] text-muted group-hover:text-white">{f.name}</span>
+            {f.duration ? <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[12px] tabular-nums text-white">{clock(f.duration, false)}</span> : null}
+            <span className="block truncate px-1.5 py-1 text-[11.5px] text-muted group-hover:text-white">{f.name}</span>
           </button>
         ))}
       </div>
@@ -126,7 +126,7 @@ function Designs({ editing, doc, options, select }: { editing: Editing; doc: Doc
           <button key={d.key} type="button" disabled={!!busy} onClick={() => void use(d.key)} title={d.about} className="relative overflow-hidden rounded-md border border-white/10 text-left hover:border-primary">
             <img alt="" loading="lazy" src={`/api/editor/designs/${d.key}/${doc.h >= doc.w ? "tall" : "wide"}.jpg`} className={clsx("w-full object-cover", doc.h >= doc.w ? "aspect-[9/16]" : "aspect-video")} />
             {busy === d.key && <span className="absolute inset-0 flex items-center justify-center bg-black/60"><Loader2 className="size-5 animate-spin" /></span>}
-            <span className="block truncate px-1.5 py-1 text-[10px] text-muted">{d.label}</span>
+            <span className="block truncate px-1.5 py-1 text-[11.5px] text-muted">{d.label}</span>
           </button>
         ))}
       </div>
@@ -145,7 +145,7 @@ const TEXTS: { label: string; item: Partial<Item> }[] = [
   { label: "Quote", item: { text: "“Say it in their words.”", font: "playfair", size: 0.05, y: 0.45 } },
 ];
 function Texts({ add }: { add: Add }) {
-  return <Group title="Add text"><div className="flex flex-col gap-1.5">{TEXTS.map((t) => <button key={t.label} type="button" onClick={() => add({ type: "text", duration: 3, ...structuredClone(t.item) })} className="rounded-md border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left hover:border-white/30"><span className="block truncate text-[14px] font-semibold text-white">{t.item.text!.replaceAll("*", "").split("\n")[0]}</span><span className="text-[11px] text-faint">{t.label}</span></button>)}</div></Group>;
+  return <Group title="Add text"><div className="flex flex-col gap-1.5">{TEXTS.map((t) => <button key={t.label} type="button" onClick={() => add({ type: "text", duration: 3, ...structuredClone(t.item) })} className="rounded-md border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left hover:border-white/30"><span className="block truncate text-[14px] font-semibold text-white">{t.item.text!.replaceAll("*", "").split("\n")[0]}</span><span className="text-[12px] text-faint">{t.label}</span></button>)}</div></Group>;
 }
 
 function Stickers({ options, add, picture }: { options: Options; add: Add; picture: boolean }) {
@@ -178,7 +178,7 @@ function Sounds({ options, add }: { options: Options; add: Add }) {
   const row = (id: string, name: string, about_: string, more: Partial<Item>) => (
     <div key={id} className="flex items-center gap-1 rounded-md hover:bg-white/[0.06]">
       <button type="button" aria-label={on === id ? `Stop ${name}` : `Hear ${name}`} onClick={() => hear(id)} className="p-2 text-muted hover:text-white">{on === id ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}</button>
-      <button type="button" onClick={() => void use(id, name, more)} className="min-w-0 flex-1 py-1.5 text-left"><span className="block truncate text-[12px] text-text">{name}</span>{about_ && <span className="block truncate text-[11px] text-faint">{about_}</span>}</button>
+      <button type="button" onClick={() => void use(id, name, more)} className="min-w-0 flex-1 py-1.5 text-left"><span className="block truncate text-[12px] text-text">{name}</span>{about_ && <span className="block truncate text-[12px] text-faint">{about_}</span>}</button>
       {busy === id && <Loader2 className="mr-2 size-3.5 animate-spin text-muted" />}
     </div>
   );

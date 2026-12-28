@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..db.models import Clip, MediaAsset
 from ..studio import auto, colour, document, effects, templates
-from ..studio.compose import ASSETS, Composer, Missing
+from ..studio.compose import ASSETS, Composer, Missing, see_through
 from . import editor
 from .editor import EditorError
 
@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 @functools.lru_cache(maxsize=1)
 def _fixed() -> dict[str, Any]:
     from ..media.music import MOODS
+    from ..speech.caption_language import LANGUAGES, plain_name
     from ..studio.export import FORMATS, QUALITIES, SHORT_SIDES
 
     def pairs(d: dict[str, Any]) -> list[dict[str, Any]]:
@@ -49,7 +50,7 @@ def _fixed() -> dict[str, Any]:
         "colours": list(colour.COLOURS), "wheels": list(colour.WHEELS), "curves": list(colour.CURVES),
         "designs": [{"key": d.key, "label": d.label, "group": d.group, "about": d.about, "wants": d.wants} for d in templates.DESIGNS.values()],
         "sizes": [{"key": k, "w": w, "h": h} for k, (w, h) in templates.SIZES.items()],
-        "qualities": [{"key": k, "label": v[0]} for k, v in QUALITIES.items()], "formats": [{"key": k, "label": v[0], "picture": v[3]} for k, v in FORMATS.items()], "sides": [{"key": k, "label": v} for k, v in SHORT_SIDES.items()],
+        "qualities": [{"key": k, "label": v[0]} for k, v in QUALITIES.items()], "languages": sorted(({"key": k, "label": plain_name(k)} for k in LANGUAGES), key=lambda x: x["label"]), "formats": [{"key": k, "label": v[0], "picture": v[3]} for k, v in FORMATS.items()], "sides": [{"key": k, "label": v} for k, v in SHORT_SIDES.items()],
         "icons": files("icons", "icon", ".png"), "backgrounds": files("backgrounds", "background", ".jpg", ".png"), "loops": files("loops", "loop", ".mp4"), "sounds": files("sfx", "sfx", ".wav", ".ogg", ".mp3"),
         "music": [{"asset": f"music:{k}", "label": label, "about": about} for k, (label, about) in MOODS.items()],
     }
@@ -81,7 +82,7 @@ def frame(key: str, doc: dict[str, Any], t: float, *, width: int, without: list[
     w = max(64, min(1920, width, doc["w"]))
     with editor.desk.at(key) as src:
         c = Composer(doc, src, (w, max(2, round(doc["h"] * w / doc["w"]))), lut=editor.find)
-        im = c.frame(t, without=set(without) if without else None)
+        im = (see_through(c, t, without=set(without or ())) if doc["background"]["type"] == "none" else c.frame(t, without=set(without) if without else None))
     return {"image": _coded(im), "boxes": {k: [round(x, 5) for x in v] for k, v in c.boxes.items()}, "t": t}
 
 

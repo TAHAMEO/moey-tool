@@ -74,6 +74,11 @@ def forget() -> None:
         if _touch is not None:
             _touch.close()
             _touch = None
+    global _seek
+    with _seeking:
+        if _seek is not None:
+            _seek.close()
+            _seek = None
 
 
 # ------------------------------------------------------------------ cutting out
@@ -223,8 +228,10 @@ def erase(im: np.ndarray, mask: np.ndarray, say: Callable[[float], None] | None 
     """The photo without what is under the mask; the rest of it isn't touched. Every separate thing is filled on its own, so each is as sharp as it can be."""
     h, w = im.shape[:2]
     out = im.copy()
-    grow = max(3, round(min(h, w) * 0.006))
-    hole = cv2.dilate((mask > 0.25).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1)))
+    # what was selected ends a little inside the thing, and its shadow lies beside it: both would show as a dark cloud in the new part
+    solid = (mask > 0.25).astype(np.uint8)
+    grow = max(3, round(min(min(h, w) * 0.02, max(min(h, w) * 0.006, 0.12 * math.sqrt(float(solid.sum()))))))
+    hole = cv2.dilate(solid, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1)))
     if not hole.any():
         return out
     if hole.mean() > 0.92:
@@ -233,7 +240,7 @@ def erase(im: np.ndarray, mask: np.ndarray, say: Callable[[float], None] | None 
     count, parts, stats, _ = cv2.connectedComponentsWithStats(near)
     for n in range(1, count):
         x, y, bw, bh = (int(stats[n, i]) for i in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
-        side = min(max(h, w), max(round(max(bw, bh) * 2.0), 256))
+        side = min(max(h, w), max(round(max(bw, bh) * 3.0), 256))
         cx, cy = x + bw / 2, y + bh / 2
         sw, sh = min(w, side), min(h, side)
         x0, y0 = int(min(max(0, cx - sw / 2), w - sw)), int(min(max(0, cy - sh / 2), h - sh))
@@ -251,7 +258,7 @@ def erase(im: np.ndarray, mask: np.ndarray, say: Callable[[float], None] | None 
             mine_fine = float(np.median(np.abs((new - cv2.GaussianBlur(new, (0, 0), 1.5))[mine]))) * 1.48 if mine.any() else 0
             noise = cv2.GaussianBlur(np.random.default_rng(n).standard_normal((sh, sw), np.float32), (0, 0), 0.7)
             new = new + (noise / max(1e-3, float(noise.std())) * max(0.0, level - mine_fine))[..., None]
-        soft = cv2.GaussianBlur(mine.astype(np.float32), (0, 0), max(0.8, grow * 0.4))
+        soft = cv2.GaussianBlur(mine.astype(np.float32), (0, 0), max(0.8, min(grow * 0.4, min(h, w) * 0.003)))
         soft = np.maximum(soft, mine)[..., None]
         out[area] = np.clip(f * (1 - soft) + new * soft, 0, 255).astype(np.uint8)
         if say:
@@ -321,6 +328,60 @@ def tilt(im: np.ndarray, most: float = 12.0) -> float:
     if votes.max() < 0.36 * w.sum():  # lines in every direction: nothing to stand it by
         return 0.0
     return 0.0 if abs(best) < 0.15 else round(-best, 1)
+
+
+_seek: Any = None
+_seeking = threading.Lock()
+
+
+def every_face(im: np.ndarray, near: list[tuple[float, float, float, float]] | None = None, levels: tuple[float, ...] = (1, 0.5, 0.25, 0.125)) -> list[tuple[float, float, float, float]]:
+    """Every face as shares of the picture, the largest first: small ones, turned away ones and groups too. The model looks at the whole and at
+    ever smaller overlapping pieces; a face is seen by many of them, a pattern that only looks like one by few. ``near``: only around these
+    (the frames in between, much faster)."""
+    global _seek
+    import mediapipe as mp
+
+    h, w = im.shape[:2]
+    k = min(1.0, 1536 / max(h, w))
+    if k < 1:
+        im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        h, w = im.shape[:2]
+    pieces: list[tuple[int, int, int, float]] = []
+    if near is None:
+        for level in levels:
+            side = int(min(h, w) * level)
+            if side < 64:
+                continue
+            xs, ys = (np.unique(np.linspace(0, n - side, math.ceil((n - side) / (side * 0.5)) + 1).astype(int)) for n in (w, h))
+            pieces += [(int(x), int(y), side, level) for y in ys for x in xs]
+    else:
+        for x0, y0, x1, y1 in near:
+            for grow in (2.2, 3.4):
+                side = int(min(min(h, w), max(48, grow * max((x1 - x0) * w, (y1 - y0) * h))))
+                pieces.append((int(min(max(0, (x0 + x1) / 2 * w - side / 2), w - side)), int(min(max(0, (y0 + y1) / 2 * h - side / 2), h - side)), side, grow))
+    found = []
+    with _seeking:
+        if _seek is None:
+            from mediapipe.tasks.python import BaseOptions, vision
+
+            from ..media import models
+
+            _seek = vision.FaceDetector.create_from_options(vision.FaceDetectorOptions(base_options=BaseOptions(model_asset_path=str(models.ensure("face_detector"))), min_detection_confidence=0.3))
+        for x, y, side, level in pieces:
+            part = cv2.resize(im[y:y + side, x:x + side], (256, 256), interpolation=cv2.INTER_AREA if side > 256 else cv2.INTER_LINEAR)
+            for d in _seek.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(part))).detections or []:
+                b, q = d.bounding_box, side / 256
+                found.append((float(d.categories[0].score), x + b.origin_x * q, y + b.origin_y * q, b.width * q, b.height * q, level))
+    kept: list[list[float]] = []
+    for f in sorted(found, reverse=True):
+        for q in kept:
+            if max(0.0, min(f[1] + f[3], q[1] + q[3]) - max(f[1], q[1])) * max(0.0, min(f[2] + f[4], q[2] + q[4]) - max(f[2], q[2])) > 0.35 * min(f[3] * f[4], q[3] * q[4]):
+                q[6] += 1
+                break
+        else:
+            kept.append([*f, 1])
+    sure = [f for f in kept if (f[0] > 0.55 if near is not None else (f[0] >= 0.8 and f[6] >= 8) or (f[0] >= 0.7 and f[6] >= 15 and f[5] > 0.2))]
+    return [(max(0.0, f[1] / w), max(0.0, f[2] / h), min(1.0, (f[1] + f[3]) / w), min(1.0, (f[2] + f[4]) / h)) for f in sorted(sure, key=lambda f: -f[3] * f[4])]
 
 
 def red_eyes(im: np.ndarray, faces: list[tuple[float, float, float, float]]) -> list[dict[str, Any]]:

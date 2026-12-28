@@ -318,6 +318,11 @@
 }
 
 /* The sliders of the editor (0.10.0). */
+/* The line around what was selected in the picture editor runs along. */
+@keyframes cf-ants { to { stroke-dashoffset: -11; } }
+.cf-ants { animation: cf-ants 0.7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .cf-ants { animation: none; } }
+
 .cf-slide {
   appearance: none;
   height: 4px;

@@ -4,7 +4,7 @@ export type Frame = { t: number; v: number; ease: string; curve?: number[] };
 export type Paint = { colour: string; gradient?: string[]; angle?: number };
 export type Move = { type: string; duration: number };
 export type Stroke = { points: number[][]; size: number; soft: number; colour: string; opacity: number; erase: boolean };
-export type Mask = { shape: string; x: number; y: number; w: number; h: number; rotate: number; feather: number; radius: number; invert: boolean; strokes?: Stroke[] };
+export type Mask = { shape: string; x: number; y: number; w: number; h: number; rotate: number; feather: number; radius: number; invert: boolean; strokes?: Stroke[]; rings?: number[][][] };
 export type Colour = Record<string, any>;
 export type Sound = { denoise?: number; bass?: number; mid?: number; treble?: number; pitch?: number; echo?: number; reverb?: number; compress?: number; pan?: number; voice?: string; enhance?: boolean; duck?: boolean; keep_pitch?: boolean };
 export type ItemType = "video" | "image" | "text" | "shape" | "draw" | "adjust" | "audio";
@@ -17,7 +17,8 @@ export type Item = {
   shadow?: { colour: string; opacity: number; blur: number; x: number; y: number }; outline?: { colour: string; width: number };
   anim_in?: Move; anim_out?: Move; anim_loop?: Move; transition?: Move; keyframes?: Record<string, Frame[]>;
   fit?: string; crop?: { l: number; t: number; r: number; b: number }; corners?: number[][]; cutout?: string; chroma?: { colour: string; similar: number; smooth: number; spill: number }; radius?: number;
-  retouch?: { kind: string; points: number[][]; size: number; amount: number; soft: number }[];
+  retouch?: { kind: string; points: number[][]; size: number; amount: number; soft: number; from?: number[] }[];
+  matte?: { asset: string; start: number; end: number }; behind?: { blur: number; what: string }; skin?: number; said?: number[]; lit?: string;
   text?: string; font?: string; size?: number; fill?: Paint; accent?: string; align?: string; width?: number; line?: number; spacing?: number; caps?: boolean; underline?: boolean; italic?: boolean; curve?: number;
   stroke?: { colour: string; width: number }; glow?: { colour: string; amount: number }; depth?: { colour: string; amount: number; angle: number };
   box?: { fill: Paint; opacity: number; pad: number; radius: number; each_line: boolean; slant: number };
@@ -36,6 +37,7 @@ export type Options = {
   in: { key: string; label: string; words: boolean; poses: Record<string, number>[] }[]; loop: { key: string; label: string; poses: Record<string, number>[] }[];
   sliders: { key: string; label: string; group: string; min: number; max: number }[]; looks: { key: string; label: string; group: string; settings: Colour }[];
   colours: string[]; wheels: string[]; curves: string[]; designs: { key: string; label: string; group: string; about: string; wants: string }[]; sizes: { key: string; w: number; h: number }[];
+  lit: Choice[]; formats: { key: string; label: string; picture: boolean }[]; sides: { key: number; label: string }[]; languages: Choice[];
   qualities: Choice[]; icons: { asset: string; label: string }[]; backgrounds: { asset: string; label: string }[]; loops: { asset: string; label: string }[]; sounds: { asset: string; label: string }[];
   music: { asset: string; label: string; about: string }[]; fonts: { key: string; label: string; own: boolean }[];
 };
@@ -289,6 +291,7 @@ function cutAt(i: Item, d: number): [Item, Item] {
     a.fade_out = 0; b.fade_in = 0;
   }
   delete a.anim_out; delete b.anim_in; delete b.transition;
+  if (i.said) b.said = i.said.map((t) => round(t - d));
   if (i.keyframes) {
     const one = (from: number, to: number) => Object.fromEntries(Object.entries(i.keyframes!).map(([k, frames]) => {
       const inside = frames.filter((f) => f.t > from + 1e-3 && f.t < to - 1e-3).map((f) => ({ ...f, t: round(f.t - from) }));
@@ -311,6 +314,29 @@ export function removeItems(doc: Doc, ids: string[], close = false): Doc {
   let out: Doc = { ...doc, tracks: doc.tracks.map((t) => (t.locked ? t : { ...t, items: t.items.filter((i) => !set.has(i.id)) })) };
   if (close && gone.length) out = closeGaps(out, gone.map((i) => [i.start, endOf(i)]));
   return out;
+}
+
+/** Take clips off the main track and let the rest move up, as people expect who don't think in tracks: words and sounds that belong to a clip
+ *  go with it, what comes later moves along, and music plays on. */
+export function pullOut(doc: Doc, ids: string[]): Doc {
+  const set = new Set(ids), main = mainTrack(doc);
+  const gone = main?.items.filter((i) => set.has(i.id)) ?? [];
+  let out = removeItems(doc, ids);
+  for (const g of [...gone].sort((a, b) => b.start - a.start)) {
+    const a = g.start, b = endOf(g), by = b - a;
+    out = { ...out, tracks: out.tracks.map((t) => (t.locked ? t : { ...t, items: t.items.filter((i) => t.id === main!.id || /^music:/.test(i.asset ?? "") || i.start < a - 0.01 || endOf(i) > b + 0.01).map((i) => (i.start >= b - 0.01 ? { ...i, start: Math.max(0, i.start - by) } : i)) })) };
+  }
+  return out;
+}
+/** The track on which the videos stand one after the other. */
+export const mainTrack = (doc: Doc) => doc.tracks.find((t) => t.type === "visual" && t.items.some((i) => i.type === "video" || i.type === "image"));
+
+/** Put something behind an item, for as long as it is there; what was put there before goes. */
+export function beneath(doc: Doc, id: string, made: Item | null): Doc {
+  const it = find(doc, id), rest = doc.tracks.filter((t) => t.name !== "Behind" || t.items.some((i) => i.id === id));
+  if (!it || !made) return { ...doc, tracks: rest };
+  const n = rest.findIndex((t) => t.items.some((i) => i.id === id));
+  return { ...doc, tracks: [...rest.slice(0, n), { id: newId(), type: "visual" as const, name: "Behind", items: [{ ...made, start: it.start, duration: it.duration }] }, ...rest.slice(n)] };
 }
 
 /** Take stretches of time out of the whole project: what lies in them goes, what comes after moves up. */
@@ -341,7 +367,7 @@ export function cutOut(doc: Doc, spans: number[][]): Doc {
     if (b - a < 0.05) continue;
     // words, pictures and shapes over the cut stay one piece, only shorter
     const over = (i: Item) => i.type !== "video" && i.type !== "audio" && !(i.start >= a - 0.002 && endOf(i) <= b + 0.002) && i.start < b && endOf(i) > a;
-    out = { ...out, tracks: out.tracks.map((t) => ({ ...t, items: t.items.map((i) => (over(i) ? { ...i, start: round(i.start > a ? b : i.start), duration: round(i.duration - (Math.min(b, endOf(i)) - Math.max(a, i.start))) } : i)) })) };
+    out = { ...out, tracks: out.tracks.map((t) => ({ ...t, items: t.items.map((i) => (over(i) ? { ...i, ...without(i, a, b), start: round(i.start > a ? b : i.start), duration: round(i.duration - (Math.min(b, endOf(i)) - Math.max(a, i.start))) } : i)).filter((i) => i.type !== "text" || !i.said || i.text) })) };
     const media = () => allItems(out).filter((i) => i.type === "video" || i.type === "audio").map((i) => i.id);
     out = split(out, media(), a).doc;
     out = split(out, media(), b).doc;
@@ -366,7 +392,7 @@ export function trim(it: Item, side: "start" | "end", to: number, room: number):
   if ((it.type === "video" || it.type === "audio") && !it.freeze && !it.speed_curve && !it.reverse) start = Math.max(start, it.start - (it.in ?? 0) / (it.speed ?? 1));
   start = Math.max(0, start);
   const by = start - it.start;
-  const out: Item = { ...it, start: round(start), duration: round(it.duration - by) };
+  const out: Item = { ...it, start: round(start), duration: round(it.duration - by), ...(it.said ? { said: it.said.map((t) => round(t - by)) } : {}) };
   if ((it.type === "video" || it.type === "audio") && !it.freeze && !it.reverse) out.in = round(Math.max(0, (it.in ?? 0) + played(it, by)));
   if (it.keyframes) out.keyframes = Object.fromEntries(Object.entries(it.keyframes).map(([k, f]) => [k, f.map((x) => ({ ...x, t: round(Math.max(0, x.t - by)) }))]));
   return out;
@@ -408,14 +434,186 @@ export function lookOf(from: Item, to: Item): Item {
   return out;
 }
 
-/** Words as caption cards of a few words each. */
-export function cards(words: { text: string; start: number; end: number }[], most: number): { text: string; start: number; end: number }[] {
-  const out: { text: string; start: number; end: number; n: number }[] = [];
-  for (const w of words) {
-    const last = out[out.length - 1];
-    if (last && last.n < most && w.start - last.end < 0.5 && !/[.!?…।]$/.test(last.text)) { last.text += ` ${w.text}`; last.end = w.end; last.n++; }
-    else out.push({ ...w, n: 1 });
+/** Words as caption cards of a few words each; ``said``: when each word begins, seconds into its card. */
+export function cards(words: Word[], most: number): { text: string; start: number; end: number; said: number[] }[] {
+  const out: { text: string; start: number; end: number; at: number[] }[] = [];
+  const single = words.flatMap((w) => { const parts = w.text.split(/\s+/).filter(Boolean); return parts.map((text, k) => ({ text, start: w.start + ((w.end - w.start) * k) / parts.length, end: w.start + ((w.end - w.start) * (k + 1)) / parts.length })); });
+  for (const w of single) {
+    const last = out[out.length - 1], text = w.text;
+    if (last && last.at.length < most && w.start - last.end < 0.5 && !/[.!?…।]$/.test(last.text)) { last.text += ` ${text}`; last.end = w.end; last.at.push(w.start); }
+    else out.push({ text, start: w.start, end: w.end, at: [w.start] });
   }
   out.forEach((c, i) => { const next = out[i + 1]; c.end = Math.min(c.end + 0.25, next ? next.start : Infinity); });
-  return out.map(({ text, start, end }) => ({ text, start: round(start, 3), end: round(Math.max(end, start + 0.1), 3) }));
+  return out.map(({ text, start, end, at }) => ({ text, start: round(start, 3), end: round(Math.max(end, start + 0.1), 3), said: at.map((t) => round(Math.max(0, t - start), 3)) }));
+}
+
+/** A caption over a cut: the words that were said in the cut go, the others keep their moment. */
+function without(i: Item, a: number, b: number): Partial<Item> {
+  if (!i.said || !i.text) return {};
+  const parts = i.text.split(/(\s+)/), start = i.start > a ? a : i.start, said: number[] = [];
+  let n = 0, text = "";
+  if (parts.filter((p) => p.trim()).length !== i.said.length) return { said: i.said.map((t) => round((i.start + t >= b ? i.start + t - (b - a) : Math.min(i.start + t, a)) - start)) };
+  for (const p of parts) {
+    if (!p.trim()) { if (text && !/\s$/.test(text)) text += p; continue; }
+    const t = i.start + i.said[n++];
+    if (t >= a - 0.02 && t < b - 0.02) continue;
+    text += p;
+    said.push(round((t >= b - 0.02 ? t - (b - a) : t) - start));
+  }
+  return { text: text.trim(), said };
+}
+
+// ------------------------------------------------------------------ what is said (0.11.0): the words of the files, seen on the timeline
+export type Word = { text: string; start: number; end: number };
+export type Heard = Word & { item: string; n: number };
+
+/** A second of an item's file as a second of the timeline. */
+export function onTimeline(i: Item, s: number): number {
+  let lo = 0, hi = i.duration;
+  for (let n = 0; n < 40; n++) { const mid = (lo + hi) / 2; if ((i.in ?? 0) + played(i, mid) < s) lo = mid; else hi = mid; }
+  return i.start + (lo + hi) / 2;
+}
+
+/** The words as they are heard now, after every cut. ``n`` counts the words of the file. */
+export function heard(items: Item[], known: (asset: string) => Word[] | undefined): Heard[] {
+  const out: Heard[] = [];
+  for (const i of items) {
+    const a = i.in ?? 0, b = a + played(i, i.duration);
+    known(i.asset!)?.forEach((w, n) => {
+      const mid = (w.start + w.end) / 2;
+      if (mid < a || mid >= b) return;
+      out.push({ text: w.text, item: i.id, n, start: onTimeline(i, Math.max(a, w.start)), end: onTimeline(i, Math.min(b, w.end)) });
+    });
+  }
+  return out.sort((x, y) => x.start - y.start);
+}
+
+/** The stretches to cut so that these words (numbers in ``all``) are gone and nothing of the others is. */
+export function wordSpans(all: Heard[], gone: Iterable<number>): number[][] {
+  const set = new Set(gone), out: number[][] = [];
+  for (let i = 0; i < all.length; i++) {
+    if (!set.has(i)) continue;
+    let k = i;
+    while (set.has(k + 1)) k++;
+    const before = all[i - 1], next = all[k + 1], a = Math.max(before ? before.end : 0, all[i].start - 0.06), end = all[k].end;
+    out.push([Math.min(a, all[i].start), next ? Math.max(Math.min(end, next.start), Math.min(next.start - 0.03, end + 0.25)) : end + 0.1]);
+    i = k;
+  }
+  return out;
+}
+
+export function captionItems(words: Word[], most: number, look: Partial<Item>): Item[] {
+  return cards(words, most).map((c) => ({ id: newId(), type: "text", x: 0.5, y: 0.74, scale: 1, rotate: 0, opacity: 1, blend: "normal", font: "montserrat", size: 0.045, fill: { colour: "#FFFFFF" }, accent: "#FFD400", align: "center", width: 0.86, line: 1.05, spacing: 0, stroke: { colour: "#000000", width: 0.12 }, group: "captions",
+    ...structuredClone(look), text: c.text, said: c.said, start: c.start, duration: round(c.end - c.start, 3) }) as Item);
+}
+export const withCaptions = (doc: Doc, items: Item[]): Doc => ({ ...doc, tracks: [...doc.tracks.filter((t) => t.name !== "Captions"), { id: newId(), type: "visual" as const, name: "Captions", items }].sort((a, b) => (a.type === b.type ? 0 : a.type === "audio" ? 1 : -1)) });
+
+// subtitle files: they are read and written here, nothing has to be uploaded
+const stamp = (t: number, mark: string) => { const ms = Math.round(Math.max(0, t) * 1000), p = (v: number, n = 2) => String(v).padStart(n, "0"); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)}${mark}${p(ms % 1000, 3)}`; };
+export const toSrt = (items: Item[], vtt = false) => (vtt ? "WEBVTT\n\n" : "") + sorted(items).map((i, n) => `${n + 1}\n${stamp(i.start, vtt ? "." : ",")} --> ${stamp(endOf(i), vtt ? "." : ",")}\n${(i.text ?? "").replaceAll("*", "")}\n`).join("\n");
+export function fromSrt(text: string): Word[] {
+  const at = (s: string) => { const m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(s); return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(`0.${m[4]}`) : NaN; };
+  return text.replace(/^\ufeff/, "").replace(/\r/g, "").split(/\n\s*\n/).flatMap((block) => {
+    const lines = block.split("\n"), n = lines.findIndex((l) => l.includes("-->"));
+    if (n < 0) return [];
+    const [a, b] = lines[n].split("-->").map(at), words = lines.slice(n + 1).join("\n").replace(/<[^>]*>|\{\\[^}]*\}/g, "").trim();
+    return words && b > a ? [{ text: words, start: a, end: b }] : [];
+  });
+}
+
+/** Words spread over a card when nobody knows when each was said. */
+export const spread = (text: string, seconds: number): number[] => { const w = text.split(/\s+/).filter(Boolean), all = w.reduce((s, x) => s + x.length + 1, 0); let at = 0; return w.map((x) => { const t = (at / Math.max(1, all)) * seconds * 0.92; at += x.length + 1; return round(t, 3); }); };
+
+// ------------------------------------------------------------------ moving inside a cut, as in Premiere
+type Room = (asset?: string) => number;
+const media = (i: Item) => i.type === "video" || i.type === "audio";
+/** Slip: other seconds of the file in the same place. */
+export function slip(it: Item, dt: number, room: number): Item {
+  if (!media(it) || it.freeze) return it;
+  return { ...it, in: round(clamp((it.in ?? 0) - dt * (it.speed ?? 1), 0, Math.max(0, room - played(it, it.duration)))) };
+}
+/** Roll: the cut between two items moves, everything else stays. */
+export function roll(doc: Doc, left: Item, right: Item, to: number, room: Room): Doc {
+  const a = trim(left, "end", to, room(left.asset)), b = trim(right, "start", Math.min(endOf(a), endOf(right) - 0.05), room(right.asset)), at = b.start;
+  return change(change(doc, left.id, () => trim(left, "end", at, room(left.asset))), right.id, () => b);
+}
+/** Slide: an item moves between its neighbours, which give way or fill up. */
+export function slide(doc: Doc, it: Item, dt: number, room: Room): Doc {
+  const items = trackOf(doc, it.id)?.items ?? [], left = items.find((i) => Math.abs(endOf(i) - it.start) < 0.02), right = items.find((i) => Math.abs(i.start - endOf(it)) < 0.02);
+  let d = dt;
+  if (left) d = endOf(trim(left, "end", it.start + d, room(left.asset))) - it.start;
+  if (right) d = trim(right, "start", endOf(it) + d, room(right.asset)).start - endOf(it);
+  d = Math.max(d, left ? left.start + 0.05 - it.start : -it.start);
+  let out = change(doc, it.id, (i) => ({ ...i, start: round(it.start + d) }));
+  if (left) out = change(out, left.id, () => trim(left, "end", it.start + d, room(left.asset)));
+  if (right) out = change(out, right.id, () => trim(right, "start", endOf(it) + d, room(right.asset)));
+  return out;
+}
+
+// ------------------------------------------------------------------ one click (0.11.0)
+/** Items onto a track of their own right above another item (in a picture: right above it in the same pile). */
+export function above(doc: Doc, id: string, items: Item[]): Doc {
+  const n = doc.tracks.findIndex((t) => t.items.some((i) => i.id === id));
+  if (n < 0) return place(doc, items);
+  if (doc.kind === "picture") return { ...doc, tracks: doc.tracks.map((t, k) => { if (k !== n) return t; const at = t.items.findIndex((i) => i.id === id) + 1; return { ...t, items: [...t.items.slice(0, at), ...items, ...t.items.slice(at)] }; }) };
+  const rows: Item[][] = [];
+  for (const it of sorted(items)) { const row = rows.find((r) => endOf(r[r.length - 1]) <= it.start + 0.001); if (row) row.push(it); else rows.push([it]); }
+  return { ...doc, tracks: [...doc.tracks.slice(0, n + 1), ...rows.map((r) => ({ id: newId(), type: "visual" as const, name: "", items: r })), ...doc.tracks.slice(n + 1)] };
+}
+
+/** What lies under an item at a moment: the photo or video people see there. */
+export function under(doc: Doc, it: Item, t: number): Item | undefined {
+  const all = doc.tracks.filter((x) => x.type === "visual" && !x.hidden).flatMap((x) => x.items), n = all.findIndex((i) => i.id === it.id);
+  return all.slice(0, n < 0 ? all.length : n).findLast((i) => (i.type === "video" || i.type === "image") && !i.hidden && !/^icon:/.test(i.asset ?? "") && (doc.kind === "picture" || (t >= i.start - 0.001 && t < endOf(i))));
+}
+
+/** Words behind the person: the person once more, cut out, in front of them. */
+export function behindThem(doc: Doc, id: string, t: number): { doc: Doc; made: string } | null {
+  const it = find(doc, id), base = it && under(doc, it, t);
+  if (!it || !base) return null;
+  const from = doc.kind === "picture" ? 0 : Math.max(base.start, it.start), to = doc.kind === "picture" ? base.duration : Math.min(endOf(base), endOf(it));
+  let front: Item = { ...structuredClone(base), id: newId(), name: "In front of the words" };
+  if (doc.kind === "video") { front = trim(trim(front, "start", from, 1e9), "end", to, 1e9); front.start = round(from); }
+  if (front.type === "video") front.muted = true;
+  delete front.group; delete front.transition; delete front.behind; delete front.anim_in; delete front.anim_out;
+  front.cutout = base.matte || base.type === "image" ? "object" : "person";
+  return { doc: above(doc, id, [front]), made: front.id };
+}
+
+/** Closer and back again at every new sentence, as good editors do with somebody who talks. */
+export function autoZoom(it: Item, words: Heard[]): Item {
+  const starts: number[] = [];
+  words.filter((w) => w.item === it.id).forEach((w, n, all) => { const last = all[n - 1]; if (!last || /[.!?…।]$/.test(last.text) || w.start - last.end > 0.45) starts.push(w.start - it.start); });
+  if (starts.length < 2) for (let t = 4, n = 0; t < it.duration - 1.5; t += 4, n++) starts.push(t);
+  const at = starts.filter((t) => t > 0.8 && t < it.duration - 0.6).reduce<number[]>((l, t) => (t - (l[l.length - 1] ?? 0) >= 2.2 ? [...l, t] : l), []);
+  const rest = it.scale ?? 1, frames: Frame[] = [{ t: 0, v: rest, ease: "hold" }];
+  at.forEach((t, n) => { const last = frames[frames.length - 1].v, v = n % 2 ? rest : round(rest * 1.16); frames.push({ t: round(t), v: last, ease: "out" }, { t: round(t + 0.12), v, ease: "hold" }); });
+  return { ...it, keyframes: { ...it.keyframes, scale: frames } };
+}
+
+/** Every cut of these items on a beat: each gets a little shorter, and the next moves up. */
+export function onBeats(doc: Doc, ids: string[], beats: number[]): Doc {
+  const set = new Set(ids);
+  return { ...doc, tracks: doc.tracks.map((t) => {
+    if (!t.items.some((i) => set.has(i.id)) || t.type !== "visual") return t;
+    let shift = 0;
+    const items = sorted(t.items).map((i) => {
+      const start = round(i.start + shift);
+      if (!set.has(i.id)) return { ...i, start };
+      const goal = beats.findLast((b) => b <= start + i.duration + 0.02 && b >= start + 0.3);
+      if (goal === undefined) return { ...i, start };
+      const next = trim({ ...i, start }, "end", goal, 1e9);
+      shift += next.duration - i.duration;
+      return next;
+    });
+    return { ...t, items };
+  }) };
+}
+
+/** Several cameras: from ``t`` to the next cut this one is seen. All of them lie over each other, in the same group. */
+export function camera(doc: Doc, n: number, t: number): Doc {
+  const cams = doc.tracks.filter((x) => /^Camera \d$/.test(x.name));
+  const ids = cams.flatMap((c) => c.items.filter((i) => t > i.start + 0.02 && t < endOf(i) - 0.02).map((i) => i.id));
+  const out = split(doc, ids, t).doc;
+  return { ...out, tracks: out.tracks.map((x) => { const m = /^Camera (\d)$/.exec(x.name); return m ? { ...x, items: x.items.map((i) => { if (!(t >= i.start - 0.001 && t < endOf(i))) return i; const o = { ...i }; if (Number(m[1]) === n) delete o.hidden; else o.hidden = true; return o; }) } : x; }) };
 }

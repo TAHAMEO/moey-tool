@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { Eye, EyeOff, Lock, LockOpen, Music, Plus, Trash2, Type, Volume2, VolumeX } from "lucide-react";
 import { type PointerEvent as Down, memo, useEffect, useMemo, useRef, useState } from "react";
-import { type About, type Doc, type Item, type Options, type Track, allItems, asset, change, clamp, clock, endOf, lengthOf, moveItems, newId, played, settle, sourceTime, together, trackOf, trim } from "./model";
+import { type About, type Doc, type Item, type Options, type Track, allItems, asset, change, clamp, clock, endOf, lengthOf, moveItems, newId, played, roll, settle, slide, slip, sourceTime, together, trackOf, trim } from "./model";
 import { Thumb } from "./fields";
 import { type Editing, gesture, peaks } from "./state";
 
@@ -11,9 +11,9 @@ const HEAD = 116;
 const TINT: Record<string, string> = { video: "#3b3f8f", image: "#2f6f7e", text: "#8a4a1f", shape: "#7a2f6b", draw: "#7a2f6b", adjust: "#5b3f9e", audio: "#1f6b4a" };
 const tall = (t: Track) => (t.type === "audio" ? 44 : t.items.some((i) => i.type === "video" || i.type === "image") ? 54 : 34);
 
-export function Timeline({ editing, doc, options, facts, time, seek, playing, selected, select, zoom, setZoom, snap, onTransition }: {
+export function Timeline({ editing, doc, options, facts, time, seek, playing, selected, select, zoom, setZoom, snap, onTransition, onFiles }: {
   editing: Editing; doc: Doc; options: Options | null; facts: Map<string, About>; time: number; seek: (t: number) => void; playing: boolean; selected: string[]; select: (ids: string[]) => void; zoom: number; setZoom: (z: number) => void; snap: boolean;
-  onTransition: (id: string) => void;
+  onTransition: (id: string) => void; onFiles: (e: React.DragEvent, t: number) => void;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const lanes = useRef<HTMLDivElement>(null);
@@ -82,12 +82,18 @@ export function Timeline({ editing, doc, options, facts, time, seek, playing, se
   const grab = (e: Down, it: Item) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    if (e.shiftKey || e.ctrlKey || e.metaKey) { select(selected.includes(it.id) ? selected.filter((i) => i !== it.id) : [...selected, it.id]); return; }
+    if (!e.altKey && (e.shiftKey || e.ctrlKey || e.metaKey)) { select(selected.includes(it.id) ? selected.filter((i) => i !== it.id) : [...selected, it.id]); return; }
     const ids = together(doc, selected.includes(it.id) ? selected : [it.id]);
     if (!selected.includes(it.id)) select(ids);
     const home = trackOf(doc, it.id);
     if (it.locked || home?.locked) return;
-    const base = editing.now.current!, t0 = timeAt(e.clientX), one = gesture();
+    const base = editing.now.current!, t0 = timeAt(e.clientX), one = gesture(), room = (a?: string) => facts.get(a ?? "")?.duration ?? 1e9;
+    if (e.altKey) {  // slip: another part of the file in the same place; with Ctrl slide: between its neighbours
+      const between = e.ctrlKey || e.metaKey;
+      select([it.id]);
+      follow(e, (ev) => { const dt = timeAt(ev.clientX) - t0; editing.edit(() => (between ? slide(base, it, dt, room) : change(base, it.id, (i) => slip(i, dt, room(i.asset)))), one); if (!between) seek(clamp(time, it.start, endOf(it) - 0.04)); });
+      return;
+    }
     const mine = allItems(base).filter((i) => ids.includes(i.id)), own = mine.flatMap((i) => [i.start, endOf(i)]);
     let last: { dt: number; track?: string } = { dt: 0 };
     follow(e, (ev) => {
@@ -114,6 +120,10 @@ export function Timeline({ editing, doc, options, facts, time, seek, playing, se
     const base = editing.now.current!, room = facts.get(it.asset ?? "")?.duration ?? 1e9, own = [it.start, endOf(it)], one = gesture();
     const home = trackOf(base, it.id)!, others = home.items.filter((i) => i.id !== it.id);
     const wall = side === "end" ? Math.min(Infinity, ...others.filter((i) => i.start >= endOf(it) - 0.01).map((i) => i.start)) : Math.max(0, ...others.filter((i) => endOf(i) <= it.start + 0.01).map(endOf));
+    if (e.altKey) {  // roll: the cut between two moves, nothing else does
+      const next = others.find((i) => Math.abs(side === "end" ? i.start - endOf(it) : endOf(i) - it.start) < 0.05);
+      if (next) { follow(e, (ev) => { const t = catchOn(timeAt(ev.clientX), own) ?? timeAt(ev.clientX), out = side === "end" ? roll(base, it, next, t, (a) => facts.get(a ?? "")?.duration ?? 1e9) : roll(base, next, it, t, (a) => facts.get(a ?? "")?.duration ?? 1e9); editing.edit(() => out, one); seek(Math.max(0, t)); }); return; }
+    }
     follow(e, (ev) => {
       let t = timeAt(ev.clientX);
       const s = catchOn(t, own);
@@ -152,13 +162,13 @@ export function Timeline({ editing, doc, options, facts, time, seek, playing, se
   const seen: [number, number] = [view.left / zoom - 2, (view.left + view.width) / zoom + 2];
 
   return (
-    <div ref={scroll} data-testid="timeline" className="relative h-full overflow-auto bg-[#0d0e1b]">
+    <div ref={scroll} data-testid="timeline" className="relative h-full overflow-auto bg-[#0d0e1b]" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); const t = timeAt(e.clientX); onFiles(e, catchOn(t) ?? t); }}>
       <div style={{ width: width + HEAD, minHeight: "100%" }} className="relative">
         <div className="sticky top-0 z-20 flex h-6 border-b border-white/10 bg-[#12132b]">
           <div className="sticky left-0 z-30 flex shrink-0 items-center bg-[#12132b] px-2 text-[11px] text-white/50" style={{ width: HEAD }}>{clock(length)}</div>
           <div className="relative flex-1 cursor-col-resize" onPointerDown={scrub} role="slider" aria-label="Time" aria-valuenow={Math.round(time * 10) / 10} aria-valuemin={0} aria-valuemax={Math.round(length * 10) / 10} tabIndex={0}
             onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0; if (d) { e.preventDefault(); e.stopPropagation(); seek(time + (d * (e.shiftKey ? 1 : 1 / doc.fps))); } }}>
-            {marks.map((t) => <span key={t} className="absolute top-0 h-full border-l border-white/20 pl-1 text-[10px] leading-5 text-white/50" style={{ left: t * zoom }}>{clock(t, step < 1)}</span>)}
+            {marks.map((t) => <span key={t} className="absolute top-0 h-full border-l border-white/20 pl-1 text-[11px] leading-5 text-white/60" style={{ left: t * zoom }}>{clock(t, step < 1)}</span>)}
             {doc.markers.map((m, n) => <button key={n} type="button" title={`${m.label || "Marker"} (double click takes it away)`} aria-label={m.label || "Marker"} className="absolute top-0 size-3 -translate-x-1/2 rotate-45 rounded-sm" style={{ left: m.t * zoom, background: m.colour }}
               onPointerDown={(e) => { e.stopPropagation(); seek(m.t); }} onDoubleClick={() => editing.edit((d) => ({ ...d, markers: d.markers.filter((_, k) => k !== n) }))} />)}
           </div>
@@ -168,7 +178,7 @@ export function Timeline({ editing, doc, options, facts, time, seek, playing, se
             <div key={t.id} data-track={t.id} className="relative mb-1 flex" style={{ height: tall(t) }}>
               <div className="sticky left-0 z-20 flex shrink-0 items-center gap-0.5 border-r border-white/10 bg-[#12132b] px-1.5 text-white/60" style={{ width: HEAD }} onPointerDown={(e) => e.stopPropagation()}>
                 {t.type === "audio" ? <Music className="size-3 shrink-0" aria-hidden /> : t.items[0]?.type === "text" ? <Type className="size-3 shrink-0" aria-hidden /> : null}
-                <input aria-label="Name of the track" defaultValue={t.name || (t.type === "audio" ? "Sound" : "Overlay")} key={t.name} onBlur={(e) => e.target.value !== t.name && setTrack(t.id, { name: e.target.value })} className="w-0 min-w-0 flex-1 bg-transparent text-[11px] text-white/75 outline-none focus:text-white" />
+                <input aria-label="Name of the track" defaultValue={t.name || (t.type === "audio" ? "Sound" : "Overlay")} key={t.name} onBlur={(e) => e.target.value !== t.name && setTrack(t.id, { name: e.target.value })} className="w-0 min-w-0 flex-1 bg-transparent text-[12px] text-white/75 outline-none focus:text-white" />
                 {t.type === "visual" && <Small on={!t.hidden} label={t.hidden ? "Show the track" : "Hide the track"} click={() => setTrack(t.id, { hidden: !t.hidden })}>{t.hidden ? <EyeOff className="size-3" /> : <Eye className="size-3" />}</Small>}
                 <Small on={!t.muted} label={t.muted ? "Sound on" : "Sound off"} click={() => setTrack(t.id, { muted: !t.muted })}>{t.muted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}</Small>
                 {t.items.length ? <Small on={!t.locked} label={t.locked ? "Unlock" : "Lock"} click={() => setTrack(t.id, { locked: !t.locked })}>{t.locked ? <Lock className="size-3" /> : <LockOpen className="size-3" />}</Small>
@@ -215,7 +225,7 @@ const Clip = memo(function Clip({ it, zoom, height, on, long, sound, seen, muted
         {pictures && long > 0 && <Strip it={it} zoom={zoom} height={height} seen={seen} long={long} />}
         {it.type === "image" && it.asset && <div className="absolute inset-0 opacity-70" style={{ backgroundImage: `url("${asset(it.asset, "play")}")`, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" }} />}
         {(it.type === "audio" || sound) && !it.freeze && long > 0 && width > 12 && <Wave it={it} zoom={zoom} height={it.type === "audio" ? height - 14 : 18} seen={seen} quiet={!!it.muted || muted} />}
-        <span className="pointer-events-none absolute left-1.5 top-0.5 flex max-w-[calc(100%-12px)] items-center gap-1 truncate text-[10px] font-medium leading-4 [text-shadow:0_1px_2px_#000]">
+        <span className="pointer-events-none absolute left-1.5 top-0.5 flex max-w-[calc(100%-12px)] items-center gap-1 truncate text-[12px] font-medium leading-4 [text-shadow:0_1px_2px_#000]">
           {it.locked && <Lock className="size-2.5 shrink-0" />}{(it.speed ?? 1) !== 1 || it.speed_curve ? <b>{it.speed_curve ? "curve" : `${Math.round((it.speed ?? 1) * 100) / 100}×`}</b> : null}{it.reverse && <b>◀</b>}{nameOf(it, options)}
         </span>
         {(it.fade_in ?? 0) > 0 && <span className="pointer-events-none absolute inset-y-0 left-0" style={{ width: it.fade_in! * zoom, background: "linear-gradient(to bottom right, rgba(0,0,0,.6) 50%, transparent 50%)" }} />}

@@ -7,22 +7,25 @@ import { api, uploadMedia } from "@/lib/api";
 import { useToast } from "../toast";
 import { type Colour, type Doc, type Item, type Move, type Options, change, clamp, dropKey, find, played, setCurve, setSpeed, setValue, valueAt } from "./model";
 import { Check, Chip, Curve, Group, Ink, Pick, Slide, Wheel } from "./fields";
+import { retext } from "./Words";
+import type { InspectorTab } from "./actions";
 import type { Tool } from "./Stage";
 import type { Editing } from "./state";
 
-type Props = { editing: Editing; doc: Doc; options: Options; time: number; selected: string[]; tool: Tool; setTool: (t: Tool) => void; textBox: RefObject<HTMLTextAreaElement | null>; onCrop: () => void; onDesign?: () => void };
-type Tab = "main" | "colour" | "effects" | "motion" | "cut" | "sound" | "speed" | "retouch";
+type Props = { editing: Editing; doc: Doc; options: Options; time: number; selected: string[]; tool: Tool; setTool: (t: Tool) => void; textBox: RefObject<HTMLTextAreaElement | null>; onCrop: () => void; onDesign?: () => void; tab: Tab; setTab: (t: Tab) => void };
+type Tab = InspectorTab;
 const NAMES: Record<Tab, string> = { main: "Basic", colour: "Colour", effects: "Effects", motion: "Movement", cut: "Cut out", sound: "Sound", speed: "Speed", retouch: "Retouch" };
-const TABS: Record<string, Tab[]> = {
+export const TABS: Record<string, Tab[]> = {
   video: ["main", "colour", "effects", "motion", "cut", "speed", "sound"], image: ["main", "colour", "retouch", "effects", "motion", "cut"], text: ["main", "effects", "motion", "cut"], shape: ["main", "effects", "motion", "cut"],
   draw: ["main", "effects", "motion"], adjust: ["main", "colour", "effects"], audio: ["sound", "speed"],
 };
 
+export const tabsOf = (it: Item, doc: Doc): Tab[] => TABS[it.type].filter((t) => doc.kind === "video" || (t !== "motion" && t !== "speed"));
+
 export function Inspector(props: Props) {
-  const { editing, doc, options, time, selected, tool, setTool } = props;
-  const [tab, setTab] = useState<Tab>("main");
+  const { editing, doc, options, time, selected, tool, setTool, tab, setTab } = props;
   const it = selected.length ? find(doc, selected[selected.length - 1]) : undefined;
-  const tabs = it ? TABS[it.type].filter((t) => doc.kind === "video" || (t !== "motion" && t !== "speed")) : [];
+  const tabs = it ? tabsOf(it, doc) : [];
   const now = tabs.includes(tab) ? tab : tabs[0];
   if (!it) return <ProjectPanel {...props} />;
   const t = clamp(time - it.start, 0, it.duration), video = doc.kind === "video";
@@ -37,10 +40,10 @@ export function Inspector(props: Props) {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="inspector">
       <div role="tablist" className="flex shrink-0 flex-wrap gap-x-0.5 border-b border-white/10 px-2 pt-1">
-        {tabs.map((x) => <button key={x} type="button" role="tab" aria-selected={x === now} onClick={() => { setTab(x); if (tool.kind !== "select") setTool({ kind: "select" }); }} className={clsx("border-b-2 px-2 py-1.5 text-[12px] font-medium", x === now ? "border-primary text-white" : "border-transparent text-muted hover:text-white")}>{x === "main" && it.type === "text" ? "Text" : NAMES[x]}</button>)}
+        {tabs.map((x) => <button key={x} type="button" role="tab" aria-selected={x === now} onClick={() => { setTab(x); if (tool.kind !== "select") setTool({ kind: "select" }); }} className={clsx("border-b-2 px-2 py-2 text-[13px] font-medium", x === now ? "border-primary text-white" : "border-transparent text-muted hover:text-white")}>{x === "main" && it.type === "text" ? "Text" : NAMES[x]}</button>)}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-8">
-        {selected.length > 1 && <p className="px-3 pt-2 text-[11px] text-faint">{selected.length} things chosen: what you change is changed in all of the same kind.</p>}
+        {selected.length > 1 && <p className="px-3 pt-2 text-[12px] text-faint">{selected.length} things chosen: what you change is changed in all of the same kind.</p>}
         {now === "main" && <Main {...p} />}
         {now === "colour" && <Colours {...p} />}
         {now === "retouch" && <Retouch {...p} />}
@@ -159,7 +162,7 @@ function Main({ it, set, edit, moving, options, doc, textBox, setTool, onCrop, t
   );
 }
 
-const STYLES: { label: string; look: Partial<Item> }[] = [
+export const STYLES: { label: string; look: Partial<Item> }[] = [
   { label: "Plain", look: { fill: { colour: "#FFFFFF" } } },
   { label: "Outline", look: { fill: { colour: "#FFFFFF" }, stroke: { colour: "#000000", width: 0.1 } } },
   { label: "Yellow", look: { fill: { colour: "#FFD400" }, stroke: { colour: "#000000", width: 0.1 } } },
@@ -183,7 +186,7 @@ function TextPanel({ it, set, options, textBox, pick }: { it: Item; set: Panel["
   return (
     <>
       <Group title="Words">
-        <textarea ref={textBox} aria-label="Text" value={it.text ?? ""} onChange={(e) => set({ text: e.target.value }, "text")} rows={3} className="w-full resize-y rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[13px] text-text outline-none focus:border-primary" />
+        <textarea ref={textBox} aria-label="Text" value={it.text ?? ""} onChange={(e) => set(it.said ? retext(it, e.target.value) : { text: e.target.value }, "text")} rows={3} className="w-full resize-y rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[13px] text-text outline-none focus:border-primary" />
         <div className="flex flex-wrap items-center gap-1 py-1">
           <Chip title="Second colour for the chosen words" onClick={mark}><span className="flex items-center gap-1"><Bold className="size-3.5" />Highlight word</span></Chip>
           {([["left", AlignLeft], ["center", AlignCenter], ["right", AlignRight]] as const).map(([k, Icon]) => <Chip key={k} title={k} on={(it.align ?? "center") === k} onClick={() => set({ align: k })}><Icon className="size-3.5" /></Chip>)}
@@ -194,6 +197,7 @@ function TextPanel({ it, set, options, textBox, pick }: { it: Item; set: Panel["
         <PaintField label="Colour" value={it.fill!} onChange={(fill) => set({ fill }, "fill")} pick={pick((c) => set({ fill: { colour: c } }))} />
         <Ink label="Highlight" value={it.accent ?? "#FFD400"} onChange={(accent) => set({ accent }, "accent")} pick={pick((c) => set({ accent: c }))} />
       </Group>
+      {it.said && <Group title="The word that is said"><div className="flex flex-wrap gap-1"><Chip on={!it.lit} onClick={() => set({ lit: undefined })}>Nothing</Chip>{options.lit.map((l) => <Chip key={l.key} on={it.lit === l.key} onClick={() => set({ lit: l.key })}>{l.label}</Chip>)}</div></Group>}
       <Group title="Ready looks"><div className="flex flex-wrap gap-1">{STYLES.map((s) => <Chip key={s.label} onClick={() => set({ stroke: undefined, glow: undefined, depth: undefined, box: undefined, ...structuredClone(s.look) })}>{s.label}</Chip>)}</div></Group>
       <Group title="Lines" start={false}>
         <Slide label="Width" value={(it.width ?? 0.86) * 100} min={5} max={200} rest={86} unit="%" onChange={(v) => set({ width: v / 100 }, "width")} />
@@ -272,12 +276,12 @@ function Colours({ it, t, edit, set, options, editing, doc, moving, setTool }: P
         {it.type !== "adjust" && <button type="button" onClick={auto} disabled={!!busy} className="flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-60">{busy === "auto" ? <Loader2 className="size-3.5 animate-spin" /> : <WandSparkles className="size-3.5" />}Make it look good</button>}
         {it.colour && <Chip onClick={() => { set({ colour: undefined }); setWhy([]); }}>As it was</Chip>}
       </div>
-      {why.length > 0 && <ul className="mx-3 mt-2 list-disc rounded-md bg-white/[0.05] py-1.5 pl-6 pr-2 text-[11px] leading-relaxed text-muted">{why.map((w) => <li key={w}>{w}</li>)}</ul>}
+      {why.length > 0 && <ul className="mx-3 mt-2 list-disc rounded-md bg-white/[0.05] py-1.5 pl-6 pr-2 text-[12px] leading-relaxed text-muted">{why.map((w) => <li key={w}>{w}</li>)}</ul>}
       <Group title="Ready looks">
         <div className="mb-1.5 flex flex-wrap gap-1">{["All", ...new Set(options.looks.map((l) => l.group))].map((g) => <Chip key={g} on={g === group} onClick={() => setGroup(g)}>{g}</Chip>)}</div>
         <div className="grid grid-cols-3 gap-1">
-          <button type="button" onClick={() => put({ look: undefined, look_amount: undefined })} className={clsx("rounded-md border px-1 py-1.5 text-[11px]", !c.look ? "border-primary text-white" : "border-white/10 text-muted")}>None</button>
-          {looks.map((l) => <button key={l.key} type="button" onClick={() => put({ look: l.key, look_amount: 100 })} className={clsx("truncate rounded-md border px-1 py-1.5 text-[11px]", c.look === l.key ? "border-primary bg-primary-soft text-white" : "border-white/10 bg-white/[0.04] text-muted hover:text-white")} title={l.label}>{l.label}</button>)}
+          <button type="button" onClick={() => put({ look: undefined, look_amount: undefined })} className={clsx("rounded-md border px-1 py-1.5 text-[12px]", !c.look ? "border-primary text-white" : "border-white/10 text-muted")}>None</button>
+          {looks.map((l) => <button key={l.key} type="button" onClick={() => put({ look: l.key, look_amount: 100 })} className={clsx("truncate rounded-md border px-1 py-1.5 text-[12px]", c.look === l.key ? "border-primary bg-primary-soft text-white" : "border-white/10 bg-white/[0.04] text-muted hover:text-white")} title={l.label}>{l.label}</button>)}
         </div>
         {c.look && <Slide label="Strength" value={c.look_amount ?? 100} min={0} max={100} rest={100} unit="%" onChange={(v) => put({ look_amount: v || 1 }, "look")} />}
         <input ref={file} type="file" accept=".cube" hidden onChange={(e) => e.target.files?.[0] && void lut(e.target.files[0])} />
@@ -305,8 +309,8 @@ function Retouch({ it, set, options, tool, setTool }: Panel) {
   const b = tool.kind === "retouch" ? tool : { kind: "retouch" as const, mark: "heal", size: 40, soft: 0.4, amount: 50 };
   return (
     <Group title="Brushes for photos">
-      <p className="pb-2 text-[11px] leading-relaxed text-faint">Choose a brush and paint over the photo. “Remove” paints a spot, a cable or a person away.</p>
-      <div className="flex flex-wrap gap-1 pb-1.5">{options.retouch.map((r) => <Chip key={r.key} on={tool.kind === "retouch" && tool.mark === r.key} onClick={() => setTool({ ...b, mark: r.key })}>{r.label}</Chip>)}</div>
+      <p className="pb-2 text-[12px] leading-relaxed text-faint">{b.mark === "clone" ? (b.from ? "Now paint. What stands at the cross is copied to where you paint. Alt + click sets the cross anew." : "First click the place it should be copied from.") : "Choose a brush and paint over the photo. For a whole thing or person use “Take something out” in the simple view: it is better at that."}</p>
+      <div className="flex flex-wrap gap-1 pb-1.5">{options.retouch.map((r) => <Chip key={r.key} on={tool.kind === "retouch" && tool.mark === r.key} onClick={() => setTool({ ...b, mark: r.key, from: undefined, ...(r.key === "clone" ? { amount: 100 } : {}) })}>{r.label}</Chip>)}</div>
       <Slide label="Size" value={b.size} min={3} max={300} rest={40} onChange={(size) => setTool({ ...b, size })} />
       <Slide label="Softness" value={b.soft * 100} min={0} max={100} rest={40} onChange={(v) => setTool({ ...b, soft: v / 100 })} />
       {b.mark !== "heal" && <Slide label="Strength" value={b.amount} min={1} max={100} rest={50} onChange={(amount) => setTool({ ...b, amount })} />}
@@ -348,10 +352,10 @@ function Motion({ it, t, set, edit, options, doc, setTool }: Panel) {
     <>
       {one("Comes in", "anim_in", options.in, 0.5)}{one("Goes out", "anim_out", options.in, 0.4)}{one("All the time", "anim_loop", options.loop, 1.5)}
       {(it.type === "video" || it.type === "image") && <Group title="Camera"><div className="flex flex-wrap gap-1"><Chip onClick={() => zoom(1, 1.15)}>Slowly closer</Chip><Chip onClick={() => zoom(1.15, 1)}>Slowly away</Chip><Chip onClick={() => edit((i) => { const at = Math.round(clamp(t, 0, Math.max(0, i.duration - 0.2)) * 1e4) / 1e4; return { ...i, keyframes: { ...i.keyframes, scale: [...(at > 0.02 ? [{ t: 0, v: i.scale ?? 1, ease: "hold" }] : []), { t: at, v: i.scale ?? 1, ease: "out" }, { t: Math.round((at + 0.15) * 1e4) / 1e4, v: (i.scale ?? 1) * 1.25, ease: "smooth" }] } }; })}>Quick zoom here</Chip></div></Group>}
-      {it.type !== "video" && videos && <Group title="Stay on something"><p className="pb-1.5 text-[11px] leading-relaxed text-faint">Then draw a box around a face or a thing in the video: this stays on it.</p><Chip onClick={() => setTool({ kind: "follow", item: it.id })}>Follow something in the video</Chip></Group>}
+      {it.type !== "video" && videos && <Group title="Stay on something"><p className="pb-1.5 text-[12px] leading-relaxed text-faint">Then draw a box around a face or a thing in the video: this stays on it.</p><Chip onClick={() => setTool({ kind: "follow", item: it.id })}>Follow something in the video</Chip></Group>}
       {frames.length > 0 && <Group title="Keyframes">{frames.map(([prop, list]) => <div key={prop} className="pb-2">
-        <div className="flex items-center justify-between text-[12px] text-text">{names[prop] ?? prop}<button type="button" onClick={() => edit((i) => { const { [prop]: _gone, ...rest } = i.keyframes ?? {}; return { ...setValue({ ...i, keyframes: undefined }, prop, list[0].v, 0), keyframes: Object.keys(rest).length ? rest : undefined }; })} className="text-[11px] text-muted hover:text-white">all away</button></div>
-        {list.length > 24 ? <p className="text-[11px] text-faint">{list.length} keyframes</p> : list.slice(0, -1).map((f, n) => <div key={f.t} className="flex items-center gap-2 text-[11px] text-muted"><span className="w-20 tabular-nums">{f.t.toFixed(2)} → {list[n + 1].t.toFixed(2)}</span>
+        <div className="flex items-center justify-between text-[12px] text-text">{names[prop] ?? prop}<button type="button" onClick={() => edit((i) => { const { [prop]: _gone, ...rest } = i.keyframes ?? {}; return { ...setValue({ ...i, keyframes: undefined }, prop, list[0].v, 0), keyframes: Object.keys(rest).length ? rest : undefined }; })} className="text-[12px] text-muted hover:text-white">all away</button></div>
+        {list.length > 24 ? <p className="text-[12px] text-faint">{list.length} keyframes</p> : list.slice(0, -1).map((f, n) => <div key={f.t} className="flex items-center gap-2 text-[12px] text-muted"><span className="w-20 tabular-nums">{f.t.toFixed(2)} → {list[n + 1].t.toFixed(2)}</span>
           <select aria-label="How it goes there" value={f.curve ? "own" : f.ease} onChange={(e) => edit((i) => ({ ...i, keyframes: { ...i.keyframes, [prop]: list.map((x, k) => (k === n ? (e.target.value === "own" ? { ...x, curve: x.curve ?? [0.4, 0, 0.6, 1] } : { t: x.t, v: x.v, ease: e.target.value }) : x)) } }))} className="h-6 flex-1 rounded border border-white/10 bg-[#1a1b2e] px-1 text-text">{options.eases.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}<option value="own">Own curve</option></select>
           {f.curve && <EaseBox value={f.curve} onChange={(curve) => edit((i) => ({ ...i, keyframes: { ...i.keyframes, [prop]: list.map((x, k) => (k === n ? { ...x, curve } : x)) } }), `ease${prop}${n}`)} />}</div>)}
       </div>)}</Group>}
@@ -378,7 +382,9 @@ function CutOut({ it, set, moving, options, setTool, tool }: Panel) {
   return (
     <>
       {media && <Group title="Take the background away">
-        <div className="flex flex-wrap gap-1"><Chip on={!it.cutout} onClick={() => set({ cutout: undefined })}>As it is</Chip><Chip on={it.cutout === "person"} onClick={() => set({ cutout: "person" })}>Only the person</Chip><Chip on={it.cutout === "background"} onClick={() => set({ cutout: "background" })}>Only the background</Chip></div>
+        <div className="flex flex-wrap gap-1"><Chip on={!it.cutout} onClick={() => set({ cutout: undefined })}>As it is</Chip>{(it.type === "image" || it.matte) && <Chip on={it.cutout === "object"} onClick={() => set({ cutout: "object" })}>{it.matte ? "What was clicked" : "The main thing"}</Chip>}<Chip on={it.cutout === "person"} onClick={() => set({ cutout: "person" })}>Only the person</Chip><Chip on={it.cutout === "background"} onClick={() => set({ cutout: "background" })}>Only the background</Chip></div>
+        <Slide label="Blur behind" value={it.behind?.blur ?? 0} min={0} max={100} onChange={(blur) => set({ behind: blur ? { blur, what: it.behind?.what ?? (it.type === "image" || it.matte ? "object" : "person") } : undefined }, "behind")} />
+        <Slide label="Smooth skin" value={it.skin ?? 0} min={0} max={100} onChange={(skin) => set({ skin: skin || undefined }, "skin")} />
       </Group>}
       {media && <Group title="Green screen" start={!!it.chroma}>
         <Check label="Make one colour see-through" value={!!it.chroma} onChange={(on) => set({ chroma: on ? { colour: "#00FF00", similar: 40, smooth: 20, spill: 50 } : undefined })} />
@@ -391,7 +397,7 @@ function CutOut({ it, set, moving, options, setTool, tool }: Panel) {
       </Group>}
       <Group title="Mask">
         <div className="flex flex-wrap gap-1 pb-1"><Chip on={!m} onClick={() => set({ mask: undefined })}>None</Chip>{options.masks.filter((x) => media || !["person", "background"].includes(x.key)).map((x) => <Chip key={x.key} on={m?.shape === x.key} onClick={() => { set({ mask: { x: 0.5, y: 0.5, w: 0.6, h: 0.6, rotate: 0, feather: 0.02, radius: 0, invert: false, ...m, shape: x.key, ...(x.key === "brush" ? { strokes: m?.strokes ?? [] } : {}) } }); if (x.key === "brush") setTool(brush); }}>{x.label}</Chip>)}</div>
-        {m?.shape === "brush" && <><p className="pb-1 text-[11px] text-faint">Paint what should stay.</p><div className="flex gap-1 pb-1"><Chip on={tool.kind === "mask" && !tool.erase} onClick={() => setTool({ ...brush, erase: false })}>Paint</Chip><Chip on={tool.kind === "mask" && tool.erase} onClick={() => setTool({ ...brush, erase: true })}>Rubber</Chip>{tool.kind === "mask" && <Chip onClick={() => setTool({ kind: "select" })}>Done</Chip>}</div>
+        {m?.shape === "brush" && <><p className="pb-1 text-[12px] text-faint">Paint what should stay.</p><div className="flex gap-1 pb-1"><Chip on={tool.kind === "mask" && !tool.erase} onClick={() => setTool({ ...brush, erase: false })}>Paint</Chip><Chip on={tool.kind === "mask" && tool.erase} onClick={() => setTool({ ...brush, erase: true })}>Rubber</Chip>{tool.kind === "mask" && <Chip onClick={() => setTool({ kind: "select" })}>Done</Chip>}</div>
           <Slide label="Size" value={brush.size} min={4} max={300} rest={60} onChange={(size) => setTool({ ...brush, size })} /><Slide label="Softness" value={brush.soft * 100} min={0} max={100} rest={40} onChange={(v) => setTool({ ...brush, soft: v / 100 })} /></>}
         {m && !["brush", "person", "background"].includes(m.shape) && <>
           {moving("Left – right", "mask_x", -50, 150, { times: 100, rest: 50 })}{moving("Up – down", "mask_y", -50, 150, { times: 100, rest: 50 })}{m.shape !== "line" && <>{!["mirror", "gradient"].includes(m.shape) && moving("Width", "mask_w", 1, 200, { times: 100, rest: 60 })}{moving("Height", "mask_h", 1, 200, { times: 100, rest: 60 })}</>}{moving("Turn", "mask_rotate", -180, 180, { unit: "°" })}
@@ -411,7 +417,7 @@ function Speed({ it, edit, set, options }: Panel) {
       <Group title="Speed">
         {!own && <Slide label="Speed" value={it.speed ?? 1} min={0.1} max={8} step={0.05} rest={1} unit="×" onChange={(v) => edit((i) => setSpeed(i, Math.round(v * 100) / 100), "speed")} />}
         <div className="flex flex-wrap gap-1 py-1">{[0.25, 0.5, 1, 1.5, 2, 4].map((v) => <Chip key={v} on={!own && Math.abs((it.speed ?? 1) - v) < 0.01} onClick={() => edit((i) => setSpeed(i, v))}>{v}×</Chip>)}</div>
-        <p className="text-[11px] text-faint">Uses {played(it, it.duration).toFixed(1)} s of the file, lasts {it.duration.toFixed(1)} s.</p>
+        <p className="text-[12px] text-faint">Uses {played(it, it.duration).toFixed(1)} s of the file, lasts {it.duration.toFixed(1)} s.</p>
         {(it.type === "video" || it.type === "audio") && <Check label="Keep the voice as high as it is" value={it.sound?.keep_pitch !== false} onChange={(on) => set({ sound: { ...it.sound, keep_pitch: on ? undefined : false } })} />}
         <Check label="Backwards" value={!!it.reverse} onChange={(on) => set({ reverse: on || undefined })} />
       </Group>

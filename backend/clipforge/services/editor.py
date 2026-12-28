@@ -24,7 +24,7 @@ from ..db.base import session_scope, utcnow
 from ..db.models import Clip, MediaAsset, StudioProject, StudioVersion
 from ..storage import asset_present, get_storage, sha256_file
 from ..studio import document
-from ..studio.compose import Composer, Sources
+from ..studio.compose import Composer, Sources, see_through
 
 log = logging.getLogger(__name__)
 #: Earlier versions kept, and how far apart they are at least while somebody is working.
@@ -86,7 +86,13 @@ def save_image(im: np.ndarray, path: Path, *, quality: int = 94) -> None:
 
 def draw_to_asset(doc: dict[str, Any], src: Sources, *, kind: str, name: str, project_id: uuid.UUID | None = None, info: dict[str, Any] | None = None) -> uuid.UUID:
     """A picture project as a finished file in the store."""
-    im = Composer(doc, src, lut=find).frame(0.0)
+    c = Composer(doc, src, lut=find)
+    im = c.frame(0.0)
+    if doc["background"]["type"] == "none":  # nothing behind it: see-through where the file can be, white where it can't
+        im = see_through(c)
+        if Path(name).suffix == ".jpg":
+            a = im[..., 3:].astype(np.float32) / 255
+            im = (im[..., :3] * a + 255 * (1 - a) + 0.5).astype(np.uint8)
     tmp = cache_dir() / f"draw-{uuid.uuid4().hex}{Path(name).suffix}"
     try:
         save_image(im, tmp)

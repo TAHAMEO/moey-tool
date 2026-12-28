@@ -14,11 +14,11 @@ export function useHandEdit() {
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const open = async (body: object) => {
+  const open = async (body: object, then = "") => {
     setBusy(true);
     try {
       const p = await api<{ id: string }>("/editor/projects", { body });
-      router.push(`/editor/${p.id}`);
+      router.push(`/editor/${p.id}${then}`);
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "That didn't work.");
       setBusy(false);

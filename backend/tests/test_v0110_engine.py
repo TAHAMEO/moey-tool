@@ -89,7 +89,7 @@ def test_copy_from_another_place_and_red_eyes():
     for x in (150, 250):
         cv2.circle(face, (x, 170), 9, (200, 30, 35), -1, cv2.LINE_AA)
     marks = smart.red_eyes(face, [(0.2, 0.1, 0.8, 0.9)])
-    assert len(marks) == 2 and abs(sorted(m["points"][0][0] for m in marks)[0] - 0.375) < 0.01
+    assert len(marks) == 2 and abs(min(m["points"][0][0] for m in marks) - 0.375) < 0.01
     fixed = drawing.retouch(face, marks)
     assert fixed[170, 150, 0] < 60 and tuple(fixed[300, 200]) == (205, 160, 135)
 
