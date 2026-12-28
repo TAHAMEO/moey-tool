@@ -112,6 +112,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Body", "f
 [tool.ruff.lint.per-file-ignores]
 # Vendored third-party code (AutoClip, MIT) is kept close to upstream to ease re-syncing.
 "clipforge/vendor/**" = ["BLE001", "RUF059", "I001", "FURB167", "SIM115", "PLW1510"]
+"clipforge/speech/loanwords.py" = ["SIM905"]  # word lists, readable as plain text
 
 [tool.uv.sources]
 instagram-python-sdk = { path = "vendor-wheels/instagram_python_sdk-0.1.0-py3-none-any.whl" }

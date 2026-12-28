@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from . import loanwords
+
 _CONSONANTS = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ",
                        ["k", "kh", "g", "gh", "n", "ch", "chh", "j", "jh", "n", "t", "th", "d", "dh", "n", "t", "th", "d", "dh", "n", "p", "ph", "b", "bh", "m", "y", "r", "l", "v", "sh", "sh", "s", "h", "l"], strict=True))
 _DOTTED = {"क": "q", "ख": "kh", "ग": "gh", "ज": "z", "फ": "f", "ड": "d", "ढ": "dh"}
@@ -31,6 +33,7 @@ for _line in """
 पहले pehle|पहला pehla|पहली pehli|कहना kehna|रहना rehna|शहर shehar|यार yaar|बनाना banana|बनाते banate|देखो dekho|देखिए dekhiye|नमस्ते namaste|शुक्रिया shukriya|धन्यवाद dhanyavaad|मतलब matlab|वक़्त waqt|वक्त waqt|समय samay
 वीडियो video|विडियो video|चैनल channel|सब्सक्राइब subscribe|लाइक like|शेयर share|कमेंट comment|यूट्यूब YouTube|इंस्टाग्राम Instagram|फेसबुक Facebook|मोबाइल mobile|फोन phone|फ़ोन phone|इंटरनेट internet|कंप्यूटर computer|बिजनेस business|बिज़नेस business
 ऑनलाइन online|वेबसाइट website|ऐप app|टीम team|कंपनी company|मार्केट market|मार्केटिंग marketing|क्लाइंट client|प्रॉब्लम problem|टाइम time|लाइफ life|स्टार्ट start|गेम game|टॉपिक topic|कॉल call|डॉक्टर doctor|स्कूल school|कॉलेज college
+काफी kaafi|काफ़ी kaafi|जादू jaadu|दरवाजा darwaza|दरवाज़ा darwaza|इज्जत izzat|इज़्ज़त izzat|महंगा mehnga|महंगी mehngi|महंगे mehnge|साड़ी saree|ताकत taakat|ताक़त taakat|राज raaz|राज़ raaz|मज़ा maza|मजा maza|मज़े maze|मजे maze|नज़र nazar|नजर nazar|ज़मीन zameen|जमीन zameen|मज़ेदार mazedaar|मजेदार mazedaar
 मेहनत mehnat|हार haar|पानी paani|तरीका tareeka|तरीके tareeke|वाला wala|वाले wale|वाली wali|वालों walon|भूलना bhulna|भूल bhool|सवाल sawaal|जवाब jawab|दुनिया duniya|खुद khud|ख़ुद khud|मुफ़्त muft|मुफ्त muft|इस्तेमाल istemal|प्रोजेक्ट project|शो show|सुनो suno|सोचो socho|चलो chalo|याद yaad|प्यार pyaar|खाना khana|घर ghar|दिमाग dimaag|दिमाग़ dimaag|आसान aasaan|मुश्किल mushkil|फायदा fayda|फ़ायदा fayda|गलत galat|ग़लत galat|गलती galti|ग़लती galti|शुरू shuru|खत्म khatam|ख़त्म khatam|सफल safal|सफलता safalta|लेकिन lekin|अगर agar|मगर magar|बिल्कुल bilkul|हमेशा hamesha|कभी kabhi|अभी abhi|सही sahi|बड़ा bada|बड़ी badi|बड़े bade|छोटा chhota|छोटी chhoti|छोटे chhote|नया naya|नई nayi|नए naye
 सब्सक्राइबर subscriber|ऑल all|मिलियन million|लाख lakh|हज़ार hazaar|बिल bill|बेस्ट best|द the|एग्ज़ाम exam|इंटरव्यू interview|मैच match|ट्रिप trip|फ़्लाइट flight|अपॉइंटमेंट appointment|मीटिंग meeting|पार्टी party|शादी shaadi|रिज़ल्ट result|लक्ष्य goal|सिंगर singer|पासवर्ड password|कार्ड card|कोड code|नंबर number|डिश dish|फ़िल्म film|गेम game|लाइन line|सोशल social|बहन behen
 जोक joke|जोक्स jokes|वाई wi|फ़ाई fi|कनेक्शन connection|केक cake|बॉस boss|हुक hook|कट cut|कीजिए kijiye|कीजिये kijiye|लीजिए lijiye|दीजिए dijiye|पीजिए peejiye|बोलिए boliye|बताइए bataiye|सुनाइए sunaiye|रहिए rahiye|रुकिए rukiye|होइए hoiye|सोचिए sochiye|छोड़िए chhodiye|चलिए chaliye|सोइए soiye|डालिए daliye|चुनिए chuniye|झपकाइए jhapkaiye
@@ -55,6 +58,10 @@ for _line in """
 _UNDOTTED = {unicodedata.normalize("NFC", unicodedata.normalize("NFD", w).replace(_DOT, "")): latin for w, latin in _WORDS.items() if _DOT in unicodedata.normalize("NFD", w)}
 
 
+#: "फ" without its dot is an f in most words people say today (काफी, सफर, माफ), but not in these.
+_PH = re.compile("फल|फ[ूुँंो]+[लटकंड]|फिर|फै?ेल|फैल|फट|फाट|फाड़|फेंक|फेक|फँस|फंस|फांस|फांद|फावड़|फेर|फिसल|फन|फीका|फड़|गुफा|फागु")
+
+
 def known(text: str) -> str:
     """The usual spelling of a word on the list ("अपलोड": upload), or nothing."""
     whole = unicodedata.normalize("NFC", text)
@@ -65,10 +72,14 @@ def word(text: str) -> str:
     whole = unicodedata.normalize("NFC", text)
     if usual := known(whole):
         return usual
+    if meant := loanwords.english(whole):  # 0.10.0: सैटेलाइट: satellite, not saitelait
+        return meant
     if len(whole) > 3 and whole.endswith("कर") and whole[-3] != _HALT:  # देखकर: dekhkar, not dekhakar
         return word(whole[:-2]) + "kar"
     letters: list[str] = []
-    for ch in unicodedata.normalize("NFD", text):
+    if not _PH.search(whole):
+        text = unicodedata.normalize("NFC", text).replace("फ", "फ़").replace("फ़़", "फ़")
+    for ch in unicodedata.normalize("NFD", text).replace("ज्ञ", "ग्य"):  # वैज्ञानिक: vaigyanik
         if ch == _DOT and letters:
             letters[-1] += ch
         elif ch not in "\u200c\u200d":

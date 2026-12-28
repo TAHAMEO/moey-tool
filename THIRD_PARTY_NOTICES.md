@@ -295,6 +295,12 @@ libass caption builder.
 `backend/clipforge/assets/speech/who_talks.onnx` holds the weights of LR-ASD (MIT, Copyright (c) 2025 Liao Junhua), trained on
 AVA-ActiveSpeaker and converted to ONNX. The licence text lies beside it (`who_talks_LICENSE.txt`). CLIPFORGE's own code runs it.
 
+## English words in Hinglish captions (0.10.0)
+
+`backend/clipforge/assets/speech/english_in_hindi.json.gz` is made from the CMU Pronouncing Dictionary (BSD-2-Clause, Copyright (c) 1993-2015
+Carnegie Mellon University; text beside it, `english_in_hindi_LICENSE.txt`) and from the mined and existing Hindi word pairs of Aksharantar
+(AI4Bharat, CC0). The pairs written by hand (CC-BY) and those of Dakshina (CC-BY-SA) are not used.
+
 ## Referenced, not included
 
 ViralMint and Postiz (AGPL-3.0) were studied as architecture references only; no code from them is
