@@ -23,7 +23,7 @@ from ..db.models import MediaAsset
 from ..storage import asset_present, get_storage, sha256_file
 from ..studio import document, drawing, ears, smart
 from ..studio.compose import Composer
-from . import editor
+from . import editor, editor_templates
 from .editor import EditorError
 from .editor_tools import Shown, _faces, _thin
 
@@ -763,7 +763,7 @@ def _alone(c: Composer, it: dict[str, Any]) -> tuple[np.ndarray, int, int] | Non
 
 # ------------------------------------------------------------------ all of them by name
 JOBS: dict[str, Callable[..., dict[str, Any]]] = {"cutout": cutout, "erase": erase, "larger": larger, "matte": matte, "hide_faces": hide_faces, "reframe": reframe, "shots": shots, "separate": separate, "beats": beats, "fit_song": fit_song, "line_up": line_up,
-                                                  "speak": speak, "translate": translate, "montage": montage}
+                                                  "speak": speak, "translate": translate, "montage": montage, "template": editor_templates.make, "again": editor_templates.again}
 
 
 def known_file(asset: str) -> bool:

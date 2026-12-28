@@ -327,7 +327,7 @@ def _sparks(im, k, t, s, c):
 def apply(im: np.ndarray, fx: list[dict], t: float, scale: float) -> np.ndarray:
     for e in fx:
         if e["amount"] > 0:
-            im = EFFECTS[e["type"]][2](im, e["amount"] / 100, t, max(0.2, scale), e.get("colour", ""))
+            im = EFFECTS[e["type"]][2](im, e["amount"] / 100, float(t), max(0.2, scale), e.get("colour", ""))
     return im
 
 
@@ -345,6 +345,8 @@ def pose(key: str, p: float) -> dict[str, float]:
     """The pose at ``p`` (0 = not there yet, 1 = in place)."""
     from .document import ease
 
+    if key in _MORE["in"]:
+        return effects_more.pose(key, p)
     e, o = ease(p, "out"), {"opacity": min(1.0, p * 2.5)}
     q = 1 - e
     return {"fade": {"opacity": p}, "slide_left": {"dx": 0.6 * q, **o}, "slide_right": {"dx": -0.6 * q, **o}, "slide_up": {"dy": 0.4 * q, **o}, "slide_down": {"dy": -0.4 * q, **o},
@@ -355,6 +357,8 @@ def pose(key: str, p: float) -> dict[str, float]:
 
 
 def loop_pose(key: str, t: float, period: float, length: float) -> dict[str, float]:
+    if key in _MORE["loop"]:
+        return effects_more.loop_pose(key, t, period)
     a = 2 * math.pi * t / max(0.05, period)
     beat = (t / max(0.05, period)) % 1
     return {"pulse": {"scale": 1 + 0.06 * math.sin(a)}, "float": {"dy": 0.012 * math.sin(a)}, "wiggle": {"angle": 5 * math.sin(a)}, "spin": {"angle": -360 * beat}, "blink": {"opacity": 1.0 if beat < 0.6 else 0.0},
@@ -377,6 +381,8 @@ def transition(key: str, a: np.ndarray, b: np.ndarray, p: float, s: float = 1.0)
     from .document import ease
 
     p = max(0.0, min(1.0, p))
+    if key in _MORE["transitions"]:
+        return effects_more.transition(key, a, b, p, s)
     h, w = a.shape[:2]
     e = ease(p, "smooth")
     if key == "dissolve":
@@ -425,3 +431,10 @@ def _paste(on: np.ndarray, im: np.ndarray, dx: int, dy: int) -> np.ndarray:
     if x1 > x0 and y1 > y0:
         on[y0:y1, x0:x1] = im[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
     return on
+
+
+#: What was there before the second file added its own (0.12.0): the rest is drawn by it.
+_OWN = {"in": set(IN), "loop": set(LOOP), "transitions": set(TRANSITIONS)}
+from . import effects_more
+
+_MORE = {"in": set(IN) - _OWN["in"], "loop": set(LOOP) - _OWN["loop"], "transitions": set(TRANSITIONS) - _OWN["transitions"]}

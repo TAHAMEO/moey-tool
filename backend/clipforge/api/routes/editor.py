@@ -17,7 +17,7 @@ from ...db.models import Clip
 from ...jobs import queue
 from ...security.audit import audit
 from ...services import editor as service
-from ...services import editor_smart
+from ...services import editor_smart, editor_templates
 from ...services import editor_tools as tools
 from ...studio import colour, document
 from ...studio.compose import Missing
@@ -132,6 +132,11 @@ class Smart(BaseModel):
     speed: float | None = Field(None, ge=0.5, le=2)
     lines: list[str] | None = Field(None, max_length=2000)
     language: str | None = Field(None, max_length=20)
+    #: 0.12.0: ready-made videos: which one, the words for it, its colour; or a project of your own to be made once more
+    key: str | None = Field(None, max_length=40)
+    words: dict[Annotated[str, Field(max_length=40)], Annotated[str, Field(max_length=2000)]] | None = Field(None, max_length=40)
+    accent: str | None = Field(None, pattern=r"^(auto|#[0-9A-Fa-f]{6})$")
+    project: uuid.UUID | None = None
 
 
 class Select(BaseModel):
@@ -188,6 +193,20 @@ def design(body: DesignAsk, _: Principal = Depends(editor)) -> dict:
         return {"doc": tools.design(body.key, w=body.w, h=body.h, headline=body.headline, small=body.small, photos=body.photos, accent=body.accent, font=body.font)}
 
 
+@router.get("/templates")
+def ready_made(db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
+    """Ready-made videos (0.12.0), and the projects you made templates yourself."""
+    return {"templates": editor_templates.catalog(), "mine": editor_templates.mine(db)}
+
+
+@router.get("/templates/{key}/{shape}.{ending}")
+def template_picture(key: str, shape: str, ending: str, _: Principal = Depends(viewer)) -> FileResponse:
+    if ending not in ("jpg", "webp"):
+        raise HTTPException(404, {"code": "not_found", "message": "There is no such picture."})
+    with _said():
+        return FileResponse(editor_templates.preview(key, shape, moving=ending == "webp"), media_type="image/jpeg" if ending == "jpg" else "image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @router.get("/media")
 def media(kind: str = Query("", max_length=20), db: Session = Depends(get_db, scope="function"), _: Principal = Depends(viewer)) -> dict:
     return {"files": service.media(db, kind)}
@@ -239,6 +258,13 @@ def remove(studio_id: uuid.UUID, request: Request, db: Session = Depends(get_db,
 def copy(studio_id: uuid.UUID, db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
     with _said():
         return service.describe(service.duplicate(db, studio_id))
+
+
+@router.post("/projects/{studio_id}/template")
+def as_template(studio_id: uuid.UUID, on: bool = Query(True), db: Session = Depends(get_db, scope="function"), _: Principal = Depends(editor)) -> dict:
+    """This project can be made again and again with other files and words (or not any more)."""
+    with _said():
+        return service.describe(editor_templates.mark(db, studio_id, on))
 
 
 @router.get("/projects/{studio_id}/versions")
@@ -319,7 +345,7 @@ def smart(body: Smart, db: Session = Depends(get_db, scope="function"), principa
     """The big buttons: a job with the result."""
     if body.what not in editor_smart.JOBS:
         raise HTTPException(404, {"code": "not_found", "message": "There is no such tool."})
-    given = body.model_dump(exclude_none=True)
+    given = body.model_dump(exclude_none=True, mode="json")
     for a in [given.get(k) for k in ("asset", "one", "two", "music")] + list(given.get("files", [])):
         if a and not editor_smart.known_file(a):
             raise HTTPException(404, {"code": "missing", "message": "That file isn't stored any more."})

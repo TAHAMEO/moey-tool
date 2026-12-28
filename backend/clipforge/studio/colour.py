@@ -66,6 +66,28 @@ LOOKS: dict[str, tuple[str, str, dict[str, Any]]] = {
     "pop": ("Thumbnail pop", "Strong", {"exposure": 6, "contrast": 24, "vibrance": 42, "clarity": 26, "sharpen": 34, "shadows": 18, "highlights": -10}),
     "sunset": ("Pink sunset", "Strong", {"temperature": 14, "tint": 16, "vibrance": 24, "wheels": {"shadows": {"h": 290, "s": 26}, "highlights": {"h": 18, "s": 32}}}),
     "ice": ("Ice", "Strong", {"temperature": -34, "contrast": 16, "saturation": -14, "whites": 14, "wheels": {"highlights": {"h": 200, "s": 20}}}),
+    # 0.12.0
+    "food": ("Tasty food", "Everyday", {"exposure": 6, "contrast": 14, "temperature": 14, "vibrance": 28, "clarity": 14, "mixer": {"red": {"s": 14}, "orange": {"s": 14, "l": 4}, "green": {"s": 8}, "blue": {"s": -20}}}),
+    "nature": ("Green outdoors", "Everyday", {"contrast": 14, "vibrance": 22, "dehaze": 16, "clarity": 10, "mixer": {"green": {"h": 8, "s": 18, "l": -6}, "yellow": {"h": 10, "s": 6}, "blue": {"s": 14, "l": -8}}}),
+    "sky": ("Deep blue sky", "Everyday", {"contrast": 12, "highlights": -28, "dehaze": 14, "vibrance": 12, "mixer": {"blue": {"s": 26, "l": -18}, "aqua": {"h": 14, "s": 18, "l": -8}}}),
+    "indoor": ("Take the yellow light away", "Everyday", {"temperature": -22, "tint": 5, "exposure": 8, "shadows": 18, "vibrance": 8, "mixer": {"yellow": {"s": -26}, "orange": {"s": -10, "l": 6}}}),
+    "product": ("Clean product", "Everyday", {"exposure": 12, "contrast": 14, "whites": 16, "highlights": -6, "shadows": 16, "sharpen": 22, "clarity": 8, "saturation": 4}),
+    "bleach": ("Bleached film", "Film", {"saturation": -46, "contrast": 38, "clarity": 24, "blacks": -10, "highlights": -8, "grain": 10}),
+    "desert": ("Desert", "Film", {"temperature": 30, "contrast": 20, "saturation": -12, "dehaze": 10, "wheels": {"shadows": {"h": 28, "s": 20}, "highlights": {"h": 46, "s": 26}}, "mixer": {"blue": {"h": -30, "s": -34}, "green": {"h": -26, "s": -20}}}),
+    "forest": ("Dark forest", "Film", {"exposure": -8, "contrast": 16, "highlights": -20, "temperature": -8, "wheels": {"shadows": {"h": 155, "s": 24}}, "mixer": {"green": {"h": 16, "s": -16, "l": -14}, "yellow": {"h": 18, "s": -24}}}),
+    "crime": ("Cold crime series", "Film", {"exposure": -6, "contrast": 22, "saturation": -34, "temperature": -16, "clarity": 18, "vignette": -22, "wheels": {"shadows": {"h": 200, "s": 24}, "highlights": {"h": 70, "s": 10}}}),
+    "romance": ("Romance", "Film", {"exposure": 8, "contrast": -8, "fade": 12, "temperature": 12, "tint": 8, "glow": 22, "clarity": -14, "wheels": {"highlights": {"h": 24, "s": 22}, "shadows": {"h": 330, "s": 10}}}),
+    "anime": ("Painted sky", "Film", {"exposure": 8, "contrast": 12, "vibrance": 40, "highlights": -14, "shadows": 20, "mixer": {"blue": {"h": -8, "s": 22, "l": 8}, "green": {"h": 10, "s": 18, "l": 8}, "aqua": {"s": 20}}}),
+    "portra": ("Portrait film", "Vintage", {"exposure": 8, "contrast": -4, "fade": 10, "temperature": 8, "saturation": -8, "grain": 14, "wheels": {"shadows": {"h": 165, "s": 10}, "highlights": {"h": 34, "s": 14}}, "mixer": {"orange": {"s": -6, "l": 8}, "green": {"h": 12, "s": -24}}}),
+    "sepia": ("Sepia", "Vintage", {"saturation": -100, "contrast": 12, "fade": 12, "grain": 16, "vignette": -24, "wheels": {"all": {"h": 36, "s": 44}}}),
+    "nineties": ("Nineties camera", "Vintage", {"contrast": 18, "saturation": 12, "temperature": -8, "tint": 6, "sharpen": 26, "grain": 24, "highlights": 14, "wheels": {"shadows": {"h": 230, "s": 16}}}),
+    "expired": ("Old roll of film", "Vintage", {"contrast": -6, "fade": 30, "tint": 18, "saturation": -10, "grain": 34, "vignette": -18, "wheels": {"shadows": {"h": 285, "s": 24}, "highlights": {"h": 64, "s": 28}}}),
+    "chalk": ("High contrast", "Black and white", {"saturation": -100, "contrast": 62, "whites": 24, "blacks": -26, "clarity": 26}),
+    "blueprint": ("Blue tone", "Black and white", {"saturation": -100, "contrast": 16, "wheels": {"all": {"h": 214, "s": 52}}}),
+    "selenium": ("Warm tone", "Black and white", {"saturation": -100, "contrast": 24, "clarity": 10, "wheels": {"shadows": {"h": 350, "s": 14}, "highlights": {"h": 42, "s": 14}}}),
+    "cyber": ("Night city", "Strong", {"contrast": 28, "vibrance": 36, "temperature": -18, "glow": 18, "wheels": {"shadows": {"h": 190, "s": 42}, "highlights": {"h": 312, "s": 30}}, "mixer": {"orange": {"h": -20}, "yellow": {"h": -40, "s": 10}}}),
+    "candy": ("Candy", "Strong", {"exposure": 12, "contrast": -4, "fade": 10, "vibrance": 44, "tint": 14, "wheels": {"shadows": {"h": 300, "s": 18}, "highlights": {"h": 190, "s": 12}}}),
+    "fire": ("Fire", "Strong", {"contrast": 30, "temperature": 34, "vibrance": 20, "blacks": -16, "wheels": {"shadows": {"h": 4, "s": 36}, "highlights": {"h": 40, "s": 36}}, "mixer": {"blue": {"s": -50}}}),
 }
 
 
