@@ -135,6 +135,17 @@ def _clean_tables():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _no_translator_download(monkeypatch):
+    """0.12.0: without a connected AI model a free translator is loaded (1.25 GB). No test does that by itself."""
+    from clipforge.speech import offline_translate
+
+    def fetch(*_a, **_k):
+        raise offline_translate.NotPossible("The tests load no translator: connect an AI model.")
+    monkeypatch.setattr(offline_translate, "ready", lambda: False)
+    monkeypatch.setattr(offline_translate, "fetch", fetch)
+
+
 @pytest.fixture
 def db():
     with session_scope() as session:

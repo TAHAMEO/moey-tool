@@ -29,8 +29,9 @@ def plain_name(code: str) -> str:
     return LANGUAGES[code].split(" (")[0]
 
 
-def translate(said: list, language: str, *, names: list[str] | None = None, job_id=None, project_id=None) -> str:
-    """Fill in ``translated`` of each line; returns the model that did it."""
+def translate(said: list, language: str, *, names: list[str] | None = None, job_id=None, project_id=None, source: str = "", say=None, check=None) -> str:
+    """Fill in ``translated`` of each line; returns the model that did it. Without a connected model the free translator on this computer
+    does it (0.12.0); ``say`` and ``check`` are for its one download."""
     from ..media.speech import script_of
     from ..providers.base import ChatMessage, NoProviderAvailable
     from ..providers.hub import TaskSpec, hub
@@ -60,22 +61,28 @@ def translate(said: list, language: str, *, names: list[str] | None = None, job_
             else:
                 raise CantTranslate(f"The AI model ({result.model}) didn't translate the captions into {plain_name(language)}. Try a stronger model (Connections).")
         except NoProviderAvailable as exc:
-            raise CantTranslate("Captions in another language need an AI model for the translation: connect one in Connections "
-                                "(a free one on this computer works too).") from exc
+            from . import offline_translate
+
+            try:
+                for line, text in zip(said[first:], offline_translate.translate([x.text for x in said[first:]], language, source=source, say=say, check=check), strict=True):
+                    line.translated = text
+            except offline_translate.NotPossible as why:
+                raise CantTranslate(str(why)) from exc
+            return offline_translate.NAME
         for line, text in zip(part, got, strict=True):
             line.translated = text
         model = result.model
     return model
 
 
-def captions(spoken: list[dict], total: float, language: str, *, names: list[str] | None = None, job_id=None, project_id=None) -> tuple[list[dict], str]:
+def captions(spoken: list[dict], total: float, language: str, *, names: list[str] | None = None, job_id=None, project_id=None, source: str = "", say=None, check=None) -> tuple[list[dict], str]:
     """The words to show (on the clip's time) for the words that are ``spoken``, and a note for the report."""
     from .narration import _timed, lines
 
     said = lines(spoken, total)
     if not said:
         return [], ""
-    model = translate(said, language, names=names, job_id=job_id, project_id=project_id)
+    model = translate(said, language, names=names, job_id=job_id, project_id=project_id, source=source, say=say, check=check)
     out: list[dict] = []
     for n, line in enumerate(said):
         inside = [w for w in spoken if line.start - 0.001 <= w["start"] < line.end - 0.001]
@@ -85,4 +92,8 @@ def captions(spoken: list[dict], total: float, language: str, *, names: list[str
         need = len(line.translated) / 17.0
         end = min(nxt - 0.04, max(until, min(line.start + need, until + 1.2)), total)
         out += _timed(line.translated, line.start, max(0.3, end - line.start))
-    return out, f"captions in {plain_name(language)} (translated by {model})"
+    from . import offline_translate
+
+    look = [line.translated for line in said if model == offline_translate.NAME and offline_translate.doubtful(line.text, line.translated)]
+    note = f"captions in {plain_name(language)} (translated by {model}" + ("; read them once before you post" if model == offline_translate.NAME else "") + ")"
+    return out, note + (f". Look at the numbers in: “{'”, “'.join(look[:3])}”" if look else "")

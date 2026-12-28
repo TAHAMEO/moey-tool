@@ -567,22 +567,24 @@ def spoken(words: list[dict[str, Any]], language: str = "") -> dict[str, Any]:
 
 
 def translate(ctx: Ctx, lines: list[str], language: str, **_: Any) -> dict[str, Any]:
-    from ..speech import caption_language
+    from ..speech import caption_language, offline_translate
     from ..speech.narration import CantTranslate, Line
 
     if language not in caption_language.LANGUAGES:
         raise EditorError("That language isn't there.", code="not_found", status=404)
     said = [Line(0.0, 0.0, " ".join(str(x).split())) for x in lines[:2000]]
     full = [x for x in said if x.text]
+    source, by = offline_translate.language_of(" ".join(x.text for x in full)), ""
     ctx.say(0.1, f"Translating into {caption_language.plain_name(language)}")
     try:
         for n in range(0, len(full), 24):
             ctx.check()
-            caption_language.translate(full[n:n + 24], language)
+            by = caption_language.translate(full[n:n + 24], language, source=source, say=lambda p, label: ctx.say(0.02 + 0.08 * p, label), check=ctx.check)
             ctx.say(0.1 + 0.85 * min(1.0, (n + 24) / len(full)), f"Translating into {caption_language.plain_name(language)}")
     except CantTranslate as exc:
         raise EditorError(str(exc), code="no_model", status=409) from exc
-    return {"lines": [x.translated if x.text else "" for x in said]}
+    own = by == offline_translate.NAME
+    return {"lines": [x.translated if x.text else "" for x in said], "free": own, "check": [x.translated for x in full if own and offline_translate.doubtful(x.text, x.translated)][:20]}
 
 
 # ------------------------------------------------------------------ a video out of many

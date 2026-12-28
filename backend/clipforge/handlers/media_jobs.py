@@ -1168,7 +1168,8 @@ def _other_captions(ctx: JobContext, plan, language: str, said: list[dict], proj
         return
     ctx.progress(0.04, label="Translating the captions", stage="captions", message=f"Captions in {cl.plain_name(language)}")
     try:
-        shown, note = cl.captions(said, plan.output_duration, language, names=names, job_id=ctx.job_id, project_id=project_id)
+        shown, note = cl.captions(said, plan.output_duration, language, names=names, job_id=ctx.job_id, project_id=project_id,
+                                 say=lambda p, label: ctx.progress(0.04 + 0.05 * p, label=label, stage="captions"), check=ctx.check)
     except narration.CantTranslate as exc:
         raise PermanentError(str(exc), code="caption_language") from exc
     if shown:

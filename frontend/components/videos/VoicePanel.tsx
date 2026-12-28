@@ -102,14 +102,14 @@ export function VoicePanel({ clip, seconds, onDone }: { clip: Clip; seconds: num
       {mode === "dub" && (
         <p className="text-[13px] text-muted">
           What is said is translated and spoken in a new voice at the same moments, with captions in that language. It isn&apos;t the speaker&apos;s own voice, and lips don&apos;t change.
-          {data && !data.can_translate && <> Translating needs an AI model: <Link href="/connections" className="text-primary underline">connect one</Link>, a free one on this computer works too.</>}
+         {data && !data.can_translate && <> No AI model is connected: a free translator on this computer does it (loaded once, 1.25 GB). <Link href="/connections" className="text-primary underline">A connected one</Link> sounds more natural.</>}
         </p>
       )}
       <Field label="Hindi captions" className="max-w-xs">
         <Select value={latin} onChange={(v) => setLatin(v as typeof latin)} options={[{ value: "", label: "As in Settings" }, { value: "spoken", label: "In Hindi letters: नहीं" }, { value: "latin", label: "Hinglish: nahi" }]} />
       </Field>
       <Button size="sm" loading={busy === "save"} icon={<RefreshCw className="size-3.5" />} onClick={save}
-        disabled={(mode === "over" && !text.trim()) || (mode === "dub" && data?.can_translate === false)}>Make this clip again</Button>
+        disabled={mode === "over" && !text.trim()}>Make this clip again</Button>
     </div>
   );
 }

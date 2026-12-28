@@ -111,8 +111,14 @@ def translate(said: list[Line], language: str, *, job_id=None, project_id=None) 
             else:
                 raise CantTranslate(f"The AI model ({result.model}) didn't translate every line. Try a stronger model (Connections).")
         except NoProviderAvailable as exc:
-            raise CantTranslate("Dubbing needs an AI model for the translation: connect one in Connections "
-                                "(a free one on this computer works too).") from exc
+            from . import offline_translate
+
+            try:
+                for line, words in zip(said[first:], offline_translate.translate([x.text for x in said[first:]], language), strict=True):
+                    line.translated = words
+            except offline_translate.NotPossible as why:
+                raise CantTranslate(str(why)) from exc
+            return offline_translate.NAME
         for line, words in zip(part, got, strict=True):
             line.translated = words
         model = result.model
