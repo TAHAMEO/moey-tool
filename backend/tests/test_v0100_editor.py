@@ -22,7 +22,7 @@ def _store(path, kind="upload", **info) -> str:
     key = f"uploads/test/{uuid.uuid4().hex}{path.suffix}"
     size = get_storage().put_file(path, key)
     with session_scope() as db:
-        row = MediaAsset(kind=kind, storage_key=key, mime={".mp4": "video/mp4", ".png": "image/png", ".wav": "audio/wav"}[path.suffix], size_bytes=size, info={"filename": path.name, **info})
+        row = MediaAsset(kind=kind, storage_key=key, mime={".mp4": "video/mp4", ".png": "image/png", ".wav": "audio/wav", ".webm": "video/webm"}[path.suffix], size_bytes=size, info={"filename": path.name, **info})
         db.add(row)
         db.flush()
         return str(row.id)

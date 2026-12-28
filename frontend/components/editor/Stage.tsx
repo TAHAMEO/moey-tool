@@ -32,8 +32,8 @@ const outside = (b: Box, u: number, v: number, W: number, H: number, it?: Item):
 };
 export type Mark = { x?: number; y?: number; line?: number[][]; size?: number };
 
-export function Stage({ editing, doc, options, time, playing, canvas, selected, select, tool, setTool, onFollow, onEditText, guides, area: chosen, onChoose }: {
-  editing: Editing; doc: Doc; options: Options | null; time: number; playing: boolean; canvas: RefObject<HTMLCanvasElement | null>; selected: string[]; select: (ids: string[]) => void; tool: Tool; setTool: (t: Tool) => void;
+export function Stage({ editing, doc, options, time, playing, live: moving, canvas, selected, select, tool, setTool, onFollow, onEditText, guides, area: chosen, onChoose }: {
+  editing: Editing; doc: Doc; options: Options | null; time: number; playing: boolean; live: boolean; canvas: RefObject<HTMLCanvasElement | null>; selected: string[]; select: (ids: string[]) => void; tool: Tool; setTool: (t: Tool) => void;
   onFollow: (box: number[], item: string) => void; onEditText: () => void; guides: boolean; area?: { item: string; rings: number[][][] } | null; onChoose?: (m: Mark) => void;
 }) {
   const room = useRef<HTMLDivElement>(null);
@@ -275,8 +275,8 @@ export function Stage({ editing, doc, options, time, playing, canvas, selected, 
           style={{ width: W, height: H, cursor: tool.kind === "pick" || tool.kind === "follow" || tool.kind === "point" || (tool.kind === "choose" && !painting) ? "crosshair" : brushing ? "none" : "default", background: doc.background.type === "none" ? "repeating-conic-gradient(#2a2b3c 0 25%, #1c1d2c 0 50%) 0 0/16px 16px" : "#000" }}
           onPointerDown={onDown} onPointerMove={(e) => brushing && setCursor(at(e))} onPointerLeave={() => setCursor(null)}
           onDoubleClick={(e) => { const got = hit(...at(e)); if (got?.type === "text") { select([got.id]); onEditText(); } }}>
-          <canvas ref={canvas} width={Math.max(2, Math.round(Math.min(960, W * ratio)))} height={Math.max(2, Math.round((Math.min(960, W * ratio) * doc.h) / doc.w))} className={clsx("absolute inset-0 size-full", !playing && "opacity-0")} />
-          {shot && !playing && <img src={shot.image} alt="" draggable={false} className="absolute inset-0 size-full" />}
+          <canvas ref={canvas} width={Math.max(2, Math.round(Math.min(960, W * ratio)))} height={Math.max(2, Math.round((Math.min(960, W * ratio) * doc.h) / doc.w))} className={clsx("absolute inset-0 size-full", !moving && "opacity-0")} />
+          {shot && !moving && <img src={shot.image} alt="" draggable={false} className="absolute inset-0 size-full" />}
           {lift1 && info?.image && liftBox && drag && (
             <img src={info.image} alt="" draggable={false} className="pointer-events-none absolute" style={{
               width: `${info.w! * 100}%`, height: `${info.h! * 100}%`, left: `${(valueAt(options, lift1, "x", t1) - info.w! * info.middle![0]) * 100}%`, top: `${(valueAt(options, lift1, "y", t1) - info.h! * info.middle![1]) * 100}%`,

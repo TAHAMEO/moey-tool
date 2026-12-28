@@ -8,6 +8,7 @@ MediaPipe, PySceneDetect, rendering — reads only files we generated.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
@@ -56,6 +57,8 @@ class ProbeResult:
     video_offset_s: float = 0.0
     #: The video's colour matrix as FFmpeg names it ("bt709", "smpte170m", ...; "" when untagged).
     color_space: str = ""
+    #: Whether the file says itself how long it is (0.11.0). What a browser records doesn't; it can't be jumped around in either.
+    says_length: bool = True
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -79,6 +82,11 @@ def probe(path: Path) -> ProbeResult:
             fps = float(num) / float(den or 1)
         except (ValueError, ZeroDivisionError):
             fps = None
+    says_length = duration > 0
+    if not says_length and (video or audio) and not str(fmt.get("format_name", "")).endswith("_pipe") and fmt.get("format_name") != "image2":
+        duration, pictures = _counted_length(path, (video or audio)["index"])
+        if video and pictures > 1 and duration > 0 and not 1 <= (fps or 0) <= 120:
+            fps = round(pictures / duration, 3)
     rotation = 0
     if video:
         for side in video.get("side_data_list", []) or []:
@@ -99,7 +107,28 @@ def probe(path: Path) -> ProbeResult:
         format_name=fmt.get("format_name", ""),
         bit_rate=int(fmt["bit_rate"]) if fmt.get("bit_rate", "").isdigit() else None,
         video_offset_s=_video_offset(video, fmt),
+        says_length=says_length,
     )
+
+
+def _counted_length(path: Path, stream: int) -> tuple[float, int]:
+    """The length of a file that doesn't say it, from its packets (nothing is decoded): (seconds, how many packets)."""
+    proc = subprocess.run(["ffprobe", "-v", "error", "-select_streams", str(stream), "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", *SAFE_INPUT, str(path)], check=False, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", timeout=600)
+    at: list[float] = []
+    last = 0.0
+    for line in proc.stdout.splitlines():
+        first, _, long = line.partition(",")
+        try:
+            at.append(float(first))
+        except ValueError:
+            continue
+        with contextlib.suppress(ValueError):
+            last = float(long.strip(","))
+    if not at:
+        return 0.0, 0
+    whole = max(at) - min(at)
+    return round(whole + (last or (whole / (len(at) - 1) if len(at) > 1 else 0.0)), 3), len(at)
 
 
 def _video_offset(video: dict | None, fmt: dict) -> float:

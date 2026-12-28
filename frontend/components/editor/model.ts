@@ -201,7 +201,7 @@ const free = (t: Track, start: number, end: number, but: Set<string>) => !t.lock
 
 /** Put items in: on ``track`` when there is room, else on the next one with room, else on a new one. */
 export function place(doc: Doc, items: Item[], trackId?: string): Doc {
-  let out = doc;
+  let out = doc, main = trackId;
   for (const it of items) {
     const kind = it.type === "audio" ? "audio" : "visual";
     if (doc.kind === "picture") {
@@ -210,12 +210,14 @@ export function place(doc: Doc, items: Item[], trackId?: string): Doc {
       continue;
     }
     const same = out.tracks.filter((t) => t.type === kind);
-    const wish = same.findIndex((t) => t.id === trackId);
+    const wish = same.findIndex((t) => t.id === main);
     const order = wish >= 0 ? same.slice(wish) : it.type === "video" ? same : [...same.slice(kind === "audio" ? 0 : Math.min(1, same.length))];
     const home = order.find((t) => free(t, it.start, endOf(it), new Set()));
     if (home) out = { ...out, tracks: out.tracks.map((t) => (t === home ? { ...t, items: sorted([...t.items, it]) } : t)) };
     else {
-      const made: Track = { id: newId(), type: kind, name: "", items: [it] };
+      const first = kind === "visual" && !same.length && (it.type === "video" || it.type === "image");  // the first track is the video itself: what follows joins it
+      const made: Track = { id: newId(), type: kind, name: first ? "Video" : "", items: [it] };
+      if (first) main = made.id;
       const lastVisual = out.tracks.findLastIndex((t) => t.type === "visual");
       out = { ...out, tracks: kind === "audio" ? [...out.tracks, made] : [...out.tracks.slice(0, lastVisual + 1), made, ...out.tracks.slice(lastVisual + 1)] };
     }

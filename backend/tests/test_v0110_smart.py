@@ -284,3 +284,15 @@ def test_a_pattern_is_no_face():
 
     board = (np.indices((480, 640)).sum(0) // 24 % 2 * 200 + 25).astype(np.uint8)
     assert smart.every_face(np.dstack([board] * 3)) == []
+
+
+def test_a_recording_from_the_browser_has_its_length(tmp_path):
+    """What a browser records doesn't say how long it is; before 0.11.0 it came onto the timeline with no length."""
+    from clipforge.media import ffmpeg_tools
+
+    path = tmp_path / "Camera.webm"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=2.5", "-f", "lavfi", "-i", "sine=440:d=2.5", "-c:v", "libvpx", "-b:v", "300k", "-c:a", "libopus", "-f", "webm", "-live", "1", str(path)], check=True)
+    p = ffmpeg_tools.probe(path)
+    assert not p.says_length and p.duration_s == pytest.approx(2.5, abs=0.08) and p.fps == pytest.approx(30, abs=1)
+    told = editor.about(_store(path))
+    assert told["duration"] == pytest.approx(2.5, abs=0.08) and not told["light"]

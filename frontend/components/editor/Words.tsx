@@ -8,7 +8,7 @@ import { Chip, Group, Pick, Slide } from "./fields";
 import { type Doc, type Heard, type Item, captionItems, change, changeAll, clock, cutOut, fromSrt, heard, spread, toSrt, withCaptions, wordSpans } from "./model";
 import { unheard, useHeard, wordsOf } from "./state";
 
-const LANGUAGES = [["auto", "Hear it by itself"], ["en", "English"], ["hi", "Hindi"], ["ur", "Urdu"], ["es", "Spanish"], ["fr", "French"], ["de", "German"], ["pt", "Portuguese"], ["ar", "Arabic"], ["tr", "Turkish"], ["id", "Indonesian"]].map(([key, label]) => ({ key, label }));
+const LANGUAGES = [["auto", "By itself"], ["en", "English"], ["hi", "Hindi"], ["ur", "Urdu"], ["es", "Spanish"], ["fr", "French"], ["de", "German"], ["pt", "Portuguese"], ["ar", "Arabic"], ["tr", "Turkish"], ["id", "Indonesian"]].map(([key, label]) => ({ key, label }));
 
 /** How captions can look: one click. ``lit``: what happens to the word that is being said. */
 export const CAPTION_LOOKS: { key: string; label: string; lit?: string; look: Partial<Item> }[] = [

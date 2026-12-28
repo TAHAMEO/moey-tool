@@ -145,6 +145,7 @@ export function Record({ time, work, play, stop, onClose, onOn }: { time: number
       if (how === "screen") { if (!media?.getDisplayMedia) throw new Error("This browser can't record the screen."); const s = await media.getDisplayMedia({ video: { frameRate: 30 }, audio: true }); all.push(s); }
       if (how === "camera") all.push(await media.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true }));
       if (how === "voice" || (how === "screen" && mic)) all.push(await media.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } }));
+      if (how === "camera" && !all.some((s) => s.getVideoTracks().length)) throw new Error("The camera gave no picture. Close other programs that use it, then try again.");
       const video = all.flatMap((s) => s.getVideoTracks()), sound = all.flatMap((s) => s.getAudioTracks()), tracks = [...video];
       const ctx = sound.length > 1 ? new AudioContext() : null;
       if (ctx) { const out = ctx.createMediaStreamDestination(); sound.forEach((t) => ctx.createMediaStreamSource(new MediaStream([t])).connect(out)); tracks.push(...out.stream.getAudioTracks()); } else tracks.push(...sound);

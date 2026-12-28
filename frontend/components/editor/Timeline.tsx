@@ -113,14 +113,14 @@ export function Timeline({ editing, doc, options, facts, time, seek, playing, se
     });
   };
 
-  const pull = (e: Down, it: Item, side: "start" | "end") => {
+  const pull = (e: Down, it: Item, side: "start" | "end", both = false) => {
     e.stopPropagation();
     if (it.locked || trackOf(doc, it.id)?.locked) return;
     select([it.id]);
     const base = editing.now.current!, room = facts.get(it.asset ?? "")?.duration ?? 1e9, own = [it.start, endOf(it)], one = gesture();
     const home = trackOf(base, it.id)!, others = home.items.filter((i) => i.id !== it.id);
     const wall = side === "end" ? Math.min(Infinity, ...others.filter((i) => i.start >= endOf(it) - 0.01).map((i) => i.start)) : Math.max(0, ...others.filter((i) => endOf(i) <= it.start + 0.01).map(endOf));
-    if (e.altKey) {  // roll: the cut between two moves, nothing else does
+    if (e.altKey || both) {  // roll: the cut between two moves, nothing else does
       const next = others.find((i) => Math.abs(side === "end" ? i.start - endOf(it) : endOf(i) - it.start) < 0.05);
       if (next) { follow(e, (ev) => { const t = catchOn(timeAt(ev.clientX), own) ?? timeAt(ev.clientX), out = side === "end" ? roll(base, it, next, t, (a) => facts.get(a ?? "")?.duration ?? 1e9) : roll(base, next, it, t, (a) => facts.get(a ?? "")?.duration ?? 1e9); editing.edit(() => out, one); seek(Math.max(0, t)); }); return; }
     }
@@ -178,7 +178,7 @@ export function Timeline({ editing, doc, options, facts, time, seek, playing, se
             <div key={t.id} data-track={t.id} className="relative mb-1 flex" style={{ height: tall(t) }}>
               <div className="sticky left-0 z-20 flex shrink-0 items-center gap-0.5 border-r border-white/10 bg-[#12132b] px-1.5 text-white/60" style={{ width: HEAD }} onPointerDown={(e) => e.stopPropagation()}>
                 {t.type === "audio" ? <Music className="size-3 shrink-0" aria-hidden /> : t.items[0]?.type === "text" ? <Type className="size-3 shrink-0" aria-hidden /> : null}
-                <input aria-label="Name of the track" defaultValue={t.name || (t.type === "audio" ? "Sound" : "Overlay")} key={t.name} onBlur={(e) => e.target.value !== t.name && setTrack(t.id, { name: e.target.value })} className="w-0 min-w-0 flex-1 bg-transparent text-[12px] text-white/75 outline-none focus:text-white" />
+                <input aria-label="Name of the track" defaultValue={t.name || (t.type === "audio" ? "Sound" : "Layer")} key={t.name} onBlur={(e) => e.target.value !== t.name && setTrack(t.id, { name: e.target.value })} className="w-0 min-w-0 flex-1 bg-transparent text-[12px] text-white/75 outline-none focus:text-white" />
                 {t.type === "visual" && <Small on={!t.hidden} label={t.hidden ? "Show the track" : "Hide the track"} click={() => setTrack(t.id, { hidden: !t.hidden })}>{t.hidden ? <EyeOff className="size-3" /> : <Eye className="size-3" />}</Small>}
                 <Small on={!t.muted} label={t.muted ? "Sound on" : "Sound off"} click={() => setTrack(t.id, { muted: !t.muted })}>{t.muted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}</Small>
                 {t.items.length ? <Small on={!t.locked} label={t.locked ? "Unlock" : "Lock"} click={() => setTrack(t.id, { locked: !t.locked })}>{t.locked ? <Lock className="size-3" /> : <LockOpen className="size-3" />}</Small>
@@ -212,9 +212,10 @@ function Small({ on, label, click, children }: { on: boolean; label: string; cli
 const nameOf = (i: Item, o: Options | null) => i.type === "text" ? (i.text || "Text").replace(/\*/g, "").replace(/\n/g, " ") : i.name || (i.type === "shape" ? o?.shapes.find((s) => s.key === i.shape)?.label : i.type === "adjust" ? "Colours for all below" : i.type === "draw" ? "Drawing" : i.type === "audio" ? "Sound" : "Picture") || "";
 
 const Clip = memo(function Clip({ it, zoom, height, on, long, sound, seen, muted, options, grab, pull, joined, onTransition }: {
-  it: Item; zoom: number; height: number; on: boolean; long: number; sound: boolean; seen: [number, number]; muted: boolean; options: Options | null; grab: (e: Down, i: Item) => void; pull: (e: Down, i: Item, s: "start" | "end") => void; joined: boolean; onTransition: (id: string) => void;
+  it: Item; zoom: number; height: number; on: boolean; long: number; sound: boolean; seen: [number, number]; muted: boolean; options: Options | null; grab: (e: Down, i: Item) => void; pull: (e: Down, i: Item, s: "start" | "end", both?: boolean) => void; joined: boolean; onTransition: (id: string) => void;
 }) {
   const width = Math.max(4, it.duration * zoom);
+  const grabbed = useRef(0);
   const keys = [...new Set(Object.values(it.keyframes ?? {}).flatMap((f) => f.map((k) => k.t)))];
   const pictures = it.type === "video" && height > 40;
   return (
@@ -233,7 +234,7 @@ const Clip = memo(function Clip({ it, zoom, height, on, long, sound, seen, muted
         {keys.map((t) => <span key={t} className="pointer-events-none absolute bottom-0.5 size-1.5 -translate-x-1/2 rotate-45 bg-[#ffd400]" style={{ left: t * zoom }} />)}
         {width > 16 && (["start", "end"] as const).map((s) => <span key={s} data-side={s} onPointerDown={(e) => pull(e, it, s)} className={clsx("absolute inset-y-0 w-2 cursor-ew-resize", s === "start" ? "left-0" : "right-0", on ? "bg-white/80" : "group-hover:bg-white/40")} />)}
       </div>
-      {joined && (it.transition || it.type === "video" || it.type === "image") && <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onTransition(it.id)} title={it.transition ? options?.transitions.find((t) => t.key === it.transition!.type)?.label : "Add a transition"} aria-label="Transition"
+      {joined && (it.transition || it.type === "video" || it.type === "image") && <button type="button" onPointerDown={(e) => { grabbed.current = e.clientX; pull(e, it, "start", true); }} onClick={(e) => { if (Math.abs(e.clientX - grabbed.current) < 4 || !e.detail) onTransition(it.id); }} title={`${it.transition ? options?.transitions.find((t) => t.key === it.transition!.type)?.label : "Click: add a transition"}. Pull: move the cut`} aria-label="Transition"
         className={clsx("absolute z-10 flex size-5 -translate-x-1/2 items-center justify-center rounded border text-[9px]", it.transition ? "border-white bg-brand text-white" : "border-white/40 bg-[#12132b] text-white/70 opacity-60 hover:opacity-100")} style={{ left: it.start * zoom, top: height / 2 - 10 }}>{it.transition ? "⧓" : "+"}</button>}
     </>
   );

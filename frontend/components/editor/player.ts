@@ -67,7 +67,7 @@ class Paint {
 const POINT = ["exposure", "brightness", "contrast", "highlights", "shadows", "whites", "blacks", "fade", "temperature", "tint", "vibrance", "saturation", "hue", "curves", "mixer", "wheels", "look", "look_amount", "lut", "lut_amount"];
 const colourOf = (it: Item) => (it.colour && Object.keys(it.colour).some((k) => POINT.includes(k)) ? Object.fromEntries(Object.entries(it.colour).filter(([k]) => POINT.includes(k))) : null);
 
-type Media = { el: HTMLVideoElement | HTMLAudioElement; gain: GainNode; eq: BiquadFilterNode[]; pan: StereoPannerNode; used: number; asset: string };
+type Media = { el: HTMLVideoElement | HTMLAudioElement; gain: GainNode; eq: BiquadFilterNode[]; pan: StereoPannerNode; used: number; asset: string; still: HTMLCanvasElement | null; at: number };
 type Look = { im?: HTMLImageElement; info?: Sprite; said?: ({ im: HTMLImageElement; info: Sprite } | undefined)[]; saidKey?: string; lut?: ImageBitmap; lutKey?: string; spriteKey?: string };
 
 export class Player {
@@ -77,6 +77,8 @@ export class Player {
   loop: [number, number] | null = null;
   doc: Doc;
   onTime: (t: number, playing: boolean) => void = () => undefined;
+  /** Whether the canvas shows this run's picture already; until then the exact still stays on the screen. */
+  shown = false;
   private media = new Map<string, Media>();
   private looks = new Map<string, Look>();
   private ctx: AudioContext | null = null;
@@ -117,7 +119,7 @@ export class Player {
       const gain = ctx.createGain(), pan = ctx.createStereoPanner();
       const eq = (["lowshelf", "peaking", "highshelf"] as const).map((type, i) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = [160, 1200, 5000][i]; return f; });
       ctx.createMediaElementSource(el).connect(eq[0]).connect(eq[1]).connect(eq[2]).connect(pan).connect(gain).connect(this.master!);
-      m = { el, gain, eq, pan, used: 0, asset: it.asset! };
+      m = { el, gain, eq, pan, used: 0, asset: it.asset!, still: null, at: -1 };
       this.media.set(it.id, m);
     }
     m.used = performance.now();
@@ -167,7 +169,7 @@ export class Player {
     await this.ctx.resume();
     this.paint ??= new Paint();
     this.prepare();
-    this.playing = true;
+    this.playing = true; this.shown = false;
     this.began = { wall: performance.now(), at: this.time };
     this.step();
   }
@@ -183,7 +185,7 @@ export class Player {
 
   private step = () => {
     if (!this.playing) return;
-    const now = performance.now();
+    const now = performance.now(), before = this.time;
     this.time = this.began.at + ((now - this.began.wall) / 1000) * this.rate;
     const end = this.loop?.[1] ?? lengthOf(this.doc);
     if (this.time >= end) {
@@ -193,13 +195,30 @@ export class Player {
     // a video that is still loading or jumping: the clock waits for it, so picture and sound never run apart
     const wait = this.late() && now - (this.held || now) < 8000;
     this.held = this.late() ? this.held || now : 0;
-    if (wait) this.began = { wall: now, at: this.time };
+    if (wait) { this.time = Math.min(this.time, Math.max(before, this.began.at)); this.began = { wall: now, at: this.time }; }  // it truly stands: a jump must not chase a moving moment
     this.sound(now, wait);
-    this.draw();
+    if (this.collect() || now - (this.held || now) > 4000) { this.draw(); this.shown = true; }  // while a picture is missing the last one stays: never black
     if (now - this.readied > 2000) { this.readied = now; this.prepare(); }
     if (now - this.told > 45) { this.told = now; this.onTime(this.time, true); }
     this.raf = requestAnimationFrame(this.step);
   };
+
+  /** Takes the newest picture out of every video that shows now (at most 960 wide). False: one of them has never had a picture. */
+  private collect(): boolean {
+    let all = true;
+    const need = new Set<string>();
+    for (const { it } of this.showing(this.time)) if (it.type === "video") need.add(it.id);
+    for (const [id, m] of this.media) {
+      const el = m.el as HTMLVideoElement;
+      if (!el.videoWidth || el.readyState < 2 || el.seeking || el.currentTime === m.at || !(need.has(id) || !m.still)) continue;
+      const q = Math.min(1, 960 / Math.max(el.videoWidth, el.videoHeight)), w = Math.max(2, Math.round(el.videoWidth * q)), h = Math.max(2, Math.round(el.videoHeight * q));
+      m.still ??= document.createElement("canvas");
+      if (m.still.width !== w || m.still.height !== h) { m.still.width = w; m.still.height = h; }
+      try { m.still.getContext("2d")!.drawImage(el, 0, 0, w, h); m.at = el.currentTime; } catch { /* next time */ }
+    }
+    for (const id of need) { const m = this.media.get(id); if (!m?.still && !m?.el.error) all = false; }
+    return all;
+  }
 
   /** Whether something that should be seen or heard now isn't there yet. */
   private late(): boolean {
@@ -293,9 +312,9 @@ export class Player {
       }
       let im: CanvasImageSource | null = null, w = 0, h = 0, mx = 0.5, my = 0.5, grown = 1;
       if (it.type === "video") {
-        const el = this.media.get(it.id)?.el as HTMLVideoElement | undefined;
-        if (!el || el.readyState < 2 || !el.videoWidth) continue;
-        const c = it.crop ?? { l: 0, t: 0, r: 0, b: 0 }, vw = el.videoWidth * (1 - c.l - c.r), vh = el.videoHeight * (1 - c.t - c.b);
+        const el = this.media.get(it.id)?.still;
+        if (!el) continue;
+        const c = it.crop ?? { l: 0, t: 0, r: 0, b: 0 }, vw = el.width * (1 - c.l - c.r), vh = el.height * (1 - c.t - c.b);
         const fit = it.fit ?? "cover", f = (fit === "contain" ? Math.min : Math.max)(W / vw, H / vh);
         [w, h] = fit === "stretch" ? [W, H] : [vw * f, vh * f];
         if (!blurred) { this.behind(g, el, W, H, bg.blur); blurred = true; }
@@ -325,12 +344,12 @@ export class Player {
     }
   }
 
-  private behind(g: CanvasRenderingContext2D, el: HTMLVideoElement, W: number, H: number, blur: number) {
+  private behind(g: CanvasRenderingContext2D, el: HTMLCanvasElement, W: number, H: number, blur: number) {
     this.shade ??= document.createElement("canvas");
     const n = clamp(Math.round(60 - blur * 0.45), 12, 60), c = this.shade;
     c.width = n; c.height = Math.max(4, Math.round((n * H) / W));
-    const q = c.getContext("2d")!, f = Math.max(c.width / el.videoWidth, c.height / el.videoHeight);
-    q.drawImage(el, (c.width - el.videoWidth * f) / 2, (c.height - el.videoHeight * f) / 2, el.videoWidth * f, el.videoHeight * f);
+    const q = c.getContext("2d")!, f = Math.max(c.width / el.width, c.height / el.height);
+    q.drawImage(el, (c.width - el.width * f) / 2, (c.height - el.height * f) / 2, el.width * f, el.height * f);
     q.fillStyle = "rgba(0,0,0,.28)"; q.fillRect(0, 0, c.width, c.height);
     g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, W, H);
   }

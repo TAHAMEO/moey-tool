@@ -82,17 +82,18 @@ async function cutWords(c: Ctx, items: Item[], which: "um" | "again") {
   c.toast("success", which === "um" ? `${gone.size} “um”s cut out. Undo brings them back.` : `${spans.length} ${spans.length === 1 ? "failed try" : "failed tries"} cut out, the last one stays. Undo brings them back.`);
 }
 
+/** The lowest photo of a picture gets see-through places: then nothing is behind them, not the black of the canvas. */
+export const bared = (d: Doc, id: string): Doc => (d.kind === "picture" && d.background.type === "colour" && d.tracks.find((t) => t.type === "visual" && t.items.length)?.items[0].id === id ? { ...d, background: { ...d.background, type: "none" } } : d);
+
 export const ACTIONS: Action[] = [
   // ---------------------------------------------------------------- the picture
   { id: "background", label: "Remove background", hint: "Only the person or thing stays", icon: UserRound, words: "cut out transparent green screen isolate backdrop png hatao piche", of: ["video", "image"], on: (i) => i.cutout === "object" || i.cutout === "person",
     run: async (c, it) => {
       if (it.cutout && it.cutout !== "background") { put(c, it, { cutout: undefined }); return; }
-      const d = doc(c), alone = d.kind === "picture" && d.background.type === "colour" && d.tracks.find((t) => t.type === "visual" && t.items.length)?.items[0].id === it.id;
       if (it.type === "video") { put(c, it, { cutout: it.matte ? "object" : "person" }); return; }
       c.say("Cutting it out…");
       await smart({ what: "cutout", asset: it.asset }, c.say, c.signal);
-      put(c, it, { cutout: "object" });
-      if (alone) c.editing.edit((x) => ({ ...x, background: { ...x.background, type: "none" } }));  // a photo with nothing behind it is see-through, not black
+      c.editing.edit((d) => change(bared(d, it.id), it.id, (i) => ({ ...i, cutout: "object" })));
     } },
   { id: "good", label: "Make it look good", hint: "Light and colours, by itself", icon: WandSparkles, words: "auto enhance colour correction grade brighten fix light rang", of: ["video", "image"],
     run: async (c, it) => {
@@ -280,7 +281,7 @@ function freeze(c: Ctx, one: Item) {
   c.editing.edit((d) => {
     let x = split(d, [one.id], one.start + t).doc;
     const f = fresh({ type: "video", asset: one.asset, freeze: true, in: src, duration: 1.5, name: "Still picture", fit: one.fit, crop: one.crop, colour: one.colour, muted: true, x: one.x, y: one.y, scale: one.scale }, one.start + t);
-    x = { ...x, tracks: x.tracks.map((tr) => (tr.items.some((i) => i.id === one.id) ? { ...tr, items: tr.items.map((i) => (i.start >= one.start + t - 0.01 && i.id !== one.id ? { ...i, start: i.start + 1.5 } : i)) } : tr)) };
+    x = { ...x, tracks: x.tracks.map((tr) => (tr.items.some((i) => i.id === one.id) ? { ...tr, items: tr.items.map((i) => (i.start >= one.start + t - 0.01 && (i.id !== one.id || t < 0.02) ? { ...i, start: i.start + 1.5 } : i)) } : tr)) };
     return place(x, [f], x.tracks.find((tr) => tr.items.some((i) => i.id === one.id))?.id);
   });
 }

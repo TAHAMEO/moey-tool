@@ -9,9 +9,9 @@ import {
   UserRound, Video, Volume2, WandSparkles, X, Zap, type LucideIcon,
 } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { type Action, ACTIONS, type Ctx, type InspectorTab, MENU, action, aim, reshape, usable } from "./actions";
+import { type Action, ACTIONS, type Ctx, type InspectorTab, MENU, action, aim, bared, reshape, usable } from "./actions";
 import { Chip, Ink, Pick, Slide } from "./fields";
-import { type Doc, type Item, type Options, above, allItems, asset as fileUrl, beneath, change, changeAll, endOf, find, newId, played, setSpeed, trackOf, valueAt } from "./model";
+import { type Doc, type Item, type Options, above, allItems, asset as fileUrl, beneath, change, changeAll, endOf, find, newId, setSpeed, trackOf, valueAt } from "./model";
 import type { Mark, Tool } from "./Stage";
 import { type Editing, about, factsOf, smart } from "./state";
 import { CAPTION_LOOKS, relook, retext } from "./Words";
@@ -48,6 +48,10 @@ export function EasyPanel({ editing, doc, options, time, selected, select, busy,
     const now = find(d, it!.id)!, next = setSpeed(now, v), by = next.duration - now.duration, home = trackOf(d, it!.id);
     return { ...d, tracks: d.tracks.map((t) => (t.id === home?.id ? { ...t, items: t.items.map((i) => (i.id === now.id ? next : i.start >= endOf(now) - 0.01 ? { ...i, start: i.start + by } : i)) } : t)) };
   });
+  const group = (g: (typeof menu)[number]) => {
+    const list = g.ids.map((id) => action(id)).filter((a) => usable(a, doc) && (!a.sound || !it || sound));
+    return list.length ? <Section key={g.title} title={g.title}><div className="grid grid-cols-2 gap-1.5">{list.map((a) => <Big key={a.id} a={a} on={!!it && a.on?.(it)} off={busy} go={() => run(a)} />)}</div></Section> : null;
+  };
   return (
     <div className="h-full overflow-y-auto pb-8" data-testid="easy">
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-white/10 bg-[#12132b] px-3 py-2.5">
@@ -56,14 +60,15 @@ export function EasyPanel({ editing, doc, options, time, selected, select, busy,
       </div>
       {!it && allItems(doc).length > 0 && <p className="px-3 pt-3 text-[13px] leading-relaxed text-muted">Click {doc.kind === "video" ? "a video, a photo or a text" : "something in the picture"} to see what you can do with it.</p>}
       {it?.type === "text" && <Words_ it={it} set={set} editing={editing} options={options} textBox={textBox} />}
-      {menu.map((g) => <Section key={g.title} title={g.title}><div className="grid grid-cols-2 gap-1.5">{g.ids.map((id) => action(id)).filter((a) => usable(a, doc) && (!a.sound || !it || sound)).map((a) => <Big key={a.id} a={a} on={!!it && a.on?.(it)} off={busy} go={() => run(a)} />)}</div></Section>)}
+      {menu.slice(0, 1).map(group)}
       {it && (it.type === "video" || it.type === "image") && (it.cutout === "object" || it.cutout === "person") && <Behind it={it} doc={doc} editing={editing} options={options} work={work} />}
       {it && (it.behind || it.skin || it.stabilise) && <Section title="How strong">
         {it.behind && <Slide label="Blur" value={it.behind.blur} min={1} max={100} rest={45} onChange={(blur) => set({ behind: { ...it.behind!, blur } }, "behind")} />}
         {!!it.skin && <Slide label="Smooth skin" value={it.skin} min={1} max={100} rest={45} onChange={(skin) => set({ skin }, "skin")} />}
         {!!it.stabilise && <Slide label="Hold it still" value={it.stabilise} min={1} max={100} rest={60} onChange={(stabilise) => set({ stabilise }, "steady")} />}
       </Section>}
-      {it && (it.type === "video" || it.type === "audio") && !it.freeze && <Section title="Speed"><div className="flex flex-wrap gap-1.5">{[0.5, 1, 1.5, 2, 4].map((v) => <Chip key={v} on={!it.speed_curve && Math.abs((it.speed ?? 1) - v) < 0.01} onClick={() => speed(v)}>{v}×</Chip>)}</div><span className="sr-only">{played(it, it.duration).toFixed(1)}</span></Section>}
+      {menu.slice(1).map(group)}
+      {it && (it.type === "video" || it.type === "audio") && !it.freeze && <Section title="Speed"><div className="flex flex-wrap gap-1.5">{[0.5, 1, 1.5, 2, 4].map((v) => <Chip key={v} on={!it.speed_curve && Math.abs((it.speed ?? 1) - v) < 0.01} onClick={() => speed(v)}>{v}×</Chip>)}</div></Section>}
       {it && sound && !it.muted && <Section title="Loudness"><Slide label="Loudness" value={valueAt(options, it, "volume", Math.max(0, time - it.start)) * 100} min={0} max={200} rest={100} unit="%" onChange={(v) => set({ volume: v / 100, keyframes: it.keyframes?.volume ? Object.fromEntries(Object.entries(it.keyframes).filter(([k]) => k !== "volume")) : it.keyframes }, "volume")} /></Section>}
       {it && ["text", "image", "shape", "video"].includes(it.type) && doc.kind === "video" && <Section title="Comes in"><div className="flex flex-wrap gap-1.5">{["", ...COME].map((k) => options.in.find((x) => x.key === k) ?? (k ? null : { key: "", label: "Just there" })).filter((x) => !!x).map((x) => <Chip key={x.key} on={(it.anim_in?.type ?? "") === x.key} onClick={() => set({ anim_in: x.key ? { type: x.key, duration: Math.min(0.5, it.duration / 2) } : undefined })}>{x.label}</Chip>)}</div></Section>}
       {!it && <Section title={doc.kind === "video" ? "Shape of the video" : "Shape of the picture"}><div className="grid grid-cols-4 gap-1.5">{SHAPES.map((s) => { const on = Math.abs(doc.w / doc.h - s.w / s.h) < 0.01; return <button key={s.label} type="button" aria-pressed={on} disabled={busy} title={s.about} onClick={() => work((c) => reshape(c, s.w, s.h))} className={clsx("flex h-[76px] flex-col items-center justify-end gap-1 rounded-xl border pb-1.5 text-[12px] disabled:opacity-40", on ? "border-primary bg-primary-soft text-white" : "border-white/10 bg-white/[0.05] text-muted enabled:hover:border-white/40")}><span className="rounded-[3px] border-2 border-current" style={{ width: (s.w / Math.max(s.w, s.h)) * 30, height: (s.h / Math.max(s.w, s.h)) * 30 }} />{s.label}</button>; })}</div></Section>}
@@ -194,13 +199,13 @@ export function ChoosePanel({ it, tool, setTool, area, setArea, tolerance, setTo
   const finish = (fn: (c: Ctx, now: Item, a: Area) => void | Promise<void>) => work(async (c) => { const now = find(c.editing.now.current!, it.id); if (!now || !area) return; await fn(c, now, area); setArea(null); });
   const results: [string, string, LucideIcon, () => void][] = [
     ["Take it out", "Gone, and the place is filled", Eraser, () => finish(async (c, now, a) => { const r = await smart<{ asset: string }>({ what: "erase", asset: now.asset, rings: a.rings }, c.say, c.signal); await about(r.asset); c.editing.edit((d) => change(d, now.id, (i) => ({ ...i, asset: r.asset }))); c.toast("success", "It is gone. Click the next thing, or press Done."); })],
-    ["Keep only this", "Everything else is see-through", UserRound, () => finish((c, now, a) => { c.editing.edit((d) => change(d, now.id, (i) => ({ ...i, mask: maskOf(i, a.rings) }))); done(); })],
+    ["Keep only this", "Everything else is see-through", UserRound, () => finish((c, now, a) => { c.editing.edit((d) => change(bared(d, now.id), now.id, (i) => ({ ...i, mask: maskOf(i, a.rings) }))); done(); })],
     ["Blur the rest", "This part stays sharp", Blend, () => finish((c, now, a) => { c.editing.edit((d) => above(change(d, now.id, (i) => ({ ...i, colour: { ...i.colour, blur: 55 } })), now.id, [partOf(now, a, {})])); done(); })],
     ["Blur it", "Nobody can see it", Droplets, () => finish((c, now, a) => { c.editing.edit((d) => above(d, now.id, [partOf(now, a, { effects: [{ type: "pixelate", amount: 45 }], name: "Hidden part" })])); done(); })],
     ["New colour", "Only this part changes", Palette, () => finish((c, now, a) => { const p = partOf(now, a, { name: "New colour", colour: { ...now.colour, hue: 40 } }); c.editing.edit((d) => above(d, now.id, [p])); done(); c.select([p.id]); c.inspector("colour"); c.toast("info", "Pull “Hue” for another colour, “Exposure” for lighter or darker."); })],
     ["Make it look good", "Lighter, only this part", WandSparkles, () => finish(async (c, now, a) => { const r = await api<{ colour: Item["colour"] }>(`/editor/projects/${c.editing.id}/suggest`, { body: { doc: c.editing.now.current, item: now.id, t: 0 } }); const p = partOf(now, a, { colour: { ...r.colour, exposure: Math.max(10, Number(r.colour?.exposure ?? 0)) }, mask: maskOf(now, a.rings, false, 0.03) }); c.editing.edit((d) => above(d, now.id, [p])); done(); c.select([p.id]); })],
     ["On its own layer", "To move it or change it", Layers, () => finish((c, now, a) => { const p = partOf(now, a, {}); c.editing.edit((d) => above(d, now.id, [p])); done(); c.select([p.id]); })],
-    ["Cut a hole", "This part is see-through", X, () => finish((c, now, a) => { c.editing.edit((d) => change(d, now.id, (i) => ({ ...i, mask: maskOf(i, a.rings, true) }))); done(); })],
+    ["Cut a hole", "This part is see-through", X, () => finish((c, now, a) => { c.editing.edit((d) => change(bared(d, now.id), now.id, (i) => ({ ...i, mask: maskOf(i, a.rings, true) }))); done(); })],
   ];
   return (
     <div className="h-full overflow-y-auto pb-8" data-testid="choose">

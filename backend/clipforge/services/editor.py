@@ -280,7 +280,7 @@ def from_clip(db: Session, clip: Clip) -> StudioProject:
 
 def empty_tracks(kind: str) -> list[dict[str, Any]]:
     return [{"type": "visual", "name": "Layers", "items": []}] if kind == "picture" else [
-        {"type": "visual", "name": "Video", "items": []}, {"type": "visual", "name": "Overlay", "items": []}, {"type": "visual", "name": "Words", "items": []}, {"type": "audio", "name": "Sound", "items": []}]
+        {"type": "visual", "name": "Video", "items": []}, {"type": "visual", "name": "Layer", "items": []}, {"type": "visual", "name": "Words", "items": []}, {"type": "audio", "name": "Sound", "items": []}]
 
 
 def from_file(db: Session, asset: str, *, kind: str, title: str = "") -> StudioProject:
@@ -428,7 +428,7 @@ def about(asset: str) -> dict[str, Any]:
             w, h = ImageOps.exif_transpose(im).size if im.getexif().get(0x0112, 1) in (5, 6, 7, 8) else im.size
         return {"asset": asset, "type": "image", "width": w, "height": h, "duration": 0, "has_audio": False, "ready": True}
     p = ffmpeg_tools.probe(path)
-    light = not p.has_video or (p.video_codec in _PLAYS and max(p.width or 0, p.height or 0) <= 1920 and (p.fps or 30) <= 61 and path.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm"))
+    light = not p.has_video or (p.video_codec in _PLAYS and max(p.width or 0, p.height or 0) <= 1920 and (p.fps or 30) <= 61 and path.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm") and p.says_length)
     return {"asset": asset, "type": "video" if p.has_video else "audio", "width": p.width, "height": p.height, "duration": round(float(p.duration_s or 0), 3), "fps": p.fps, "has_audio": p.has_audio,
             "ready": light or _proxy(asset).is_file(), "light": light}
 

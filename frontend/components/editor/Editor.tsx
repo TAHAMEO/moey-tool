@@ -36,6 +36,7 @@ export function Editor({ id }: { id: string }) {
   const toast = useToast();
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [live, setLive] = useState(false);  // the player's own picture is there; before that the still stays
   const [selected, setSelected] = useState<string[]>([]);
   const [tool, setTool] = useState<Tool>({ kind: "select" });
   const [zoom, setZoom] = useState(0);
@@ -79,7 +80,7 @@ export function Editor({ id }: { id: string }) {
     if (!doc || !canvas.current || doc.kind !== "video") return;
     if (!player.current) {
       player.current = new Player(id, doc, options, canvas.current);
-      player.current.onTime = (t, on) => { setTime(t); setPlaying(on); };
+      player.current.onTime = (t, on) => { setTime(t); setPlaying(on); setLive(on && !!player.current?.shown); };
     } else player.current.update(doc, options);
   }, [doc, options, id]);
   useEffect(() => () => { player.current?.close(); player.current = null; }, []);
@@ -107,10 +108,15 @@ export function Editor({ id }: { id: string }) {
       if (!allItems(d).length && !/^(loop|background):/.test(it.asset ?? "")) { const a = factsOf(it.asset); if (a?.width) edit((x) => ({ ...x, ...shapeFor(x, a.width, a.height) })); }
       if (here >= end - 0.05 || !main.items.some((i) => i.start < here + it.duration && endOf(i) > here)) it.start = here >= end - 0.05 ? end : here;
       edit((x) => place(x, [it], it.start >= end - 0.05 ? main.id : x.tracks.filter((t) => t.type === "visual")[1]?.id));
-    } else edit((x) => place(x, [it]));
+    } else {
+      // a song goes as long as the video does: nobody wants three minutes of black because of the music
+      const end = Math.max(0, ...d.tracks.filter((t) => t.type === "visual").flatMap((t) => t.items).map(endOf)), room = end - it.start;
+      if (it.type === "audio" && room > 1 && it.duration > room && (it.asset?.startsWith("music:") || (it.duration > 60 && it.duration > 2 * room))) { it.duration = Math.round(room * 1000) / 1000; it.fade_out = Math.min(1.5, room / 3); toast("info", "The music ends with the video. Pull its end to make it longer."); }
+      edit((x) => place(x, [it]));
+    }
     select([it.id]);
     after?.(it.id);
-  }, [edit, editing.now, select]);
+  }, [edit, editing.now, select, toast]);
 
   // ---------------------------------------------------------------- what the buttons and keys do
   const cut = useCallback(() => {
@@ -306,7 +312,7 @@ export function Editor({ id }: { id: string }) {
         {sheet && <button type="button" aria-label="Close" className="fixed inset-0 z-30 lg:hidden" onClick={() => setSheet("")} />}
         <aside data-guide="library" className={clsx("shrink-0 border-white/10 bg-[#12132b] md:static md:z-auto md:block md:h-auto md:w-[300px] md:rounded-none md:border-r md:border-t-0", sheet === "add" ? SHEET : "hidden")}><Library editing={editing} doc={doc} options={options} add={(i, after, t) => { add(i, after, t); setSheet(""); }} selected={selected} select={select} onDraw={() => { draw(); setSheet(""); }} tab={shelf} setTab={setShelf} simple={!full} captions={<Words work={work} doc={doc} selected={selected} select={select} time={time} seek={seek} playing={playing} title={project.title} busy={!!busy} />} /></aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col" onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e)}><Stage editing={editing} doc={doc} options={options} time={time} playing={playing} canvas={canvas} selected={selected} select={select} tool={tool} setTool={setTool} onFollow={(b, i) => void onFollow(b, i)} onEditText={() => requestAnimationFrame(() => { textBox.current?.focus(); textBox.current?.select(); })} guides={guides} area={area} onChoose={ask} /></div>
+          <div className="flex min-h-0 flex-1 flex-col" onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e)}><Stage live={live} editing={editing} doc={doc} options={options} time={time} playing={playing} canvas={canvas} selected={selected} select={select} tool={tool} setTool={setTool} onFollow={(b, i) => void onFollow(b, i)} onEditText={() => requestAnimationFrame(() => { textBox.current?.focus(); textBox.current?.select(); })} guides={guides} area={area} onChoose={ask} /></div>
           {full ? (
             <div className="flex h-11 shrink-0 items-center gap-0.5 border-y border-white/10 bg-[#12132b] px-2">
               {video && <><Act label="To the start (Home)" onClick={() => seek(0)}><SkipBack className="size-4.5" /></Act><Act label={playing ? "Pause (Space)" : "Play (Space)"} onClick={toggle} disabled={!length}>{playing ? <Pause className="size-5" /> : <Play className="size-5" />}</Act>
