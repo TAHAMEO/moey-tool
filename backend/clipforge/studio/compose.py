@@ -61,18 +61,18 @@ def _music(name: str) -> Path | None:
 class Reader:
     """Frames of a video in the size they are needed, one after the other; it jumps only when it has to."""
 
-    def __init__(self, path: Path, w: int, h: int, fps: float, *, length: float, stabiliser=None):
+    def __init__(self, path: Path, w: int, h: int, fps: float, *, length: float, stabiliser=None, light: str = ""):
         self.path, self.w, self.h, self.fps, self.length = path, w, h, fps, length
         self.proc: subprocess.Popen | None = None
         self.at = -1
         self.keep: OrderedDict[int, np.ndarray] = OrderedDict()
         self.most = max(4, min(90, int(260e6 / max(1, w * h * 3))))
-        self.stabiliser = stabiliser
+        self.stabiliser, self.light = stabiliser, light
 
     def _open(self, n: int) -> None:
         self.close()
         self.proc = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{max(0.0, n / self.fps):.4f}", "-i", str(self.path), "-an", "-sn", "-vf",
-                                      f"fps={self.fps:.5f}:start_time=0,scale={self.w}:{self.h}:flags=bicubic,format=rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                      f"fps={self.fps:.5f}:start_time=0,scale={self.w}:{self.h}:flags=bicubic,{self.light}format=rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      bufsize=self.w * self.h * 3)
         self.at = n - 1
 
@@ -118,6 +118,7 @@ class Sources:
         self._images: OrderedDict[tuple, np.ndarray] = OrderedDict()
         self._readers: OrderedDict[tuple, Reader] = OrderedDict()
         self._info: dict[str, tuple[int, int, float, float]] = {}
+        self._light: dict[str, str] = {}  # what turns a phone's HDR into ordinary colours
         self._people: OrderedDict[tuple, np.ndarray | None] = OrderedDict()
         self._segmenter: Any = None
 
@@ -136,6 +137,7 @@ class Sources:
 
             p = ffmpeg_tools.probe(self.path(asset))
             self._info[asset] = (int(p.width or 0), int(p.height or 0), float(p.fps or 30), float(p.duration_s or 0))
+            self._light[asset] = ffmpeg_tools.normal_light(p.hdr)
         return self._info[asset]
 
     def image(self, asset: str) -> np.ndarray:
@@ -168,7 +170,7 @@ class Sources:
         if key not in self._readers:
             while len(self._readers) >= 8:
                 self._readers.popitem(last=False)[1].close()
-            self._readers[key] = Reader(self.path(asset), w, h, fps, length=self.video(asset)[3])
+            self._readers[key] = Reader(self.path(asset), w, h, fps, length=self.video(asset)[3], light=self._light.get(asset, ""))
         self._readers.move_to_end(key)
         return self._readers[key]
 
@@ -350,6 +352,8 @@ class Composer:
         if share > 0.05 and (b := reader.frame(n + 1)) is not None:
             a = cv2.addWeighted(a, 1 - share, b, share, 0)
         a = self._cropped(a[..., 0], it.get("crop")).astype(np.float32) / 255
+        if m.get("exact"):  # 0.12.0: several things made into one: its edges are known, nothing has to be found
+            return np.clip(cv2.resize(a, (pw, ph), interpolation=cv2.INTER_LINEAR if pw > a.shape[1] else cv2.INTER_AREA), 0, 1)
         a = cv2.resize(a, (pw, ph), interpolation=cv2.INTER_CUBIC if pw > a.shape[1] else cv2.INTER_AREA)
         from . import smart
 

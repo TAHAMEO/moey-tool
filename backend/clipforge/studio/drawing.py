@@ -289,11 +289,30 @@ _OUTLINES = {"triangle": [(0.5, 0), (1, 1), (0, 1)], "star": _star(5, 0.42), "he
              "cross": [(0.14, 0), (0.5, 0.36), (0.86, 0), (1, 0.14), (0.64, 0.5), (1, 0.86), (0.86, 1), (0.5, 0.64), (0.14, 1), (0, 0.86), (0.36, 0.5), (0, 0.14)]}
 
 
+def smooth(ring: list[list[float]], closed: bool = True, steps: int = 10) -> list[list[float]]:
+    """A round line through all points (Catmull-Rom, centripetal enough for what a hand clicks)."""
+    if len(ring) < 3:
+        return ring
+    p = np.array(ring, np.float64)
+    before, after = (np.roll(p, 1, 0), np.roll(p, -1, 0)) if closed else (np.r_[p[:1], p[:-1]], np.r_[p[1:], p[-1:]])
+    out = []
+    for i in range(len(p) if closed else len(p) - 1):
+        j = (i + 1) % len(p)
+        long = np.linalg.norm(p[j] - p[i])
+        t0, t1 = (after[i] - before[i]) / 2, (after[j] - before[j]) / 2
+        t0, t1 = (t * min(1.0, 1.2 * long / max(1e-9, np.linalg.norm(t))) for t in (t0, t1))  # no loops where points stand close together
+        for s in np.arange(steps) / steps:
+            out.append(((2 * s**3 - 3 * s**2 + 1) * p[i] + (s**3 - 2 * s**2 + s) * t0 + (-2 * s**3 + 3 * s**2) * p[j] + (s**3 - s**2) * t1).tolist())
+    return out if closed else [*out, p[-1].tolist()]
+
+
 def shape_picture(it: dict[str, Any], w: int, h: int) -> np.ndarray:
     """A shape as RGBA, ``w`` x ``h`` pixels plus a small rim for its smooth edge."""
-    pad = 3
-    m = np.zeros((h + 2 * pad, w + 2 * pad), np.uint8)
     kind, thick = it["shape"], max(1.0, it["thick"] * min(w, h) if it["shape"] not in ("line", "arrow", "underline") else it["thick"] * h)
+    if it.get("open"):
+        thick = max(1.0, it["thick"] * max(w, h) / 2)
+    pad = 3 + (math.ceil(thick / 2) if it.get("open") else 0)
+    m = np.zeros((h + 2 * pad, w + 2 * pad), np.uint8)
     if kind in ("rect", "frame"):
         _round_rect(m, pad, pad, w, h, it["radius"])
     elif kind in ("ellipse", "ring"):
@@ -316,9 +335,15 @@ def shape_picture(it: dict[str, Any], w: int, h: int) -> np.ndarray:
         t = round(max(1.0, thick))
         m[pad + t:pad + h - t, pad + t:pad + w - t] = 0
         m[:, pad + round(w * 0.22):pad + w - round(w * 0.22)] = 0
+    elif kind == "free":
+        lines = [np.array(smooth(r, not it.get("open")) if it.get("smooth") else r, np.float64) * (w, h) + pad for r in it["rings"]]
+        if it.get("open"):
+            cv2.polylines(m, [np.round(lines[0] * 16).astype(np.int32)], False, 255, max(1, round(thick)), cv2.LINE_AA, 4)
+        else:
+            cv2.fillPoly(m, [np.round(q * 16).astype(np.int32) for q in lines], 255, cv2.LINE_AA, shift=4)
     else:
         _fill(m, [(pad + x * w, pad + y * h) for x, y in _OUTLINES[kind]])
-    if kind in ("frame", "ring") or (not it["filled"] and kind not in ("line", "arrow", "underline", "bracket", "check", "cross")):
+    if kind in ("frame", "ring") or (not it["filled"] and not it.get("open") and kind not in ("line", "arrow", "underline", "bracket", "check", "cross")):
         inside = cv2.distanceTransform((np.pad(m, 1) > 127).astype(np.uint8), cv2.DIST_L2, 5)[1:-1, 1:-1]
         m = (m * np.clip(thick + 0.5 - inside, 0, 1)).astype(np.uint8)
     body = paint(it["fill"], w, h)

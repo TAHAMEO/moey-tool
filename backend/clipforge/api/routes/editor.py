@@ -17,7 +17,7 @@ from ...db.models import Clip
 from ...jobs import queue
 from ...security.audit import audit
 from ...services import editor as service
-from ...services import editor_smart, editor_templates
+from ...services import editor_pro, editor_smart, editor_templates
 from ...services import editor_tools as tools
 from ...studio import colour, document
 from ...studio.compose import Missing
@@ -97,7 +97,10 @@ class Export(BaseModel):
     quality: str = Field("good", pattern="^(draft|good|best)$")
     start: float = Field(0.0, ge=0)
     end: float | None = Field(None, gt=0)
-    ending: str = Field("jpg", pattern="^(jpg|png|webp|psd)$")
+    ending: str = Field("jpg", pattern="^(jpg|png|webp|psd|pdf)$")
+    #: 0.12.0, for a PDF: how large it is printed, and whether there are 3 mm more to cut off
+    paper: str = Field("a4", max_length=10)
+    edge: bool = True
     #: 0.11.0: what kind of file, how large, how many pictures a second (0 = as the project)
     format: str = Field("mp4", pattern="^(mp4|hevc|mov|gif|mp3|wav)$")
     short: int = Field(0, ge=0, le=2160)
@@ -112,7 +115,7 @@ class Smart(BaseModel):
     one: str | None = Field(None, pattern=_ASSET)
     two: str | None = Field(None, pattern=_ASSET)
     music: str | None = Field(None, pattern=_ASSET)
-    files: list[Annotated[str, Field(pattern=_ASSET)]] | None = Field(None, max_length=60)
+    files: list[Annotated[str, Field(pattern=_ASSET)]] | None = Field(None, max_length=300)
     doc: dict[str, Any] | None = None
     item: str | None = Field(None, max_length=40)
     items: list[str] | None = Field(None, max_length=200)
@@ -323,6 +326,8 @@ def export(studio_id: uuid.UUID, body: Export, request: Request, db: Session = D
             db.commit()
             if body.ending == "psd":
                 return editor_smart.save_psd(studio_id)
+            if body.ending == "pdf":
+                return editor_pro.save_pdf(studio_id, paper=body.paper, edge=body.edge)
             return service.export_picture(studio_id, ending=body.ending)
         if document.duration(document.clean(row.doc)) < 0.05:
             raise HTTPException(400, {"code": "empty", "message": "There is nothing on the timeline yet."})
@@ -388,11 +393,47 @@ def photoshop(file: UploadFile, db: Session = Depends(get_db, scope="function"),
     data = file.file.read(600 * 1024**2 + 1)
     if len(data) > 600 * 1024**2:
         raise HTTPException(413, {"code": "too_large", "message": "This Photoshop file is larger than 600 MB."})
-    name = (file.filename or "Photoshop").rsplit(".", 1)[0][:200]
+    return _photoshop(db, principal, data, file.filename or "Photoshop")
+
+
+class Sent(BaseModel):
+    upload_id: str = Field(..., min_length=32, max_length=32)
+
+
+@router.post("/photoshop/from-upload")
+def photoshop_sent(body: Sent, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """0.12.0: the same for a file sent in pieces (``/uploads``): one request can only carry 32 MB."""
+    import shutil
+
+    from ...services import chunked_uploads as cu
+    from .uploads import http_error
+
+    try:
+        session, path = cu.take(body.upload_id, str(principal.id))
+    except cu.UploadError as exc:
+        raise http_error(exc) from exc
+    try:
+        return _photoshop(db, principal, path.read_bytes(), session.filename)
+    finally:
+        shutil.rmtree(path.parent, ignore_errors=True)
+
+
+def _photoshop(db: Session, principal: Principal, data: bytes, name: str) -> dict:
+    name = name.rsplit(".", 1)[0][:200]
     with _said():
         row = service.new(db, editor_smart.open_psd(data, name), title=name)
         audit(db, "editor.new", user_id=principal.id, target_type="studio_project", target_id=row.id, details={"kind": "picture", "from": "psd"})
         return service.describe(row, full=True)
+
+
+@router.post("/drawing")
+def drawing_file(file: UploadFile, w: int = Query(1080, ge=64, le=7680), h: int = Query(1080, ge=64, le=7680), _: Principal = Depends(editor)) -> dict:
+    """0.12.0: an SVG file as shapes that can be coloured and moved: {items, left_out}."""
+    data = file.file.read(8 * 1024**2 + 1)
+    if len(data) > 8 * 1024**2:
+        raise HTTPException(413, {"code": "too_large", "message": "This drawing is larger than 8 MB."})
+    with _said():
+        return editor_pro.open_svg(data, w, h)
 
 
 # ------------------------------------------------------------------ files

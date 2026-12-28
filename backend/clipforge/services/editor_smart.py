@@ -260,7 +260,7 @@ def _frames(path: Path, start: float, end: float, side: int, fps: float):
 
     info = ffmpeg_tools.probe(path)
     w, h = _small({"width": info.width or 2, "height": info.height or 2}, side)
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{start:.4f}", "-t", f"{max(0.1, end - start):.4f}", "-i", str(path), "-an", "-vf", f"fps={fps}:start_time=0:round=down,scale={w}:{h}:flags=area,format=rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{start:.4f}", "-t", f"{max(0.1, end - start):.4f}", "-i", str(path), "-an", "-vf", f"fps={fps}:start_time=0:round=down,scale={w}:{h}:flags=area,{ffmpeg_tools.normal_light(info.hdr)}format=rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     n = 0
     try:
         while len(raw := p.stdout.read(w * h * 3)) == w * h * 3:
@@ -698,10 +698,32 @@ def open_psd(data: bytes, name: str) -> dict[str, Any]:
         iw, ih = im.shape[1], im.shape[0]
         fit = max(w / iw, h / ih)  # "cover": how large it is at scale 1
         items.append({"id": document.new_id(), "type": "image", "asset": keep_picture(im, layer.name), "name": layer.name or f"Layer {n + 1}", "x": (x0 + iw / 2) / w, "y": (y0 + ih / 2) / h, "scale": 1 / fit, "fit": "cover",
-                      "opacity": layer.opacity, "blend": layer.blend, **({"hidden": True} if layer.hidden else {})})
+                      "opacity": layer.opacity, "blend": layer.blend, **({"hidden": True} if layer.hidden else {}), **({"letters": _letters(layer.words, iw, ih, w, h)} if layer.words else {})})
     if not items:
         raise EditorError("There is no picture in this Photoshop file.", code="psd")
     return {"kind": "picture", "w": w, "h": h, "background": {"type": "colour", "colour": "#FFFFFF"}, "tracks": [{"type": "visual", "name": "Layers", "items": items}]}
+
+
+#: Which of our fonts comes closest to one we don't have.
+_LIKE = (("impact", "passion"), ("helvetica", "inter"), ("arial", "inter"), ("myriad", "inter"), ("futura", "outfit"), ("gotham", "montserrat"), ("proxima", "montserrat"), ("avenir", "outfit"), ("times", "dm_serif"), ("georgia", "dm_serif"),
+         ("garamond", "dm_serif"), ("minion", "dm_serif"), ("playfair", "dm_serif"), ("didot", "dm_serif"), ("bodoni", "dm_serif"), ("serif", "dm_serif"), ("rockwell", "alfa_slab"), ("slab", "alfa_slab"), ("script", "caveat_brush"),
+         ("brush", "caveat_brush"), ("hand", "caveat_brush"), ("marker", "permanent_marker"), ("mono", "courier"))
+
+
+def _letters(words: Any, wide: int, high: int, W: int, H: int) -> dict[str, Any]:
+    """The words of a Photoshop layer as ours, as large as they were there."""
+    from ..vendor.autoclip import captions
+
+    fonts = captions.load_own_fonts()
+    plain = re.sub(r"[^a-z]", "", words.font.lower())
+    names = sorted(((re.sub(r"[^a-z]", "", (v[0] if k.startswith(captions.OWN) else k).lower()), k) for k, v in fonts.items()), key=lambda n: -len(n[0]))
+    font = next((k for n, k in names if n and n in plain), None) or next((k for n, k in _LIKE if n in plain), "inter")
+    it = {"type": "text", "text": words.text, "font": font, "size": 0.1, "align": words.align, "width": 3, "fill": {"colour": words.colour}}
+    im = drawing.text_picture(document.item(it, picture=True), W, H, 1.0, None)
+    ys, xs = np.nonzero(im[..., 3] > 20)
+    if len(xs):
+        it["size"] = round(0.1 * min(wide / max(1, np.ptp(xs) + 1), 1.4 * high / max(1, np.ptp(ys) + 1)), 5)
+    return {k: v for k, v in it.items() if k != "type"}
 
 
 def save_psd(studio_id: uuid.UUID) -> dict[str, Any]:
@@ -764,6 +786,15 @@ def _alone(c: Composer, it: dict[str, Any]) -> tuple[np.ndarray, int, int] | Non
 # ------------------------------------------------------------------ all of them by name
 JOBS: dict[str, Callable[..., dict[str, Any]]] = {"cutout": cutout, "erase": erase, "larger": larger, "matte": matte, "hide_faces": hide_faces, "reframe": reframe, "shots": shots, "separate": separate, "beats": beats, "fit_song": fit_song, "line_up": line_up,
                                                   "speak": speak, "translate": translate, "montage": montage, "template": editor_templates.make, "again": editor_templates.again}
+
+
+def _more() -> None:
+    from . import editor_pro
+
+    JOBS.update(editor_pro.JOBS)
+
+
+_more()
 
 
 def known_file(asset: str) -> bool:

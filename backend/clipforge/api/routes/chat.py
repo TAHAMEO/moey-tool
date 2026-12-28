@@ -17,6 +17,8 @@ from ...brain.chat import handle_message
 from ...config import get_settings
 from ...db.base import get_db
 from ...db.models import Conversation, MediaAsset, Message
+from ...media.raw_photo import ENDINGS as RAW_PHOTOS
+from ...media.raw_photo import NoPicture, to_jpg
 from ...security.audit import audit
 from ...services.pictures import readable
 from ...storage import get_storage, looks_like_media, sha256_file
@@ -29,7 +31,7 @@ ALLOWED_UPLOAD_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".mp3", "
 ALLOWED_PICTURES, ALLOWED_FONTS = {".png", ".jpg", ".jpeg", ".webp"}, {".ttf", ".otf", ".woff", ".zip"}
 #: 0.10.0: an own colour look for the editor
 ALLOWED_LOOKS = {".cube"}
-ALLOWED_UPLOAD_EXT |= ALLOWED_PICTURES | ALLOWED_FONTS | ALLOWED_LOOKS
+ALLOWED_UPLOAD_EXT |= ALLOWED_PICTURES | ALLOWED_FONTS | ALLOWED_LOOKS | RAW_PHOTOS
 
 
 class NewConversation(BaseModel):
@@ -180,6 +182,12 @@ def _check_ext(name: str) -> str:
 def _store_upload(db: Session, request: Request, principal: Principal, path: Path, name: str, mime: str | None) -> dict:
     """Check a received file, keep it once (by content) and record it as an upload."""
     ext = _check_ext(name)
+    if ext in RAW_PHOTOS:  # 0.12.0: the finished picture the camera put into it
+        try:
+            to_jpg(path, made := path.with_name(f"{path.name}.jpg"))
+        except NoPicture as exc:
+            raise HTTPException(400, {"code": "not_media", "message": str(exc)}) from exc
+        path, ext, name = made, ".jpg", f"{Path(name).stem}.jpg"
     size = path.stat().st_size
     if ext in ALLOWED_PICTURES:
         if not readable(path):

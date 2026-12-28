@@ -6,6 +6,7 @@ out itself (adjustment layers, live effects, editable words) comes over as the p
 
 from __future__ import annotations
 
+import re
 import struct
 import zlib
 from dataclasses import dataclass
@@ -32,6 +33,50 @@ class Layer:
     opacity: float = 1.0
     blend: str = "normal"
     hidden: bool = False
+    words: Words | None = None
+
+
+@dataclass
+class Words:
+    """What stands in a text layer (0.12.0), so that it can be written anew."""
+
+    text: str
+    font: str = ""
+    colour: str = "#000000"
+    align: str = "left"
+
+
+def _words(data: bytes) -> Words | None:
+    """The words, the font and the colour out of a text layer's own data (the block "TySh")."""
+    at = data.find(b"Txt TEXT")
+    if at < 0 or at + 12 > len(data):
+        return None
+    count = struct.unpack_from(">I", data, at + 8)[0]
+    text = data[at + 12:at + 12 + 2 * min(count, 5000)].decode("utf-16-be", "ignore").rstrip("\0")
+    text = re.sub(r"[\r\x03\u2028\u2029]", "\n", text).strip("\n")
+    if not text.strip():
+        return None
+    out = Words(text)
+    at = data.find(b"EngineDatatdta")
+    if at < 0 or at + 18 > len(data):
+        return out
+    raw = data[at + 18:at + 18 + struct.unpack_from(">I", data, at + 14)[0]]
+    run = raw[max(0, raw.find(b"/StyleRun")):]
+    if m := re.search(rb"/FillColor\s*<<\s*/Type\s+1\s*/Values\s*\[\s*([\d.\s-]+)\]", run):
+        v = [float(x) for x in m.group(1).split()]
+        if len(v) == 4:  # how solid it is, then red, green, blue
+            out.colour = "#" + "".join(f"{round(min(1.0, max(0.0, x)) * 255):02X}" for x in v[1:])
+    if m := re.search(rb"/Justification\s+(\d)", raw):
+        out.align = {b"1": "right", b"2": "center"}.get(m.group(1), "left")
+    names = [_engine_text(n) for n in re.findall(rb"/Name\s*\(((?:\\.|[^\\)])*)\)", raw[max(0, raw.find(b"/FontSet")):], re.DOTALL)]
+    if names and (m := re.search(rb"/Font\s+(\d+)", run)):
+        out.font = names[min(int(m.group(1)), len(names) - 1)][:80]
+    return out
+
+
+def _engine_text(raw: bytes) -> str:
+    raw = re.sub(rb"\\(.)", rb"\1", raw, flags=re.DOTALL)
+    return raw[2:].decode("utf-16-be", "ignore") if raw[:2] == b"\xfe\xff" else raw.decode("latin-1")
 
 
 class _In:
@@ -195,7 +240,7 @@ def _layers(f: _In, mode: int, bits: int, palette: bytes, big: bool, info: int) 
         name_length = f.get("B")[0]
         name = f.take(name_length).decode("latin-1")
         f.take(-(name_length + 1) % 4)
-        section = 0
+        section, words = 0, None
         while f.at + 12 <= after:
             sign, key = f.take(4), f.take(4)
             if sign not in (b"8BIM", b"8B64"):
@@ -207,11 +252,13 @@ def _layers(f: _In, mode: int, bits: int, palette: bytes, big: bool, info: int) 
                 name = data[4:4 + 2 * struct.unpack(">I", data[:4])[0]].decode("utf-16-be", "ignore").rstrip("\0") or name
             if key in (b"lsct", b"lsdk") and len(data) >= 4:
                 section = struct.unpack(">I", data[:4])[0]
+            if key == b"TySh":
+                words = _words(data)
         f.at = after
-        heads.append((top, left, bottom, right, chans, blend, opacity, flags, mask, name, section))
+        heads.append((top, left, bottom, right, chans, blend, opacity, flags, mask, name, section, words))
     made: list[Layer] = []
     groups: list[tuple[int, int]] = []  # where a group began in ``made``
-    for top, left, bottom, right, chans, blend, opacity, flags, mask, name, section in heads:
+    for top, left, bottom, right, chans, blend, opacity, flags, mask, name, section, words in heads:
         w, h = right - left, bottom - top
         got: dict[int, np.ndarray] = {}
         for kind, size in chans:
@@ -241,7 +288,7 @@ def _layers(f: _In, mode: int, bits: int, palette: bytes, big: bool, info: int) 
             if ye > ys and xe > xs:
                 whole[ys:ye, xs:xe] = m[ys - y0:ye - y0, xs - x0:xe - x0]
             a = (a.astype(np.uint16) * whole // 255).astype(np.uint8)
-        made.append(Layer(name[:80] or "Layer", left, top, np.dstack([_rgb([got[i] for i in range(base)], mode, palette), a]), opacity / 255, BLENDS.get(blend, "normal"), bool(flags & 2)))
+        made.append(Layer(name[:80] or "Layer", left, top, np.dstack([_rgb([got[i] for i in range(base)], mode, palette), a]), opacity / 255, BLENDS.get(blend, "normal"), bool(flags & 2), words))
     f.at = stop
     return made
 

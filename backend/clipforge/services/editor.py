@@ -68,6 +68,15 @@ def used(db: Session) -> set[str]:
     out: set[str] = set()
     for doc in db.execute(select(StudioProject.doc)).scalars():
         out |= {a for a in document.assets(document.clean(doc)) if ":" not in a}
+    new = out
+    while new:  # 0.12.0: what several things were made one of has to stay too, so that it can be taken apart again
+        ids, inner = [uuid.UUID(a) for a in new], set()
+        for k in range(0, len(ids), 500):
+            for info in db.execute(select(MediaAsset.info).where(MediaAsset.id.in_(ids[k:k + 500]))).scalars():
+                if isinstance(made := (info or {}).get("made_of"), dict):
+                    inner |= {a for a in document.assets(document.clean(made)) if ":" not in a}
+        new = inner - out
+        out |= new
     return out
 
 
@@ -428,7 +437,7 @@ def about(asset: str) -> dict[str, Any]:
             w, h = ImageOps.exif_transpose(im).size if im.getexif().get(0x0112, 1) in (5, 6, 7, 8) else im.size
         return {"asset": asset, "type": "image", "width": w, "height": h, "duration": 0, "has_audio": False, "ready": True}
     p = ffmpeg_tools.probe(path)
-    light = not p.has_video or (p.video_codec in _PLAYS and max(p.width or 0, p.height or 0) <= 1920 and (p.fps or 30) <= 61 and path.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm") and p.says_length)
+    light = not p.has_video or (p.video_codec in _PLAYS and max(p.width or 0, p.height or 0) <= 1920 and (p.fps or 30) <= 61 and path.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm") and p.says_length and not p.hdr)
     return {"asset": asset, "type": "video" if p.has_video else "audio", "width": p.width, "height": p.height, "duration": round(float(p.duration_s or 0), 3), "fps": p.fps, "has_audio": p.has_audio,
             "ready": light or _proxy(asset).is_file(), "light": light}
 
@@ -453,7 +462,7 @@ def make_proxy(asset: str, *, stop: Callable[[], bool], progress: Callable[[floa
     part = out.with_name(f"{out.stem}.part-{uuid.uuid4().hex[:6]}.mp4")
     info = ffmpeg_tools.probe(src)
     try:
-        ffmpeg_tools.run(["-i", str(src), "-vf", "scale='if(gt(iw,ih),-2,min(540,iw))':'if(gt(iw,ih),min(540,ih),-2)',format=yuv420p", "-r", f"{min(30.0, float(info.fps or 30)):.5f}", "-c:v", "libx264", "-preset", "veryfast",
+        ffmpeg_tools.run(["-i", str(src), "-vf", f"scale='if(gt(iw,ih),-2,min(540,iw))':'if(gt(iw,ih),min(540,ih),-2)',{ffmpeg_tools.normal_light(info.hdr)}format=yuv420p", "-r", f"{min(30.0, float(info.fps or 30)):.5f}", "-c:v", "libx264", "-preset", "veryfast",
                           "-crf", "26", "-g", "15", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", str(part)], duration_s=info.duration_s,
                          on_progress=lambda f: progress(f, "Making a light copy to edit with"), cancelled=stop)
         if stop():

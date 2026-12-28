@@ -9,6 +9,7 @@ MediaPipe, PySceneDetect, rendering — reads only files we generated.
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import logging
 import math
@@ -59,6 +60,8 @@ class ProbeResult:
     color_space: str = ""
     #: Whether the file says itself how long it is (0.11.0). What a browser records doesn't; it can't be jumped around in either.
     says_length: bool = True
+    #: 0.12.0: how a phone's HDR video stores its light ("pq", "hlg"; "" for an ordinary video)
+    hdr: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -108,7 +111,28 @@ def probe(path: Path) -> ProbeResult:
         bit_rate=int(fmt["bit_rate"]) if fmt.get("bit_rate", "").isdigit() else None,
         video_offset_s=_video_offset(video, fmt),
         says_length=says_length,
+        hdr={"smpte2084": "pq", "arib-std-b67": "hlg"}.get(str((video or {}).get("color_transfer") or ""), ""),
     )
+
+
+@functools.cache
+def _can_tone_map() -> bool:
+    proc = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], check=False, capture_output=True, text=True, errors="replace", timeout=30)
+    return " zscale " in proc.stdout and " tonemap " in proc.stdout
+
+
+def normal_light(hdr: str) -> str:
+    """0.12.0: the filters that turn HDR into the colours every screen shows (without them a phone's HDR video looks grey
+    and pale). Put behind the scaling: it is slow on large pictures. "" when there is nothing to do; ends with a comma."""
+    if hdr not in ("pq", "hlg") or not _can_tone_map():
+        return ""
+    source = "smpte2084" if hdr == "pq" else "arib-std-b67"
+    return (f"zscale=tin={source}:pin=bt2020:min=bt2020nc:t=linear:npl={NITS[hdr]},format=gbrpf32le,zscale=p=bt709,"
+            "tonemap=tonemap=mobius:param=0.6:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,")
+
+
+#: How bright white is: what is brighter is pressed together instead of cut off.
+NITS = {"pq": 203, "hlg": 203}
 
 
 def _counted_length(path: Path, stream: int) -> tuple[float, int]:
@@ -192,7 +216,7 @@ def make_mezzanine(src: Path, dest: Path, info: ProbeResult, *, on_progress=None
         m = int(max_short)
         vf = (f"scale='if(gt(min(iw,ih),{m}),if(gt(iw,ih),-2,{m}),trunc(iw/2)*2)'"
               f":'if(gt(min(iw,ih),{m}),if(gt(iw,ih),{m},-2),trunc(ih/2)*2)':flags=lanczos,"
-              f"fps={fps:.3f},format=yuv420p,setsar=1")
+              f"fps={fps:.3f},{normal_light(info.hdr)}format=yuv420p,setsar=1")
         from . import hardware
 
         def build(video: list[str]) -> list[str]:

@@ -34,7 +34,8 @@ EASES: dict[str, tuple[str, tuple[float, float, float, float] | None]] = {
 MASKS = {"rect": "Rectangle", "ellipse": "Circle", "line": "Split", "mirror": "Mirror strip", "heart": "Heart", "star": "Star", "gradient": "Soft gradient", "brush": "Brush",
          "person": "The person", "background": "Everything but the person", "area": "What I selected"}
 SHAPES = {"rect": "Rectangle", "ellipse": "Circle", "triangle": "Triangle", "line": "Line", "arrow": "Arrow", "star": "Star", "heart": "Heart", "bubble": "Speech bubble",
-          "frame": "Frame", "ring": "Ring", "burst": "Burst", "hexagon": "Hexagon", "bracket": "Brackets", "underline": "Underline", "cross": "Cross", "check": "Check mark"}
+          "frame": "Frame", "ring": "Ring", "burst": "Burst", "hexagon": "Hexagon", "bracket": "Brackets", "underline": "Underline", "cross": "Cross", "check": "Check mark",
+          "free": "My own shape"}
 FITS = {"cover": "Fill the picture", "contain": "Show everything", "stretch": "Stretch"}
 #: Speed curves as in CapCut: where on the clip (0-1) it runs how fast.
 SPEEDS: dict[str, tuple[str, list[list[float]]]] = {
@@ -239,7 +240,10 @@ def item(raw: Any, *, picture: bool = False) -> dict[str, Any] | None:
             out["skin"] = n
         m = raw.get("matte")  # what was cut out of a video, worked out before (services/editor_smart.py)
         if kind == "video" and isinstance(m, dict) and isinstance(m.get("asset"), str) and _ASSET.fullmatch(m["asset"]):
-            out["matte"] = {"asset": m["asset"], "start": _n(m.get("start"), 0, 100 * 3600, 0), "end": _n(m.get("end"), 0, 100 * 3600, 0)}
+            out["matte"] = {"asset": m["asset"], "start": _n(m.get("start"), 0, 100 * 3600, 0), "end": _n(m.get("end"), 0, 100 * 3600, 0), **({"exact": True} if m.get("exact") else {})}
+        if kind == "image" and isinstance(raw.get("letters"), dict) and str(raw["letters"].get("text") or "").strip():  # words of a Photoshop file: shown as they looked there, written anew with one click
+            words = item({**{k: raw["letters"].get(k) for k in ("text", "font", "size", "fill", "align", "line")}, "width": 3, "type": "text"}, picture=picture)
+            out["letters"] = {k: words[k] for k in ("text", "font", "size", "fill", "align", "line", "width")}
         if isinstance(raw.get("chroma"), dict):
             c = raw["chroma"]
             out["chroma"] = {"colour": _hex(c.get("colour"), "#00FF00")[:7], "similar": _n(c.get("similar"), 0, 100, 40), "smooth": _n(c.get("smooth"), 0, 100, 20), "spill": _n(c.get("spill"), 0, 100, 50)}
@@ -278,6 +282,14 @@ def item(raw: Any, *, picture: bool = False) -> dict[str, Any] | None:
     if kind == "shape":
         out |= {"shape": _pick(raw.get("shape"), SHAPES, "rect"), "w": _n(raw.get("w"), 0.002, 4, 0.3), "h": _n(raw.get("h"), 0.002, 4, 0.2), "fill": _paint(raw.get("fill"), "#FF3B30"),
                 "filled": raw.get("filled") is not False, "radius": _n(raw.get("radius"), 0, 1, 0), "thick": _n(raw.get("thick"), 0.001, 1, 0.08)}
+        if out["shape"] == "free":  # 0.12.0: drawn with the pen, or out of an SVG file: lines inside its own box (0-1)
+            rings = _rings(raw.get("rings"))
+            line = raw.get("open") is True
+            if line and not rings:
+                rings = [pts for r in (raw.get("rings") if isinstance(raw.get("rings"), list) else [])[:1] if len(pts := _points(r, 1200)) == 2]
+            if not rings:
+                return None
+            out |= {"rings": rings, **({"smooth": True} if raw.get("smooth") else {}), **({"open": True} if line else {})}
     if kind == "draw":
         out["strokes"] = _strokes(raw.get("strokes"))
     return out

@@ -32,7 +32,7 @@ class NewUpload(BaseModel):
     filename: str = Field(..., min_length=1, max_length=255)
     size: int = Field(..., gt=0)
     mime: str | None = Field(None, max_length=120)
-    purpose: Literal["media", "library"] = "media"
+    purpose: Literal["media", "library", "photoshop"] = "media"
 
 
 def http_error(exc: cu.UploadError) -> HTTPException:
@@ -44,7 +44,11 @@ def http_error(exc: cu.UploadError) -> HTTPException:
 
 @router.post("")
 def start_upload(body: NewUpload, principal: Principal = Depends(editor)) -> dict:
-    if body.purpose == "media":
+    if body.purpose == "photoshop":
+        if Path(body.filename).suffix.lower() not in (".psd", ".psb"):
+            raise HTTPException(400, {"code": "type", "message": "Choose a Photoshop file (.psd)."})
+        limit = 600 * 1024 * 1024
+    elif body.purpose == "media":
         from .chat import ALLOWED_UPLOAD_EXT
 
         if Path(body.filename).suffix.lower() not in ALLOWED_UPLOAD_EXT:

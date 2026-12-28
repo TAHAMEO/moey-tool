@@ -39,7 +39,7 @@ def _fixed() -> dict[str, Any]:
     steps = 20
     return {
         "blends": pairs(document.BLENDS), "eases": [{"key": k, "label": v[0], "points": [round(document.ease(i / steps, k), 4) for i in range(steps + 1)]} for k, v in document.EASES.items()],
-        "masks": pairs({k: v for k, v in document.MASKS.items() if k != "area"}), "lit": pairs(document.LIT), "shapes": pairs(document.SHAPES), "fits": pairs(document.FITS), "voices": pairs(document.VOICES), "retouch": pairs({k: v for k, v in document.RETOUCH.items() if k != "redeye"}),
+        "masks": pairs({k: v for k, v in document.MASKS.items() if k != "area"}), "lit": pairs(document.LIT), "shapes": pairs({k: v for k, v in document.SHAPES.items() if k != "free"}), "fits": pairs(document.FITS), "voices": pairs(document.VOICES), "retouch": pairs({k: v for k, v in document.RETOUCH.items() if k != "redeye"}),
         "speeds": [{"key": k, "label": v[0], "curve": v[1]} for k, v in document.SPEEDS.items()], "keyed": {k: list(v) for k, v in document.KEYED.items()},
         "effects": pairs(effects.EFFECTS), "transitions": pairs(effects.TRANSITIONS),
         # the poses as numbers, so that the player in the browser moves things the same way as the export
