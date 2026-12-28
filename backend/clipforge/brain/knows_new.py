@@ -1,4 +1,5 @@
-"""What came with 0.9.0: words, results from one video, captions in other languages, music, adverts, clients, posting."""
+"""What came with 0.9.0 (words, results from one video, captions in other languages, music, adverts, clients, posting) and with 0.10.0 (the
+editor, thumbnails, originality)."""
 
 from __future__ import annotations
 
@@ -108,4 +109,36 @@ NEW: tuple[T, ...] = (
       "Yes, give me the link of a Kick video or clip, like any other link. If Kick refuses, download the video and attach the file.",
       "हाँ, Kick की वीडियो या क्लिप का लिंक बाक़ी लिंक की तरह दे दीजिए। Kick मना करे तो वीडियो डाउनलोड करके फ़ाइल लगा दीजिए।",
       asks="does it work with kick|can i give a kick link|kick ka stream chalega kya"),
+    # ------------------------------------------------------------ 0.10.0
+    T("hand_editor", ("editing a video by hand", "वीडियो ख़ुद एडिट करना"), "!export+watermark !watermark+export !pay+export !export+free !export+paise !edit+hand !editing+hand !manual+edit !manual+editing !manually+edit !manual+editor !video+editor capcut !capcut+features like+capcut layers+video keyframe keyframes green+screen chroma+key slow+motion blend+mode mask+video khud+edit+karu khud+edit+karna khud+editing haath+se+edit hath+edit effects+transitions add+layers stabilize speed+curve",
+      "Yes. On the page Editor, or with Edit by hand on any clip, you get a full timeline: layers, words, music, colours, masks, green screen, keyframes, slow motion and transitions. It saves by itself, and exports have no watermark and cost nothing.",
+      "हाँ। Editor वाले पेज पर, या किसी क्लिप पर Edit by hand दबाकर पूरी टाइमलाइन खुलती है: लेयर, लिखाई, म्यूज़िक, रंग, मास्क, ग्रीन स्क्रीन, कीफ़्रेम, स्लो मोशन और ट्रांज़िशन। ख़ुद सेव होता है, और एक्सपोर्ट पर न वॉटरमार्क है न पैसे।",
+      ("Older versions are kept under the clock at the top, and it works on a phone too.", "पुराने वर्ज़न ऊपर घड़ी वाले बटन में रहते हैं, और फ़ोन पर भी चलता है।"),
+      ("/editor", "Open the Editor"), "can i edit a video manually|is there a video editor like capcut|video ko khud kaise edit karu|manual editing kaise karu|does it have keyframes|can i use a green screen|क्या मैं वीडियो ख़ुद एडिट कर सकता हूँ"),
+    T("use_edited", ("posting the version you edited by hand", "ख़ुद एडिट किया हुआ पोस्ट करना"), "!edited+editor !editor+publish !editor+post edited+version+post edited+version+clip hand+edited+post editor+export+post use+for+clip !use+it+clip edited+video+publish edit+kiya+post khud+edit+post editor+back+clip",
+      "Export it in the Editor and press Use it for the clip. From then on your version is the clip, and it goes out with its planned posts. Undo on the clip brings the old one back.",
+      "Editor में Export कीजिए और Use it for the clip दबाइए। अब आपका वाला वर्ज़न ही क्लिप है और लगी हुई पोस्ट में वही जाएगा। क्लिप पर Undo से पुराना लौट आता है।",
+      page=("/videos", "Open My Videos"), asks="how do i post the version i edited by hand|i edited the clip in the editor how do i publish it|editor me jo edit kiya wo post kaise karu"),
+    T("picture_editor", ("editing a picture", "फ़ोटो एडिट करना"), "!edit+picture !edit+photo !picture+editor !photo+editor photo+editing picture+editing retouch cut+out+person remove+background+photo remove+object photo+edit+karna tasveer+edit crop+photo photoshop poster+design ready+made+designs",
+      "Yes, on the page Editor choose a picture. You get layers, ready-made designs, colours by hand, cutting out the person, brush, crop and retouching. Make it look good sets the colours by itself and tells you what it changed.",
+      "हाँ, Editor वाले पेज पर तस्वीर चुनिए। लेयर, बने बनाए डिज़ाइन, रंग, इंसान को काटकर अलग करना, ब्रश, क्रॉप और रीटच सब है। Make it look good रंग ख़ुद ठीक करता है और बताता है कि क्या बदला।",
+      page=("/editor", "Open the Editor"), asks="can i edit a photo|is there a photo editor|photo kaise edit karu|can it remove something from a picture|picture editing ka section kahan hai"),
+    T("grading", ("colour grading", "कलर ग्रेडिंग"), "!colour+grading !color+grading grading grade+colours curves lut !lut !cube brightness contrast !brighter !brightness exposure saturation white+balance make+look+good too+dark dark+video video+andheri roshni+kam rang+theek",
+      "Open the clip with Edit by hand and click the video: under Colour are light, contrast, white balance, curves, single colours and ready looks. Your own cube files work too. Or press Make it look good and I set everything by what is in the picture.",
+      "क्लिप पर Edit by hand दबाइए और वीडियो पर क्लिक कीजिए: Colour में रोशनी, कॉन्ट्रास्ट, व्हाइट बैलेंस, कर्व और बने बनाए लुक हैं। अपनी cube फ़ाइल भी चलती है। या Make it look good दबाइए, मैं तस्वीर देखकर सब ठीक कर {देता|देती} हूँ।",
+      page=("/editor", "Open the Editor"), asks="how do i do colour grading|my video is too dark how do i fix it|can i change the brightness|color grading kaise karu|can i use my own lut|वीडियो अँधेरी है रोशनी कैसे बढ़ाऊँ"),
+    T("thumb", ("thumbnails", "थंबनेल"), "!thumbnail+go+out !thumbnail+goes !thumbnail !thumbnails !thumb !थंबनेल thumbnail+automatic thumbnail+design thumbnail+change thumbnail+post thumbnail+khud thumbnail+banana",
+      "Every finished clip gets a thumbnail by itself: the best picture, a short headline and a design that suits the video. It is attached to the post on its own. Press Thumbnail on the clip for another picture, other words or another design.",
+      "हर तैयार क्लिप का थंबनेल ख़ुद बनता है: सबसे अच्छी तस्वीर, छोटी सी हेडलाइन और वीडियो के हिसाब का डिज़ाइन। पोस्ट के साथ अपने आप लग जाता है। बदलना हो तो क्लिप पर Thumbnail दबाइए।",
+      ("With Change it by hand you can open it in the Editor and move every word. TikTok takes a picture out of the video, so there it stands at the end of the clip for a moment.", "Editor में खोलकर हर शब्द ख़ुद हिला सकते हैं। TikTok वीडियो के अंदर से ही तस्वीर लेता है, इसलिए वहाँ वो क्लिप के आख़िर में एक पल दिखती है।"),
+      ("/videos", "Open My Videos"), "does it make a thumbnail|does the thumbnail go out with the video by itself|how do i change the thumbnail|thumbnail kaise badlu|thumbnail khud lag jata hai kya|थंबनेल ख़ुद बनता है क्या"),
+    T("original", ("whether a clip is original enough", "क्लिप ओरिजिनल है या नहीं"), "!more+original !copied+clips !less+reach reach+kam someone+elses+video+views !original+enough !originality original+content reused+content !reused+content unoriginal copied+content repost+reach add+my+voice own+voice+add original+check monetization+reused views+kam+copy original+hai+kya reaction+original",
+      "Every clip of someone else's video shows Original enough? with what is yours in it and what would help. Your own voice counts most: press Add my voice. YouTube and Instagram show clips that only repeat a video to fewer people. Captions or a crop don't change that.",
+      "किसी और की वीडियो के हर क्लिप पर Original enough? लिखा आता है: उसमें आपका अपना क्या है और क्या जोड़ें। सबसे ज़्यादा फ़र्क़ आपकी अपनी आवाज़ से पड़ता है: Add my voice दबाइए। सिर्फ़ दोहराई हुई वीडियो YouTube और Instagram कम लोगों को दिखाते हैं।",
+      ("It is my estimate from their public rules, not their decision. If the video is yours, press This video is mine.", "ये उनके नियमों से मेरा अंदाज़ा है, उनका फ़ैसला नहीं। वीडियो आपकी है तो This video is mine दबा दीजिए।"),
+      ("/videos", "Open My Videos"), "is my clip original enough|will youtube call this reused content|does youtube show copied clips to fewer people|reused content se kaise bachu|kya ye clip original hai|how do i make a clip more original"),
+    T("lost_work", ("work that wasn't saved", "काम जो सेव नहीं हुआ"), "!window+band !window+closed !project+gayab !project+lost lost+project project+gone lost+editing closed+window+editing window+closed+saved autosave !autosave auto+save unsaved save+project project+save browser+crash+editing kaam+chala+gaya edit+save+hota",
+      "Nothing to save by hand: the Editor saves every change by itself. If the window closes or the PC goes off in the middle, your last changes come back when you open the project again. Older versions are under the clock at the top.",
+      "ख़ुद सेव करने की ज़रूरत नहीं: Editor हर बदलाव अपने आप सेव करता है। बीच में खिड़की या PC बंद हो जाए तो प्रोजेक्ट दोबारा खोलने पर आख़िरी बदलाव लौट आते हैं। पुराने वर्ज़न ऊपर घड़ी वाले बटन में हैं।",
+      page=("/editor", "Open the Editor"), asks="do i have to save my project in the editor|i closed the window while editing is my work lost|editing karte hue window band ho gayi kaam gaya kya|is there autosave"),
 )

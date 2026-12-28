@@ -276,6 +276,54 @@ Instagram posts that need a sign-in say so. **Only use videos you own or have pe
 reuse.** Clips from another creator's video are never published automatically — you confirm
 them, with a reminder about rights.
 
+## New in 0.10.0
+
+### Choose where the videos are kept (*Settings → Storage and safety → Storage*)
+
+- **Keep videos in**: any drive or folder. *Move them now* takes the older files along; each is removed from the old place only when its copy is complete.
+- **When that drive is full**: a second folder where CLIPFORGE goes on by itself.
+- **Also put finished clips here**: every clip under its own title in a folder of yours. CLIPFORGE never deletes these.
+- The page shows how much is free on each drive and how much of it is CLIPFORGE's.
+
+### Which moments become clips
+
+- A clip has to make sense by itself: adverts, half sentences, answers without their question and promises of a list are left out. You may get
+  fewer clips than you asked for, but better ones. Each says why it was chosen.
+- With a connected AI model, that model reads every candidate before you see it. This makes the choice clearly better (numbers in
+  [the test results](TEST_RESULTS.md)).
+
+### Several people, reactions, a reaction over a vlog
+
+- The picture goes to the person who is talking, found from lips and sound together.
+- Two people who stand far apart are shown one above the other; a face-cam over a game or a vlog keeps its own part of the picture.
+- When somebody leaves the picture, the row for them ends too.
+
+### Edit by hand (*Editor*, or *Edit by hand* on a clip)
+
+- **Video**: tracks for pictures, words, shapes, stickers and sound; split, trim, speed, slow motion, freeze, reverse, transitions, keyframes, masks,
+  green screen, cut out a person, follow something that moves, hold a shaky video still, captions from the speech, *Cut the pauses out*, record your voice.
+- **Picture**: ready-made designs, layers, brush, crop, corners, retouching, writing in many styles.
+- **Colours**: light, contrast, white balance, curves, single colours, ready looks, your own `.cube` files. *Make it look good* sets them by what is in the
+  picture and says what it changed.
+- Everything saves by itself. If the window or the PC goes off in the middle, the last changes come back. The clock at the top holds older versions.
+- **Export** has no watermark and no limit. *Use it for the clip* makes your version the clip, and it goes out with its planned posts.
+
+### Thumbnails
+
+- Every finished clip gets one by itself: the best picture, a short headline, a design that suits the video. It is attached to the post.
+- *Thumbnail* on the clip: another picture, other words, another design, or *Change it by hand* in the Editor.
+- YouTube, Instagram and Facebook get the picture. TikTok only takes a picture out of the video, so there it stands at the end of the clip for a moment.
+
+### Original enough?
+
+- On clips of someone else's video: what is yours in it, what is missing, and *Add my voice*. YouTube and Instagram show clips that only repeat a video to fewer
+  people; captions, a crop or a permission don't change that. It is an estimate from public rules, not the platforms' decision.
+- *This video is mine* switches it to your own video.
+
+### Hinglish captions
+
+English words in Hindi speech are written in English ("satellite", "office", "CEO"), Hindi words stay as people type them.
+
 ## New in 0.9.0
 
 ### Fix a word, a name, a swear word
