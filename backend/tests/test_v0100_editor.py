@@ -208,3 +208,77 @@ def test_a_clip_goes_on_in_the_editor(owner_client, tmp_path):
 def test_only_editors_change_things(owner_client):
     for path in ("/api/editor/projects", "/api/editor/design"):
         assert owner_client.post(path, json={"key": "impact"}, headers={"x-csrf-token": "wrong"}).status_code == 403
+
+
+def _table(path, *, swap: bool) -> bytes:
+    """A small .cube look: nothing changes, or red and blue change places."""
+    n = [0, 1]
+    rows = [f"{b if swap else r} {g} {r if swap else b}" for b in n for g in n for r in n]
+    path.write_text('TITLE "x"\nLUT_3D_SIZE 2\n' + "\n".join(rows) + "\n")
+    return path.read_bytes()
+
+
+def test_a_bought_look_is_added_and_colours_the_picture(owner_client, photo, tmp_path):
+    bad = owner_client.post("/api/chat/upload", files={"file": ("broken.cube", b"LUT_3D_SIZE 2\n0 0 0\n", "text/plain")})
+    assert bad.status_code == 400 and ".cube" in bad.json()["error"]["message"]
+    look = owner_client.post("/api/chat/upload", files={"file": ("swap.cube", _table(tmp_path / "swap.cube", swap=True), "text/plain")}).json()["asset_id"]
+    p = owner_client.post("/api/editor/projects", json={"kind": "picture", "asset": photo}).json()
+    at = f"/api/editor/projects/{p['id']}/frame"
+    before = _im(owner_client.post(at, json={"doc": p["doc"], "width": 900}).json()["image"])[300, 450]
+    p["doc"]["tracks"][0]["items"][0]["colour"] = {"lut": look, "lut_strength": 100}
+    after = _im(owner_client.post(at, json={"doc": p["doc"], "width": 900}).json()["image"])[300, 450]
+    assert before[2] - before[0] > 100 and after[0] - after[2] > 100  # the red dot is blue now
+
+
+def test_a_project_without_a_picture_shows_its_first_file_in_the_list(owner_client, video):
+    p = owner_client.post("/api/editor/projects", json={"kind": "video", "asset": video}).json()
+    listed = next(x for x in owner_client.get("/api/editor/projects").json()["projects"] if x["id"] == p["id"])
+    assert listed["poster"] == {"asset": video, "type": "video", "t": 0.5} or listed["preview_url"]
+
+
+def test_the_shape_of_a_mask_over_a_video(owner_client, video):
+    p = owner_client.post("/api/editor/projects", json={"kind": "video", "asset": video}).json()
+    it = p["doc"]["tracks"][0]["items"][0]
+    at = f"/api/editor/projects/{p['id']}/item"
+    assert owner_client.post(at, json={"doc": p["doc"], "item": it["id"]}).json()["image"] is None
+    it["mask"] = {"shape": "ellipse", "x": 0.5, "y": 0.5, "w": 0.4, "h": 0.4, "feather": 0}
+    got = owner_client.post(at, json={"doc": p["doc"], "item": it["id"]}).json()
+    im = _im(got["image"])
+    assert got["mask"] and im[im.shape[0] // 2, im.shape[1] // 2, 3] == 255 and im[2, 2, 3] == 0
+    assert owner_client.post(at, json={"doc": p["doc"], "item": "gone"}).status_code == 404
+
+
+@pytest.mark.parametrize(("make", "says", "better"), [
+    (lambda im: im * 0.3, "dark", lambda a, b: b.mean() > a.mean() * 1.15),
+    (lambda im: im * 0.35 + 150, "bright", lambda a, b: b.mean() < a.mean()),
+    (lambda im: im * 0.3 + 90, "flat", lambda a, b: b.std() > a.std() * 1.1),
+    (lambda im: im * np.array([1.12, 1.0, 0.8]), "orange", lambda a, b: b[..., 0].mean() - b[..., 2].mean() < (a[..., 0].mean() - a[..., 2].mean()) * 0.85),
+])
+def test_make_it_look_good_corrects_what_is_wrong(make, says, better):
+    from clipforge.studio import colour
+
+    rng = np.random.default_rng(1)
+    plain = cv2.resize(rng.integers(20, 235, (12, 16, 1)).astype(np.uint8), (640, 480), interpolation=cv2.INTER_CUBIC)
+    im = np.clip(make(np.dstack([plain] * 3).astype(np.float32)), 0, 255).astype(np.uint8)
+    settings, why = colour.suggest(im)
+    assert any(says in w for w in why), why
+    assert better(im.astype(float), colour.apply_table(im, colour.table(colour.clean(settings))).astype(float))
+
+
+def test_make_it_look_good_lifts_a_face_out_of_the_shadow():
+    from clipforge.studio import colour
+
+    im = np.full((480, 640, 3), 150, np.uint8)
+    im[100:300, 200:400] = (60, 42, 34)
+    settings, why = colour.suggest(im, [(200 / 640, 100 / 480, 400 / 640, 300 / 480)])
+    assert settings["shadows"] >= 30 and "face" in why[0]
+    assert colour.apply_table(im, colour.table(colour.clean(settings)))[200, 300].mean() > 45 * 1.1
+
+
+def test_a_short_that_is_only_cut_again_gets_nothing_on_top():
+    from clipforge.services import app_settings as a
+
+    for name, model in (("clips", a.ClipSettings), ("shorts", a.ShortsSettings), ("visual", a.VisualSettings)):
+        done = model().model_copy(update=a.AS_IT_IS[name])
+        assert set(a.AS_IT_IS[name]) <= set(model.model_fields), name
+        model.model_validate(done.model_dump())  # every value is one the setting knows

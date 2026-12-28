@@ -9,6 +9,12 @@ export const gesture = () => `!${++gestures}`;
 
 export type Saving = "saved" | "saving" | "waiting" | "failed" | "changed";
 
+/** What isn't saved yet also lies in this browser, so a crash, a power cut or a stopped app takes nothing away. */
+const COPY = "clipforge.editor.";
+const keepCopy = (id: string, revision: number, doc: Doc) => { try { localStorage.setItem(COPY + id, JSON.stringify({ revision, doc })); } catch { /* the browser's storage is full: saving goes on as always */ } };
+const dropCopy = (id: string) => { try { localStorage.removeItem(COPY + id); } catch { /* nothing to drop */ } };
+const copyOf = (id: string): { revision: number; doc: Doc } | null => { try { return JSON.parse(localStorage.getItem(COPY + id) || "null"); } catch { return null; } };
+
 /** The open project: every change can be undone, and is saved by itself about a second later. */
 export function useProject(id: string) {
   const [project, setProject] = useState<Project | null>(null);
@@ -24,6 +30,10 @@ export function useProject(id: string) {
   const saved = useRef<Doc | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef<Promise<void> | null>(null);
+  const copying = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copied = useRef(0);
+  const saveNow = useRef<(() => Promise<void>) | null>(null);
+  const [brought, setBrought] = useState(false);
 
   const take = useCallback((p: Project) => {
     setProject(p);
@@ -33,7 +43,15 @@ export function useProject(id: string) {
 
   const load = useCallback(() => {
     setError(null);
-    api<Project>(`/editor/projects/${id}`).then((p) => { take(p); setSaving("saved"); past.current = []; future.current = []; setCounts({ undo: 0, redo: 0 }); }, (e) => setError(e instanceof Error ? e.message : "This project couldn't be opened."));
+    api<Project>(`/editor/projects/${id}`).then((p) => {
+      take(p); setSaving("saved"); past.current = []; future.current = [];
+      const left = copyOf(id);
+      if (left && p.doc && left.revision === p.revision && left.doc?.kind === p.doc.kind && Array.isArray(left.doc.tracks)) {  // the last changes never reached the app: they come back, and can be undone
+        past.current = [p.doc]; now.current = left.doc; setDoc(left.doc); setSaving("waiting"); setBrought(true);
+        timer.current = setTimeout(() => void saveNow.current?.(), 300);
+      } else dropCopy(id);
+      setCounts({ undo: past.current.length, redo: 0 });
+    }, (e) => setError(e instanceof Error ? e.message : "This project couldn't be opened."));
   }, [id, take]);
   useEffect(load, [load]);
 
@@ -48,6 +66,7 @@ export function useProject(id: string) {
         const p = await api<Project>(`/editor/projects/${id}`, { method: "PUT", body: { doc: mine, revision: revision.current } });
         revision.current = p.revision;
         saved.current = mine;
+        if (now.current === mine) { if (copying.current) { clearTimeout(copying.current); copying.current = null; } dropCopy(id); } else if (now.current) keepCopy(id, p.revision, now.current);
         setSaving(now.current === mine ? "saved" : "waiting");
       } catch (e) {
         const other = e instanceof ApiError && e.code === "changed";
@@ -59,12 +78,15 @@ export function useProject(id: string) {
     })();
     await busy.current;
   }, [id]);
+  useEffect(() => { saveNow.current = save; }, [save]);
 
   useEffect(() => {
-    const leave = (e: BeforeUnloadEvent) => { if (now.current !== saved.current) { void save(); e.preventDefault(); } };
+    const leave = (e: BeforeUnloadEvent) => { if (now.current !== saved.current) { if (now.current) keepCopy(id, revision.current, now.current); void save(); e.preventDefault(); } };
+    const gone = () => { if (now.current && now.current !== saved.current) keepCopy(id, revision.current, now.current); };
     window.addEventListener("beforeunload", leave);
-    return () => { window.removeEventListener("beforeunload", leave); void save(); };
-  }, [save]);
+    window.addEventListener("pagehide", gone);
+    return () => { window.removeEventListener("beforeunload", leave); window.removeEventListener("pagehide", gone); void save(); };
+  }, [id, save]);
 
   const put = useCallback((next: Doc) => {
     now.current = next;
@@ -73,7 +95,10 @@ export function useProject(id: string) {
     setSaving((s) => (s === "changed" ? s : "waiting"));
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(), 900);
-  }, [save]);
+    const copy = () => { copied.current = Date.now(); if (now.current && now.current !== saved.current) keepCopy(id, revision.current, now.current); };
+    if (Date.now() - copied.current > 250) copy();  // at once, and not more than four times a second while a slider is pulled
+    else copying.current ??= setTimeout(() => { copying.current = null; copy(); }, 250);
+  }, [id, save]);
 
   /** ``key``: changes with the same key close after each other (a slider being pulled) are undone together; one that begins with "!" belongs
    *  to one movement of the mouse, however long it takes. */
@@ -113,7 +138,7 @@ export function useProject(id: string) {
     setProject((old) => (old ? { ...old, title: p.title } : old));
   }, [id, save]);
 
-  return useMemo(() => ({ id, project, doc, now, error, saving, load, take, save, edit, undo, redo, rename, canUndo: counts.undo > 0, canRedo: counts.redo > 0 }), [id, project, doc, error, saving, load, take, save, edit, undo, redo, rename, counts]);
+  return useMemo(() => ({ id, project, doc, now, error, saving, brought, load, take, save, edit, undo, redo, rename, canUndo: counts.undo > 0, canRedo: counts.redo > 0 }), [id, project, doc, error, saving, brought, load, take, save, edit, undo, redo, rename, counts]);
 }
 export type Editing = ReturnType<typeof useProject>;
 

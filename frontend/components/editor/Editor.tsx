@@ -25,6 +25,7 @@ const SHEET = "fixed inset-x-0 bottom-0 z-40 h-[52vh] overflow-hidden rounded-t-
 
 export function Editor({ id }: { id: string }) {
   const editing = useProject(id);
+  useEffect(() => { if (editing.brought) toast("success", "Your last changes hadn't been saved when this was closed. They are back. Ctrl+Z takes them away."); }, [editing.brought]);
   const { doc, project, error, saving, edit } = editing;
   const options = useOptions();
   const toast = useToast();

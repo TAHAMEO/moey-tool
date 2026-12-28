@@ -431,12 +431,12 @@ def suggest(rgb: np.ndarray, faces: list[tuple[float, float, float, float]] | No
     p1, p50, p99 = (float(x) for x in np.percentile(y, (1, 50, 99)))
     out: dict[str, Any] = {}
     why: list[str] = []
-    face = None
+    face, lit = None, None
     for x0, y0, x1, y1 in faces or []:
         h, w = y.shape
         part = y[max(0, int(y0 * h)):int(y1 * h), max(0, int(x0 * w)):int(x1 * w)]
-        if part.size > 30:
-            face = max(face or 0.0, float(np.median(part)))
+        if part.size > 30 and (face is None or float(np.median(part)) > face):
+            face, lit = float(np.median(part)), small[max(0, int(y0 * h)):int(y1 * h), max(0, int(x0 * w)):int(x1 * w)]
     dark_scene = p50 < 0.22 and p99 > 0.75
     if face is not None and face < 0.26 and p50 > face * 1.4:
         out["shadows"] = 34
@@ -457,7 +457,9 @@ def suggest(rgb: np.ndarray, faces: list[tuple[float, float, float, float]] | No
         out["whites"] = round(min(30, (0.95 - p99) * 90)) if p99 < 0.93 else 0
         out["blacks"] = -round(min(26, max(0.0, p1 - 0.03) * 150))
         out["contrast"] = round(min(26, (0.86 - spread) * 60))
-        why.append("The picture was flat: deeper blacks, brighter whites")
+        if out.get("shadows"):  # deep blacks and strong contrast would take away the light it just got
+            out["blacks"], out["contrast"] = max(-6, out["blacks"]), min(8, out["contrast"])
+        why.append("The picture was flat: " + ("brighter whites" if out.get("shadows") else "deeper blacks, brighter whites"))
     else:
         out["contrast"] = 8
     most, least = f.max(2), f.min(2)
@@ -489,10 +491,21 @@ def suggest(rgb: np.ndarray, faces: list[tuple[float, float, float, float]] | No
     if p50 < 0.3 and noise > 9:
         out["denoise"] = 30
         why.append("Noise from the dark taken out")
-    if p50 <= 0.62:  # never darker than it was, except where it was too bright
-        for _ in range(3):
-            after = float(np.median((apply_table(small, table({k: v for k, v in out.items() if v}, None)).astype(np.float32) / 255) @ _W))
-            if after >= p50 * 0.98:
+    burnt = float((most > 0.98).mean())
+    if p50 <= 0.62:  # never darker than it was, except where it was too bright; a dark picture and a face in the shadow really come out lighter
+        def level(area: np.ndarray) -> float:
+            return float(np.median((apply_table(area, table({k: v for k, v in out.items() if v}, None)).astype(np.float32) / 255) @ _W))
+
+        aims = [(small, max(p50 * 0.98, min(0.34, p50 * 1.6)) if "exposure" in out and p50 < 0.36 and (face or 0) < 0.4 else p50 * 0.98)]
+        if out.get("shadows") == 34 and face is not None and lit is not None:
+            aims.append((lit, min(0.36, face * 1.45)))
+        for _ in range(10):
+            short = max(aim - level(area) for area, aim in aims)
+            if short <= 0.005 or out.get("exposure", 0) >= 60:
                 break
-            out["exposure"] = round(min(40, out.get("exposure", 0) + 6 + (p50 / max(after, 0.01) - 1) * 40))
+            had = out.get("exposure", 0)
+            out["exposure"] = round(min(60, had + 3 + short * 90))
+            if had and float((apply_table(small, table({k: v for k, v in out.items() if v}, None)).max(2) > 250).mean()) > burnt + 0.03:  # not at the price of the bright parts
+                out["exposure"] = had
+                break
     return {k: v for k, v in out.items() if v}, why or ["The picture was already good: only a little more depth"]
