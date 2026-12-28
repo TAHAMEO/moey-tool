@@ -47,6 +47,9 @@ Instagram accounts, then learns from the results.
   Story, a post or a thumbnail.
 - **An assistant you can switch by word (0.8.6).** "Chup raho", "bolkar jawab do", "so jao": quiet, aloud, off. It reaches every
   setting by its everyday name and tells you where you left off.
+- **Finished in one go, and looked over (0.12.0).** *Finish it for me* cuts, cleans, colours, zooms and writes captions; *Look it over* finds mistakes and repairs them.
+  35 ready-made videos, 55 picture designs, 78 effects, 60 transitions. Write several wishes in one line.
+- **Free connections (0.12.0).** YouTube, Instagram, Facebook and TikTok, step by step, with nothing to pay.
 - **An editor anybody can use (0.11.0).** Click a thing, press one big button: background gone, something taken out, faces hidden, pauses and "um"s cut,
   voice cleaned, captions written, a whole video made out of your files and a song. A search box finds every tool; *Full* shows every slider.
 - **A full editor for videos and pictures (0.10.0).** Layers, keyframes, masks, green screen, colour grading, slow motion, retouching, ready-made

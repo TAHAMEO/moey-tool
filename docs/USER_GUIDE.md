@@ -323,6 +323,22 @@ give it a new colour, or put it on a layer of its own.
 
 The first time a button needs a model, it is downloaded once (5 to 180 MB). After that it works without internet.
 
+### New in the Editor (0.12.0)
+
+- **Finish it for me** (video): tick what you want (failed tries, "um"s and pauses out, clean voice, good colours, zooms, captions, quiet music) and it is done in one go. One *Undo* takes all of it back.
+- **Look it over**: finds words that are cut off, hard to read or lie under the buttons of TikTok and Reels, holes, music that is too loud, blurry pictures, missing captions. *Repair* mends one, *Repair all* the rest.
+  It is offered in the Export window too.
+- **Say several things at once** in the search box: "remove background and make it black and white", or "background hatao aur text likho", then Enter.
+- **Templates**: 35 ready-made videos and 55 picture designs. Put in your files, change the words, done. Any project of your own can be kept as a template.
+- **78 effects, 60 transitions, 43 looks.**
+- **Right-click** in the picture lists everything that lies there, so you can choose what is underneath.
+- **Make one of these** puts several things together so they move, turn and get effects as one; *Take it apart* undoes it.
+- **Draw your own shape** with a pen, move its points, or open an SVG drawing. Any shape or word can hold a photo.
+- **The same for many**: one design, many photos or names, one ZIP with all pictures.
+- **For printing** (Export of a picture): a PDF in print colours on A4, A5, postcard and other papers, with 3 mm edge for cutting.
+- **Files**: RAW photos (the camera's own finished picture inside them), HDR videos of phones in right colours, large Photoshop files; their words can be edited.
+- **Captions in another language** work without an AI model: a free translator (1.25 GB, downloaded once) runs on your PC. Read the lines before posting; lines whose numbers look doubtful are named.
+
 ### Edit by hand (*Full* view of the *Editor*, or *Edit by hand* on a clip)
 
 - **Video**: tracks for pictures, words, shapes, stickers and sound; split, trim, speed, slow motion, freeze, reverse, transitions, keyframes, masks,

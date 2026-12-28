@@ -317,6 +317,13 @@ These models are not in the installer. Each is downloaded once, the first time i
 IS-Net was trained on the picture collection DIS5K, which has terms of use of its own. The licence above is that of the published code and model;
 whoever sells pictures made with it on a large scale should read those terms.
 
+## Translation on this computer (0.12.0)
+
+Not in the installer; downloaded once, when a translation is asked for and no AI model is connected: M2M100 1.2B (Meta AI, MIT; converted for CTranslate2).
+CTranslate2 (OpenNMT) is MIT, Hugging Face tokenizers is Apache-2.0; both were already part of CLIPFORGE.
+
+The effects, transitions, looks, video templates and picture designs of 0.12.0 are CLIPFORGE's own work. Nothing was taken from CapCut, Adobe or their template shops.
+
 ## Referenced, not included
 
 ViralMint and Postiz (AGPL-3.0) were studied as architecture references only; no code from them is

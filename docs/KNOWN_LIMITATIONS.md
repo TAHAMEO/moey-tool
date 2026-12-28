@@ -138,6 +138,10 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **0.12.0.** *Look it over* measures; it doesn't know what you meant. It can miss something or name a thing you wanted that way. *Failed tries out* cuts what sounds like the same sentence begun again:
+  watch the result once. The free translator makes mistakes, above all with idioms and names. RAW photos: the finished picture the camera stored in the file is used, the sensor data isn't developed. Print PDFs are in CMYK
+  without the profile of a certain printer, so colours can differ a little. Photoshop files are saved with pixel layers, not with editable words. HDR videos are read, not written. No pictures from
+  words, plug-ins or working on one project as a team. Not tried: real accounts on YouTube, Instagram, Facebook and TikTok with the new free way, RAW files and HDR videos straight from a camera or phone (only made ones).
 - **0.11.0.** *Take something out* is clean for small things and quiet backgrounds; a large thing with a shadow, or one that touches another thing, can leave a soft
   smear: select a little more, or do it twice. *Hide faces* found every face people could see in 40 test photos, and covered two things that were no faces; it was tuned
   on the same photos, so look at the result before you post it, above all when somebody's safety depends on it. *Remove background* on a video shows its exact edge in the still picture and in

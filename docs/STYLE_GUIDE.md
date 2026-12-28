@@ -79,6 +79,12 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.12.0
+
+- Words of the ready-made videos stay above the buttons of TikTok, Shorts and Reels, and have an outline or a dark shade on bright pictures. 180 combinations of
+  templates, designs and shapes are checked with *Look it over*.
+- *Finish it for me* zooms closer at new sentences, and gives every piece of the same shot the same colours.
+
 ## What's new in 0.11.0
 
 - Captions in the Editor have eight looks; in seven of them the word that is being said stands out (colour, box, size or glow).
