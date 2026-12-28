@@ -596,15 +596,25 @@ export function under(doc: Doc, it: Item, t: number): Item | undefined {
 
 /** Words behind the person: the person once more, cut out, in front of them. */
 export function behindThem(doc: Doc, id: string, t: number): { doc: Doc; made: string } | null {
-  const it = find(doc, id), base = it && under(doc, it, t);
-  if (!it || !base) return null;
-  const from = doc.kind === "picture" ? 0 : Math.max(base.start, it.start), to = doc.kind === "picture" ? base.duration : Math.min(endOf(base), endOf(it));
-  let front: Item = { ...structuredClone(base), id: newId(), name: "In front of the words" };
-  if (doc.kind === "video") { front = trim(trim(front, "start", from, 1e9), "end", to, 1e9); front.start = round(from); }
-  if (front.type === "video") front.muted = true;
-  delete front.group; delete front.transition; delete front.behind; delete front.anim_in; delete front.anim_out;
-  front.cutout = base.matte || base.type === "image" ? "object" : "person";
-  return { doc: above(doc, id, [front]), made: front.id };
+  const it = find(doc, id);
+  if (!it || !under(doc, it, t)) return null;
+  const front = (base: Item, from: number, to: number) => {
+    let one: Item = { ...structuredClone(base), id: newId(), name: "In front of the words" };
+    if (doc.kind === "video") { one = trim(trim(one, "start", from, 1e9), "end", to, 1e9); one.start = round(from); }
+    if (one.type === "video") one.muted = true;
+    delete one.group; delete one.transition; delete one.behind; delete one.anim_in; delete one.anim_out;
+    one.cutout = base.matte || base.type === "image" ? "object" : "person";
+    return one;
+  };
+  if (doc.kind === "picture") { const one = front(under(doc, it, t)!, 0, 0); return { doc: above(doc, id, [one]), made: one.id }; }
+  // one for every piece the words run over
+  const edges = [...new Set([it.start, endOf(it), ...doc.tracks.filter((x) => x.type === "visual").flatMap((x) => x.items.flatMap((i) => [i.start, endOf(i)]))])].filter((x) => x >= it.start && x <= endOf(it)).sort((a, b) => a - b), pieces: [Item, number, number][] = [];
+  for (let n = 1; n < edges.length; n++) {
+    const [a, b] = [edges[n - 1], edges[n]], base = b - a > 0.02 ? under(doc, it, (a + b) / 2) : undefined, last = pieces.at(-1);
+    if (base) { if (last && last[0] === base && Math.abs(last[2] - a) < 0.03) last[2] = b; else pieces.push([base, a, b]); }
+  }
+  const all = pieces.map(([base, a, b]) => front(base, a, b));
+  return all.length ? { doc: above(doc, id, all), made: (all.find((i) => t >= i.start && t < endOf(i)) ?? all[0]).id } : null;
 }
 
 /** Closer and back again at every new sentence, as good editors do with somebody who talks. */
