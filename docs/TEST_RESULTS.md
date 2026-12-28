@@ -4,6 +4,37 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## An editor anybody can use (2026-12-28, 0.11.0)
+
+Whole backend suite, slow media tests included: **1899 passed, 0 failed, 6 skipped**. Frontend type check passes. The buttons below were pressed in a real browser, in the
+running app (4 CPU cores, no graphics card), and the result looked at.
+
+| Button | Measured |
+|---|---|
+| Remove background: person in a video, a photo | 1.6 s until it shows; 2.4 to 8 s |
+| Take something out of a photo | 2.4 to 6.1 s |
+| Larger and sharper | 4 s for 512 x 512; 16 s for a whole photo |
+| Hide faces | 11 s of video in 8 s; in 40 test photos every face people could see was found, and 2 things that were no faces. Tuned on the same photos |
+| Captions | 11 s of speech in 25 s, the first time |
+| Voice and music apart | 14.7 s of sound in 0.95 s; voice from -1.5 to +12.1 dB, music from 1.5 to 13.6 dB (SDR) |
+| Several cameras | lined up to 1 ms in the test, 1.30 s offset found exactly in the app |
+| Cut to the beat | every cut within 12 ms of a beat |
+| As long as the video | 10 songs, three lengths each: within 1.6 s of the length asked for, most within 0.3 s; 88 s made 26 s in 3.4 s. Where it jumps the sound changes 0.6 to 3.1 times as much as it does by itself in that song |
+| Make a video out of my files | 15 s cut out of photos, videos and a song in 3 to 15 s |
+| Voice that reads | 4.8 s |
+| Screen, camera, voice recording | put on the timeline with its real length |
+| Export | MP4, H.265, MOV, GIF, MP3, WAV; JPG, PNG, WebP, Photoshop file |
+
+**Things to press or set on the screen with a clip chosen:** 138 in 0.10.0, 101 in the *Simple* view; buttons with a picture and no word: 42 and 21.
+
+**Memory:** the one-click tools kept up to 1.8 GB; now 0.8 GB, given back after three minutes without use.
+
+**Found by these tests and repaired:** a hidden face showed again when words were put behind the person, and pieces of a cut video weren't covered; the preview went
+black while several clips played; the camera was blocked by the app's own rules; recordings had no length; see-through pictures were saved with a black background; music went on
+after the last picture.
+
+Not tried: the installer on Windows, translation with a real AI model (tested with a stand-in), playing on an old laptop.
+
 ## Clips that make sense, a full editor, thumbnails, storage (2026-12-28, 0.10.0)
 
 Whole backend suite, slow media tests included: **1858 passed, 0 failed, 6 skipped**. Frontend type check passes.
