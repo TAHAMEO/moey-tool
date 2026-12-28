@@ -398,7 +398,7 @@ For public YouTube videos with enough views, the parts people watched again are 
 
 - **Looks for clients** (*Settings → Publishing*): colours, logo, captions, music, a last line for posts, and accounts of their own. Say
   "5 clips for Nova Coffee"; those clips never go to somebody else's account.
-- **LinkedIn, Threads and Bluesky**, connected through Zernio like Instagram and TikTok.
+- **LinkedIn, Threads and Bluesky**: free with *Post it myself*; by itself only through the paid way (*Settings → Publishing*).
 - **Schedule → Month**: every planned and posted clip; drag one to another day and the hour stays.
 - **Full automation → My new videos become clips by themselves**: every half hour CLIPFORGE looks at your channel. Older videos are left alone.
 - **Full automation → What works for others**: up to six channels like yours, which of their videos did far better than usual, and why.
@@ -573,7 +573,7 @@ each).
 ### All connections in one place (0.8.5)
 
 *Connections* lists YouTube, Instagram, TikTok, Facebook, WhatsApp, Telegram, the AI model and the Claude app, each with its state
-and one button. *Connect all accounts* does the four accounts in one go; *Check all* asks every connected one whether it works.
+and one button. *Connect all accounts* takes you through the four accounts, one after the other; *Check all* asks every connected one whether it works.
 
 ### Messages on your phone
 
@@ -731,20 +731,26 @@ and this PC's details.
 | Your data | Export everything, export memory, back up now, **download error report**, delete all content (owner) |
 | Advanced | Technical details, system diagnostics and the error report |
 
-### Connecting your accounts (0.8.1)
+### Connecting your accounts, free (0.12.0)
 
-- **Connect all accounts**: tick the platforms and press Connect. One window: sign in to Zernio once, then
-  press Allow on each platform. No keys. Two accounts are free, each further one is $6 a month at Zernio; the
-  price is shown before you press.
-- **Use my phone** (after that first sign-in): scan the QR code and press Allow in the app, where you are
-  already signed in.
-- **YouTube, free**: *use my own Google sign-in*. Google's Personal mode page makes a small file; CLIPFORGE
-  notices it in Downloads and asks before using it.
-- **Your own Meta or TikTok app** still works: *use my own app*.
+*Settings → Accounts*: press a platform, or **Connect all, one after the other**. A window goes through it in
+small steps. Each step opens the right page, shows the buttons to press there, and gives you what has to be
+copied. Close it and come back: it goes on where you were.
+
+| Platform | Steps | What you do |
+|---|---|---|
+| YouTube | 2 | Download a small file from Google and give it to CLIPFORGE |
+| Instagram | 4 | Make a free Meta app, press *Generate token*, paste the key |
+| Facebook Page | 6 | The same, press *Extend* so that the key lasts, paste it, then switch the app to *Live* |
+| TikTok | 6 | Make a free TikTok app in the *Sandbox*, paste its two keys, sign in |
+
+- **Facebook hides posts of an app that isn't Live** from everyone but you. The window says so at the end.
+- **TikTok** puts the video in your TikTok inbox; you tap *Post*. That is its rule for apps it hasn't reviewed.
+- **No set-up at all**: open a finished Short and press **Post it myself**.
 - When a sign-in is about to end, the account shows the date and a **Reconnect** button.
 
-Turn *Offer "Connect all accounts"* off in Settings → Publishing to hide the Zernio way. More in
-[ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md).
+A paid way (one sign-in at a company called Zernio: two accounts free, each further one $6 a month) is hidden.
+Who wants it switches it on in *Settings → Publishing*. More in [ONE_CLICK_CONNECT.md](ONE_CLICK_CONNECT.md).
 
 ### Testing an account
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import itertools
 import logging
 import uuid
@@ -26,6 +27,15 @@ _SAMPLES = ("mountains", "beach", "city", "desert", "forest", "sunset", "library
 #: The moment (share of its length) that shows a template best; 0.36 for the others.
 _BEST = {"beat_photos": 0.2, "album": 0.97, "wall": 0.95, "trailer": 0.95, "quiz": 0.68, "polaroids": 0.68, "birthday": 0.36, "days_left": 0.9, "thank_you": 0.5, "greeting": 0.9, "invitation": 0.2, "sale": 0.8, "product": 0.9, "hiring": 0.9, "review": 0.9,
          "property": 0.95, "quote": 0.9, "intro": 0.9, "end_screen": 0.6, "three_up": 0.5, "film_strip": 0.25, "highlights": 0.06, "velocity": 0.06, "my_day": 0.1, "travel": 0.15, "food": 0.12, "top_list": 0.36, "podcast": 0.7, "facts": 0.34, "steps": 0.5}
+
+
+def _beats(path: Path) -> tuple[float, ...]:
+    return _heard(str(path), path.stat().st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=64)
+def _heard(path: str, _changed: int) -> tuple[float, ...]:
+    return tuple(float(b) for b in ears.beats(Path(path), 0, 120)["beats"])
 
 
 def catalog() -> list[dict[str, Any]]:
@@ -113,8 +123,8 @@ def make(ctx: Any, key: str, files: list[str] | None = None, words: dict[str, st
         w, h = video_templates.SIZES[t.size]
     beats: list[float] = []
     if music:
-        ctx.say(0.05, "Listening for the beat")
-        beats = [float(b) for b in ears.beats(editor.file_of(music), 0, 120)["beats"]]
+        ctx.say(0.05, "Getting the music and its beat ready")
+        beats = list(_beats(editor.file_of(music)))
         if len(beats) < 8:
             beats = []
         elif beats[0] > 0.3:

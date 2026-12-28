@@ -32,6 +32,7 @@ class FakeSocial:
         self.facebook_pages = {"111": "Moey Clips", "222": "Moey Gaming"}
         self.facebook_deleted: list[str] = []
         self.facebook_no_covers = False
+        self.facebook_keys: dict[str, dict] = {}  # what Meta's debug_token says about a pasted key
         self.counter = 0
         server = self
 
@@ -177,13 +178,23 @@ class FakeSocial:
                         return True
                     if query.get("code") == server.facebook_code and query.get("client_secret") == "fb-secret-value-1":
                         self._send(200, {"access_token": "fb-user-short", "token_type": "bearer", "expires_in": 3600})
-                    elif query.get("grant_type") == "fb_exchange_token" and query.get("fb_exchange_token") == "fb-user-short":
+                    elif query.get("grant_type") == "fb_exchange_token" and \
+                            (query.get("fb_exchange_token") == "fb-user-short" or query.get("fb_exchange_token") in server.facebook_keys):
                         self._send(200, {"access_token": "fb-user-long", "token_type": "bearer", "expires_in": 5184000})
                     else:
                         self._send(400, {"error": {"code": 100, "message": "Invalid verification code format."}})
                     return True
+                if sub == "/debug_token":
+                    self._send(200, {"data": server.facebook_keys.get(query.get("input_token", ""), {"is_valid": False})})
+                    return True
+                if sub == "/me" and server.facebook_keys.get(token, {}).get("type") == "PAGE":
+                    self._send(200, {"id": "111", "name": "Moey Clips"})
+                    return True
+                if sub == "/me/accounts" and server.facebook_keys.get(token, {}).get("no_pages"):
+                    self._send(200, {"data": []})
+                    return True
                 if sub == "/me/accounts":
-                    if token != "fb-user-long":
+                    if token != "fb-user-long" and token not in server.facebook_keys:
                         self._send(400, {"error": {"code": 190, "message": "Invalid OAuth access token."}})
                     else:
                         self._send(200, {"data": [{"id": "111", "name": "Moey Clips", "access_token": "fb-page-111",

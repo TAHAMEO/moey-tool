@@ -2,9 +2,7 @@
 
 import clsx from "clsx";
 import { Bot, Check, Cpu, MessageCircle, Play, RefreshCw, Send, Share2, type LucideIcon } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useToast } from "@/components/toast";
 import { Button, LinkButton } from "@/components/ui";
 import { api, platformName } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -15,11 +13,12 @@ type State = "on" | "problem" | "off";
 type Line = { key: string; name: string; icon: LucideIcon; does: string; state: State; note: string; action?: React.ReactNode; test?: () => Promise<void> };
 type Phone = { status?: string; problem?: string | null } | null;
 type Phones = { whatsapp: Phone; telegram: Phone };
+/** Connected for free, straight from this computer (settings/EasyConnect.tsx). */
+const FREE: PublishPlatform[] = ["youtube", "instagram", "facebook", "tiktok"];
 const POSTING: PublishPlatform[] = ["youtube", "instagram", "tiktok", "facebook", "linkedin", "threads", "bluesky"];
 
 /** 0.8.5: every connection in one list: what it does, whether it works, and one button to connect it or put it right. */
 export function ConnectionHub({ providers, onChanged }: { providers: ProvidersResponse | null; onChanged: () => void }) {
-  const toast = useToast();
   const { can, me } = useAuth();
   const { data, reload } = useResource<ConnectionsResponse>("/connections");
   const { data: phones, reload: reloadPhones } = useResource<Phones>("/messenger");
@@ -37,22 +36,8 @@ export function ConnectionHub({ providers, onChanged }: { providers: ProvidersRe
     return () => { window.removeEventListener("message", done); window.removeEventListener("focus", back); };
   }, [reload, onChanged]);
 
-  async function connect(platforms: PublishPlatform[], account_id: string | null = null) {
-    setBusy(platforms.join() || "all");
-    const popup = window.open("about:blank", "clipforge-signin", "popup,width=560,height=760");
-    try {
-      const res = await api<{ auth_url: string }>("/connections/zernio/start", { body: { platforms, account_id, origin: window.location.origin } });
-      if (popup) popup.location.href = res.auth_url;
-      else window.location.href = res.auth_url;
-    } catch (err) {
-      popup?.close();
-      toast("error", err instanceof Error ? err.message : "Could not start the sign-in");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const lines: Line[] = POSTING.map((p) => {
+  const shown = POSTING.filter((p) => FREE.includes(p) || data?.zernio.enabled || data?.accounts.some((a) => a.platform === p));
+  const lines: Line[] = shown.map((p) => {
     const mine = (data?.accounts ?? []).filter((a) => a.platform === p);
     const good = mine.find((a) => a.status === "connected");
     const refused = checked[p]?.ok === false;
@@ -61,7 +46,11 @@ export function ConnectionHub({ providers, onChanged }: { providers: ProvidersRe
       key: p, name: platformName(p), icon: p === "youtube" ? Play : Share2, does: "Posts your Shorts there",
       state: good ? "on" : bad ? "problem" : "off",
       note: good ? (good.display_name || "Connected") : bad ? "The sign-in ran out" : "Not connected",
-      action: admin && (!good || refused) ? <Button size="sm" variant={bad ? "primary" : "secondary"} loading={busy === p} onClick={() => void connect([p], bad?.id ?? null)}>{bad ? "Sign in again" : "Connect"}</Button> : undefined,
+      action: admin && (!good || refused) ? (
+        <LinkButton size="sm" variant={bad ? "primary" : "secondary"} href={!FREE.includes(p) || bad?.via ? "/settings#connections" : `/settings?connect=${p}#connections`}>
+          {bad ? "Sign in again" : "Connect"}
+        </LinkButton>
+      ) : undefined,
       test: good && admin ? async () => {
         const r = await api<AccountTestResult>(`/connections/${good.id}/test`, { body: { mode: "check" } });
         setChecked((c) => ({ ...c, [p]: { ok: r.ok, note: r.ok ? "Works" : r.steps.find((s) => !s.ok)?.detail || r.summary } }));
@@ -98,7 +87,7 @@ export function ConnectionHub({ providers, onChanged }: { providers: ProvidersRe
       action: used ? undefined : <LinkButton size="sm" variant="secondary" href="/settings#claude">Connect</LinkButton> });
   }
   const testable = lines.filter((l) => l.test);
-  const missing = lines.filter((l) => POSTING.includes(l.key as PublishPlatform) && l.state === "off").map((l) => l.key as PublishPlatform);
+  const missing = lines.filter((l) => FREE.includes(l.key as PublishPlatform) && l.state === "off").map((l) => l.key as PublishPlatform);
 
   async function checkAll() {
     setBusy("check");
@@ -116,7 +105,7 @@ export function ConnectionHub({ providers, onChanged }: { providers: ProvidersRe
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
         <p className="min-w-0 flex-1 text-[14px]"><span className="font-semibold">{on} of {lines.length} connected</span>{me?.local && on === 0 && <span className="text-muted">. Nothing here is needed to make Shorts.</span>}</p>
         {testable.length > 0 && <Button size="sm" variant="ghost" loading={busy === "check"} icon={<RefreshCw className="size-3.5" />} onClick={() => void checkAll()}>Check all</Button>}
-        {admin && missing.length > 1 && <Button size="sm" loading={busy === missing.join()} onClick={() => void connect(missing)}>Connect all accounts</Button>}
+        {admin && missing.length > 1 && <LinkButton size="sm" href="/settings?connect=all#connections">Connect all accounts</LinkButton>}
       </div>
       <ul className="grid sm:grid-cols-2">
         {lines.map((l) => {
@@ -136,7 +125,7 @@ export function ConnectionHub({ providers, onChanged }: { providers: ProvidersRe
           );
         })}
       </ul>
-      <p className="border-t border-border px-4 py-3 text-[12px] text-muted">Accounts connect through one sign-in at Zernio, a posting service. Your own Google or Meta app works too: <Link href="/settings#connections" className="text-primary hover:underline">more ways to connect</Link>.</p>
+      <p className="border-t border-border px-4 py-3 text-[12px] text-muted">Connecting your accounts is free: your Shorts go straight from this computer to YouTube, Instagram, Facebook and TikTok.</p>
     </section>
   );
 }

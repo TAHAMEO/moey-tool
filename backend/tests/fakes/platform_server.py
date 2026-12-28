@@ -59,6 +59,8 @@ class FakePlatforms:
         self.instagram_code = "AQ-good-code"
         #: Answer Instagram Login like Meta's documentation shows it: the token and the profile wrapped in
         #: {"data": [...]}, permissions as one comma-separated string, the account type as "Business".
+        self.ig_too_young = self.ig_personal = self.ig_may_not_post = False
+        self.ig_dead_keys: set[str] = set()
         self.ig_wrapped = False
         self.token_requests: list[dict] = []
         self.thumbnails: dict[str, bytes] = {}
@@ -164,12 +166,22 @@ class FakePlatforms:
                     return self._send(200, {"data": [*posted, *server.ig_media], "paging": {"cursors": {"after": None}}})
                 if path == "/access_token" and q.get("grant_type") == "ig_exchange_token":
                     return self._send(200, {"access_token": "IGQlong", "token_type": "bearer", "expires_in": 5183944})
+                if path == "/refresh_access_token" and q.get("grant_type") == "ig_refresh_token":
+                    if server.ig_too_young:
+                        return self._send(400, {"error": {"code": 100, "message": "Access token must be at least 24 hours old"}})
+                    return self._send(200, {"access_token": "IGQrenewed", "token_type": "bearer", "expires_in": 5184000})
+                if path.endswith("/me") and q.get("access_token") in server.ig_dead_keys:
+                    return self._send(400, {"error": {"code": 190, "message": "Invalid OAuth access token - Cannot parse access token"}})
+                if path.endswith("/me") and server.ig_personal:
+                    return self._send(200, {"user_id": server.ig_user_id, "username": "owner_reels", "account_type": "PERSONAL"})
                 if path.endswith("/me"):
                     if server.ig_wrapped:
                         return self._send(200, {"data": [{"user_id": server.ig_user_id, "id": server.ig_user_id,
                                                           "username": "owner_reels", "account_type": "Business"}]})
                     return self._send(200, {"user_id": server.ig_user_id, "username": "owner_reels", "account_type": "BUSINESS"})
                 if m := re.fullmatch(r"/v[\d.]+/(\d+)/content_publishing_limit", path):
+                    if server.ig_may_not_post:
+                        return self._send(400, {"error": {"code": 10, "message": "Application does not have permission for this action"}})
                     return self._send(200, {"data": [{"quota_usage": 1, "config": {"quota_total": 50}}]})
                 if m := re.fullmatch(r"/v[\d.]+/(\d+)/insights", path):
                     metrics = q.get("metric", "").split(",")

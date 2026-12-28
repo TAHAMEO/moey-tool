@@ -385,7 +385,7 @@ export type PublishingSettings = {
   max_per_day_tiktok: number; max_per_day_facebook: number; max_per_day_linkedin?: number; max_per_day_threads?: number; max_per_day_bluesky?: number;
   tiktok_mode: "draft" | "direct"; tiktok_privacy: "SELF_ONLY" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "PUBLIC_TO_EVERYONE";
   tiktok_allow_comments: boolean; tiktok_allow_duet: boolean; tiktok_allow_stitch: boolean;
-  youtube_daily_quota: number; youtube_daily_uploads?: number; connect_all?: boolean; force_publish: boolean;
+  youtube_daily_quota: number; youtube_daily_uploads?: number; paid_service?: boolean; force_publish: boolean;
 };
 export type SourceSettings = { public_downloads: boolean };
 /** 0.7.20: an editing style (built-in or uploaded); see backend/clipforge/styles.py. */

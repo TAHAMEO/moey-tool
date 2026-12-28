@@ -32,7 +32,7 @@ export function ConnectAll({ data, busy, onConnect, onPhone, onSignOut }: {
   return (
     <Row className="space-y-4">
       <div>
-        <p className="text-[15px] font-semibold">{expired ? "Sign in to Zernio again" : missing.length === ALL.length ? "Connect all accounts with one sign-in" : missing.length ? "Connect more platforms" : "All platforms are connected"}</p>
+        <p className="text-[15px] font-semibold">{expired ? "Sign in to Zernio again" : missing.length === ALL.length ? "The paid way: one sign-in for all" : missing.length ? "The paid way: connect more" : "All platforms are connected"}</p>
         <p className="mt-1 max-w-[62ch] text-[13px] text-muted">
           {expired
             ? "Its sign-in ran out. Your accounts are still connected there; signing in once brings them all back."

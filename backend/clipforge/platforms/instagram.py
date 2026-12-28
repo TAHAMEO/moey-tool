@@ -151,15 +151,21 @@ def access_token(db: Session, account: SocialAccount) -> str:
     if expires_at <= utcnow():
         account.status = "reauth_required"
         raise PlatformError("instagram", "Instagram access expired. Reconnect the account.", reason="token")
-    if expires_at - utcnow() < timedelta(days=10):
+    # A pasted key (ready_keys.py) may be older than it looks: it is renewed as soon as Meta allows it.
+    renew_from = tokens.get("renew_from")
+    if expires_at - utcnow() < timedelta(days=10) or (renew_from and datetime.fromisoformat(renew_from) <= utcnow()):
         response = request("instagram", "GET", f"{get_settings().instagram_graph_base.rstrip('/')}/refresh_access_token",
                            params={"grant_type": "ig_refresh_token", "access_token": tokens["access_token"]})
         if response.status_code == 200:
             data = response.json()
+            tokens.pop("renew_from", None)
             tokens.update({"access_token": data["access_token"],
                            "expires_at": (utcnow() + timedelta(seconds=int(data.get("expires_in", 5_184_000)))).isoformat()})
             update_secret(db, db.get(Secret, account.secret_id), tokens, hint="oauth tokens")
             account.token_expires_at = datetime.fromisoformat(tokens["expires_at"])
+        elif renew_from:  # asked again tomorrow
+            tokens["renew_from"] = (utcnow() + timedelta(days=1)).isoformat()
+            update_secret(db, db.get(Secret, account.secret_id), tokens, hint="oauth tokens")
     return tokens["access_token"]
 
 

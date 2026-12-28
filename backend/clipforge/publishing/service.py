@@ -670,7 +670,7 @@ def publish(package_id: uuid.UUID, *, on_progress=None, cancelled=None) -> dict:
         if prep.platform in social_publish.PUBLISHERS:
             return social_publish.PUBLISHERS[prep.platform](prep, cancelled=cancelled)
         if prep.platform in VIA_ONLY:
-            raise PublishError(f"{display_name(prep.platform)} is connected through Zernio: Settings → Accounts → Connect all.", code="not_connected")
+            raise PublishError(f"{display_name(prep.platform)} has no free connection here. Open the Short and press “Post it myself”, or switch on the paid way under Settings → Publishing.", code="not_connected")
         if prep.platform != "instagram":  # e.g. Pinterest, removed in 0.7.72: never posted anywhere else
             raise PublishError(f"CLIPFORGE no longer publishes to {prep.platform.title()}.", code="unsupported_platform")
         return publish_instagram(prep, cancelled=cancelled)

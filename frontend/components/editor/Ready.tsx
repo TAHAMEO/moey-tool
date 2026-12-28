@@ -189,6 +189,10 @@ function Moving({ kind, size, always, className }: { kind: string; size: string;
   );
 }
 
+/** What most people come for stands first. */
+const ORDER = ["Posts", "Business", "Occasions", "Collage"];
+const first = (g: string) => (ORDER.includes(g) ? ORDER.indexOf(g) : 9);
+
 /** Everything that is ready-made, by what it is for. */
 export function Gallery({ onPick, onMine, changed, designs, onDesign }: { onPick: (r: Ready) => void; onMine?: (m: Mine) => void; changed?: number; designs?: Design[]; onDesign?: (d: Design) => void }) {
   const [pictures, setPictures] = useState(false);
@@ -196,10 +200,10 @@ export function Gallery({ onPick, onMine, changed, designs, onDesign }: { onPick
   const [group, setGroup] = useState("");
   const [find, setFind] = useState("");
   useEffect(() => { let on = true; api<{ templates: Ready[]; mine: Mine[] }>("/editor/templates").then((r) => { if (on) setAll(r); }, () => undefined); return () => { on = false; }; }, [changed]);
-  const groups = useMemo(() => [...new Set((pictures ? designs : all?.templates)?.map((t) => t.group) ?? [])], [all, designs, pictures]);
+  const groups = useMemo(() => [...new Set((pictures ? designs : all?.templates)?.map((t) => t.group) ?? [])].sort((a, b) => (pictures ? first(a) - first(b) : 0)), [all, designs, pictures]);
   const want = find.trim().toLowerCase();
   const shown = (all?.templates ?? []).filter((t) => (want ? `${t.label} ${t.about} ${t.group} ${t.good}`.toLowerCase().includes(want) : !group || t.group === group));
-  const drawn = (designs ?? []).filter((d) => (want ? `${d.label} ${d.about} ${d.group}`.toLowerCase().includes(want) : !group || d.group === group));
+  const drawn = [...(designs ?? [])].sort((a, b) => first(a.group) - first(b.group)).filter((d) => (want ? `${d.label} ${d.about} ${d.group}`.toLowerCase().includes(want) : !group || d.group === group));
   const mine = onMine && (!group || group === "mine") && !want ? (all?.mine ?? []).filter((m) => (m.kind === "picture") === pictures) : [];
   return (
     <div>

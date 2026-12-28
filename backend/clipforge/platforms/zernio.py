@@ -280,7 +280,7 @@ def access_token(*, renew: bool = False) -> str:
         row = db.execute(select(SocialAccount).where(SocialAccount.platform == PLATFORM)
                          .order_by(SocialAccount.connected_at).limit(1).with_for_update()).scalars().first()
         if row is None or not row.secret_id:
-            raise PlatformError(PLATFORM, "Sign in to Zernio first (Settings → Accounts → Connect all).", reason="zernio_reauth")
+            raise PlatformError(PLATFORM, "Sign in to Zernio first (Settings → Accounts).", reason="zernio_reauth")
         data = social.tokens(db, row)
         if not renew and not social.needs_refresh(data, margin=timedelta(minutes=2)):
             return data["access_token"]

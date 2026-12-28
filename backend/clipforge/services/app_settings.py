@@ -71,7 +71,7 @@ class PublishingSettings(_Section):
     max_per_day_instagram: int = Field(3, ge=0, le=25)
     max_per_day_tiktok: int = Field(3, ge=0, le=15)
     max_per_day_facebook: int = Field(3, ge=0, le=25)
-    #: 0.9.0: posted through Zernio (Settings → Accounts → Connect all)
+    #: 0.9.0: posted through Zernio, the paid way (paid_service)
     max_per_day_linkedin: int = Field(2, ge=0, le=25)
     max_per_day_threads: int = Field(3, ge=0, le=50)
     max_per_day_bluesky: int = Field(3, ge=0, le=50)
@@ -98,9 +98,10 @@ class PublishingSettings(_Section):
     youtube_daily_quota: int = Field(10_000, ge=1_000, le=10_000_000)
     #: Uploads a day your Google project may make (100 unless Google granted you more).
     youtube_daily_uploads: int = Field(100, ge=1, le=100_000)
-    #: 0.8.1: offer "Connect all accounts" (one sign-in through Zernio, no keys). Off hides it; accounts that
-    #: are connected keep working either way.
-    connect_all: bool = True
+    #: 0.12.0: also offer the paid way to connect (one sign-in through Zernio, which costs money from the third
+    #: account on). Off unless the owner wants it: the free way is each platform's own. Accounts already
+    #: connected through it keep working either way.
+    paid_service: bool = False
     #: Force publish: lets you pick videos that go out right away, ahead of everything else, ignoring
     #: CLIPFORGE's daily limits and schedules. Platform limits (YouTube quota, upload limits) can't be
     #: skipped: a forced video waits for the reset and then goes out by itself.

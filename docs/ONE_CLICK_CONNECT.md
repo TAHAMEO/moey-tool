@@ -1,13 +1,30 @@
 # One-click connection: YouTube, Instagram, TikTok, Facebook
 
-## Connect all (0.8.1): no keys, no developer apps
+Everything here is free. No paid service is needed or offered.
 
-**Settings → Accounts → Connect all accounts** signs in once to [Zernio](https://zernio.com), a posting
-service with approved apps on these platforms, and then opens each platform's Allow page in turn in the same
-window. After the first sign-in the same can be done by scanning a QR code with a phone. CLIPFORGE keeps only
-Zernio's sign-in, encrypted. Zernio: two accounts free, $6 a month for each further one (a card is needed
-before the third). Finished Shorts pass through its servers. *Settings → Publishing → Offer "Connect all
-accounts"* turns it off; everything below works without it.
+## Step by step (0.12.0)
+
+**Settings → Accounts**, press a platform. What the window does, for reference:
+
+- **YouTube**: Google's Personal mode file (see *Google* below).
+- **Instagram**: Business or Creator account → [create a Meta app](https://developers.facebook.com/apps/creation/) with the
+  use case *Manage messaging & content on Instagram* → *API setup with Instagram login* → *Add account* → *Generate token* →
+  paste the key. It lasts 60 days. CLIPFORGE renews it a day after you pasted it and again before it ends.
+- **Facebook Page**: Meta app with the use case *Manage everything on your Page* → add `pages_show_list`,
+  `pages_read_engagement`, `pages_manage_posts` → [Graph API Explorer](https://developers.facebook.com/tools/explorer/) →
+  *Generate Access Token* → [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/) →
+  *Extend Access Token* → paste the key. Every Page is connected. Then switch the app to **Live**: until then only you
+  see what it posts.
+- **TikTok**: an app in the *Sandbox* with your account as a target user (see *TikTok* below).
+
+A key is checked with Meta before it is saved, and is kept encrypted. It was tested against stand-ins for Meta's
+servers, not with real accounts.
+
+## The paid way (off)
+
+*Settings → Publishing → Also show the paid way to connect* offers one sign-in at [Zernio](https://zernio.com), a
+posting service: two accounts free, $6 a month for each further one. Finished Shorts then pass through its servers.
+Accounts connected that way before 0.12.0 keep working without the switch.
 
 ## With your own apps
 

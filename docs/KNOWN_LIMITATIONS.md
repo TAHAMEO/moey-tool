@@ -105,10 +105,12 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 - **Instagram has no scheduling in its API**, so scheduled Reels are published by CLIPFORGE at the
   time: CLIPFORGE must be running then. Public YouTube videos are scheduled with YouTube itself and
   go out even when CLIPFORGE is off.
-- **"Connect all accounts" goes through Zernio**, another company: it holds the platforms' permission to
-  post, and finished Shorts pass through its servers. Two accounts are free, each further one costs $6 a
-  month and Zernio asks for a card first. Google Drive, fetching your own originals and YouTube playlists
-  need your own Google sign-in. It was tested against a stand-in for Zernio, not with a real account.
+- **Connecting is free but takes a few minutes per platform**: Google, Meta and TikTok only let registered apps
+  post, so you make a small app of your own there once. Meta and TikTok rename their buttons now and then.
+- **Facebook**: the app must be switched to *Live*, or only you see its posts. **TikTok**: videos arrive in your
+  TikTok inbox, you tap *Post*. **LinkedIn, Threads and Bluesky** have no free automatic way here.
+- **The free connections were tested against stand-ins** for Google, Meta and TikTok, not with real accounts.
+- **The paid way (Zernio, hidden)** sends finished Shorts through another company's servers.
 - **Google's Personal mode** lets only the Google account that made the file sign in. For several
   channels under different Google accounts, set up a Google project (the longer way in the same window).
 - **Posting it yourself**: CLIPFORGE can't see such a post, so its statistics aren't read. The phone code

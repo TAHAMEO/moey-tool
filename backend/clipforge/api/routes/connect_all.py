@@ -61,7 +61,7 @@ def summary(db: Session) -> dict:
 
     row = zernio.account(db)
     count = len(db.execute(select(SocialAccount.id).where(~zernio.direct())).all())
-    return {"enabled": app_settings.get_section(db, "publishing").connect_all, "signed_in": row is not None,
+    return {"enabled": app_settings.get_section(db, "publishing").paid_service or count > 0, "signed_in": row is not None,
             "account_id": str(row.id) if row else None, "status": row.status if row else None, "accounts": count,
             "free_accounts": zernio.FREE_ACCOUNTS, "price": zernio.PRICE_3_TO_10, "monthly_usd": zernio.monthly_cost(count),
             "billing_url": zernio.BILLING_URL}

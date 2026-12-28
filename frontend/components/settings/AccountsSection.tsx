@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { CheckCircle2, Copy, ExternalLink, Film, HardDrive, KeyRound, Music2, PlayCircle, Smartphone, Tv, Upload, Users, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, Film, HardDrive, KeyRound, Music2, PlayCircle, Smartphone, Tv, Users, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/status";
 import { useToast } from "@/components/toast";
@@ -10,7 +10,9 @@ import { api, formatDate, timeAgo } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 import type { AccountTestResult, ConnectionsResponse, JobSummary, PublishPlatform, SocialAccount, SocialAppStatus } from "@/lib/types";
-import { ALL, ConnectAll, PhoneConnect } from "./ConnectAll";
+import { ConnectAll, PhoneConnect } from "./ConnectAll";
+import { CopyLine, GoogleFile, PERSONAL_MODE, RELAY_SITE } from "./connectParts";
+import { EASY, EasyConnect, EasyStart, isEasy, type EasyPlatform } from "./EasyConnect";
 import { Row, SettingsSection } from "./shared";
 
 const PLATFORMS = [
@@ -31,28 +33,6 @@ const isSocial = (app: string): app is SocialProvider => (SOCIAL as string[]).in
 type Platform = (typeof PLATFORMS)[number];
 
 const SOURCE_LABEL = { saved: "set up in CLIPFORGE", built_in: "built into this copy", env: "from the server settings" } as const;
-
-function CopyLine({ value }: { value: string | null | undefined }) {
-  const toast = useToast();
-  if (!value) return null;
-  return (
-    <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2">
-      <code className="min-w-0 flex-1 break-all text-[12px]">{value}</code>
-      <button aria-label="Copy" className="shrink-0 text-muted hover:text-text"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            toast("success", "Copied.");
-          } catch {
-            // No clipboard access (an http:// address other than localhost, or the browser said no).
-            toast("error", "Couldn't copy it — select the address and copy it yourself.");
-          }
-        }}>
-        <Copy className="size-3.5" />
-      </button>
-    </div>
-  );
-}
 
 function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
@@ -109,60 +89,14 @@ const ext = (href: string, label: string) => (
   </a>
 );
 
-const PERSONAL_MODE = "https://console.cloud.google.com/auth/overview/personal";
-
-/** Google's free "Personal mode" makes the sign-in client in a minute; its file is all CLIPFORGE needs (0.8.1). */
+/** The same two steps as in EasyConnect, in one piece. */
 function GoogleQuickSetup({ local, busy, onUse }: { local: boolean; busy: boolean; onUse: (body: { text?: string; found?: string }) => void }) {
   const [since] = useState(() => Date.now() / 1000);
-  const [found, setFound] = useState<{ name: string; project: string } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!local) return;
-    let alive = true;
-    const look = async () => {
-      if (document.hidden) return;
-      try {
-        const res = await api<{ found: { name: string; project: string } | null }>(`/connections/apps/google/found?since=${since}`);
-        if (alive && res.found) setFound(res.found);
-      } catch { /* asked again in a moment */ }
-    };
-    const timer = window.setInterval(() => void look(), 2500);
-    document.addEventListener("visibilitychange", look);
-    return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", look); };
-  }, [local, since]);
-
-  async function choose(file: File | undefined) {
-    if (!file) return;
-    if (file.size > 20_000) return setProblem("That isn't Google's file. It is small and named client_secret_….json.");
-    setProblem(null);
-    onUse({ text: await file.text() });
-  }
-
   return (
-    <div className="space-y-3" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void choose(e.dataTransfer.files[0]); }}>
-      <ol className="space-y-3">
-        <Step n={1}><p>{ext(PERSONAL_MODE, "Open Google's Personal mode page")} and sign in with <b>the Google account of your YouTube channel</b>. Only that account can connect this way.</p></Step>
-        <Step n={2}><p>Choose <b>Desktop app</b>, accept the terms, press <b>Continue</b>, then <b>Download JSON</b>.</p></Step>
-        <Step n={3}>
-          {found ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-success/30 bg-success-soft/40 p-3" data-found={found.name}>
-              <CheckCircle2 className="size-4 shrink-0 text-success" />
-              <p className="min-w-0 flex-1 break-words text-text">Found <b>{found.name}</b> in Downloads. Use it?</p>
-              <Button size="sm" loading={busy} onClick={() => onUse({ found: found.name })}>Use it and connect</Button>
-            </div>
-          ) : (
-            <p role="status">{local ? "Come back here: CLIPFORGE notices the file in Downloads and asks before using it." : "Choose the downloaded file here, or drop it on this window."}</p>
-          )}
-          <input ref={input} type="file" accept=".json,application/json" className="hidden" aria-label="Google's file"
-            onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
-          {!found && <Button size="sm" variant="secondary" loading={busy} icon={<Upload className="size-3.5" />} onClick={() => input.current?.click()}>Choose the file</Button>}
-          {problem && <p className="text-danger">{problem}</p>}
-        </Step>
-      </ol>
-      <p className="text-[12px]">Free, no review and no warning screen. The file holds a key: you can delete it from Downloads afterwards.</p>
-    </div>
+    <ol className="space-y-3">
+      <Step n={1}><p>{ext(PERSONAL_MODE, "Open Google's Personal mode page")}, sign in with <b>the Google account of your YouTube channel</b>, choose <b>Desktop app</b>, press <b>Continue</b>, then <b>Download JSON</b>.</p></Step>
+      <Step n={2}><GoogleFile local={local} since={since} busy={busy} onUse={onUse} /></Step>
+    </ol>
   );
 }
 
@@ -302,9 +236,6 @@ function AppSetup({ provider, data, onClose, onSaved }: {
     </Modal>
   );
 }
-
-/** The relay site also hosts a privacy policy and terms page — TikTok's and Meta's app forms ask for them. */
-const RELAY_SITE = "https://tahameo.github.io/moey-tool/";
 
 function BeforeYouStart({ items }: { items: React.ReactNode[] }) {
   return (
@@ -488,6 +419,9 @@ export function AccountsSection() {
   const [enable, setEnable] = useState<string | null>(null);
   const [card, setCard] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [easy, setEasy] = useState<EasyPlatform[] | null>(null);
+  const [signedIn, setSignedIn] = useState<string[]>([]);
+  const [refused, setRefused] = useState<string | null>(null);
   const pending = useRef<string | null>(null);
   const enableUrl = data?.apps.google.enable_url;
 
@@ -512,11 +446,36 @@ export function AccountsSection() {
     window.history.replaceState(null, "", `${window.location.pathname}${query.size ? `?${query}` : ""}${window.location.hash}`);
   }, [say]);
 
+  // "Connect" on the Connections page leads here: /settings?connect=instagram (or =all).
+  const wanted = useRef(true);
+  useEffect(() => {
+    if (!data || !wanted.current) return;
+    wanted.current = false;
+    const query = new URLSearchParams(window.location.search);
+    const asked = query.get("connect");
+    if (!asked) return;
+    query.delete("connect");
+    window.history.replaceState(null, "", `${window.location.pathname}${query.size ? `?${query}` : ""}${window.location.hash}`);
+    if (!can("admin")) return;
+    const missing = EASY.filter((p) => !data.accounts.some((a) => a.platform === p && a.status === "connected"));
+    if (asked === "all") { if (missing.length) setEasy(missing); }
+    else if (isEasy(asked)) setEasy([asked]);
+  }, [data, can]);
+
+  function startEasy(platforms: EasyPlatform[]) {
+    setSignedIn([]);
+    setRefused(null);
+    setEasy(platforms);
+  }
+
   const finished = useCallback((message: { type?: string; connected?: string | null; error?: string | null }) => {
     if (message?.type !== "clipforge-oauth" || !pending.current) return;
     pending.current = null;
     setBusy(null);
     say(message.connected, message.error);
+    const ok = message.connected?.split(",") ?? [];
+    if (ok.length) setSignedIn((s) => [...s, ...ok]);
+    setRefused(ok.length ? null : message.error || "The sign-in was not finished. Try again.");
     reload();
   }, [reload, say]);
 
@@ -537,7 +496,7 @@ export function AccountsSection() {
     if (!data) return;
     const app = data.apps[platform.app];
     if (opened === undefined) {  // a fresh click (after a set-up, the app is known to exist)
-      if (!app.configured) return setSetup({ provider: platform.app, then: platform });
+      if (!app.configured) return isEasy(platform.key) ? startEasy([platform.key]) : setSetup({ provider: platform.app, then: platform });
       if (app.problem) return setProblem(app.problem);
     }
     setBusy(platform.key);
@@ -645,18 +604,14 @@ export function AccountsSection() {
 
   return (
     <SettingsSection id="connections" title="Connected accounts"
-      description="One click: you sign in on the platform's own page — CLIPFORGE never sees your password and stores only encrypted access tokens. Connect several accounts per platform; the default one is used unless a post names another.">
+      description="Free: your Shorts go straight from this computer to your accounts. CLIPFORGE never sees your password. You can have several accounts per platform; the default one is used unless a post names another.">
       {/* Without the list every platform would look unconnected: say it didn't load instead. */}
       {!data && error ? (
         <Row><ErrorState compact title="Couldn't load your connected accounts" message={error} onRetry={reload} /></Row>
-      ) : <>{data && can("admin") && data.zernio.enabled && (
-        <ConnectAll data={data} busy={busy === "all"} onConnect={(platforms) => void connectAll(platforms)}
-          onPhone={(platform) => setPhone({ platform })} onSignOut={() => setSigningOut(true)} />
-      )}{PLATFORMS.map((platform) => {
+      ) : <>{data && can("admin") && <EasyStart data={data} onStart={startEasy} />}{PLATFORMS.map((platform) => {
         const accounts = (data?.accounts ?? []).filter((a) => a.platform === platform.key);
+        if (data && can("admin") && isEasy(platform.key) && accounts.length === 0) return null;  // EasyStart shows it
         const Icon = platform.icon;
-        // The owner's own app first, when there is one; otherwise the sign-in that needs nothing set up.
-        const easy = Boolean(data?.zernio.enabled) && (ALL as string[]).includes(platform.key) && !data?.apps[platform.app].configured;
         return (
           <Row key={platform.key}>
             <div className="flex flex-wrap items-start gap-3">
@@ -696,24 +651,25 @@ export function AccountsSection() {
               </div>
               {can("admin") && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:shrink-0 sm:flex-col sm:items-end">
-                  <Button size="sm" variant={accounts.length || easy || data?.zernio.enabled ? "secondary" : "primary"} loading={busy === platform.key} disabled={!data}
-                    onClick={() => (easy ? connectAll([platform.key as PublishPlatform]) : connect(platform))}>
-                    {accounts.length ? (easy || data?.zernio.enabled ? "Add another" : "Reconnect") : "Connect"}
-                  </Button>
-                  {easy && data && data.zernio.accounts >= data.zernio.free_accounts && <span className="text-[12px] text-muted">${data.zernio.price} a month at Zernio</span>}
-                  {easy && (
-                    <button type="button" className="text-[12px] text-muted underline-offset-2 hover:text-primary hover:underline" onClick={() => connect(platform)}>
-                      {platform.key === "youtube" ? "use my own Google sign-in (free)" : "use my own app"}
-                    </button>
+                  {(accounts.length > 0 || !isEasy(platform.key)) && (
+                    <Button size="sm" variant="secondary" loading={busy === platform.key} disabled={!data} onClick={() => connect(platform)}>
+                      {accounts.length ? "Add another" : "Connect"}
+                    </Button>
                   )}
                 </div>
               )}
             </div>
           </Row>
         );
-      })}</>}
+      })}{data && can("admin") && data.zernio.enabled && (
+        <ConnectAll data={data} busy={busy === "all"} onConnect={(platforms) => void connectAll(platforms)}
+          onPhone={(platform) => setPhone({ platform })} onSignOut={() => setSigningOut(true)} />
+      )}</>}
       {data && can("admin") && (
-        <Row className="space-y-1.5 text-[12px] text-muted">
+        <Row className="text-[12px] text-muted">
+          <details>
+            <summary className="cursor-pointer">Your own app at Google, Meta or TikTok (advanced)</summary>
+            <div className="mt-3 space-y-1.5">
           {(["google", "instagram", "tiktok", "facebook"] as const).map((provider) => {
             const app = data.apps[provider];
             if (!app) return null;
@@ -729,6 +685,8 @@ export function AccountsSection() {
               </p>
             );
           })}
+            </div>
+          </details>
         </Row>
       )}
       {data && (
@@ -762,6 +720,12 @@ export function AccountsSection() {
             onSaved={(popup) => { const then = setup.then; setSetup(null); reload(); void connect(then, popup); }} />
         : <AppSetup provider={setup.provider} data={data} onClose={() => setSetup(null)}
             onSaved={(popup) => { const then = setup.then; setSetup(null); reload(); void connect(then, popup); }} />
+      )}
+      {easy && data && (
+        <EasyConnect platforms={easy} data={data} signedIn={signedIn} refused={refused} busy={busy !== null}
+          onSignIn={(key, popup) => { setRefused(null); reload(); void connect(PLATFORMS.find((p) => p.key === key)!, popup); }}
+          onOwnApp={(key) => { setEasy(null); const then = PLATFORMS.find((p) => p.key === key)!; setSetup({ provider: then.app, then }); }}
+          onSaved={reload} onClose={() => setEasy(null)} />
       )}
       <Modal open={problem !== null} onClose={() => setProblem(null)} title="Can't connect from here" footer={<Button onClick={() => setProblem(null)}>OK</Button>}>
         <p className="text-sm text-muted">{problem}</p>

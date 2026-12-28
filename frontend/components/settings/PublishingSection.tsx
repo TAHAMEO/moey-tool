@@ -24,7 +24,7 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
               { value: "tiktok", label: "TikTok" }, { value: "facebook", label: "Facebook Reels" },
               { value: "linkedin", label: "LinkedIn" }, { value: "threads", label: "Threads" }, { value: "bluesky", label: "Bluesky" }]} />
         </Field>
-        <p className="text-[12px] text-muted">LinkedIn, Threads and Bluesky are connected through Zernio (“Connect all accounts”).</p>
+        <p className="text-[12px] text-muted">LinkedIn, Threads and Bluesky: open a finished Short and press “Post it myself” (free). Posting there by itself only works through the paid way below.</p>
         <p className="text-[12px] text-muted">Twitch has no way for apps to upload videos, so it can't be a publishing target — paste Twitch broadcast or clip links as sources instead.</p>
       </Row>
       <Row className="space-y-3">
@@ -54,8 +54,8 @@ export function PublishingSection({ settings, save, editable }: SectionProps) {
         <p className="text-[12px] text-muted">Emergency stop, “Hold publishing” and “Drafts only” still stop forced videos. Uploading many videos a day can get a channel reviewed for spam by the platform.</p>
       </Row>
       <Row>
-        <Toggle checked={p.connect_all ?? true} disabled={!editable} onChange={(v) => set({ connect_all: v })} label="Offer “Connect all accounts”"
-          description="One sign-in through Zernio, without keys. Off: only your own Google, Meta and TikTok apps are offered. Accounts that are connected keep working either way." />
+        <Toggle checked={p.paid_service ?? false} disabled={!editable} onChange={(v) => set({ paid_service: v })} label="Also show the paid way to connect"
+          description="You don't need this. It is one sign-in at a company called Zernio: two accounts are free there, each further one costs $6 a month. Accounts that are connected keep working either way." />
       </Row>
       <Row className="grid gap-4 sm:grid-cols-2">
         <Toggle checked={p.best_times} disabled={!editable} onChange={(v) => set({ best_times: v })} label="Post at the best hours"

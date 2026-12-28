@@ -34,6 +34,7 @@ from ...platforms import (
     google_file,
     health,
     instagram,
+    ready_keys,
     social,
     tiktok,
     youtube,
@@ -42,7 +43,7 @@ from ...platforms import (
 from ...platforms.http import PlatformError
 from ...publishing import account_test, schedule
 from ...security.audit import audit
-from ...security.crypto import delete_secret, store_secret
+from ...security.crypto import delete_secret
 from ..deps import Principal, admin, client_ip, current_principal, viewer
 from . import connect_all
 
@@ -327,27 +328,7 @@ def instagram_callback(request: Request, state: str = "", code: str = "", error:
     try:
         tokens = instagram.finish(db, state, code, principal.id)
         profile = instagram.me(tokens["access_token"])
-        if not instagram.professional(profile):
-            raise PlatformError("instagram", "Publishing needs an Instagram Business or Creator account. Switch it to a "
-                                "professional account in the Instagram app (it's free), then connect again.")
-        user_id = str(profile.get("user_id") or tokens.get("user_id") or "")
-        if not user_id:
-            raise PlatformError("instagram", "Instagram didn't say which account signed in. Please try again.")
-        account = db.execute(select(SocialAccount).where(SocialAccount.platform == "instagram",
-                                                         SocialAccount.external_account_id == user_id)).scalar_one_or_none()
-        if account is None:
-            account = SocialAccount(platform="instagram", external_account_id=user_id)
-            db.add(account)
-            db.flush()
-        if account.secret_id:
-            delete_secret(db, account.secret_id)
-        account.secret_id = store_secret(db, f"oauth:instagram:{account.id}", tokens, hint="oauth tokens").id
-        account.display_name = profile.get("username", "")
-        account.scopes = tokens.get("permissions") or instagram.SCOPES
-        account.status = "connected"
-        kept = {k: v for k, v in (account.meta or {}).items() if k in ("default", "label")}  # the owner's choices stay
-        account.meta = {**kept, "username": profile.get("username"),
-                        "account_type": str(profile.get("account_type")).upper()}
+        account = ready_keys.save_instagram(db, profile, tokens, scopes=tokens.get("permissions"))
     except PlatformError as exc:
         return _done(base, error=str(exc))
     except Exception as exc:  # noqa: BLE001 - the pop-up must say what went wrong
@@ -360,6 +341,26 @@ def instagram_callback(request: Request, state: str = "", code: str = "", error:
 
 #: Shown with a button to Google's page that switches them on (``enable_url``).
 API_OFF = "The YouTube API is still switched off in your Google project. Switch it on, wait a minute, then connect again."
+
+
+class ReadyKey(BaseModel):
+    key: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.post("/{provider}/key")
+def use_ready_key(provider: Literal["instagram", "facebook"], body: ReadyKey, request: Request,
+                  db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(admin)) -> dict:
+    """0.12.0: the key Meta's own page shows, instead of a sign-in through an app (platforms/ready_keys.py)."""
+    try:
+        accounts = [ready_keys.connect_instagram(db, body.key)] if provider == "instagram" else ready_keys.connect_facebook(db, body.key)
+    except PlatformError as exc:
+        db.rollback()
+        raise HTTPException(502 if exc.retryable else 422, {"code": exc.reason or "platform", "message": str(exc)}) from exc
+    for account in accounts:
+        audit(db, "connection.add", user_id=principal.id, target_type="social_account", target_id=account.id,
+              details={"platform": provider, "how": "key"}, ip=client_ip(request))
+    db.flush()
+    return {"accounts": [_account(a) for a in accounts]}
 
 
 class SocialStart(BaseModel):
@@ -411,10 +412,7 @@ def _connect(db: Session, provider: str, state: str, code: str, user_id) -> list
         raise PlatformError("facebook", "Facebook gave CLIPFORGE no Page. Reels are posted to Pages: connect again and, "
                             "in Facebook's dialog, choose Edit access (or Edit settings) and tick your Page(s). The "
                             "account must manage a Page with full control.")
-    return [social.save_account(db, platform="facebook", external_id=str(page["id"]), display_name=page.get("name", "Page"),
-                                tokens={"access_token": page["access_token"], "user_expires_at": tokens["expires_at"]},
-                                scopes=facebook.SCOPES, meta={"page_name": page.get("name"), "tasks": page.get("tasks")})
-            for page in pages]
+    return ready_keys.save_pages(db, pages, user_expires_at=tokens["expires_at"])
 
 
 class AccountPatch(BaseModel):
