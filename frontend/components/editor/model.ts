@@ -12,19 +12,23 @@ export type ItemType = "video" | "image" | "text" | "shape" | "draw" | "adjust" 
 
 export type Item = {
   id: string; type: ItemType; start: number; duration: number; name?: string; group?: string; hidden?: boolean; locked?: boolean;
-  asset?: string; in?: number; speed?: number; speed_curve?: number[][]; volume?: number; fade_in?: number; fade_out?: number; reverse?: boolean; muted?: boolean; freeze?: boolean; stabilise?: number; smooth?: string; sound?: Sound;
+  asset?: string; in?: number; speed?: number; speed_curve?: number[][]; volume?: number; fade_in?: number; fade_out?: number; reverse?: boolean; muted?: boolean; freeze?: boolean; stabilise?: number; /** Slow motion: "blend"/"flow"; a shape of your own: round. */ smooth?: string | boolean; sound?: Sound;
   x?: number; y?: number; scale?: number; rotate?: number; opacity?: number; blend?: string; stretch_x?: number; stretch_y?: number; flip_h?: boolean; flip_v?: boolean;
   mask?: Mask; colour?: Colour; effects?: { type: string; amount: number; colour?: string }[];
   shadow?: { colour: string; opacity: number; blur: number; x: number; y: number }; outline?: { colour: string; width: number };
   anim_in?: Move; anim_out?: Move; anim_loop?: Move; transition?: Move; keyframes?: Record<string, Frame[]>;
   fit?: string; crop?: { l: number; t: number; r: number; b: number }; corners?: number[][]; cutout?: string; chroma?: { colour: string; similar: number; smooth: number; spill: number }; radius?: number;
   retouch?: { kind: string; points: number[][]; size: number; amount: number; soft: number; from?: number[] }[];
-  matte?: { asset: string; start: number; end: number }; behind?: { blur: number; what: string }; skin?: number; said?: number[]; lit?: string;
+  matte?: { asset: string; start: number; end: number; exact?: boolean }; behind?: { blur: number; what: string }; skin?: number; said?: number[]; lit?: string;
   text?: string; font?: string; size?: number; fill?: Paint; accent?: string; align?: string; width?: number; line?: number; spacing?: number; caps?: boolean; underline?: boolean; italic?: boolean; curve?: number;
   stroke?: { colour: string; width: number }; glow?: { colour: string; amount: number }; depth?: { colour: string; amount: number; angle: number };
   box?: { fill: Paint; opacity: number; pad: number; radius: number; each_line: boolean; slant: number };
   inside?: Inside;
   shape?: string; w?: number; h?: number; filled?: boolean; thick?: number; strokes?: Stroke[];
+  /** A shape of your own (0.12.0): its lines in its own box; round corners; a line instead of an area. */
+  rings?: number[][][]; open?: boolean;
+  /** Made of several things that can be taken apart again; the words of a Photoshop layer. */
+  joined?: boolean; letters?: Partial<Item>;
 };
 export type Track = { id: string; type: "visual" | "audio"; name: string; items: Item[]; hidden?: boolean; muted?: boolean; locked?: boolean };
 export type Doc = {
@@ -49,6 +53,7 @@ export type Project = { id: string; kind: "video" | "picture"; title: string; re
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, "0")).join("");
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+export const round_ = (v: number) => Math.round(v * 1e6) / 1e6;
 const round = (v: number, n = 4) => Math.round(v * 10 ** n) / 10 ** n;
 
 export const allItems = (doc: Doc) => doc.tracks.flatMap((t) => t.items);
@@ -682,4 +687,45 @@ export function camera(doc: Doc, n: number, t: number): Doc {
   const ids = cams.flatMap((c) => c.items.filter((i) => t > i.start + 0.02 && t < endOf(i) - 0.02).map((i) => i.id));
   const out = split(doc, ids, t).doc;
   return { ...out, tracks: out.tracks.map((x) => { const m = /^Camera (\d)$/.exec(x.name); return m ? { ...x, items: x.items.map((i) => { if (!(t >= i.start - 0.001 && t < endOf(i))) return i; const o = { ...i }; if (Number(m[1]) === n) delete o.hidden; else o.hidden = true; return o; }) } : x; }) };
+}
+
+// ------------------------------------------------------------------ shapes of your own
+/** Points on the picture (shares of it) as a shape. */
+export function drawn(points: number[][], more: Partial<Item>): Partial<Item> & { type: "shape" } {
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(0.002, Math.max(...xs) - x0), h = Math.max(0.002, Math.max(...ys) - y0);
+  return { shape: "free", name: more.open ? "My line" : "My shape", x: round(x0 + w / 2), y: round(y0 + h / 2), w: round(w), h: round(h), rings: [points.map(([x, y]) => [round((x - x0) / w, 5), round((y - y0) / h, 5)])], ...more, type: "shape" };
+}
+/** One point of a shape put somewhere else (in shares of its box): the box follows, everything else stays where it is. */
+export function bent(doc: Doc, it: Item, ring: number, n: number, to: number[]): Item {
+  const rings = it.rings!.map((r, a) => (a === ring ? r.map((p, b) => (b === n ? to : p)) : r)), all = rings.flat();
+  const x0 = Math.min(...all.map((p) => p[0])), y0 = Math.min(...all.map((p) => p[1])), w = Math.max(1e-3, Math.max(...all.map((p) => p[0])) - x0), h = Math.max(1e-3, Math.max(...all.map((p) => p[1])) - y0);
+  const k = it.scale ?? 1, a = ((it.rotate ?? 0) * Math.PI) / 180;
+  const dx = (x0 + w / 2 - 0.5) * it.w! * doc.w * k * (it.stretch_x ?? 1) * (it.flip_h ? -1 : 1), dy = (y0 + h / 2 - 0.5) * it.h! * doc.h * k * (it.stretch_y ?? 1) * (it.flip_v ? -1 : 1);
+  return { ...it, w: round(it.w! * w, 6), h: round(it.h! * h, 6), x: round((it.x ?? 0.5) + (dx * Math.cos(a) - dy * Math.sin(a)) / doc.w, 6), y: round((it.y ?? 0.5) + (dx * Math.sin(a) + dy * Math.cos(a)) / doc.h, 6),
+    rings: rings.map((r) => r.map((p) => [round((p[0] - x0) / w, 5), round((p[1] - y0) / h, 5)])) };
+}
+
+// ------------------------------------------------------------------ several things as one
+/** ``made`` in the place of what it was made of: on the track of the lowest of them. */
+export function joinedIn(doc: Doc, ids: string[], made: Item): Doc {
+  const set = new Set(ids), kind = made.type === "audio" ? "audio" : "visual", home = doc.tracks.find((t) => t.type === kind && t.items.some((i) => set.has(i.id)));
+  const at = home?.items.findIndex((i) => set.has(i.id)) ?? 0, before = home?.items.slice(0, at).length ?? 0;
+  const less: Doc = { ...doc, tracks: doc.tracks.map((t) => ({ ...t, items: t.items.filter((i) => !set.has(i.id)) })) };
+  if (doc.kind === "picture") return { ...less, tracks: less.tracks.map((t) => (t.id === home?.id ? { ...t, items: [...t.items.slice(0, before), made, ...t.items.slice(before)] } : t)) };
+  const placed = place(less, [made], home?.id);
+  return { ...placed, tracks: placed.tracks.filter((t) => t.items.length || t.type === "audio" || !doc.tracks.find((x) => x.id === t.id)?.items.length) };
+}
+/** The things a joined clip was made of, back in its place. */
+export function apartIn(doc: Doc, it: Item, tracks: Track[]): { doc: Doc; ids: string[] } {
+  const by = it.start - (it.in ?? 0), names = new Map<string, string>(), ids: string[] = [], home = trackOf(doc, it.id)!, n = doc.tracks.indexOf(home);
+  const own = (i: Item): Item => { const id = newId(); ids.push(id); if (i.group && !names.has(i.group)) names.set(i.group, ["captions", "cameras", "original"].includes(i.group) ? i.group : newId()); return { ...i, id, start: doc.kind === "picture" ? 0 : round(Math.max(0, i.start + by)), ...(i.group ? { group: names.get(i.group) } : {}) }; };
+  if (doc.kind === "picture") {
+    const back = tracks.flatMap((t) => t.items.map(own));
+    return { ids, doc: { ...doc, tracks: doc.tracks.map((t) => (t === home ? { ...t, items: t.items.flatMap((i) => (i.id === it.id ? back : [i])) } : t)) } };
+  }
+  const less = doc.tracks.map((t) => (t === home ? { ...t, items: t.items.filter((i) => i.id !== it.id) } : t)), seen = tracks.filter((t) => t.type === "visual").map((t) => ({ ...t, id: newId(), items: t.items.map(own) })), heard_ = tracks.filter((t) => t.type === "audio").map((t) => ({ ...t, id: newId(), items: t.items.map(own) }));
+  const [first, ...rest] = seen, fits = first && home.type === "visual" && first.items.every((i) => less[n].items.every((o) => o.start >= endOf(i) - 0.001 || endOf(o) <= i.start + 0.001));
+  const base = less.map((t, k) => (k === n && fits ? { ...t, items: sorted([...t.items, ...first.items]) } : t));
+  base.splice(n + 1, 0, ...(fits ? rest : seen));
+  return { ids, doc: { ...doc, tracks: [...base.filter((t) => t.items.length || (t.id !== home.id && !(t.type === "audio" && heard_.length))), ...heard_] } };
 }

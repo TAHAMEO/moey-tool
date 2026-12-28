@@ -5,16 +5,16 @@
 
 import {
   AudioLines, Blend, Brush, Camera, Captions, Clapperboard, Copy, Crop, Drum, Eraser, Eye, Film, Focus, Gauge, Image as ImageIcon, Languages, Layers, Maximize2, MessageSquareText, Mic, MousePointerClick, Move, Music, Palette,
-  PersonStanding, Ruler, ScanFace, Scissors, ScissorsLineDashed, Shapes, Smile, Snowflake, Sparkles, Sticker, SwitchCamera, Trash2, Type, UserRound, UserRoundX, Volume2, VolumeX, WandSparkles, Waves, ZoomIn, type LucideIcon, BookmarkPlus, LayoutTemplate } from "lucide-react";
+  PersonStanding, Ruler, ScanFace, Scissors, ScissorsLineDashed, Shapes, Smile, Snowflake, Sparkles, Sticker, SwitchCamera, Trash2, Type, UserRound, UserRoundX, Volume2, VolumeX, WandSparkles, Waves, ZoomIn, type LucideIcon, BookmarkPlus, LayoutTemplate, Combine, Files, PenTool, Spline, TextCursorInput, Ungroup } from "lucide-react";
 import { api } from "@/lib/api";
 import { type Add, fresh } from "./Library";
-import { type Doc, type Heard, type Item, type Options, above, allItems, autoZoom, behindThem, change, changeAll, clamp, coverFaces, cutOut, endOf, find, heard, newId, onBeats, place, sourceTime, split, trackOf } from "./model";
+import { type Doc, type Heard, type Item, type Options, type Track, above, allItems, apartIn, joinedIn, autoZoom, behindThem, change, changeAll, clamp, coverFaces, cutOut, endOf, find, heard, newId, onBeats, place, sourceTime, split, trackOf } from "./model";
 import type { Tool } from "./Stage";
 import { type Editing, about, factsOf, listen, smart, wordsOf } from "./state";
 
 export type InspectorTab = "main" | "colour" | "effects" | "motion" | "cut" | "sound" | "speed" | "retouch";
 export type LibraryTab = "media" | "designs" | "text" | "captions" | "stickers" | "shapes" | "sound" | "layers";
-export type PanelName = "" | "export" | "versions" | "crop" | "transition" | "montage" | "ready" | "inside" | "speak" | "translate" | "record" | "keys";
+export type PanelName = "" | "export" | "versions" | "crop" | "transition" | "montage" | "ready" | "inside" | "speak" | "translate" | "record" | "keys" | "many";
 
 export type Ctx = {
   editing: Editing; options: Options; time: () => number; picked: string[]; select: (ids: string[]) => void; add: Add; setTool: (t: Tool) => void; seek: (t: number) => void;
@@ -29,6 +29,8 @@ export type Action = {
   words?: string;
   only?: "video" | "picture"; of?: Kind[]; sound?: boolean;
   on?: (it: Item) => boolean;
+  /** Only shown for things it can be done with. */
+  when?: (it: Item) => boolean;
   run: (c: Ctx, it: Item) => void | Promise<void>;
 };
 
@@ -241,7 +243,7 @@ export const ACTIONS: Action[] = [
     run: (c, it) => { const a = fresh({ type: "audio", asset: it.asset, in: it.in, speed: it.speed, speed_curve: it.speed_curve, reverse: it.reverse, volume: it.volume, fade_in: it.fade_in, fade_out: it.fade_out, sound: it.sound, duration: it.duration, name: `Sound of ${it.name ?? "video"}` }, it.start); c.editing.edit((d) => place(change(d, it.id, (i) => ({ ...i, muted: true })), [a])); c.select([a.id]); } },
   { id: "cameras", label: "Several cameras", hint: "Choose 2 to 4 recordings of the same moment: they are lined up by their sound, then keys 1 to 4 switch", icon: SwitchCamera, words: "multicam multi camera sync angles audio", only: "video", run: (c) => cameras(c) },
   // ---------------------------------------------------------------- words
-  { id: "inside", label: "Photo in the letters", hint: "A photo or video is seen only through these letters or this shape", icon: ImageIcon, words: "clipping mask picture inside text fill photo in shape", of: ["text", "shape"], run: (c) => c.panel("inside") },
+  { id: "inside", label: "Photo inside it", hint: "A photo or video is seen only through these letters or this shape", icon: ImageIcon, words: "clipping mask picture inside text fill photo in shape", of: ["text", "shape"], run: (c) => c.panel("inside") },
   { id: "behindthem", label: "Behind the person", hint: "The person stands in front of the words", icon: PersonStanding, words: "text behind subject depth", of: ["text", "shape"],
     run: async (c, it) => {
       const d = doc(c), r = behindThem(d, it.id, clamp(c.time(), it.start, endOf(it) - 0.01));
@@ -253,6 +255,22 @@ export const ACTIONS: Action[] = [
     } },
   { id: "readout", label: "Read it aloud", hint: "A voice says these words", icon: Volume2, words: "text to speech voice over tts narrate awaz", only: "video", of: ["text"], run: (c) => c.panel("speak") },
   { id: "translate", label: "Translate", hint: "The captions or words in another language", icon: Languages, words: "language hindi urdu english subtitle tarjuma", only: "video", run: (c) => c.panel("translate") },
+  // ---------------------------------------------------------------- several things, shapes of your own (0.12.0)
+  { id: "join", label: "Make one of these", hint: "Several clips, words and shapes become one that moves, turns and gets effects as a whole. It can be taken apart again", icon: Combine, words: "compound clip nest merge layers flatten smart object group combine jorna ek", of: ["video", "image", "text", "shape", "draw", "adjust", "audio"], run: (c) => join(c) },
+  { id: "takeapart", label: "Take it apart", hint: "Back to the things it was made of", icon: Ungroup, words: "ungroup uncompound unnest open smart object alag", of: ["video", "image", "audio"], when: (i) => !!i.joined,
+    run: async (c, it) => {
+      c.say("Taking it apart…");
+      const r = await smart<{ tracks: Track[] }>({ what: "apart", asset: it.asset }, c.say, c.signal);
+      let ids: string[] = [];
+      c.editing.edit((d) => { const back = apartIn(d, it, r.tracks); ids = back.ids; return back.doc; });
+      c.select(ids);
+      c.toast("success", "Everything is on its own again.");
+    } },
+  { id: "pen", label: "Draw your own shape", hint: "Click point by point, or pull to draw freely", icon: PenTool, words: "pen tool vector path custom shape polygon bezier logo line apni shakal", run: (c) => { c.select([]); c.setTool({ kind: "pen", points: [], round: false }); } },
+  { id: "bend", label: "Move its points", hint: "Pull every point of the shape", icon: Spline, words: "edit path direct selection anchor nodes", of: ["shape"], when: (i) => i.shape === "free" && (i.rings ?? []).flat().length <= 80, run: (c, it) => c.setTool({ kind: "bend", item: it.id }) },
+  { id: "letters", label: "Change these words", hint: "The words of the Photoshop file, written anew", icon: TextCursorInput, words: "edit text photoshop type layer", of: ["image"], when: (i) => !!i.letters,
+    run: (c, it) => { c.editing.edit((d) => change(d, it.id, (i) => { const { asset: _a, letters, fit: _f, scale, name, type: _t, ...rest } = i; void scale; return { ...rest, ...letters, type: "text", scale: 1, name, accent: "#FFD400", spacing: 0 } as Item; })); c.select([it.id]); c.toast("info", "Now they are words. The font is the closest one of ours; choose another on the right."); } },
+  { id: "many", label: "The same for many", hint: "This design for a whole pile of photos, or for a list of names: all at once, as a ZIP", icon: Files, words: "batch actions droplet variables data bulk mass certificates product photos hundred sab ek saath", only: "picture", of: ["image", "text"], run: (c, it) => { c.select([it.id]); c.panel("many"); } },
   // ---------------------------------------------------------------- for the whole project
   { id: "ready", label: "Templates", hint: "Intro, end screen, quiz, photos on the beat: put in your files and words", icon: LayoutTemplate, words: "template ready made intro outro slideshow birthday sale quote preset capcut namuna", only: "video", run: (c) => c.panel("ready") },
   { id: "keeptemplate", label: "Keep this as a template", hint: "Make it again later with other files and other words", icon: BookmarkPlus, words: "save template preset reuse again own series weekly",
@@ -334,21 +352,33 @@ async function cameras(c: Ctx) {
   c.toast("success", `${cams.length} cameras lined up. Play it and press 1 to ${cams.length} to switch.`);
 }
 
+/** Several things made one, on the server; they stay kept with it. */
+async function join(c: Ctx) {
+  const d = doc(c), ids = c.picked.filter((p) => find(d, p) && !find(d, p)!.hidden);
+  if (ids.length < 2) { c.toast("info", "Choose two or more things first: click them with the Shift key held."); return; }
+  c.say("Making one of them…");
+  const r = await smart<{ item: Partial<Item> & { type: Item["type"] } }>({ what: "join", doc: d, items: ids }, c.say, c.signal);
+  const made = fresh({ ...r.item, joined: true }, r.item.start ?? 0);
+  c.editing.edit((x) => joinedIn(x, ids, made));
+  c.select([made.id]);
+  c.toast("success", d.kind === "picture" ? "One layer now. “Take it apart” brings the single ones back." : "One clip now: move it, turn it, give it an effect. “Take it apart” brings the pieces back.");
+}
+
 /** The buttons for what is chosen, in the order most people need them. */
 export const MENU: Record<string, { title: string; ids: string[] }[]> = {
-  "video:": [{ title: "Do it for me", ids: ["ready", "montage", "captions", "tobeat", "cameras"] }, { title: "Add something", ids: ["files", "text", "music", "speak", "record", "stickers", "shapes", "adjust"] }],
-  "picture:": [{ title: "Start with", ids: ["files", "designs", "text", "stickers", "shapes", "draw", "adjust", "layers"] }],
+  "video:": [{ title: "Do it for me", ids: ["ready", "montage", "captions", "tobeat", "cameras"] }, { title: "Add something", ids: ["files", "text", "music", "speak", "record", "stickers", "shapes", "pen", "adjust"] }],
+  "picture:": [{ title: "Start with", ids: ["files", "designs", "text", "stickers", "pen", "shapes", "draw", "adjust", "layers"] }],
   "video:video": [{ title: "Picture", ids: ["background", "good", "pickout", "blurback", "skin", "faces"] }, { title: "Voice and sound", ids: ["voice", "pauses", "um", "again", "apart", "mute"] }, { title: "Cut and movement", ids: ["words", "zooms", "slow", "steady", "still", "shots", "crop", "soundout"] }],
   "video:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "zooms", "sticker", "skin", "faces", "crop"] }],
-  "picture:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "straighten", "skin", "redeye", "sticker", "faces", "recolour", "crop"] }, { title: "Only a part of it", ids: ["select", "clone"] }],
+  "picture:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "straighten", "skin", "redeye", "sticker", "faces", "recolour", "crop"] }, { title: "Only a part of it", ids: ["select", "clone"] }, { title: "For many pictures", ids: ["many"] }],
   "video:audio": [{ title: "One click", ids: ["fitsong", "duck", "fades", "voice", "apart", "beats", "tobeat", "pauses", "mute"] }],
   "video:text": [{ title: "One click", ids: ["behindthem", "inside", "readout", "translate"] }],
-  "picture:text": [{ title: "One click", ids: ["behindthem", "inside"] }],
-  "video:shape": [{ title: "One click", ids: ["behindthem", "inside"] }],
-  "picture:shape": [{ title: "One click", ids: ["behindthem", "inside"] }],
+  "picture:text": [{ title: "One click", ids: ["behindthem", "inside", "many"] }],
+  "video:shape": [{ title: "One click", ids: ["bend", "behindthem", "inside"] }],
+  "picture:shape": [{ title: "One click", ids: ["bend", "behindthem", "inside"] }],
 };
 
-const fits = (a: Action, d: Doc, it?: Item) => (!a.only || a.only === d.kind) && (!a.of || (!!it && a.of.includes(it.type as Kind) && (!a.sound || it.type === "audio" || !!factsOf(it.asset)?.has_audio)));
+const fits = (a: Action, d: Doc, it?: Item) => (!a.only || a.only === d.kind) && (!a.when || (!!it && a.when(it))) && (!a.of || (!!it && a.of.includes(it.type as Kind) && (!a.sound || it.type === "audio" || !!factsOf(it.asset)?.has_audio)));
 
 /** What a button is meant for: what is chosen, else what lies on top at this moment, else the only thing there is. */
 export function aim(a: Action, d: Doc, picked: string[], t: number): Item | null {

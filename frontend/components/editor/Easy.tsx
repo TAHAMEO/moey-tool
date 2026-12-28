@@ -27,6 +27,8 @@ const HAND: Record<InspectorTab, { label: string; icon: LucideIcon }> = {
   speed: { label: "Speed", icon: Gauge }, sound: { label: "Sound", icon: Volume2 }, retouch: { label: "Brushes", icon: Paintbrush },
 };
 
+const SWATCH = ["#FFFFFF", "#111111", "#FFD400", "#FF3B30", "#FF7A00", "#22C55E", "#3B82F6", "#8B5CF6", "#EC4899"];
+
 /** One big button: a picture and a word. */
 export function Big({ a, on, off, go }: { a: Action; on?: boolean; off?: boolean; go: () => void }) {
   const Icon = a.icon;
@@ -41,7 +43,7 @@ export function Big({ a, on, off, go }: { a: Action; on?: boolean; off?: boolean
 export function EasyPanel({ editing, doc, options, time, selected, select, busy, run, work, tabs, textBox, more }: {
   editing: Editing; doc: Doc; options: Options; time: number; selected: string[]; select: (ids: string[]) => void; busy: boolean; run: (a: Action) => void; work: Work; tabs: InspectorTab[]; textBox: RefObject<HTMLTextAreaElement | null>; more: (tab: InspectorTab) => void;
 }) {
-  const it = selected.length ? find(doc, selected[selected.length - 1]) : undefined, menu = MENU[`${doc.kind}:${it?.type ?? ""}`] ?? [];
+  const it = selected.length ? find(doc, selected[selected.length - 1]) : undefined, mixed = new Set(selected.map((s) => find(doc, s)?.type)).size > 1, menu = mixed ? [] : (MENU[`${doc.kind}:${it?.type ?? ""}`] ?? []);
   const Icon = it ? ICONS[it.type] : null, sound = it && (it.type === "audio" || (it.type === "video" && factsOf(it.asset)?.has_audio));
   const set = (more_: Partial<Item>, key?: string) => editing.edit((d) => changeAll(d, selected.filter((s) => find(d, s)?.type === it!.type), (i) => { const o: any = { ...i, ...more_ }; for (const k of Object.keys(more_)) if (o[k] === undefined) delete o[k]; return o; }), key && `${it!.id}:${key}`);
   const speed = (v: number) => editing.edit((d) => {  // what comes after moves up or makes room
@@ -49,7 +51,7 @@ export function EasyPanel({ editing, doc, options, time, selected, select, busy,
     return { ...d, tracks: d.tracks.map((t) => (t.id === home?.id ? { ...t, items: t.items.map((i) => (i.id === now.id ? next : i.start >= endOf(now) - 0.01 ? { ...i, start: i.start + by } : i)) } : t)) };
   });
   const group = (g: (typeof menu)[number]) => {
-    const list = g.ids.map((id) => action(id)).filter((a) => usable(a, doc) && (!a.sound || !it || sound));
+    const list = g.ids.map((id) => action(id)).filter((a) => usable(a, doc) && (!a.sound || !it || sound) && (!a.when || (!!it && a.when(it))));
     return list.length ? <Section key={g.title} title={g.title}><div className="grid grid-cols-2 gap-1.5">{list.map((a) => <Big key={a.id} a={a} on={!!it && a.on?.(it)} off={busy} go={() => run(a)} />)}</div></Section> : null;
   };
   return (
@@ -59,22 +61,26 @@ export function EasyPanel({ editing, doc, options, time, selected, select, busy,
           : <p className="text-[14px] font-semibold">What do you want to do?</p>}
       </div>
       {!it && allItems(doc).length > 0 && <p className="px-3 pt-3 text-[13px] leading-relaxed text-muted">Click {doc.kind === "video" ? "a video, a photo or a text" : "something in the picture"} to see what you can do with it.</p>}
-      {it?.type === "text" && <Words_ it={it} set={set} editing={editing} options={options} textBox={textBox} />}
+      {selected.length > 1 && group({ title: "Together", ids: ["join"] })}
+      {it && selected.length === 1 && group({ title: "This one", ids: ["takeapart", "letters"] })}
+      {it?.type === "text" && !mixed && <Words_ it={it} set={set} editing={editing} options={options} textBox={textBox} />}
+      {it?.type === "shape" && !mixed && <Section title="Colour"><div className="flex flex-wrap items-center gap-2">{SWATCH.map((k) => <button key={k} type="button" aria-label={`Colour ${k}`} aria-pressed={it.fill?.colour === k && !it.fill?.gradient} onClick={() => set({ fill: { colour: k } })} className={clsx("size-8 rounded-full border-2", it.fill?.colour === k && !it.fill?.gradient ? "border-white" : "border-white/20 hover:border-white/60")} style={{ background: k }} />)}<Ink label="Any colour" value={it.fill?.colour ?? "#FFD400"} onChange={(k) => set({ fill: { colour: k } }, "fill")} /></div></Section>}
+      {mixed && <p className="px-3 pt-3 text-[13px] leading-relaxed text-muted">Pull one to move them all. The corners of the frame make everything larger or smaller.</p>}
       {menu.slice(0, 1).map(group)}
-      {it && (it.type === "video" || it.type === "image") && (it.cutout === "object" || it.cutout === "person") && <Behind it={it} doc={doc} editing={editing} options={options} work={work} />}
-      {it && (it.behind || it.skin || it.stabilise) && <Section title="How strong">
+      {it && !mixed && (it.type === "video" || it.type === "image") && (it.cutout === "object" || it.cutout === "person") && <Behind it={it} doc={doc} editing={editing} options={options} work={work} />}
+      {it && !mixed && (it.behind || it.skin || it.stabilise) && <Section title="How strong">
         {it.behind && <Slide label="Blur" value={it.behind.blur} min={1} max={100} rest={45} onChange={(blur) => set({ behind: { ...it.behind!, blur } }, "behind")} />}
         {!!it.skin && <Slide label="Smooth skin" value={it.skin} min={1} max={100} rest={45} onChange={(skin) => set({ skin }, "skin")} />}
         {!!it.stabilise && <Slide label="Hold it still" value={it.stabilise} min={1} max={100} rest={60} onChange={(stabilise) => set({ stabilise }, "steady")} />}
       </Section>}
       {menu.slice(1).map(group)}
-      {it && (it.type === "video" || it.type === "audio") && !it.freeze && <Section title="Speed"><div className="flex flex-wrap gap-1.5">{[0.5, 1, 1.5, 2, 4].map((v) => <Chip key={v} on={!it.speed_curve && Math.abs((it.speed ?? 1) - v) < 0.01} onClick={() => speed(v)}>{v}×</Chip>)}</div></Section>}
-      {it && sound && !it.muted && <Section title="Loudness"><Slide label="Loudness" value={valueAt(options, it, "volume", Math.max(0, time - it.start)) * 100} min={0} max={200} rest={100} unit="%" onChange={(v) => set({ volume: v / 100, keyframes: it.keyframes?.volume ? Object.fromEntries(Object.entries(it.keyframes).filter(([k]) => k !== "volume")) : it.keyframes }, "volume")} /></Section>}
-      {it && ["text", "image", "shape", "video"].includes(it.type) && doc.kind === "video" && <Section title="Comes in"><div className="flex flex-wrap gap-1.5">{["", ...COME].map((k) => options.in.find((x) => x.key === k) ?? (k ? null : { key: "", label: "Just there" })).filter((x) => !!x).map((x) => <Chip key={x.key} on={(it.anim_in?.type ?? "") === x.key} onClick={() => set({ anim_in: x.key ? { type: x.key, duration: Math.min(0.5, it.duration / 2) } : undefined })}>{x.label}</Chip>)}</div></Section>}
+      {it && !mixed && (it.type === "video" || it.type === "audio") && !it.freeze && <Section title="Speed"><div className="flex flex-wrap gap-1.5">{[0.5, 1, 1.5, 2, 4].map((v) => <Chip key={v} on={!it.speed_curve && Math.abs((it.speed ?? 1) - v) < 0.01} onClick={() => speed(v)}>{v}×</Chip>)}</div></Section>}
+      {it && !mixed && sound && !it.muted && <Section title="Loudness"><Slide label="Loudness" value={valueAt(options, it, "volume", Math.max(0, time - it.start)) * 100} min={0} max={200} rest={100} unit="%" onChange={(v) => set({ volume: v / 100, keyframes: it.keyframes?.volume ? Object.fromEntries(Object.entries(it.keyframes).filter(([k]) => k !== "volume")) : it.keyframes }, "volume")} /></Section>}
+      {it && !mixed && ["text", "image", "shape", "video"].includes(it.type) && doc.kind === "video" && <Section title="Comes in"><div className="flex flex-wrap gap-1.5">{["", ...COME].map((k) => options.in.find((x) => x.key === k) ?? (k ? null : { key: "", label: "Just there" })).filter((x) => !!x).map((x) => <Chip key={x.key} on={(it.anim_in?.type ?? "") === x.key} onClick={() => set({ anim_in: x.key ? { type: x.key, duration: Math.min(0.5, it.duration / 2) } : undefined })}>{x.label}</Chip>)}</div></Section>}
       {!it && <Section title={doc.kind === "video" ? "Shape of the video" : "Shape of the picture"}><div className="grid grid-cols-4 gap-1.5">{SHAPES.map((s) => { const on = Math.abs(doc.w / doc.h - s.w / s.h) < 0.01; return <button key={s.label} type="button" aria-pressed={on} disabled={busy} title={s.about} onClick={() => work((c) => reshape(c, s.w, s.h))} className={clsx("flex h-[76px] flex-col items-center justify-end gap-1 rounded-xl border pb-1.5 text-[12px] disabled:opacity-40", on ? "border-primary bg-primary-soft text-white" : "border-white/10 bg-white/[0.05] text-muted enabled:hover:border-white/40")}><span className="rounded-[3px] border-2 border-current" style={{ width: (s.w / Math.max(s.w, s.h)) * 30, height: (s.h / Math.max(s.w, s.h)) * 30 }} />{s.label}</button>; })}</div></Section>}
-      <Section title={it ? "By hand" : "More"}>
+      {!mixed && <Section title={it ? "By hand" : "More"}>
         <div className="grid grid-cols-2 gap-1.5">{(it ? tabs : (["main"] as InspectorTab[])).map((t) => { const I = it ? HAND[t].icon : SlidersHorizontal; return <button key={t} type="button" data-tab={t} onClick={() => more(t)} className="flex h-10 items-center gap-2 rounded-lg border border-white/10 px-2.5 text-[13px] text-muted hover:border-white/40 hover:text-white"><I className="size-4 shrink-0" /><span className="flex-1 truncate text-left">{it ? (t === "main" && it.type === "text" ? "All settings" : HAND[t].label) : "Size, background, sound"}</span></button>; })}</div>
-      </Section>
+      </Section>}
     </div>
   );
 }

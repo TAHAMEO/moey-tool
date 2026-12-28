@@ -312,6 +312,11 @@ def shape_picture(it: dict[str, Any], w: int, h: int) -> np.ndarray:
     if it.get("open"):
         thick = max(1.0, it["thick"] * max(w, h) / 2)
     pad = 3 + (math.ceil(thick / 2) if it.get("open") else 0)
+    if kind == "free":
+        lines = [np.array(smooth(r, not it.get("open")) if it.get("smooth") else r, np.float64) for r in it["rings"]]
+        if it.get("smooth"):  # a round line swings out over its points
+            over = max(float(max(-q[:, 0].min(), q[:, 0].max() - 1)) * w for q in lines), max(float(max(-q[:, 1].min(), q[:, 1].max() - 1)) * h for q in lines)
+            pad += math.ceil(min(max(0.0, *over), max(w, h)))
     m = np.zeros((h + 2 * pad, w + 2 * pad), np.uint8)
     if kind in ("rect", "frame"):
         _round_rect(m, pad, pad, w, h, it["radius"])
@@ -336,7 +341,7 @@ def shape_picture(it: dict[str, Any], w: int, h: int) -> np.ndarray:
         m[pad + t:pad + h - t, pad + t:pad + w - t] = 0
         m[:, pad + round(w * 0.22):pad + w - round(w * 0.22)] = 0
     elif kind == "free":
-        lines = [np.array(smooth(r, not it.get("open")) if it.get("smooth") else r, np.float64) * (w, h) + pad for r in it["rings"]]
+        lines = [q * (w, h) + pad for q in lines]
         if it.get("open"):
             cv2.polylines(m, [np.round(lines[0] * 16).astype(np.int32)], False, 255, max(1, round(thick)), cv2.LINE_AA, 4)
         else:

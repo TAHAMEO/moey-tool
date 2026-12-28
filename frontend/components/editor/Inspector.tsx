@@ -429,7 +429,7 @@ function Speed({ it, edit, set, options }: Panel) {
       {it.type === "video" && <>
         <Group title="Speed curve"><div className="flex flex-wrap gap-1"><Chip on={!own} onClick={() => edit((i) => setCurve(i, null))}>None</Chip>{options.speeds.map((s) => <Chip key={s.key} on={JSON.stringify(own) === JSON.stringify(s.curve)} onClick={() => edit((i) => setCurve(i, s.curve))}>{s.label}</Chip>)}</div>
           {own && <Ramp curve={own} onChange={(c) => edit((i) => setCurve(i, c), "ramp")} />}</Group>
-        <Group title="Slow motion"><Pick label="Pictures between" value={it.smooth ?? "off"} onChange={(smooth) => set({ smooth })} options={[{ key: "off", label: "None" }, { key: "blend", label: "Mixed" }, { key: "flow", label: "Real slow motion (slower to export)" }]} /></Group>
+        <Group title="Slow motion"><Pick label="Pictures between" value={typeof it.smooth === "string" ? it.smooth : "off"} onChange={(smooth) => set({ smooth })} options={[{ key: "off", label: "None" }, { key: "blend", label: "Mixed" }, { key: "flow", label: "Real slow motion (slower to export)" }]} /></Group>
         <Group title="Shaky video"><Slide label="Hold it still" value={it.stabilise ?? 0} min={0} max={100} unit="%" onChange={(v) => set({ stabilise: v || undefined }, "stabilise")} /></Group>
       </>}
     </>

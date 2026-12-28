@@ -60,7 +60,7 @@ def media(asset_id: uuid.UUID, download: bool = False, package: uuid.UUID | None
     if download and package is not None and (row := db.get(OutputPackage, package)) is not None:
         clip = db.get(Clip, row.clip_id)
         name = by_hand.filename(row.title or clip.title, clip.rank)  # what the owner looks for in Downloads
-    elif asset.kind in ("picture", "studio_export"):
+    elif asset.kind in ("picture", "studio_export") or asset.mime == "application/zip":
         name = (asset.info or {}).get("filename") or name
     return FileResponse(path, media_type=asset.mime, filename=name if download else None,
                         content_disposition_type="attachment" if download else "inline", headers=headers)

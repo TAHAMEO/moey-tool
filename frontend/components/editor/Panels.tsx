@@ -94,11 +94,12 @@ export function Translate({ doc, options, selected, work, onClose }: { doc: Doc;
   const go = () => {
     onClose();
     work(async (c) => {
-      const r = await smart<{ lines: string[] }>({ what: "translate", lines: items.map((i) => (i.text ?? "").replaceAll("*", "").replace(/\n/g, " ")), language }, c.say, c.signal);
+      const r = await smart<{ lines: string[]; free?: boolean; check?: string[] }>({ what: "translate", lines: items.map((i) => (i.text ?? "").replaceAll("*", "").replace(/\n/g, " ")), language }, c.say, c.signal);
       const now = new Map(items.map((i, n) => [i.id, r.lines[n]]));
       const to = (i: Item): Item => { const text = now.get(i.id) || i.text!; return { ...i, text, ...(i.said ? { said: spread(text, i.duration) } : {}) }; };
       c.editing.edit((d) => { const x = changeAll(d, now.keys(), to); if (!both) return x; const copies = items.map((i) => { const o: Item = { ...i, id: fresh({ type: "text" }, 0).id, y: Math.min(0.95, (i.y ?? 0.74) + 0.09), size: (i.size ?? 0.045) * 0.72, group: "original" }; delete o.lit; return o; }); return { ...x, tracks: [...x.tracks.filter((t) => t.type === "visual"), { id: fresh({ type: "text" }, 0).id, type: "visual" as const, name: "Original words", items: copies }, ...x.tracks.filter((t) => t.type === "audio")] }; });
-      c.toast("success", `Translated into ${options.languages.find((l) => l.key === language)?.label}. Read it once before you post it.`);
+      if (r.check?.length) c.toast("info", `Look at the numbers in: ${r.check.slice(0, 3).map((x) => `“${x}”`).join(", ")}`);
+      c.toast("success", `Translated into ${options.languages.find((l) => l.key === language)?.label}${r.free ? " by the free translator" : ""}. Read it once before you post it.`);
     });
   };
   return (
@@ -107,7 +108,32 @@ export function Translate({ doc, options, selected, work, onClose }: { doc: Doc;
         <p className="mb-2 text-[14px]">Into which language?</p>
         <div className="flex max-h-64 flex-wrap gap-1.5 overflow-y-auto">{options.languages.map((l) => <Choice key={l.key} on={language === l.key} onClick={() => setLanguage(l.key)}>{l.label}</Choice>)}</div>
         <label className="mt-4 flex items-center gap-2 text-[14px]"><input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} className="size-4 accent-[#7c3aed]" />Show the original smaller below it</label>
-        <p className="mt-3 text-[12px] text-faint">This uses the AI model that is connected under Connections.</p></>}
+        <p className="mt-3 text-[12px] leading-relaxed text-faint">An AI model connected under Connections does it best. Without one, a free translator on this computer does it (loaded once, 1.25 GB; it knows fewer languages and takes sayings word by word).</p></>}
+    </Modal>
+  );
+}
+
+/** The same design for a pile of photos, or for a list of names. */
+export function Many({ it, doc, work, onClose }: { it: Item; doc: Doc; work: Work; onClose: () => void }) {
+  const words = it.type === "text";
+  const [files, setFiles] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [how, setHow] = useState("jpg");
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean), n = words ? lines.length : files.length;
+  const go = () => {
+    onClose();
+    work(async (c) => {
+      const r = await smart<{ url: string; made: number; failed: string[] }>({ what: "many", doc, item: it.id, how, ...(words ? { lines } : { files }) }, c.say, c.signal);
+      const a = document.createElement("a");
+      a.href = `${r.url}?download=true`; a.download = `${r.made} pictures.zip`; document.body.append(a); a.click(); a.remove();
+      c.toast(r.failed.length ? "info" : "success", `${r.made} pictures made, in one ZIP file.${r.failed.length ? ` Not made: ${r.failed.slice(0, 3).join(", ")}${r.failed.length > 3 ? "…" : ""}` : ""}`);
+    });
+  };
+  return (
+    <Modal open wide title="The same for many" onClose={onClose} footer={<Button size="sm" disabled={!n || n > 300} onClick={go}>Make {n || ""} {n === 1 ? "picture" : "pictures"}</Button>}>
+      <p className="mb-3 text-[14px] text-muted">{words ? `Everything stays as it is, only “${(it.text ?? "").replaceAll("*", "").replace(/\n/g, " ").slice(0, 40)}” changes. Write one line for every picture, for example names for certificates.` : "Everything stays as it is, only this photo changes. Choose the photos (up to 300)."}</p>
+      {words ? <textarea aria-label="One line for every picture" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Sara Khan\nAli Raza\nMaria Lopez"} className={field} /> : <FilePick mine={files} setMine={setFiles} most={300} pictures />}
+      <div className="mt-3 flex items-center gap-2 text-[13px]"><span className="text-muted">Kind of file</span>{["jpg", "png"].map((h) => <Choice key={h} on={how === h} onClick={() => setHow(h)}>{h.toUpperCase()}</Choice>)}</div>
     </Modal>
   );
 }

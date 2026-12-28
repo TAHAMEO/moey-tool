@@ -244,6 +244,8 @@ def item(raw: Any, *, picture: bool = False) -> dict[str, Any] | None:
         if kind == "image" and isinstance(raw.get("letters"), dict) and str(raw["letters"].get("text") or "").strip():  # words of a Photoshop file: shown as they looked there, written anew with one click
             words = item({**{k: raw["letters"].get(k) for k in ("text", "font", "size", "fill", "align", "line")}, "width": 3, "type": "text"}, picture=picture)
             out["letters"] = {k: words[k] for k in ("text", "font", "size", "fill", "align", "line", "width")}
+        if raw.get("joined") is True:  # made of several things (services/editor_pro.py), which can be had back
+            out["joined"] = True
         if isinstance(raw.get("chroma"), dict):
             c = raw["chroma"]
             out["chroma"] = {"colour": _hex(c.get("colour"), "#00FF00")[:7], "similar": _n(c.get("similar"), 0, 100, 40), "smooth": _n(c.get("smooth"), 0, 100, 20), "spill": _n(c.get("spill"), 0, 100, 50)}

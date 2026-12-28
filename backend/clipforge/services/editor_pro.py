@@ -9,6 +9,7 @@ import re
 import subprocess
 import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,7 @@ import numpy as np
 from ..db.base import session_scope
 from ..db.models import MediaAsset
 from ..studio import document, export, vector
-from ..studio.compose import Composer, see_through
+from ..studio.compose import Composer, apart_from_back, over, see_through
 from . import editor, editor_templates
 from .editor import EditorError
 
@@ -129,13 +130,15 @@ def _render(ctx: Any, doc: dict[str, Any], long: float, tmp: Path, sound: Path |
     solid, empty = True, True
     a, b = _writer(out, w, h, fps, "rgb24", 15, sound), _writer(matte, w, h, fps, "gray", 14)
     try:
-        with editor.sources() as src:
-            c = Composer(doc, src, (w, h), lut=editor.find)
+        # over black and over white at the same time, each with its own open files
+        with editor.sources() as src, editor.sources() as other, ThreadPoolExecutor(1) as beside:
+            c, white = Composer(doc, src, (w, h), lut=editor.find), Composer(doc, other, (w, h), lut=editor.find)
             for n in range(count):
                 if n % 5 == 0:
                     ctx.check()
                     ctx.say(0.05 + 0.9 * n / count, f"Making one clip: {n * 100 // count} %")
-                im = see_through(c, n / fps)
+                second = beside.submit(over, white, n / fps, 255)
+                im = apart_from_back(over(c, n / fps, 0), second.result())
                 alpha = im[..., 3]
                 solid, empty = solid and int(alpha.min()) >= 250, empty and not alpha.any()
                 a.stdin.write(_spread(im).tobytes())

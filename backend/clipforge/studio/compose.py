@@ -678,17 +678,28 @@ class Composer:
 
 def see_through(c: Composer, t: float = 0.0, *, without: set[str] | None = None) -> np.ndarray:
     """The picture with nothing behind it: RGBA. Drawn once over black and once over white; where both are the same it is solid."""
+    return apart_from_back(over(c, t, 0, without=without), over(c, t, 255, without=without))
+
+
+def over(c: Composer, t: float, grey: int, *, without: set[str] | None = None) -> np.ndarray:
+    """The picture on one even background."""
     flat = c._flat
     try:
-        c._flat = np.zeros((c.H, c.W, 3), np.uint8)
-        dark = c.frame(t, without=without)
-        c._flat = np.full((c.H, c.W, 3), 255, np.uint8)
-        light = c.frame(t, without=without)
+        c._flat = np.full((c.H, c.W, 3), grey, np.uint8)
+        return c.frame(t, without=without)
     finally:
         c._flat = flat
-    a = 1 - np.clip(light.astype(np.float32) - dark, 0, 255).mean(axis=2) / 255
-    rgb = np.where(a[..., None] > 0.004, dark / np.maximum(a, 0.004)[..., None], 0)
-    return np.dstack([np.clip(rgb + 0.5, 0, 255).astype(np.uint8), np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)])
+
+
+def apart_from_back(dark: np.ndarray, light: np.ndarray) -> np.ndarray:
+    """RGBA out of the same picture over black and over white."""
+    gone = cv2.subtract(light, dark)
+    if int(gone.max()) <= 2:
+        return cv2.merge([*cv2.split(dark), np.full(dark.shape[:2], 255, np.uint8)])
+    alpha = 255 - cv2.transform(gone, np.full((1, 3), 1 / 3, np.float32))
+    rgb = cv2.divide(dark, cv2.merge([alpha] * 3), scale=255)
+    rgb[alpha == 0] = 0
+    return cv2.merge([*cv2.split(rgb), alpha])
 
 
 def _changes(items: list[dict[str, Any]], t: float) -> list[tuple]:

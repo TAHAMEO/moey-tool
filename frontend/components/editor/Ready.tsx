@@ -37,7 +37,7 @@ export function FilePick({ mine, setMine, most = 60, pictures }: { mine: string[
   };
   return (
     <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void take(Array.from(e.dataTransfer.files)); }} className={clsx("rounded-xl", over && "ring-2 ring-primary")}>
-      <input ref={input} type="file" multiple={most > 1} hidden accept={pictures ? "image/*" : "video/*,image/*,.mkv"} onChange={(e) => { if (e.target.files) void take(Array.from(e.target.files)); e.target.value = ""; }} />
+      <input ref={input} type="file" multiple={most > 1} hidden accept={`${pictures ? "image/*" : "video/*,image/*,.mkv"},.cr2,.cr3,.nef,.nrw,.arw,.dng,.orf,.rw2,.raf,.pef,.srw`} onChange={(e) => { if (e.target.files) void take(Array.from(e.target.files)); e.target.value = ""; }} />
       <div className="grid max-h-60 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
         <button type="button" onClick={() => input.current?.click()} className="flex h-20 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-border text-[13px] text-muted hover:border-primary hover:text-text">{share !== null ? <><Loader2 className="size-5 animate-spin" />{Math.round(share * 100)}%</> : <><Upload className="size-5" />Add files</>}</button>
         {files?.map((f) => {

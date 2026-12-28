@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { Loader2, RotateCw } from "lucide-react";
 import { type PointerEvent as Down, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Doc, type Item, type Options, change, changeAll, clamp, endOf, find, setValue, valueAt } from "./model";
+import { type Doc, type Item, type Options, bent, change, changeAll, clamp, endOf, find, round_, setValue, valueAt } from "./model";
 import { type Editing, type Sprite, gesture, sprite, useShot } from "./state";
 
 /** What the pointer does on the picture. */
@@ -16,7 +16,10 @@ export type Tool =
   | { kind: "follow"; item: string }
   | { kind: "point"; item: string; done: (x: number, y: number) => void }
   | { kind: "choose"; item: string; how: "object" | "colour" | "lasso" | "box" | "paint"; mode: "new" | "add" | "less"; size: number }
-  | { kind: "pick"; done: (hex: string) => void };
+  | { kind: "pick"; done: (hex: string) => void }
+  /** Clicking a shape together, point by point; pulling the points of a finished one. */
+  | { kind: "pen"; points: number[][]; round: boolean }
+  | { kind: "bend"; item: string };
 
 type Box = [number, number, number, number, number];
 const turn = (x: number, y: number, deg: number) => { const a = (deg * Math.PI) / 180; return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; };
@@ -32,9 +35,9 @@ const outside = (b: Box, u: number, v: number, W: number, H: number, it?: Item):
 };
 export type Mark = { x?: number; y?: number; line?: number[][]; size?: number };
 
-export function Stage({ editing, doc, options, time, playing, live: moving, canvas, selected, select, tool, setTool, onFollow, onEditText, guides, area: chosen, onChoose }: {
+export function Stage({ editing, doc, options, time, playing, live: moving, canvas, selected, select, tool, setTool, onFollow, onEditText, guides, area: chosen, onChoose, onPen }: {
   editing: Editing; doc: Doc; options: Options | null; time: number; playing: boolean; live: boolean; canvas: RefObject<HTMLCanvasElement | null>; selected: string[]; select: (ids: string[]) => void; tool: Tool; setTool: (t: Tool) => void;
-  onFollow: (box: number[], item: string) => void; onEditText: () => void; guides: boolean; area?: { item: string; rings: number[][][] } | null; onChoose?: (m: Mark) => void;
+  onFollow: (box: number[], item: string) => void; onEditText: () => void; guides: boolean; area?: { item: string; rings: number[][][] } | null; onChoose?: (m: Mark) => void; onPen?: (points: number[][], closed: boolean) => void;
 }) {
   const room = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -71,7 +74,7 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
     const b = drag?.boxes[it.id] ?? shot?.boxes[it.id];
     const was = drag ? find(drag.base, it.id) : shot ? find(shot.doc, it.id) : it;
     if (!b) return null;
-    if (!was || was === it) return b as Box;
+    if (!was || was === it || was.type !== it.type) return b as Box;
     const t = doc.kind === "picture" ? 0 : local(it), v = (i: Item, p: string) => valueAt(options, i, p, t);
     const k = v(it, "scale") / Math.max(1e-6, v(was, "scale"));
     const wide = it.type === "text" ? 1 : (v(it, "stretch_x") / v(was, "stretch_x")) * (it.type === "shape" ? it.w! / was.w! : 1), high = (v(it, "stretch_y") / v(was, "stretch_y")) * (it.type === "shape" ? it.h! / was.h! : 1);
@@ -195,6 +198,15 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
     const [x, y] = at(e);
     (document.activeElement as HTMLElement | null)?.blur?.();
     if (tool.kind === "pick") { void colourAt(x, y).then((c) => { if (c) tool.done(c); setTool({ kind: "select" }); }); return; }
+    if (tool.kind === "pen") {  // a click is a point, pulling draws freely, a click on the first point closes it
+      const [p, first] = [[x, y], tool.points[0]], px = (a: number[], b: number[]) => Math.hypot((a[0] - b[0]) * W, (a[1] - b[1]) * H);
+      if (first && tool.points.length > 2 && px(p, first) < 12) { onPen?.(tool.points, true); return; }
+      const line = [...tool.points, p];
+      setTool({ ...tool, points: line });
+      track(e, (a, b) => { const c = [a, b]; if (px(c, line[line.length - 1]) > 13 && line.length < 1000) { line.push(c); setTool({ ...tool, points: [...line] }); } }, (moved) => { if (moved && line.length > 8 && px(line[line.length - 1], line[0]) < 22) onPen?.(line, true); });
+      return;
+    }
+    if (tool.kind === "bend") return;
     if (tool.kind === "follow") {
       let rect = [x, y, 0, 0];
       track(e, (a, b) => { rect = [Math.min(x, a), Math.min(y, b), Math.abs(a - x), Math.abs(b - y)]; setLive({ points: [], rect }); }, () => { setLive(null); setTool({ kind: "select" }); if (rect[2] * W > 8 && rect[3] * H > 8) onFollow(rect, tool.item); });
@@ -246,16 +258,33 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
       });
       return;
     }
-    const got = hit(x, y);
+    const got = hit(x, y), mates = (i: Item) => (i.group && i.shape === "free" ? visible.filter((v) => v.i.group === i.group).map((v) => v.i.id) : [i.id]);  // a drawing stays together
     const keep = selected.find((id) => { const it = find(doc, id), b = it && boxOf(it); if (!b) return false; const [u, v] = inside(b, x, y, W, H); return u > 0 && u < 1 && v > 0 && v < 1; });
-    if (e.shiftKey && got) { select(selected.includes(got.id) ? selected.filter((i) => i !== got.id) : [...selected, got.id]); return; }
+    if (e.shiftKey && got) { select(selected.includes(got.id) ? selected.filter((i) => !mates(got).includes(i)) : [...selected, ...mates(got)]); return; }
     if (!got && !keep) { select([]); return; }
     const locked = single && visible.find((v) => v.i.id === single.id)?.locked;
-    if (keep && !locked) startMove(e, selected, () => got && got.id !== keep && select([got.id]));
-    else if (got) { select([got.id]); startMove(e, [got.id]); }
+    if (keep && !locked) startMove(e, selected, () => got && !selected.includes(got.id) && select(mates(got)));
+    else if (got) { select(mates(got)); startMove(e, mates(got)); }
   };
 
   const showHandles = !playing && tool.kind === "select" && single && !single.locked && single.type !== "adjust" && visible.some((v) => v.i.id === single.id && !v.locked);
+  const bending = tool.kind === "bend" ? find(doc, tool.item) : undefined, bendBox = bending && boxOf(bending);
+  // several things at once: one frame around all of them, its corners make everything larger or smaller
+  const many = !playing && tool.kind === "select" && selected.length > 1 ? selected.map((s) => visible.find((v) => v.i.id === s && !v.locked)?.i).filter((i): i is Item => !!i && i.type !== "adjust") : [];
+  const frames = many.map((i) => boxOf(i)).filter(Boolean) as Box[], around = frames.length > 1 ? frames.reduce((r, b) => { const a = (b[4] * Math.PI) / 180, w = (Math.abs(b[2] * W * Math.cos(a)) + Math.abs(b[3] * H * Math.sin(a))) / 2 / W, h = (Math.abs(b[2] * W * Math.sin(a)) + Math.abs(b[3] * H * Math.cos(a))) / 2 / H; return [Math.min(r[0], b[0] - w), Math.min(r[1], b[1] - h), Math.max(r[2], b[0] + w), Math.max(r[3], b[1] + h)]; }, [9, 9, -9, -9]) : null;
+  const growAll = (e: Down) => {
+    e.stopPropagation();
+    if (!around) return;
+    const ids = many.map((i) => i.id), base = editing.now.current!, cx = (around[0] + around[2]) / 2, cy = (around[1] + around[3]) / 2, far = (p: number[]) => Math.hypot((p[0] - cx) * W, (p[1] - cy) * H), from = Math.max(1, far(at(e))), one = gesture();
+    lift(ids);
+    track(e, (x, y) => {
+      const k = clamp(far([x, y]) / from, 0.03, 30), move = (v: number, c: number) => round_(c + (v - c) * k);
+      editing.edit((d) => changeAll(d, ids, (i) => {
+        const was = find(base, i.id)!, keys = was.keyframes && Object.fromEntries(Object.entries(was.keyframes).map(([p, f]) => [p, p === "scale" ? f.map((q) => ({ ...q, v: round_(q.v * k) })) : p === "x" ? f.map((q) => ({ ...q, v: move(q.v, cx) })) : p === "y" ? f.map((q) => ({ ...q, v: move(q.v, cy) })) : f]));
+        return { ...i, x: move(was.x ?? 0.5, cx), y: move(was.y ?? 0.5, cy), scale: round_((was.scale ?? 1) * k), ...(keys ? { keyframes: keys } : {}) };
+      }), one);
+    }, landed);
+  };
   const box = showHandles || tool.kind === "corners" ? single && boxOf(single) : null;
   const painting = tool.kind === "choose" && tool.how === "paint", brushing = tool.kind === "draw" || tool.kind === "retouch" || tool.kind === "mask" || painting;
   const brush = "size" in tool ? tool.size : 0;
@@ -272,8 +301,8 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
     <div ref={room} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-[#07070e]" onPointerDown={(e) => { if (e.target === e.currentTarget) select([]); }}>
       <div className="flex min-h-full min-w-full items-center justify-center p-4" style={{ width: W + 32, height: H + 32 }} onPointerDown={(e) => { if (e.target === e.currentTarget && tool.kind === "select") select([]); }}>
         <div ref={area} role="application" aria-label="The picture: click something to change it" data-testid="stage" className="relative shrink-0 touch-none select-none"
-          style={{ width: W, height: H, cursor: tool.kind === "pick" || tool.kind === "follow" || tool.kind === "point" || (tool.kind === "choose" && !painting) ? "crosshair" : brushing ? "none" : "default", background: doc.background.type === "none" ? "repeating-conic-gradient(#2a2b3c 0 25%, #1c1d2c 0 50%) 0 0/16px 16px" : "#000" }}
-          onPointerDown={onDown} onPointerMove={(e) => brushing && setCursor(at(e))} onPointerLeave={() => setCursor(null)}
+          style={{ width: W, height: H, cursor: tool.kind === "pick" || tool.kind === "follow" || tool.kind === "point" || tool.kind === "pen" || (tool.kind === "choose" && !painting) ? "crosshair" : brushing ? "none" : "default", background: doc.background.type === "none" ? "repeating-conic-gradient(#2a2b3c 0 25%, #1c1d2c 0 50%) 0 0/16px 16px" : "#000" }}
+          onPointerDown={onDown} onPointerMove={(e) => (brushing || tool.kind === "pen") && setCursor(at(e))} onPointerLeave={() => setCursor(null)}
           onDoubleClick={(e) => { const got = hit(...at(e)); if (got?.type === "text") { select([got.id]); onEditText(); } }}>
           <canvas ref={canvas} width={Math.max(2, Math.round(Math.min(960, W * ratio)))} height={Math.max(2, Math.round((Math.min(960, W * ratio) * doc.h) / doc.w))} className={clsx("absolute inset-0 size-full", !moving && "opacity-0")} />
           {shot && !moving && <img src={shot.image} alt="" draggable={false} className="absolute inset-0 size-full" />}
@@ -294,6 +323,10 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
             {source && <g stroke="#fff" strokeWidth={1.5} style={{ mixBlendMode: "difference" }}><line x1={source[0] * W - 9} x2={source[0] * W + 9} y1={source[1] * H} y2={source[1] * H} /><line x1={source[0] * W} x2={source[0] * W} y1={source[1] * H - 9} y2={source[1] * H + 9} /></g>}
             {live && live.points.length > 1 && tool.kind === "choose" && tool.how === "lasso" && <polygon points={live.points.map(([x, y]) => `${x * W},${y * H}`).join(" ")} fill="#b4a9ff33" stroke="#fff" strokeWidth={1.5} strokeDasharray="5 4" />}
             {live && live.points.length > 0 && brushing && <polyline points={(live.points.length === 1 ? [live.points[0], [live.points[0][0] + 1e-4, live.points[0][1]]] : live.points).map(([x, y]) => `${x * W},${y * H}`).join(" ")} fill="none" stroke={tool.kind === "draw" && !tool.erase ? tool.colour : "#b4a9ff"} strokeOpacity={tool.kind === "draw" ? tool.opacity : 0.45} strokeWidth={brush} strokeLinecap="round" strokeLinejoin="round" />}
+            {tool.kind === "pen" && tool.points.length > 0 && <>
+              <polyline points={[...tool.points, ...(cursor ? [cursor] : [])].map(([x, y]) => `${x * W},${y * H}`).join(" ")} fill="#b4a9ff33" stroke="#fff" strokeWidth={1.8} strokeLinejoin="round" />
+              {(tool.points.length > 60 ? [tool.points[0]] : tool.points).map(([x, y], n) => <circle key={n} cx={x * W} cy={y * H} r={n ? 4 : 7} fill={n ? "#fff" : "#7c5cff"} stroke={n ? "#6d5ce8" : "#fff"} strokeWidth={1.5} />)}</>}
+            {around && <rect x={around[0] * W} y={around[1] * H} width={(around[2] - around[0]) * W} height={(around[3] - around[1]) * H} fill="none" stroke="#b4a9ff" strokeWidth={1} strokeDasharray="5 4" />}
             {live?.rect && <rect x={live.rect[0] * W} y={live.rect[1] * H} width={live.rect[2] * W} height={live.rect[3] * H} fill="#b4a9ff22" stroke="#b4a9ff" strokeWidth={2} />}
             {brushing && cursor && <circle cx={cursor[0] * W} cy={cursor[1] * H} r={brush / 2} fill="none" stroke="#fff" strokeWidth={1.2} style={{ mixBlendMode: "difference" }} />}
           </svg>
@@ -309,6 +342,13 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
               <button type="button" aria-label="Turn" onPointerDown={(e) => startTurn(e, single)} className="absolute flex size-6 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full bg-white text-[#4a36d0] shadow" style={{ left: 0, top: Math.abs(box[3] * H) / 2 + 22 }}><RotateCw className="size-3.5" /></button>
             </div>
           )}
+          {around && [[0, 1], [2, 1], [2, 3], [0, 3]].map(([a, b], n) => <button key={n} type="button" aria-label="Make all of them larger or smaller" onPointerDown={growAll} className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#6d5ce8] bg-white shadow" style={{ left: around[a] * W, top: around[b] * H, cursor: n % 2 ? "nesw-resize" : "nwse-resize" }} />)}
+          {bending?.rings && bendBox && bending.rings.flatMap((r, a) => r.map((p, n) => {
+            const [x, y] = outside(bendBox, p[0], p[1], W, H, bending);
+            return <button key={`${a}-${n}`} type="button" aria-label={`Point ${n + 1}`} title="Pull it. Double-click takes it away" className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full border-2 border-[#6d5ce8] bg-white shadow" style={{ left: x * W, top: y * H }}
+              onDoubleClick={(e) => { e.stopPropagation(); if (r.length > 3) editing.edit((d) => change(d, bending.id, (i) => { const less = { ...i, rings: i.rings!.map((q, b) => (b === a ? q.filter((_, m) => m !== n) : q)) }; return bent(d, less, a, 0, less.rings[a][0]); })); }}
+              onPointerDown={(e) => { e.stopPropagation(); const one = gesture(), base = editing.now.current!, was = find(base, bending.id)!, b = bendBox; track(e, (u, v) => { const to = inside(b, u, v, W, H, was); editing.edit((d) => change(d, was.id, () => bent(base, was, a, n, to)), one); }); }} />;
+          }))}
           {tool.kind === "corners" && box && single && (single.corners ?? [[0, 0], [1, 0], [1, 1], [0, 1]]).map(([u, v], n) => {
             const [dx, dy] = turn((u - 0.5) * box[2] * W, (v - 0.5) * box[3] * H, box[4]);
             return <button key={n} type="button" aria-label={`Corner ${n + 1}`} className="absolute size-4 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full border-2 border-white bg-[#c026d3] shadow" style={{ left: box[0] * W + dx, top: box[1] * H + dy }}

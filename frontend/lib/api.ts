@@ -140,7 +140,7 @@ function sendPiece(path: string, piece: Blob, onProgress: (loaded: number) => vo
  * connection. One big request doesn't survive every hop: the Windows app's web server keeps only
  * the first 10 MB of a forwarded request. Returns the upload id to hand to a `.../complete` call.
  */
-export async function uploadInPieces(file: File, purpose: "media" | "library", onProgress: (fraction: number) => void,
+export async function uploadInPieces(file: File, purpose: "media" | "library" | "photoshop", onProgress: (fraction: number) => void,
   signal?: AbortSignal): Promise<string> {
   const session = await api<UploadSession>("/uploads", {
     body: { filename: file.name, size: file.size, mime: file.type || null, purpose }, signal,

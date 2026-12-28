@@ -8,11 +8,12 @@ import { useRef, useState } from "react";
 import { Thumb } from "@/components/editor/fields";
 import { type Design, asset as fileUrl } from "@/components/editor/model";
 import { Gallery, MakeAgain, MakePicture, MakeReady, type Mine, type Ready } from "@/components/editor/Ready";
+import { RAW } from "@/components/editor/Library";
 import { useOptions } from "@/components/editor/state";
 import { useToast } from "@/components/toast";
 import { Button, Card, EmptyState, ErrorState, Modal, PageHeader, ProgressBar, Skeleton } from "@/components/ui";
 import { useHandEdit } from "@/components/videos/ThumbnailPanel";
-import { api, timeAgo, uploadMedia } from "@/lib/api";
+import { api, timeAgo, uploadInPieces, uploadMedia } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useResource } from "@/lib/hooks";
 
@@ -43,14 +44,13 @@ export default function EditorHome() {
     setProgress(0);
     try {
       if (/\.ps[db]$/i.test(f.name)) {  // Photoshop: its layers become the layers of a picture
-        const form = new FormData();
-        form.append("file", f);
-        const p = await api<{ id: string }>("/editor/photoshop", { form });
+        const upload_id = await uploadInPieces(f, "photoshop", setProgress);  // these files are large
+        const p = await api<{ id: string }>("/editor/photoshop/from-upload", { body: { upload_id } });
         router.push(`/editor/${p.id}`);
         return;
       }
       const sent = await uploadMedia(f, setProgress);
-      await hand.open({ kind: /^image\//.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name) ? "picture" : "video", asset: sent.asset_id, title: f.name.replace(/\.[^.]+$/, "").slice(0, 200) });
+      await hand.open({ kind: /^image\//.test(f.type) || RAW.split(",").includes(f.name.slice(f.name.lastIndexOf(".")).toLowerCase()) || /\.(png|jpe?g|webp)$/i.test(f.name) ? "picture" : "video", asset: sent.asset_id, title: f.name.replace(/\.[^.]+$/, "").slice(0, 200) });
     } catch (err) {
       toast("error", err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -95,7 +95,7 @@ export default function EditorHome() {
             </Card>
           ))}
           <div className="md:col-span-2">
-            <input ref={file} type="file" hidden accept="video/*,image/*,audio/*,.mkv,.psd,.psb" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+            <input ref={file} type="file" hidden accept={`video/*,image/*,audio/*,.mkv,.psd,.psb,${RAW}`} onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
             <input ref={psd} type="file" hidden accept=".psd,.psb" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
             <div className="grid gap-3 sm:grid-cols-3">
               {([["Open a video or picture", "From this computer", Upload, () => file.current?.click()], ["Make a video out of my files", "Choose files and music, the rest goes by itself", Sparkles, () => void hand.open({ kind: "video", w: 1080, h: 1920, title: "" }, "?do=montage")], ["Open a Photoshop file", "PSD, with its layers", Layers, () => psd.current?.click()]] as const).map(([label, about, Icon, go]) => (

@@ -77,11 +77,14 @@ export function Versions({ id, onClose, back, save }: { id: string; onClose: () 
   );
 }
 
-type Made = { url: string; filename?: string; posts?: number; cover?: string | null; duration?: number; width?: number; height?: number };
+type Made = { url: string; print?: { mm: number[]; dpi: number; edge: number }; filename?: string; posts?: number; cover?: string | null; duration?: number; width?: number; height?: number };
+const PAPERS = [["a3", "A3 poster"], ["a4", "A4 page"], ["a5", "A5 flyer"], ["a6", "Postcard"], ["card", "Business card"], ["photo", "Photo 10 × 15"]] as const;
 export function Export({ project, doc, editing, options, onClose }: { project: Project; doc: Doc; options: Options; editing: ReturnType<typeof useProject>; onClose: () => void }) {
   const [quality, setQuality] = useState("good");
   const [ending, setEnding] = useState(doc.background.type === "none" && !project.cover ? "png" : "jpg");
   const [part, setPart] = useState(false);
+  const [paper, setPaper] = useState("a4");
+  const [edge, setEdge] = useState(true);
   const [format, setFormat] = useState("mp4");
   const [short, setShort] = useState(0);
   const [fps, setFps] = useState(0);
@@ -100,7 +103,7 @@ export function Export({ project, doc, editing, options, onClose }: { project: P
     setBusy(true); setProblem("");
     try {
       await editing.save();
-      const r = await api<Made & { job_id?: string }>(`/editor/projects/${project.id}/export`, { body: { quality, ending, ...(video ? { format, short: picture ? short : 0, fps: picture ? fps : 0 } : {}), ...(part && marks.length > 1 ? { start: marks[0].t, end: marks[marks.length - 1].t } : {}) } });
+      const r = await api<Made & { job_id?: string }>(`/editor/projects/${project.id}/export`, { body: { quality, ending, ...(ending === "pdf" ? { paper, edge } : {}), ...(video ? { format, short: picture ? short : 0, fps: picture ? fps : 0 } : {}), ...(part && marks.length > 1 ? { start: marks[0].t, end: marks[marks.length - 1].t } : {}) } });
       setMade(r.job_id ? await finished(r.job_id, setJob) : r);
     } catch (e) { setProblem(e instanceof Error ? e.message : "The export didn't work."); } finally { setBusy(false); setJob(null); }
   };
@@ -109,7 +112,7 @@ export function Export({ project, doc, editing, options, onClose }: { project: P
       footer={made ? <><a href={`${made.url}?download=true`} download={made.filename} className="inline-flex h-8 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white"><Download className="size-4" />Download</a>{playable && video && project.clip_id && !project.cover && (used ? <LinkButton size="sm" variant="secondary" href={`/videos/${used.project_id}`}>Back to the clip</LinkButton> : <Button size="sm" variant="secondary" loading={busy} onClick={() => void use()}>Use it for the clip</Button>)}</> : <Button size="sm" loading={busy} onClick={() => void go()}>{project.cover ? "Use it" : "Export"}</Button>}>
       {made ? (
         <div className="space-y-3 text-[13px]">
-          {!video ? (ending === "psd" ? <p className="py-6 text-center text-[14px]">The Photoshop file is ready, every layer on its own. Words and shapes are pixels in it.</p> : <img alt="The finished picture" src={made.url} className="mx-auto max-h-[52vh] rounded-lg" />)
+          {!video ? (ending === "psd" ? <p className="py-6 text-center text-[14px]">The Photoshop file is ready, every layer on its own. Words and shapes are pixels in it.</p> : ending === "pdf" ? <p className="py-6 text-center text-[14px] leading-relaxed">The page is ready: {made.print?.mm.join(" × ")} mm{made.print?.edge ? `, with ${made.print.edge} mm more on every side to cut off` : ""}, {made.print?.dpi} dots an inch.<br /><span className="text-[13px] text-muted">Very bright colours look calmer on paper; ask for one test print first.</span></p> : <img alt="The finished picture" src={made.url} className="mx-auto max-h-[52vh] rounded-lg" />)
             : playable ? <video src={made.url} controls playsInline className="mx-auto max-h-[52vh] rounded-lg bg-black" />
               : format === "gif" ? <img alt="The finished moving picture" src={made.url} className="mx-auto max-h-[52vh] rounded-lg" /> : !picture ? <audio src={made.url} controls className="mx-auto w-full" /> : <p className="py-6 text-center text-[14px]">The file is ready. Not every browser can play this kind; download it to use it.</p>}
           {playable && video && project.clip_id && !project.cover && !problem && <p className="text-center text-muted">{used ? `The clip is this version now${used.posts ? `, and ${used.posts === 1 ? "its post goes" : `its ${used.posts} posts go`} out with it` : ""}. “Undo” at the clip brings the old one back.` : "“Use it for the clip” posts this version in place of the old one."}</p>}
@@ -127,7 +130,8 @@ export function Export({ project, doc, editing, options, onClose }: { project: P
             {picture && <div><p className="mb-1.5 font-medium">Pictures a second</p><div className="flex flex-wrap gap-1.5">{[0, 24, 25, 30, 50, 60].map((n) => <Opt key={n} on={fps === n} onClick={() => setFps(n)}>{n || "As the project"}</Opt>)}</div></div>}
           </>}
           {video && marks.length > 1 && <Check label={`Only from the first to the last marker (${clock(marks[0].t)} to ${clock(marks[marks.length - 1].t)})`} value={part} onChange={setPart} />}
-          {!video && !project.cover && <div className="grid grid-cols-2 gap-2">{([["jpg", "JPG", "small, for posting"], ["png", "PNG", "sharp, can be see-through"], ["webp", "WebP", "smallest"], ["psd", "Photoshop", "with its layers"]] as const).map(([k, l, n]) => <button key={k} type="button" aria-pressed={ending === k} onClick={() => setEnding(k)} className={clsx("rounded-xl border px-3 py-2 text-left", ending === k ? "border-primary bg-primary-soft" : "border-border")}><span className="block font-medium">{l}</span><span className="text-[12px] text-muted">{n}</span></button>)}</div>}
+          {!video && !project.cover && <div className="grid grid-cols-2 gap-2">{([["jpg", "JPG", "small, for posting"], ["png", "PNG", "sharp, can be see-through"], ["webp", "WebP", "smallest"], ["psd", "Photoshop", "with its layers"], ["pdf", "For printing", "PDF in printing colours"]] as const).map(([k, l, n]) => <button key={k} type="button" aria-pressed={ending === k} onClick={() => setEnding(k)} className={clsx("rounded-xl border px-3 py-2 text-left", ending === k ? "border-primary bg-primary-soft" : "border-border")}><span className="block font-medium">{l}</span><span className="text-[12px] text-muted">{n}</span></button>)}</div>}
+          {!video && ending === "pdf" && <div><p className="mb-1.5 font-medium">How large on paper</p><div className="flex flex-wrap gap-1.5">{PAPERS.map(([k, l]) => <Opt key={k} on={paper === k} onClick={() => setPaper(k)}>{l}</Opt>)}</div><div className="mt-2"><Check label="3 mm more on every side, which the print shop cuts off" value={edge} onChange={setEdge} /></div></div>}
           <p className="text-[12px] text-faint">{video && short ? `${Math.round((doc.w / Math.min(doc.w, doc.h)) * short / 2) * 2} × ${Math.round((doc.h / Math.min(doc.w, doc.h)) * short / 2) * 2}` : `${doc.w} × ${doc.h}`}{video && ` · ${fps || doc.fps} pictures a second · ${clock(part && marks.length > 1 ? marks[marks.length - 1].t - marks[0].t : lengthOf(doc))}`}. No watermark, no limit, nothing to pay.</p>
           {job && <div><ProgressBar value={job.progress} /><p className="mt-1.5 text-muted">{job.status === "queued" ? "Waiting for its turn" : job.label} {Math.round(job.progress * 100)}%</p></div>}
           {problem && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-danger">{problem}</p>}

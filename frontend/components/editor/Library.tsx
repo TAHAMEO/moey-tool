@@ -1,20 +1,20 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, Blend, Brush, Eye, EyeOff, Image as ImageIcon, LayoutTemplate, Layers, Loader2, Lock, LockOpen, Music, Pause, Play, Shapes, SlidersHorizontal, Smile, Sparkles, Trash2, Type, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Blend, Brush, Eye, EyeOff, FileType, Image as ImageIcon, LayoutTemplate, Layers, Loader2, Lock, LockOpen, Music, Pause, PenTool, Play, Shapes, SlidersHorizontal, Smile, Sparkles, Trash2, Type, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, uploadMedia } from "@/lib/api";
 import { useToast } from "../toast";
 import { Chip, Group, Thumb } from "./fields";
-import { type Doc, type Item, type Options, asset, clock, newId } from "./model";
+import { type Doc, type Item, type Options, asset, clock, newId, place } from "./model";
 import type { LibraryTab } from "./actions";
-import { type Editing, about } from "./state";
+import { type Editing, about, smart } from "./state";
 
 type File_ = { asset: string; type: "video" | "image" | "audio"; kind: string; name: string; duration: number | null; url: string };
 export type Add = (item: Partial<Item> & { type: Item["type"] }, after?: (id: string) => void, at?: number) => void;
 type Tab = LibraryTab;
 
-export function Library({ editing, doc, options, add, selected, select, onDraw, captions, tab, setTab, simple }: { editing: Editing; doc: Doc; options: Options; add: Add; selected: string[]; select: (ids: string[]) => void; onDraw: () => void; captions?: React.ReactNode; tab: Tab; setTab: (t: Tab) => void; simple: boolean }) {
+export function Library({ editing, doc, options, add, selected, select, onDraw, onPen, captions, tab, setTab, simple }: { editing: Editing; doc: Doc; options: Options; add: Add; selected: string[]; select: (ids: string[]) => void; onDraw: () => void; onPen: () => void; captions?: React.ReactNode; tab: Tab; setTab: (t: Tab) => void; simple: boolean }) {
   const picture = doc.kind === "picture";
   const tabs: { key: Tab; label: string; icon: typeof Type }[] = [
     { key: "media", label: picture ? "Photos" : "Media", icon: ImageIcon }, ...(picture ? [{ key: "designs" as const, label: "Designs", icon: LayoutTemplate }] : []), { key: "text", label: "Text", icon: Type },
@@ -26,7 +26,7 @@ export function Library({ editing, doc, options, add, selected, select, onDraw, 
         {tabs.map(({ key, label, icon: Icon }) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={clsx("mx-1 flex flex-col items-center gap-1 rounded-lg py-2 text-[12px] font-medium", tab === key ? "bg-white/[0.09] text-white" : "text-muted hover:text-white")}><Icon className="size-5" />{label}</button>)}
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto">
-        {tab === "media" && <Media add={add} picture={picture} />}
+        {tab === "media" && <Media add={add} picture={picture} editing={editing} select={select} />}
         {tab === "designs" && <Designs editing={editing} doc={doc} options={options} select={select} />}
         {tab === "text" && <Texts add={add} />}
         {tab === "captions" && captions}
@@ -35,6 +35,8 @@ export function Library({ editing, doc, options, add, selected, select, onDraw, 
         {tab === "shapes" && (
           <Group title="Shapes"><div className="grid grid-cols-3 gap-1.5">{options.shapes.map((s) => <button key={s.key} type="button" onClick={() => add({ type: "shape", shape: s.key, w: 0.3, h: ["line", "underline"].includes(s.key) ? 0.02 : (0.3 * doc.w) / doc.h, fill: { colour: "#FFD400" }, ...(["frame", "ring", "bracket"].includes(s.key) ? { filled: false } : {}) })} className="truncate rounded-md border border-white/10 bg-white/[0.04] px-1 py-3 text-[12px] text-muted hover:border-white/30 hover:text-white">{s.label}</button>)}</div>
             <div className="flex flex-col gap-1.5 pt-3">
+              <Wide icon={PenTool} onClick={onPen}>Draw your own shape</Wide>
+              <SvgFile editing={editing} add={add} select={select} />
               <Wide icon={Brush} onClick={onDraw}>Draw by hand</Wide>
               <Wide icon={SlidersHorizontal} onClick={() => add({ type: "adjust", name: "Colours for all below", colour: { contrast: 10 } })}>Colours for everything below</Wide>
               <Wide icon={Blend} onClick={() => add({ type: "shape", shape: "rect", name: "Shade", x: 0.5, y: 0.75, w: 1, h: 0.5, fill: { colour: "#000000", gradient: ["#00000000", "#000000CC"], angle: 90 } })}>Dark shade for text</Wide>
@@ -48,7 +50,37 @@ export function Library({ editing, doc, options, add, selected, select, onDraw, 
 
 const Wide = ({ icon: Icon, onClick, children }: { icon: typeof Type; onClick: () => void; children: React.ReactNode }) => <button type="button" onClick={onClick} className="flex items-center gap-2 rounded-md border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-[12px] text-text hover:border-white/30"><Icon className="size-4 text-primary" />{children}</button>;
 
-function Media({ add, picture }: { add: Add; picture: boolean }) {
+/** An SVG file (a logo, an icon) as shapes that can be coloured and moved; in a video a drawing of several parts comes as one picture. */
+export async function openDrawing(f: File, editing: Editing, select: (ids: string[]) => void, add: Add): Promise<string> {
+  const d = editing.now.current!, form = new FormData(), name = f.name.replace(/\.svg$/i, "").slice(0, 60) || "Drawing";
+  form.append("file", f);
+  const r = await api<{ items: Item[]; left_out: string[] }>(`/editor/drawing?w=${d.w}&h=${d.h}`, { form });
+  const made = r.items.map((i) => ({ ...fresh(i, 0), name, group: r.items.length > 1 ? i.group : undefined }));
+  if (d.kind === "picture") { editing.edit((x) => place(x, made)); select(made.map((i) => i.id)); }
+  else if (made.length < 2) add({ ...made[0], duration: 4 });
+  else {
+    const one = await smart<{ item: Partial<Item> & { type: "image" } }>({ what: "join", items: made.map((i) => i.id), doc: { ...d, kind: "picture", background: { type: "none" }, tracks: [{ type: "visual", items: made }], markers: [] } });
+    add({ ...one.item, name, duration: 4 });
+  }
+  return r.left_out.length ? `Opened. Left out: ${r.left_out.join(", ")}.` : "";
+}
+
+function SvgFile({ editing, add, select }: { editing: Editing; add: Add; select: (ids: string[]) => void }) {
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const take = async (f?: File) => {
+    if (!f) return;
+    setBusy(true);
+    try { const left = await openDrawing(f, editing, select, add); if (left) toast("info", left); } catch (e) { toast("error", e instanceof Error ? e.message : "That drawing can't be used."); } finally { setBusy(false); }
+  };
+  return <><input ref={input} type="file" hidden data-testid="svg" accept=".svg,image/svg+xml" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} /><Wide icon={busy ? Loader2 : FileType} onClick={() => input.current?.click()}>Open a logo or drawing (SVG)</Wide></>;
+}
+
+/** What a camera or phone may give us as a photo, besides what the browser knows. */
+export const RAW = ".cr2,.cr3,.nef,.nrw,.arw,.dng,.orf,.rw2,.raf,.pef,.srw";
+
+function Media({ add, picture, editing, select }: { add: Add; picture: boolean; editing: Editing; select: (ids: string[]) => void }) {
   const toast = useToast();
   const [kind, setKind] = useState("");
   const [files, setFiles] = useState<File_[] | null>(null);
@@ -67,6 +99,7 @@ function Media({ add, picture }: { add: Add; picture: boolean }) {
     for (const f of Array.from(list)) {
       setShare(0);
       try {
+        if (/\.svg$/i.test(f.name)) { const left = await openDrawing(f, editing, select, add); if (left) toast("info", left); continue; }
         const up = await uploadMedia(f, setShare);
         await load();
         await use({ asset: up.asset_id, type: "", name: f.name.replace(/\.[^.]+$/, "") });
@@ -77,7 +110,7 @@ function Media({ add, picture }: { add: Add; picture: boolean }) {
   const shown = (files ?? []).filter((f) => !picture || f.type === "image");
   return (
     <div className={clsx("min-h-full p-3", over && "bg-primary-soft")} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files); }}>
-      <input ref={input} type="file" multiple hidden accept={picture ? "image/*" : "video/*,audio/*,image/*,.mkv"} onChange={(e) => { if (e.target.files) void take(e.target.files); e.target.value = ""; }} />
+      <input ref={input} type="file" multiple hidden accept={`${picture ? "image/*" : "video/*,audio/*,image/*,.mkv"},.svg,${RAW}`} onChange={(e) => { if (e.target.files) void take(e.target.files); e.target.value = ""; }} />
       <button type="button" onClick={() => input.current?.click()} disabled={share !== null} className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/25 py-4 text-[14px] font-medium text-text hover:border-primary">
         {share !== null ? <><Loader2 className="size-4 animate-spin" />{Math.round(share * 100)}%</> : <><Upload className="size-4" />Add your files</>}
       </button>

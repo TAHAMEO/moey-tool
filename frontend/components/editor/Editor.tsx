@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowLeft, Check as Tick, CircleHelp, ClipboardPaste, Copy, Download, Eye, Grid3x3, History, Keyboard, Loader2, Magnet, MapPin, Mic, Pause, Play, Plus, Redo2, Scissors, SkipBack, SlidersHorizontal, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowLeft, Check as Tick, CircleHelp, ClipboardPaste, Copy, Download, Eye, Grid3x3, History, Keyboard, Loader2, Magnet, MapPin, Mic, Pause, Play, Plus, Redo2, Scissors, SkipBack, SlidersHorizontal, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, uploadMedia } from "@/lib/api";
@@ -12,9 +12,9 @@ import { type Area, ChoosePanel, EasyPanel, Guide, Search, guideSeen } from "./E
 import { Between, CropBox, Export, Versions } from "./Finish";
 import { Inspector, tabsOf } from "./Inspector";
 import { type Add, Library, fresh } from "./Library";
-import { type Doc, type Item, type Project, allItems, camera, change, changeAll, clamp, clock, copyOf, cutOut, endOf, find, insertPiece, lengthOf, lookOf, mainTrack, newId, place, pullOut, removeItems, split, together } from "./model";
+import { type Doc, type Item, type Project, allItems, camera, change, changeAll, clamp, clock, copyOf, cutOut, drawn, endOf, find, insertPiece, lengthOf, lookOf, mainTrack, newId, place, pullOut, removeItems, split, together } from "./model";
 import { InsidePanel, ReadyPanel } from "./Ready";
-import { Keys, Montage, Record as RecordPanel, Recording, Speak, Translate } from "./Panels";
+import { Keys, Many, Montage, Record as RecordPanel, Recording, Speak, Translate } from "./Panels";
 import { Player } from "./player";
 import { type Mark, Stage, type Tool } from "./Stage";
 import { type Saving, about, factsOf, finished, forget, useAbout, useOptions, useProject } from "./state";
@@ -239,6 +239,8 @@ export function Editor({ id }: { id: string }) {
       if (mod && k === "g") return go(() => { const g = e.shiftKey ? undefined : newId(); edit((x) => changeAll(x, selected, (i) => { const o = { ...i, group: g }; if (!g) delete o.group; return o; })); });
       if (mod) return;
       if (k === "delete" || k === "backspace") return go(() => remove(e.shiftKey));
+      if (tool.kind === "pen" && k === "enter") return go(() => penned(tool.points, tool.points.length > 2));
+      if (tool.kind === "pen" && k === "backspace") return go(() => setTool({ ...tool, points: tool.points.slice(0, -1) }));
       if (k === "escape") return go(() => { if (running.current) { running.current.abort(); return; } if (tool.kind === "select") select([]); setTool({ kind: "select" }); setArea(null); });
       if (d.kind === "picture" || (selected.length && e.altKey)) {
         const move = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
@@ -264,6 +266,13 @@ export function Editor({ id }: { id: string }) {
   }, [copy, cut, double, edit, editing, guide, panel, paste, remove, rewind, seek, select, selected, toggle, tool.kind]);
 
   const draw = () => { add({ type: "draw", name: "Drawing", duration: 4 }, () => setTool({ kind: "draw", colour: "#FF3B30", size: 14, soft: 0.1, opacity: 1, erase: false })); };
+  /** The shape drawn with the pen is finished. */
+  const penned = (points: number[][], closed: boolean) => {
+    const round = tool.kind === "pen" && tool.round;
+    setTool({ kind: "select" });
+    if (points.length < (closed ? 3 : 2)) return;
+    add({ ...drawn(points, { fill: { colour: "#FFD400" }, ...(round || points.length > 40 ? { smooth: true } : {}), ...(closed ? {} : { open: true, thick: 0.03 }) }), duration: 4 });
+  };
   const onFollow = async (box: number[], item: string) => {
     const d = editing.now.current!, t = now.current;
     const under = d.tracks.filter((x) => x.type === "visual").flatMap((x) => x.items).filter((i) => i.type === "video" && i.id !== item && t >= i.start && t < endOf(i));
@@ -287,6 +296,7 @@ export function Editor({ id }: { id: string }) {
   const view = (f: boolean) => { setFull(f); setHand(null); try { localStorage.setItem(VIEW, f ? "full" : "simple"); } catch { /* only for now */ } };
   const stopChoosing = () => { setTool({ kind: "select" }); setArea(null); };
   const tip = tool.kind === "follow" ? "Draw a box around what it should follow" : tool.kind === "pick" ? "Click the colour in the picture" : tool.kind === "point" ? "Click the thing in the picture" : "";
+  const pen = tool.kind === "pen" ? tool : null, bend = tool.kind === "bend" ? find(doc, tool.item) : undefined;
   const wide = () => setZoom(clamp((window.innerWidth - 260) / Math.max(1, length * 1.05), 1, 600));
 
   return (
@@ -309,11 +319,20 @@ export function Editor({ id }: { id: string }) {
         </div>
       </header>
       <div className="relative flex min-h-0 flex-1">
+        {(pen || bend) && <div role="toolbar" aria-label="Drawing a shape" className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-3"><span className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-[#1d1e3a] px-4 py-2 text-[14px] shadow-pop">
+          {pen ? <><span className="max-w-[320px] leading-snug">{pen.points.length < 1 ? "Click where the shape begins. Pull to draw freely." : pen.points.length < 3 ? "Click the next point." : "Click the big first point to finish."}</span>
+            <Pill on={pen.round} onClick={() => setTool({ ...pen, round: !pen.round })}>Round</Pill>
+            <Pill disabled={!pen.points.length} onClick={() => setTool({ ...pen, points: pen.points.slice(0, -1) })}>One back</Pill>
+            <Pill disabled={pen.points.length < 2} onClick={() => penned(pen.points, false)}>Only a line</Pill>
+            <Pill disabled={pen.points.length < 3} strong onClick={() => penned(pen.points, true)}>Finish shape</Pill></>
+            : <><span>Pull the points. A double-click takes one away.</span>{bend && <Pill on={!!bend.smooth} onClick={() => edit((d) => change(d, bend.id, (i) => ({ ...i, smooth: !i.smooth || undefined })))}>Round</Pill>}<Pill strong onClick={() => setTool({ kind: "select" })}>Done</Pill></>}
+          {pen && <button type="button" aria-label="Stop drawing" onClick={() => setTool({ kind: "select" })} className="rounded p-1 text-muted hover:text-white"><X className="size-4" /></button>}
+        </span></div>}
         {(busy || note || tip) && <div role="status" className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center"><span className="pointer-events-auto flex max-w-[90vw] items-center gap-2.5 rounded-full border border-white/15 bg-[#1d1e3a] py-2 pl-4 pr-4 text-[14px] shadow-pop">{(busy || note) && <Loader2 className="size-4 shrink-0 animate-spin text-primary" />}<span className="truncate">{busy || tip || note}</span>{busy ? <button type="button" onClick={() => running.current?.abort()} className="-mr-2 rounded-full bg-white/10 px-3 py-1 text-[13px] font-medium hover:bg-white/20">Stop</button> : tip && <button type="button" onClick={() => setTool({ kind: "select" })} className="-mr-2 rounded-full bg-white/10 px-3 py-1 text-[13px] font-medium hover:bg-white/20">Cancel</button>}</span></div>}
         {sheet && <button type="button" aria-label="Close" className="fixed inset-0 z-30 lg:hidden" onClick={() => setSheet("")} />}
-        <aside data-guide="library" className={clsx("shrink-0 border-white/10 bg-[#12132b] md:static md:z-auto md:block md:h-auto md:w-[300px] md:rounded-none md:border-r md:border-t-0", sheet === "add" ? SHEET : "hidden")}><Library editing={editing} doc={doc} options={options} add={(i, after, t) => { add(i, after, t); setSheet(""); }} selected={selected} select={select} onDraw={() => { draw(); setSheet(""); }} tab={shelf} setTab={setShelf} simple={!full} captions={<Words work={work} doc={doc} selected={selected} select={select} time={time} seek={seek} playing={playing} title={project.title} busy={!!busy} />} /></aside>
+        <aside data-guide="library" className={clsx("shrink-0 border-white/10 bg-[#12132b] md:static md:z-auto md:block md:h-auto md:w-[300px] md:rounded-none md:border-r md:border-t-0", sheet === "add" ? SHEET : "hidden")}><Library editing={editing} doc={doc} options={options} add={(i, after, t) => { add(i, after, t); setSheet(""); }} selected={selected} select={select} onDraw={() => { draw(); setSheet(""); }} onPen={() => { select([]); setTool({ kind: "pen", points: [], round: false }); setSheet(""); }} tab={shelf} setTab={setShelf} simple={!full} captions={<Words work={work} doc={doc} selected={selected} select={select} time={time} seek={seek} playing={playing} title={project.title} busy={!!busy} />} /></aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col" onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e)}><Stage live={live} editing={editing} doc={doc} options={options} time={time} playing={playing} canvas={canvas} selected={selected} select={select} tool={tool} setTool={setTool} onFollow={(b, i) => void onFollow(b, i)} onEditText={() => requestAnimationFrame(() => { textBox.current?.focus(); textBox.current?.select(); })} guides={guides} area={area} onChoose={ask} /></div>
+          <div className="flex min-h-0 flex-1 flex-col" onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e)}><Stage live={live} editing={editing} doc={doc} options={options} time={time} playing={playing} canvas={canvas} selected={selected} select={select} tool={tool} setTool={setTool} onPen={penned} onFollow={(b, i) => void onFollow(b, i)} onEditText={() => requestAnimationFrame(() => { textBox.current?.focus(); textBox.current?.select(); })} guides={guides} area={area} onChoose={ask} /></div>
           {full ? (
             <div className="flex h-11 shrink-0 items-center gap-0.5 border-y border-white/10 bg-[#12132b] px-2">
               {video && <><Act label="To the start (Home)" onClick={() => seek(0)}><SkipBack className="size-4.5" /></Act><Act label={playing ? "Pause (Space)" : "Play (Space)"} onClick={toggle} disabled={!length}>{playing ? <Pause className="size-5" /> : <Play className="size-5" />}</Act>
@@ -360,6 +379,7 @@ export function Editor({ id }: { id: string }) {
       {recording && <Recording on={recording} />}
       {guide && <Guide video={!!video} full={full} onClose={() => setGuide(false)} />}
       {panel === "inside" && one && <InsidePanel onClose={() => setPanel("")} done={(id_) => { setPanel(""); void about(id_).then((a) => edit((d) => change(d, one.id, (i) => ({ ...i, inside: { asset: id_, type: a.type === "video" ? "video" : "image", x: 0.5, y: 0.5, zoom: 1 } })))); }} />}
+      {panel === "many" && one && <Many it={one} doc={doc} work={work} onClose={() => setPanel("")} />}
       {panel === "ready" && <ReadyPanel options={options} doc={doc} onClose={() => setPanel("")} onMade={(m) => {
         const r = insertPiece(editing.now.current!, m.doc, now.current);
         edit(() => r.doc); setPanel(""); select([]); seek(r.at);
@@ -413,3 +433,5 @@ function Wordy({ label, hint, icon, onClick, disabled }: { label: string; hint: 
 function Size({ zoom, setZoom, fit }: { zoom: number; setZoom: (z: number) => void; fit: () => void }) {
   return <span className="ml-auto hidden items-center gap-1 pl-2 sm:flex"><input type="range" aria-label="How large the timeline is" title="How large the timeline is" min={0} max={100} value={(Math.log(zoom || 1) / Math.log(600)) * 100} onChange={(e) => setZoom(600 ** (Number(e.target.value) / 100))} className="cf-slide w-24" /><button type="button" onClick={fit} className="whitespace-nowrap rounded px-2 py-1 text-[12px] text-muted hover:text-white">Show all</button></span>;
 }
+
+const Pill = ({ on, strong, disabled, onClick, children }: { on?: boolean; strong?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) => <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} className={clsx("rounded-full px-3 py-1 text-[13px] font-medium disabled:opacity-40", strong ? "bg-primary text-primary-fg" : on ? "bg-white text-black" : "bg-white/10 enabled:hover:bg-white/20")}>{children}</button>;
