@@ -12,7 +12,8 @@ import { type Area, ChoosePanel, EasyPanel, Guide, Search, guideSeen } from "./E
 import { Between, CropBox, Export, Versions } from "./Finish";
 import { Inspector, tabsOf } from "./Inspector";
 import { type Add, Library, fresh } from "./Library";
-import { type Doc, type Item, type Project, allItems, camera, change, changeAll, clamp, clock, copyOf, cutOut, endOf, find, lengthOf, lookOf, mainTrack, newId, place, pullOut, removeItems, split, together } from "./model";
+import { type Doc, type Item, type Project, allItems, camera, change, changeAll, clamp, clock, copyOf, cutOut, endOf, find, insertPiece, lengthOf, lookOf, mainTrack, newId, place, pullOut, removeItems, split, together } from "./model";
+import { InsidePanel, ReadyPanel } from "./Ready";
 import { Keys, Montage, Record as RecordPanel, Recording, Speak, Translate } from "./Panels";
 import { Player } from "./player";
 import { type Mark, Stage, type Tool } from "./Stage";
@@ -358,6 +359,12 @@ export function Editor({ id }: { id: string }) {
       </div>
       {recording && <Recording on={recording} />}
       {guide && <Guide video={!!video} full={full} onClose={() => setGuide(false)} />}
+      {panel === "inside" && one && <InsidePanel onClose={() => setPanel("")} done={(id_) => { setPanel(""); void about(id_).then((a) => edit((d) => change(d, one.id, (i) => ({ ...i, inside: { asset: id_, type: a.type === "video" ? "video" : "image", x: 0.5, y: 0.5, zoom: 1 } })))); }} />}
+      {panel === "ready" && <ReadyPanel options={options} doc={doc} onClose={() => setPanel("")} onMade={(m) => {
+        const r = insertPiece(editing.now.current!, m.doc, now.current);
+        edit(() => r.doc); setPanel(""); select([]); seek(r.at);
+        toast("success", `It is in, ${Math.round(r.length)} seconds long. Press Play. Everything in it can be changed.`);
+      }} />}
       {panel === "montage" && <Montage options={options} work={work} onClose={() => setPanel("")} />}
       {panel === "speak" && <Speak doc={doc} selected={selected} time={time} work={work} onClose={() => setPanel("")} />}
       {panel === "translate" && <Translate doc={doc} options={options} selected={selected} work={work} onClose={() => setPanel("")} />}

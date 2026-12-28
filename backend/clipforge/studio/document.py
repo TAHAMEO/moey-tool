@@ -173,6 +173,9 @@ def item(raw: Any, *, picture: bool = False) -> dict[str, Any] | None:
         out["hidden"] = True
     if raw.get("locked"):
         out["locked"] = True
+    inside = raw.get("inside")
+    if kind in ("text", "shape") and isinstance(inside, dict) and isinstance(inside.get("asset"), str) and _ASSET.fullmatch(inside["asset"]):  # a photo or a video in the letters
+        out["inside"] = {"asset": inside["asset"], "type": _pick(inside.get("type"), ("image", "video"), "image"), "x": _n(inside.get("x"), 0, 1, 0.5), "y": _n(inside.get("y"), 0, 1, 0.5), "zoom": _n(inside.get("zoom"), 1, 8, 1)}
     if kind in ("video", "image", "audio"):
         if not isinstance(raw.get("asset"), str) or not _ASSET.fullmatch(raw["asset"]):
             return None
@@ -329,7 +332,7 @@ def duration(doc: dict[str, Any]) -> float:
 
 
 def assets(doc: dict[str, Any]) -> set[str]:
-    return {a for t in doc["tracks"] for i in t["items"] for a in (i.get("asset"), (i.get("matte") or {}).get("asset")) if a}
+    return {a for t in doc["tracks"] for i in t["items"] for a in (i.get("asset"), (i.get("matte") or {}).get("asset"), (i.get("inside") or {}).get("asset")) if a}
 
 
 # ------------------------------------------------------------------ movement

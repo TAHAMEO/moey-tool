@@ -48,7 +48,7 @@ def _fixed() -> dict[str, Any]:
         "sliders": [{"key": k, "label": v[0], "group": v[1], "min": v[2], "max": v[3]} for k, v in colour.SLIDERS.items()],
         "looks": [{"key": k, "label": v[0], "group": v[1], "settings": v[2]} for k, v in colour.LOOKS.items()],
         "colours": list(colour.COLOURS), "wheels": list(colour.WHEELS), "curves": list(colour.CURVES),
-        "designs": [{"key": d.key, "label": d.label, "group": d.group, "about": d.about, "wants": d.wants} for d in templates.DESIGNS.values()],
+        "designs": [{"key": d.key, "label": d.label, "group": d.group, "about": d.about, "wants": d.wants, "words": list(d.words), "fields": [{"key": k, "label": label, "example": example, "lines": "\n" in example} for k, label, example in d.fields]} for d in templates.DESIGNS.values()],
         "sizes": [{"key": k, "w": w, "h": h} for k, (w, h) in templates.SIZES.items()],
         "qualities": [{"key": k, "label": v[0]} for k, v in QUALITIES.items()], "languages": sorted(({"key": k, "label": plain_name(k)} for k in LANGUAGES), key=lambda x: x["label"]), "formats": [{"key": k, "label": v[0], "picture": v[3]} for k, v in FORMATS.items()], "sides": [{"key": k, "label": v} for k, v in SHORT_SIDES.items()],
         "icons": files("icons", "icon", ".png"), "backgrounds": files("backgrounds", "background", ".jpg", ".png"), "loops": files("loops", "loop", ".mp4"), "sounds": files("sfx", "sfx", ".wav", ".ogg", ".mp3"),
@@ -269,17 +269,17 @@ def _photo(asset: str, sources: Any) -> templates.Photo:
     return templates.Photo(asset, im.shape[1], im.shape[0], face, person=auto.person_share(rgb, sources))
 
 
-def design(key: str, *, w: int, h: int, headline: str, small: str = "", photos: list[str] | None = None, accent: str = "", font: str = "") -> dict[str, Any]:
+def design(key: str, *, w: int, h: int, headline: str, small: str = "", photos: list[str] | None = None, accent: str = "", font: str = "", more: dict[str, str] | None = None) -> dict[str, Any]:
     if key not in templates.DESIGNS:
         raise EditorError("That design doesn't exist.", code="not_found", status=404)
     d = templates.DESIGNS[key]
     with editor.sources() as src:
         try:
-            found = [_photo(a, src) for a in (photos or [])[:3]]
+            found = [_photo(a, src) for a in (photos or [])[:4]]
         except (Missing, OSError, ValueError) as exc:
             raise EditorError("That picture can't be read.", code="picture") from exc
         colour_ = accent or (auto.accent_for(np.ascontiguousarray(src.image(found[0].asset)[..., :3])) if found else "#FFD400")
-        return templates.make(key, templates.Ask(w, h, headline.strip() or d.words[0], small.strip() or ("" if headline.strip() else d.words[1]), photos=found, accent=colour_, **({"font": font} if font else {})))
+        return templates.make(key, templates.Ask(w, h, headline.strip() or d.words[0], small.strip() or ("" if headline.strip() else d.words[1]), photos=found, accent=colour_, more=more or {}, **({"font": font} if font else {})))
 
 
 def design_preview(key: str, shape: str) -> Any:
@@ -287,9 +287,9 @@ def design_preview(key: str, shape: str) -> Any:
     if key not in templates.DESIGNS:
         raise EditorError("That design doesn't exist.", code="not_found", status=404)
     w, h = (270, 480) if shape == "tall" else (480, 270)
-    out = editor.cache_dir() / "designs" / f"{key}-{'tall' if shape == 'tall' else 'wide'}-v1.jpg"
+    out = editor.cache_dir() / "designs" / f"{key}-{'tall' if shape == 'tall' else 'wide'}-v2.jpg"
     if not out.is_file():
-        doc = design(key, w=w * 4, h=h * 4, headline="", photos=["background:studio", "background:sunset"])
+        doc = design(key, w=w * 4, h=h * 4, headline="", photos=["background:mountains", "background:city", "background:beach", "background:desert"] if templates.DESIGNS[key].wants in ("two", "four") else ["background:mountains"])
         part = out.with_name(f"{out.stem}.{uuid.uuid4().hex[:6]}.part.jpg")
         with editor.sources() as src:
             editor.save_image(Composer(doc, src, (w, h)).frame(0.0), part, quality=86)

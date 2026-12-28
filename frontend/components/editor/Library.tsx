@@ -103,7 +103,7 @@ function Designs({ editing, doc, options, select }: { editing: Editing; doc: Doc
   const [group, setGroup] = useState("All");
   const [words, setWords] = useState<string | null>(null);
   // what is in the picture now goes into the design: the photos and the main line
-  const items = doc.tracks.flatMap((t) => t.items), photos = [...new Set(items.filter((i) => i.type === "image" && i.asset && !/^(icon|background):/.test(i.asset)).map((i) => i.asset!))].slice(0, 2);
+  const items = doc.tracks.flatMap((t) => t.items), photos = [...new Set(items.filter((i) => i.type === "image" && i.asset && !/^(icon|background):/.test(i.asset)).map((i) => i.asset!))].slice(0, 4);
   const main = items.find((i) => i.type === "text" && i.name === "Headline") ?? [...items].filter((i) => i.type === "text").sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0];
   const text = words ?? (main?.text ?? "").replace(/\n/g, " ");
   const use = async (key: string) => {
@@ -142,7 +142,7 @@ const TEXTS: { label: string; item: Partial<Item> }[] = [
   { label: "Name strip", item: { text: "Name\nwhat they do", font: "montserrat", size: 0.032, align: "left", box: { fill: { colour: "#7C3AED" }, opacity: 1, pad: 0.5, radius: 0.12, each_line: false, slant: 0 }, x: 0.3, y: 0.72, width: 0.5 } },
   { label: "Neon", item: { text: "GAME ON", font: "bebas", size: 0.11, glow: { colour: "#FF2BD6", amount: 85 }, y: 0.3 } },
   { label: "Big number", item: { text: "3", font: "anton", size: 0.3, fill: { colour: "#FFD400" }, stroke: { colour: "#000000", width: 0.05 } } },
-  { label: "Quote", item: { text: "“Say it in their words.”", font: "playfair", size: 0.05, y: 0.45 } },
+  { label: "Quote", item: { text: "“Say it in their words.”", font: "dm_serif", size: 0.05, y: 0.45 } },
 ];
 function Texts({ add }: { add: Add }) {
   return <Group title="Add text"><div className="flex flex-col gap-1.5">{TEXTS.map((t) => <button key={t.label} type="button" onClick={() => add({ type: "text", duration: 3, ...structuredClone(t.item) })} className="rounded-md border border-white/10 bg-white/[0.04] px-3 py-2.5 text-left hover:border-white/30"><span className="block truncate text-[14px] font-semibold text-white">{t.item.text!.replaceAll("*", "").split("\n")[0]}</span><span className="text-[12px] text-faint">{t.label}</span></button>)}</div></Group>;

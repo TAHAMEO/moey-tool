@@ -35,6 +35,7 @@ class Ask:
     photos: list[Photo] = field(default_factory=list)
     accent: str = "#FFD400"
     font: str = ""
+    more: dict[str, str] = field(default_factory=dict)  # further lines some designs have: date, place, a list
 
     @property
     def tall(self) -> bool:
@@ -52,8 +53,9 @@ class Design:
     group: str
     about: str
     make: Callable[[Ask], list[Item]]
-    wants: str = "photo"  # photo | person (works best with somebody to cut out) | two (two photos) | none
+    wants: str = "photo"  # photo | person (works best with somebody to cut out) | two (two photos) | four (up to four) | none
     words: tuple[str, str] = ("THIS CHANGES *everything*", "")
+    fields: tuple[tuple[str, str, str], ...] = ()  # key, what it is, an example
 
 
 DESIGNS: dict[str, Design] = {}
@@ -82,10 +84,21 @@ def place(a: Ask, p: Photo, *, at: tuple[float, float] = (0.5, 0.36), face_h: fl
     return {"type": "image", "asset": p.asset, "x": x, "y": y, "scale": s, "fit": "cover", "name": "Photo", **more}
 
 
+def marked_words(text: str) -> list[str]:
+    """The words, each with its own stars: a coloured phrase stays coloured when it is broken into two lines."""
+    out, on = [], False
+    for w in text.split():
+        if not (plain := w.replace("*", "")):
+            continue
+        out.append(f"*{plain}*" if on or w.startswith("*") else plain)
+        on ^= w.count("*") % 2 == 1
+    return out or [""]
+
+
 def fit(a: Ask, text: str, area: tuple[float, float, float, float], *, font: str = "anton", caps: bool = True, lines: int = 4, align: str = "center", biggest: float = 0.24, line: float = 1.06, **more) -> Item:
     """The words as large as they fit in ``area`` (x, y of its middle, w, h), broken into lines of even length."""
     font = a.font or font
-    words = " ".join(text.split()).split(" ")
+    words = marked_words(text)
     lines = lines if lines == 1 else max(lines, math.ceil(len(words) / 3.5))  # a long sentence gets more lines instead of tiny letters
     base = {"type": "text", "text": " ".join(words), "font": font, "caps": caps, "size": 0.1, "align": align, "width": 3, "line": line, "spacing": more.get("spacing", 0.0)}
     ref = 200
@@ -469,12 +482,13 @@ SIZES = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5":
 def make(key: str, a: Ask) -> dict[str, Any]:
     """A design with these words and photos, as a project for the picture editor."""
     d = DESIGNS[key]
+    a = replace(a, more={k: str(a.more.get(k, example)) for k, _, example in d.fields})
     if not a.photos:
         a.photos = [Photo("background:spotlight", 1920, 1080)]
     # A wide photo with the face on its left can't be moved far enough to the right: the design is turned round instead of
     # writing over the face.
     first = a.photo.face
-    turn = not a.tall and d.wants != "two" and first is not None and (first[0] + first[2]) / 2 < 0.42
+    turn = not a.tall and d.wants not in ("two", "four") and first is not None and (first[0] + first[2]) / 2 < 0.42
     if turn:
         a = replace(a, photos=[replace(p, face=(1 - p.face[2], p.face[1], 1 - p.face[0], p.face[3]) if p.face else None) for p in a.photos])
     items = [i for i in d.make(a) if i]
@@ -484,3 +498,6 @@ def make(key: str, a: Ask) -> dict[str, Any]:
         if i.get("type") == "text" and not i["text"].strip():
             i["hidden"] = True
     return document.clean({"kind": "picture", "w": a.w, "h": a.h, "background": {"colour": "#111116"}, "tracks": [{"type": "visual", "name": "Picture", "items": items}]})
+
+
+from . import designs_more  # noqa: F401 - adds its designs to the list above

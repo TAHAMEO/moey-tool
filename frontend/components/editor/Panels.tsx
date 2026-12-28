@@ -10,6 +10,7 @@ import type { Ctx } from "./actions";
 import { Thumb } from "./fields";
 import { fresh } from "./Library";
 import { type Doc, type Item, type Options, asset, changeAll, clock, find, lengthOf, place, spread } from "./model";
+import { Choice, FilePick } from "./Ready";
 import { about, smart } from "./state";
 
 type Work = (fn: (c: Ctx) => Promise<void>) => void;
@@ -18,18 +19,9 @@ const field = "w-full rounded-lg border border-border bg-surface-2 px-3 py-2 tex
 /** Files and a song in, a finished cut out. */
 export function Montage({ options, work, onClose }: { options: Options; work: Work; onClose: () => void }) {
   const toast = useToast();
-  const [files, setFiles] = useState<{ asset: string; type: string; name: string; duration: number | null; url: string }[] | null>(null);
   const [mine, setMine] = useState<string[]>([]);
   const [music, setMusic] = useState(options.music[0]?.asset ?? "");
   const [seconds, setSeconds] = useState(30);
-  const [share, setShare] = useState<number | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const load = useCallback(() => api<{ files: NonNullable<typeof files> }>("/editor/media").then((r) => setFiles(r.files.filter((f) => f.type !== "audio")), () => setFiles([])), []);
-  useEffect(() => { void load(); }, [load]);
-  const take = async (list: FileList) => {
-    for (const f of Array.from(list)) { setShare(0); try { const up = await uploadMedia(f, setShare); await load(); setMine((m) => [...m, up.asset_id]); } catch (e) { toast("error", e instanceof Error ? e.message : "That file can't be used."); } }
-    setShare(null);
-  };
   const go = () => {
     onClose();
     work(async (c) => {
@@ -45,23 +37,13 @@ export function Montage({ options, work, onClose }: { options: Options; work: Wo
     <Modal open wide title="Make a video out of my files" onClose={onClose} footer={<Button size="sm" disabled={!mine.length} onClick={go}>{mine.length ? `Make it from ${mine.length} ${mine.length === 1 ? "file" : "files"}` : "Choose files first"}</Button>}>
       <div className="space-y-4 text-[14px]">
         <div><p className="mb-2 font-medium">1. Choose videos and photos</p>
-          <input ref={input} type="file" multiple hidden accept="video/*,image/*,.mkv" onChange={(e) => { if (e.target.files) void take(e.target.files); e.target.value = ""; }} />
-          <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
-            <button type="button" onClick={() => input.current?.click()} className="flex h-24 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-border text-[13px] text-muted hover:border-primary">{share !== null ? <><Loader2 className="size-5 animate-spin" />{Math.round(share * 100)}%</> : <><Upload className="size-5" />Add files</>}</button>
-            {files?.map((f) => { const n = mine.indexOf(f.asset); return (
-              <button key={f.asset} type="button" aria-pressed={n >= 0} aria-label={f.name} onClick={() => setMine(n >= 0 ? mine.filter((a) => a !== f.asset) : [...mine, f.asset])} className={clsx("relative h-24 overflow-hidden rounded-lg border-2 bg-black", n >= 0 ? "border-primary" : "border-transparent")}>
-                <Thumb className="size-full" src={f.type === "image" ? f.url : `${asset(f.asset, "strip")}?start=${((f.duration ?? 1) / 3).toFixed(1)}&end=${((f.duration ?? 1) / 3 + 0.5).toFixed(1)}&count=1`} />
-                {n >= 0 && <span className="absolute left-1 top-1 flex size-5 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-primary-fg">{n + 1}</span>}
-                {f.duration ? <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[11px] text-white">{clock(f.duration, false)}</span> : null}
-              </button>); })}
-          </div></div>
+          <FilePick mine={mine} setMine={(fn) => setMine((m) => fn(m))} /></div>
         <div><p className="mb-2 font-medium">2. Music</p><div className="flex flex-wrap gap-1.5">{[...options.music, { asset: "", label: "No music", about: "" }].map((m) => <Choice key={m.asset} on={music === m.asset} onClick={() => setMusic(m.asset)}>{m.label}</Choice>)}</div></div>
         <div><p className="mb-2 font-medium">3. How long</p><div className="flex flex-wrap gap-1.5">{[15, 30, 45, 60, 90].map((s) => <Choice key={s} on={seconds === s} onClick={() => setSeconds(s)}>{s} seconds</Choice>)}</div></div>
       </div>
     </Modal>
   );
 }
-const Choice = ({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: React.ReactNode; disabled?: boolean }) => <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} className={clsx("rounded-lg border px-3 py-1.5 text-[13px] disabled:opacity-40", on ? "border-primary bg-primary-soft text-primary" : "border-border text-muted hover:text-text")}>{children}</button>;
 
 type VoiceOf = { key: string; label: string; language: string; gender: string; ready: boolean; download_mb: number };
 /** Words into a voice on the timeline. */

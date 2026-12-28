@@ -5,8 +5,7 @@
 
 import {
   AudioLines, Blend, Brush, Camera, Captions, Clapperboard, Copy, Crop, Drum, Eraser, Eye, Film, Focus, Gauge, Image as ImageIcon, Languages, Layers, Maximize2, MessageSquareText, Mic, MousePointerClick, Move, Music, Palette,
-  PersonStanding, Ruler, ScanFace, Scissors, ScissorsLineDashed, Shapes, Smile, Snowflake, Sparkles, Sticker, SwitchCamera, Trash2, Type, UserRound, UserRoundX, Volume2, VolumeX, WandSparkles, Waves, ZoomIn, type LucideIcon,
-} from "lucide-react";
+  PersonStanding, Ruler, ScanFace, Scissors, ScissorsLineDashed, Shapes, Smile, Snowflake, Sparkles, Sticker, SwitchCamera, Trash2, Type, UserRound, UserRoundX, Volume2, VolumeX, WandSparkles, Waves, ZoomIn, type LucideIcon, BookmarkPlus, LayoutTemplate } from "lucide-react";
 import { api } from "@/lib/api";
 import { type Add, fresh } from "./Library";
 import { type Doc, type Heard, type Item, type Options, above, allItems, autoZoom, behindThem, change, changeAll, clamp, coverFaces, cutOut, endOf, find, heard, newId, onBeats, place, sourceTime, split, trackOf } from "./model";
@@ -15,7 +14,7 @@ import { type Editing, about, factsOf, listen, smart, wordsOf } from "./state";
 
 export type InspectorTab = "main" | "colour" | "effects" | "motion" | "cut" | "sound" | "speed" | "retouch";
 export type LibraryTab = "media" | "designs" | "text" | "captions" | "stickers" | "shapes" | "sound" | "layers";
-export type PanelName = "" | "export" | "versions" | "crop" | "transition" | "montage" | "speak" | "translate" | "record" | "keys";
+export type PanelName = "" | "export" | "versions" | "crop" | "transition" | "montage" | "ready" | "inside" | "speak" | "translate" | "record" | "keys";
 
 export type Ctx = {
   editing: Editing; options: Options; time: () => number; picked: string[]; select: (ids: string[]) => void; add: Add; setTool: (t: Tool) => void; seek: (t: number) => void;
@@ -242,6 +241,7 @@ export const ACTIONS: Action[] = [
     run: (c, it) => { const a = fresh({ type: "audio", asset: it.asset, in: it.in, speed: it.speed, speed_curve: it.speed_curve, reverse: it.reverse, volume: it.volume, fade_in: it.fade_in, fade_out: it.fade_out, sound: it.sound, duration: it.duration, name: `Sound of ${it.name ?? "video"}` }, it.start); c.editing.edit((d) => place(change(d, it.id, (i) => ({ ...i, muted: true })), [a])); c.select([a.id]); } },
   { id: "cameras", label: "Several cameras", hint: "Choose 2 to 4 recordings of the same moment: they are lined up by their sound, then keys 1 to 4 switch", icon: SwitchCamera, words: "multicam multi camera sync angles audio", only: "video", run: (c) => cameras(c) },
   // ---------------------------------------------------------------- words
+  { id: "inside", label: "Photo in the letters", hint: "A photo or video is seen only through these letters or this shape", icon: ImageIcon, words: "clipping mask picture inside text fill photo in shape", of: ["text", "shape"], run: (c) => c.panel("inside") },
   { id: "behindthem", label: "Behind the person", hint: "The person stands in front of the words", icon: PersonStanding, words: "text behind subject depth", of: ["text", "shape"],
     run: async (c, it) => {
       const d = doc(c), r = behindThem(d, it.id, clamp(c.time(), it.start, endOf(it) - 0.01));
@@ -254,6 +254,9 @@ export const ACTIONS: Action[] = [
   { id: "readout", label: "Read it aloud", hint: "A voice says these words", icon: Volume2, words: "text to speech voice over tts narrate awaz", only: "video", of: ["text"], run: (c) => c.panel("speak") },
   { id: "translate", label: "Translate", hint: "The captions or words in another language", icon: Languages, words: "language hindi urdu english subtitle tarjuma", only: "video", run: (c) => c.panel("translate") },
   // ---------------------------------------------------------------- for the whole project
+  { id: "ready", label: "Templates", hint: "Intro, end screen, quiz, photos on the beat: put in your files and words", icon: LayoutTemplate, words: "template ready made intro outro slideshow birthday sale quote preset capcut namuna", only: "video", run: (c) => c.panel("ready") },
+  { id: "keeptemplate", label: "Keep this as a template", hint: "Make it again later with other files and other words", icon: BookmarkPlus, words: "save template preset reuse again own series weekly",
+    run: async (c) => { await c.editing.save(); await api(`/editor/projects/${window.location.pathname.split("/").pop()}/template`, { method: "POST" }); c.toast("success", "Kept. It is under “My templates” on the first page of the Editor."); } },
   { id: "montage", label: "Make a video out of my files", hint: "Choose files and music: the best moments, on the beat", icon: Sparkles, words: "auto montage highlight template autocut one click", only: "video", run: (c) => c.panel("montage") },
   { id: "speak", label: "Voice that reads for you", hint: "Write it, choose a voice", icon: Volume2, words: "text to speech tts narration ai voice over", only: "video", run: (c) => c.panel("speak") },
   { id: "record", label: "Record screen, camera or voice", hint: "It lands on the timeline", icon: Camera, words: "screen recorder webcam microphone capture", only: "video", run: (c) => c.panel("record") },
@@ -333,16 +336,16 @@ async function cameras(c: Ctx) {
 
 /** The buttons for what is chosen, in the order most people need them. */
 export const MENU: Record<string, { title: string; ids: string[] }[]> = {
-  "video:": [{ title: "Do it for me", ids: ["montage", "captions", "tobeat", "cameras"] }, { title: "Add something", ids: ["files", "text", "music", "speak", "record", "stickers", "shapes", "adjust"] }],
+  "video:": [{ title: "Do it for me", ids: ["ready", "montage", "captions", "tobeat", "cameras"] }, { title: "Add something", ids: ["files", "text", "music", "speak", "record", "stickers", "shapes", "adjust"] }],
   "picture:": [{ title: "Start with", ids: ["files", "designs", "text", "stickers", "shapes", "draw", "adjust", "layers"] }],
   "video:video": [{ title: "Picture", ids: ["background", "good", "pickout", "blurback", "skin", "faces"] }, { title: "Voice and sound", ids: ["voice", "pauses", "um", "again", "apart", "mute"] }, { title: "Cut and movement", ids: ["words", "zooms", "slow", "steady", "still", "shots", "crop", "soundout"] }],
   "video:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "zooms", "sticker", "skin", "faces", "crop"] }],
   "picture:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "straighten", "skin", "redeye", "sticker", "faces", "recolour", "crop"] }, { title: "Only a part of it", ids: ["select", "clone"] }],
   "video:audio": [{ title: "One click", ids: ["fitsong", "duck", "fades", "voice", "apart", "beats", "tobeat", "pauses", "mute"] }],
-  "video:text": [{ title: "One click", ids: ["behindthem", "readout", "translate"] }],
-  "picture:text": [{ title: "One click", ids: ["behindthem"] }],
-  "video:shape": [{ title: "One click", ids: ["behindthem"] }],
-  "picture:shape": [{ title: "One click", ids: ["behindthem"] }],
+  "video:text": [{ title: "One click", ids: ["behindthem", "inside", "readout", "translate"] }],
+  "picture:text": [{ title: "One click", ids: ["behindthem", "inside"] }],
+  "video:shape": [{ title: "One click", ids: ["behindthem", "inside"] }],
+  "picture:shape": [{ title: "One click", ids: ["behindthem", "inside"] }],
 };
 
 const fits = (a: Action, d: Doc, it?: Item) => (!a.only || a.only === d.kind) && (!a.of || (!!it && a.of.includes(it.type as Kind) && (!a.sound || it.type === "audio" || !!factsOf(it.asset)?.has_audio)));

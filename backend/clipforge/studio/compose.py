@@ -305,6 +305,20 @@ class Composer:
             key = (*key, *c.values())
         return full, key
 
+    def _inside(self, it: dict[str, Any], t: float, w: int, h: int) -> np.ndarray | None:
+        """The photo or video that fills letters or a shape, ``w`` x ``h``: as large as it must be, no empty border."""
+        i = it["inside"]
+        full = self._raw({"type": i["type"], "asset": i["asset"], "id": f"{it['id']}-inside", "start": it["start"], "duration": it["duration"], "in": 0.0, "speed": 1.0, "fit": "cover", "scale": 1.0, "stretch_x": 1.0, "stretch_y": 1.0}, t, 1.0)
+        if full is None:
+            return None
+        im = full[0][..., :3]
+        ih, iw = im.shape[:2]
+        k = max(w / iw, h / ih) * i["zoom"]
+        cw, ch = min(iw, w / k), min(ih, h / k)
+        x, y = (iw - cw) * i["x"], (ih - ch) * i["y"]
+        part = im[int(y):max(int(y) + 1, int(y + ch)), int(x):max(int(x) + 1, int(x + cw))]
+        return cv2.resize(np.ascontiguousarray(part), (w, h), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
+
     @staticmethod
     def _cropped(a: np.ndarray, c: dict[str, float] | None) -> np.ndarray:
         if not c:
@@ -432,12 +446,18 @@ class Composer:
             shrink = scale / min(4.0, scale)
             w, h = im.shape[1] * shrink * sx, im.shape[0] * shrink * sy
             rgb, a, people = im[..., :3], im[..., 3].astype(np.float32) / 255, None
+            if it.get("inside") and (photo := self._inside(it, t, im.shape[1], im.shape[0])) is not None:
+                plain = {**it, "inside": None}  # drawn in black and in white: where the two differ is the ink of the letters, not their edge or box
+                dark, light = (drawing.text_picture({**plain, "fill": {"colour": c}}, self.W, self.H, min(4.0, scale), state)[..., 0].astype(np.float32) for c in ("#000000", "#FFFFFF"))
+                rgb = drawing.blend(np.ascontiguousarray(rgb), photo, np.clip((light - dark) / 255, 0, 1))
         elif kind == "shape":
             w, h = max(1.0, it["w"] * self.W * scale * sx), max(1.0, it["h"] * self.H * scale * sy)
             pw, ph = round(min(w, 2.5 * self.W)) or 1, round(min(h, 2.5 * self.H)) or 1
             im = drawing.shape_picture(it, pw, ph)
             w, h = w * im.shape[1] / pw, h * im.shape[0] / ph
             rgb, a, people = im[..., :3], im[..., 3].astype(np.float32) / 255, None
+            if it.get("inside") and (photo := self._inside(it, t, im.shape[1], im.shape[0])) is not None:
+                rgb = photo
         elif kind == "draw":
             w, h = self.W * scale * sx, self.H * scale * sy
             im = drawing.brush(it.get("strokes") or [], self.W, self.H, colour=True)

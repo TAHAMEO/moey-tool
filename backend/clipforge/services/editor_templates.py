@@ -22,7 +22,7 @@ from .editor_tools import _faces
 
 log = logging.getLogger(__name__)
 #: Our own pictures in the samples.
-_SAMPLES = ("sunset", "library", "neon", "office", "space", "gold", "newsroom", "spotlight", "brick")
+_SAMPLES = ("mountains", "beach", "city", "desert", "forest", "sunset", "library", "space")
 #: The moment (share of its length) that shows a template best; 0.36 for the others.
 _BEST = {"beat_photos": 0.2, "album": 0.97, "wall": 0.95, "trailer": 0.95, "quiz": 0.68, "polaroids": 0.68, "birthday": 0.36, "days_left": 0.9, "thank_you": 0.5, "greeting": 0.9, "invitation": 0.2, "sale": 0.8, "product": 0.9, "hiring": 0.9, "review": 0.9,
          "property": 0.95, "quote": 0.9, "intro": 0.9, "end_screen": 0.6, "three_up": 0.5, "film_strip": 0.25, "highlights": 0.06, "velocity": 0.06, "my_day": 0.1, "travel": 0.15, "food": 0.12, "top_list": 0.36, "podcast": 0.7, "facts": 0.34, "steps": 0.5}

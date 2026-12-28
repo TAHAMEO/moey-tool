@@ -1,6 +1,7 @@
 // The project of the editor: the same format as backend/clipforge/studio/document.py, and everything that can be done to it.
 
 export type Frame = { t: number; v: number; ease: string; curve?: number[] };
+export type Inside = { asset: string; type: "image" | "video"; x: number; y: number; zoom: number };
 export type Paint = { colour: string; gradient?: string[]; angle?: number };
 export type Move = { type: string; duration: number };
 export type Stroke = { points: number[][]; size: number; soft: number; colour: string; opacity: number; erase: boolean };
@@ -22,6 +23,7 @@ export type Item = {
   text?: string; font?: string; size?: number; fill?: Paint; accent?: string; align?: string; width?: number; line?: number; spacing?: number; caps?: boolean; underline?: boolean; italic?: boolean; curve?: number;
   stroke?: { colour: string; width: number }; glow?: { colour: string; amount: number }; depth?: { colour: string; amount: number; angle: number };
   box?: { fill: Paint; opacity: number; pad: number; radius: number; each_line: boolean; slant: number };
+  inside?: Inside;
   shape?: string; w?: number; h?: number; filled?: boolean; thick?: number; strokes?: Stroke[];
 };
 export type Track = { id: string; type: "visual" | "audio"; name: string; items: Item[]; hidden?: boolean; muted?: boolean; locked?: boolean };
@@ -31,12 +33,13 @@ export type Doc = {
 };
 
 type Choice = { key: string; label: string; group?: string };
+export type Design = { key: string; label: string; group: string; about: string; wants: string; words: [string, string]; fields: { key: string; label: string; example: string; lines: boolean }[] };
 export type Options = {
   blends: Choice[]; eases: { key: string; label: string; points: number[] }[]; masks: Choice[]; shapes: Choice[]; fits: Choice[]; voices: Choice[]; retouch: Choice[];
   speeds: { key: string; label: string; curve: number[][] }[]; keyed: Record<string, [number, number]>; effects: Choice[]; transitions: Choice[];
   in: { key: string; label: string; words: boolean; poses: Record<string, number>[] }[]; loop: { key: string; label: string; poses: Record<string, number>[] }[];
   sliders: { key: string; label: string; group: string; min: number; max: number }[]; looks: { key: string; label: string; group: string; settings: Colour }[];
-  colours: string[]; wheels: string[]; curves: string[]; designs: { key: string; label: string; group: string; about: string; wants: string }[]; sizes: { key: string; w: number; h: number }[];
+  colours: string[]; wheels: string[]; curves: string[]; designs: Design[]; sizes: { key: string; w: number; h: number }[];
   lit: Choice[]; formats: { key: string; label: string; picture: boolean }[]; sides: { key: number; label: string }[]; languages: Choice[];
   qualities: Choice[]; icons: { asset: string; label: string }[]; backgrounds: { asset: string; label: string }[]; loops: { asset: string; label: string }[]; sounds: { asset: string; label: string }[];
   music: { asset: string; label: string; about: string }[]; fonts: { key: string; label: string; own: boolean }[];
@@ -421,6 +424,32 @@ export function copyOf(items: Item[], at: number): Item[] {
     if (i.group && !groups.has(i.group)) groups.set(i.group, newId());
     return { ...structuredClone(i), id: newId(), start: round(i.start - first + at), ...(i.group ? { group: groups.get(i.group) } : {}) };
   });
+}
+
+/** A finished piece (a ready-made intro, a quiz…) goes in at the cut next to ``t``: what comes later moves along, what goes on over the cut
+ *  (music, a logo) stays. Its layers lie on tracks that are free there, in their order. */
+export function insertPiece(doc: Doc, piece: Doc, t: number): { doc: Doc; at: number; length: number; ids: string[] } {
+  const long = lengthOf(piece), main = doc.tracks.find((x) => x.type === "visual" && x.items.length);
+  const cuts = [0, ...(main?.items.flatMap((i) => [i.start, endOf(i)]) ?? [])];
+  const at = cuts.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a));
+  const tracks: Track[] = doc.tracks.map((x) => ({ ...x, items: x.locked ? x.items : x.items.map((i) => (i.start >= at - 0.01 ? { ...i, start: round(i.start + long) } : i)) }));
+  const end = at + long, ids: string[] = [], groups = new Map<string, string>();
+  const own = (i: Item): Item => { const id = newId(); ids.push(id); if (i.group && !groups.has(i.group)) groups.set(i.group, newId()); return { ...structuredClone(i), id, start: round(i.start + at), ...(i.group ? { group: groups.get(i.group) } : {}) }; };
+  const over = (x: Track) => x.items.some((i) => i.start < end - 0.01 && endOf(i) > at + 0.01);
+  const sings = tracks.some((x) => x.type === "audio" && over(x));  // there is music already: a second song over it would be noise
+  let visual = tracks.findLastIndex((x) => x.type === "visual" && over(x)) + 1, audio = 0;
+  for (const p of piece.tracks) {
+    if (!p.items.length || (sings && p.name === "Music")) continue;
+    const from = p.type === "visual" ? visual : audio;
+    let k = tracks.findIndex((x, n) => n >= from && x.type === p.type && !x.locked && !x.hidden && !x.muted && !over(x));
+    if (k < 0) {
+      k = p.type === "visual" ? tracks.findLastIndex((x) => x.type === "visual") + 1 : tracks.length;
+      tracks.splice(k, 0, { id: newId(), type: p.type, name: p.name, items: [] });
+    }
+    tracks[k] = { ...tracks[k], items: sorted([...tracks[k].items, ...p.items.map(own)]) };
+    if (p.type === "visual") visual = k + 1; else audio = k + 1;
+  }
+  return { doc: { ...doc, tracks }, at, length: long, ids };
 }
 
 /** The things "Copy the look" takes over to other items. */

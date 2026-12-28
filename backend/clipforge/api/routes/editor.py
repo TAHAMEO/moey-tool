@@ -87,7 +87,8 @@ class DesignAsk(BaseModel):
     h: int = Field(1920, ge=64, le=7680)
     headline: str = Field("", max_length=300)
     small: str = Field("", max_length=200)
-    photos: list[str] = Field(default_factory=list, max_length=3)
+    more: dict[str, str] = Field(default_factory=dict, max_length=12)
+    photos: list[str] = Field(default_factory=list, max_length=4)
     accent: str = Field("", pattern=r"^(#[0-9A-Fa-f]{6})?$")
     font: str = Field("", max_length=60)
 
@@ -190,7 +191,7 @@ def design_picture(key: str, shape: str, _: Principal = Depends(viewer)) -> File
 @router.post("/design")
 def design(body: DesignAsk, _: Principal = Depends(editor)) -> dict:
     with _said():
-        return {"doc": tools.design(body.key, w=body.w, h=body.h, headline=body.headline, small=body.small, photos=body.photos, accent=body.accent, font=body.font)}
+        return {"doc": tools.design(body.key, w=body.w, h=body.h, headline=body.headline, small=body.small, photos=body.photos, accent=body.accent, font=body.font, more={k: v[:1000] for k, v in body.more.items()})}
 
 
 @router.get("/templates")

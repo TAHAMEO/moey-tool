@@ -115,6 +115,11 @@ function Main({ it, set, edit, moving, options, doc, textBox, setTool, onCrop, t
   return (
     <>
       {it.type === "text" && <TextPanel it={it} set={set} options={options} textBox={textBox} pick={pick} />}
+      {it.inside && <Group title={it.type === "text" ? "Photo in the letters" : "Photo in the shape"} action={<Chip onClick={() => set({ inside: undefined })}>Take it out</Chip>}>
+        <Slide label="Size" value={it.inside.zoom * 100} min={100} max={800} rest={100} unit="%" onChange={(v) => set({ inside: { ...it.inside!, zoom: v / 100 } }, "inside")} />
+        <Slide label="Left – right" value={it.inside.x * 100} min={0} max={100} rest={50} onChange={(v) => set({ inside: { ...it.inside!, x: v / 100 } }, "inside")} />
+        <Slide label="Up – down" value={it.inside.y * 100} min={0} max={100} rest={50} onChange={(v) => set({ inside: { ...it.inside!, y: v / 100 } }, "inside")} />
+      </Group>}
       {it.type === "shape" && <Group title="Shape">
         <Pick label="Shape" value={it.shape!} onChange={(shape) => set({ shape })} options={options.shapes} />
         <PaintField label="Colour" value={it.fill!} onChange={(fill) => set({ fill }, "fill")} pick={pick((c) => set({ fill: { colour: c } }))} />

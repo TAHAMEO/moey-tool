@@ -12,6 +12,7 @@ import pytest
 import clipforge.handlers  # noqa: F401 - registers the jobs
 from clipforge.services import editor, editor_templates
 from clipforge.studio import colour, document, effects, video_templates
+from clipforge.studio import templates as designs
 from clipforge.studio.compose import Composer
 
 from .test_v0100_editor import _store
@@ -198,3 +199,49 @@ def test_the_looks_differ():
     for i, a in enumerate(keys):
         for b in keys[i + 1:]:
             assert np.abs(seen[a] - seen[b]).mean() > 0.8, (a, b)
+
+
+# ------------------------------------------------------------------ picture designs and photos in letters
+NEW = [k for k, d in designs.DESIGNS.items() if d.make.__module__.endswith("designs_more")]
+
+
+@pytest.mark.parametrize("key", NEW)
+def test_new_designs_in_every_shape(key: str):
+    d = designs.DESIGNS[key]
+    photos = [designs.Photo(f"background:{n}", 1600, 900) for n in ("mountains", "city", "beach", "desert")]
+    with editor.sources() as src:
+        for w, h in designs.SIZES.values():
+            doc = designs.make(key, designs.Ask(w, h, *d.words, photos=list(photos)))
+            assert document.clean(doc) == doc and len(doc["tracks"][0]["items"]) >= 2
+            im = Composer(doc, src, (w // 5, h // 5)).frame(0.0)
+            assert im.std() > 8
+            for it in doc["tracks"][0]["items"]:
+                if it["type"] == "text" and it["text"].strip():
+                    assert 0.02 < it["x"] < 0.98 and 0.02 < it["y"] < 0.98, it["text"]
+    # emptied fields are left out, long ones still fit, and the photo may be missing
+    empty = designs.make(key, designs.Ask(1080, 1350, "One *line* only", "", more={k: "" for k, _, _ in d.fields}))
+    texts = [i["text"].replace("*", "") for i in empty["tracks"][0]["items"] if i["type"] == "text"]
+    assert not any(example.split("\n")[0] in texts for _, _, example in d.fields)
+
+
+def test_a_coloured_phrase_keeps_its_colour_over_two_lines():
+    assert designs.marked_words("They answered in *ten minutes* and fixed it") == ["They", "answered", "in", "*ten*", "*minutes*", "and", "fixed", "it"]
+    assert designs.marked_words("*All of it*") == ["*All*", "*of*", "*it*"] and designs.marked_words("50 * 2") == ["50", "2"] and designs.marked_words("") == [""]
+
+
+def test_a_photo_in_the_letters_and_in_a_shape():
+    base = {"kind": "picture", "w": 640, "h": 360, "background": {"colour": "#FFFFFF"}}
+    inside = {"asset": "background:beach", "zoom": 2, "x": 0.2}
+    word = {"type": "text", "text": "SEA", "font": "anton", "size": 0.6, "fill": "#FF0000", "stroke": {"colour": "#00FF00", "width": 0.06}, "inside": inside}
+    with editor.sources() as src:
+        plain, filled = (Composer(document.clean({**base, "tracks": [{"type": "visual", "items": [i]}]}), src).frame(0.0)[..., :3].astype(int) for i in ({**word, "inside": None}, word))
+        red = (plain[..., 0] > 240) & (plain[..., 1] < 12) & (plain[..., 2] < 12)
+        edge = (plain[..., 1] > 240) & (plain[..., 0] < 12) & (plain[..., 2] < 12)
+        assert red.sum() > 5000 and np.abs(filled[red] - [255, 0, 0]).sum(1).mean() > 200, "the photo is in the letters"
+        assert np.abs(filled[edge] - plain[edge]).mean() < 6, "their edge stays"
+        doc = document.clean({**base, "tracks": [{"type": "visual", "items": [{"type": "shape", "shape": "star", "w": 0.4, "h": 0.7, "inside": inside}]}]})
+        im = Composer(doc, src).frame(0.0)
+        assert len(np.unique(im[150:210, 290:350].reshape(-1, im.shape[2]), axis=0)) > 50
+    own = str(uuid.uuid4())
+    assert document.assets(document.clean({**base, "tracks": [{"type": "visual", "items": [{**word, "inside": {"asset": own}}]}]})) == {own}, "the clean-up knows the photo is used"
+    assert "inside" not in document.clean({**base, "tracks": [{"type": "visual", "items": [{**word, "inside": {"asset": "/etc/passwd"}}]}]})["tracks"][0]["items"][0]
