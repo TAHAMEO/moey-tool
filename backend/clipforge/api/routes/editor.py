@@ -123,7 +123,7 @@ class Smart(BaseModel):
     w: int | None = Field(None, ge=64, le=7680)
     h: int | None = Field(None, ge=64, le=7680)
     times: float | None = Field(None, ge=1, le=4)
-    seconds: float | None = Field(None, gt=0, le=600)
+    seconds: float | None = Field(None, gt=0, le=1200)
     how: str | None = Field(None, max_length=20)
     rings: list[Any] | None = Field(None, max_length=120)
     strokes: list[Any] | None = Field(None, max_length=400)

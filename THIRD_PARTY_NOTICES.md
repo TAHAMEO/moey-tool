@@ -301,6 +301,22 @@ AVA-ActiveSpeaker and converted to ONNX. The licence text lies beside it (`who_t
 Carnegie Mellon University; text beside it, `english_in_hindi_LICENSE.txt`) and from the mined and existing Hindi word pairs of Aksharantar
 (AI4Bharat, CC0). The pairs written by hand (CC-BY) and those of Dakshina (CC-BY-SA) are not used.
 
+## One-click tools of the Editor (0.11.0)
+
+These models are not in the installer. Each is downloaded once, the first time its button is used, and checked against its SHA-256
+(`backend/clipforge/media/models.py`). CLIPFORGE's own code runs them, on this computer.
+
+| Button | Model | Licence |
+|---|---|---|
+| Remove background (photos, things) | IS-Net, `isnet-general-use` (Xuebin Qin and others; ONNX file of the rembg project) | Apache-2.0 (code repository) |
+| Take something out | LaMa (Samsung; ONNX file of OpenCV) | Apache-2.0 |
+| Larger and sharper | Real-ESRGAN, `realesr-general-x4v3` (Xintao Wang) | BSD-3-Clause |
+| Choose a part, by a click | MediaPipe Magic Touch (Google) | Apache-2.0 |
+| Voice and music apart | Spleeter, two stems (Deezer) | MIT |
+
+IS-Net was trained on the picture collection DIS5K, which has terms of use of its own. The licence above is that of the published code and model;
+whoever sells pictures made with it on a large scale should read those terms.
+
 ## Referenced, not included
 
 ViralMint and Postiz (AGPL-3.0) were studied as architecture references only; no code from them is

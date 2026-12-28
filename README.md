@@ -47,6 +47,8 @@ Instagram accounts, then learns from the results.
   Story, a post or a thumbnail.
 - **An assistant you can switch by word (0.8.6).** "Chup raho", "bolkar jawab do", "so jao": quiet, aloud, off. It reaches every
   setting by its everyday name and tells you where you left off.
+- **An editor anybody can use (0.11.0).** Click a thing, press one big button: background gone, something taken out, faces hidden, pauses and "um"s cut,
+  voice cleaned, captions written, a whole video made out of your files and a song. A search box finds every tool; *Full* shows every slider.
 - **A full editor for videos and pictures (0.10.0).** Layers, keyframes, masks, green screen, colour grading, slow motion, retouching, ready-made
   designs. It saves by itself, exports have no watermark, and your version goes out with the clip's posts.
 - **Clips that make sense (0.10.0).** Adverts, half sentences and talk that needs the rest of the video are left out. Every clip gets a thumbnail by

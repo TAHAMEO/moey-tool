@@ -136,6 +136,12 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
 
 ## Functional limits
 
+- **0.11.0.** *Take something out* is clean for small things and quiet backgrounds; a large thing with a shadow, or one that touches another thing, can leave a soft
+  smear: select a little more, or do it twice. *Hide faces* found every face people could see in 40 test photos, and covered two things that were no faces; it was tuned
+  on the same photos, so look at the result before you post it, above all when somebody's safety depends on it. *Remove background* on a video shows its exact edge in the still picture and in
+  the export, not while it plays. *As long as the video* needs a song with a beat; the places where it jumps can be heard in some songs, so listen once. *Translate* needs a connected AI model. Clips can be kept together (*Ctrl + G*), but not opened as a project inside the project. There is no
+  picture made out of words (generative fill), no print colours (CMYK), no drawing with vectors and no plug-ins. Without a graphics card, playing several videos at once
+  can start late: the last picture stays until the next is there.
 - **0.10.0.** *Which moments become clips* is better, not perfect: in a blind test without a connected AI model, 14 of 100 clips were still weak, and
   6 of 100 with one. The first seconds are the weakest point. *Original enough?* is an estimate; YouTube, Instagram and TikTok decide for themselves, and
   TikTok's rules were not checked. *Hinglish captions* spell about 88 of 100 English words right (list not seen before); rare words and names are

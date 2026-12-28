@@ -178,6 +178,9 @@ def test_faces_are_hidden_all_along(owner_client, film, monkeypatch):
             before, after = Composer(document.clean(doc), src).frame(t), Composer(covered, src).frame(t)
             letter = (before.min(2) > 235)
             assert letter.any() and (after.min(2) > 235).sum() < 0.1 * letter.sum(), t  # the "A" on it can't be read any more
+    still = {"kind": "video", "w": 640, "h": 360, "tracks": [{"type": "visual", "items": [{"id": "s", "type": "video", "asset": film, "start": 0, "duration": 2, "in": 1.0, "freeze": True}]}]}
+    made = _job(owner_client, what="hide_faces", doc=still, item="s", how="pixelate")  # a still picture out of the video too, from its first moment to its last
+    assert made["faces"] == 1 and (made["items"][0]["start"], made["items"][0]["duration"]) == (0, 2)
     monkeypatch.setattr(editor_smart, "_every_face", lambda *_: [])
     with pytest.raises(editor.EditorError, match="No face was found"):
         editor_smart.hide_faces(editor_smart.Ctx(), doc, "v")
@@ -185,6 +188,8 @@ def test_faces_are_hidden_all_along(owner_client, film, monkeypatch):
 
 def test_beats_lining_up_and_a_montage(owner_client, film, photo, tmp_path):
     song = _store(_wav(tmp_path / "song.wav", _drums(120)))
+    longer = _job(owner_client, what="fit_song", asset=song, seconds=40)
+    assert abs(longer["seconds"] - 40) < 1.5 and longer["asset"] != song
     got = _job(owner_client, what="beats", asset=song)
     assert got["bpm"] == pytest.approx(120, abs=1.5)
     late = _store(_wav(tmp_path / "late.wav", np.concatenate([np.zeros(22050, np.float32), _drums(120)])))
@@ -296,3 +301,27 @@ def test_a_recording_from_the_browser_has_its_length(tmp_path):
     assert not p.says_length and p.duration_s == pytest.approx(2.5, abs=0.08) and p.fps == pytest.approx(30, abs=1)
     told = editor.about(_store(path))
     assert told["duration"] == pytest.approx(2.5, abs=0.08) and not told["light"]
+
+
+def test_a_tool_nobody_uses_gives_its_memory_back(monkeypatch):
+    import time
+
+    from clipforge.media import models
+    from clipforge.studio import smart
+
+    if not models.is_available("smart_larger"):
+        pytest.skip("model not here")
+    smart.forget()
+    monkeypatch.setattr(smart, "IDLE_S", 0.5)
+    if smart._rest is not None:
+        smart._rest.cancel()
+        smart._rest = None
+    assert smart.session("smart_larger") is smart.session("smart_larger")
+    assert smart._sessions
+    for _ in range(60):
+        time.sleep(0.1)
+        if not smart._sessions:
+            break
+    assert not smart._sessions and smart._rest is None
+    assert smart.session("smart_larger")
+    smart.forget()

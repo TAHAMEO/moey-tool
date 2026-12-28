@@ -555,6 +555,31 @@ export function slide(doc: Doc, it: Item, dt: number, room: Room): Doc {
 // ------------------------------------------------------------------ one click (0.11.0)
 /** Items onto a track of their own right above another item (in a picture: right above it in the same pile). */
 export function above(doc: Doc, id: string, items: Item[]): Doc {
+  const out = over(doc, id, items);
+  return items.some((i) => i.asset) ? coversOnTop(out) : out;
+}
+
+const isCover = (i: Item) => i.type === "adjust" && /^Hidden face/.test(i.name ?? "");
+/** Faces that were hidden stay hidden: no copy of the same video or photo ("behind the person", a part on its own layer) may lie over the cover. */
+export function coversOnTop(doc: Doc): Doc {
+  const all = doc.tracks.filter((t) => t.type === "visual").flatMap((t) => t.items), covers = all.filter(isCover);
+  if (!covers.length) return doc;
+  const meets = (i: Item) => doc.kind === "picture" || covers.some((c) => c.start < endOf(i) && endOf(c) > i.start);
+  const shown = all.map((i, n) => ({ i, n })).filter(({ i }) => (i.type === "video" || i.type === "image") && i.asset && meets(i)), end = Math.max(...covers.map((c) => all.indexOf(c))), first = Math.min(...covers.map((c) => all.indexOf(c)));
+  const under_ = new Set(shown.filter(({ n }) => n < end).map(({ i }) => i.asset)), last = shown.filter(({ i }) => under_.has(i.asset)).at(-1);
+  if (!last || last.n < first) return doc;
+  const bare = { ...doc, tracks: doc.tracks.map((t) => (t.items.some(isCover) ? { ...t, items: t.items.filter((i) => !isCover(i)) } : t)).filter((t, n) => t.items.length || !doc.tracks[n].items.length) };
+  return over(bare, last.i.id, covers);
+}
+
+/** New covers for these items: they take the place of older ones there, and lie over every copy of the same file. */
+export function coverFaces(doc: Doc, ids: string[], covers: Item[]): Doc {
+  const on = ids.flatMap((id) => find(doc, id) ?? []), old = (c: Item) => isCover(c) && (doc.kind === "picture" || on.some((i) => c.start + c.duration / 2 > i.start && c.start + c.duration / 2 < endOf(i)));
+  const bare = { ...doc, tracks: doc.tracks.map((t) => (t.items.some(old) ? { ...t, items: t.items.filter((i) => !old(i)) } : t)).filter((t, n) => t.items.length || !doc.tracks[n].items.length) };
+  return covers.length && on.length ? coversOnTop(over(bare, on[on.length - 1].id, covers)) : bare;
+}
+
+function over(doc: Doc, id: string, items: Item[]): Doc {
   const n = doc.tracks.findIndex((t) => t.items.some((i) => i.id === id));
   if (n < 0) return place(doc, items);
   if (doc.kind === "picture") return { ...doc, tracks: doc.tracks.map((t, k) => { if (k !== n) return t; const at = t.items.findIndex((i) => i.id === id) + 1; return { ...t, items: [...t.items.slice(0, at), ...items, ...t.items.slice(at)] }; }) };

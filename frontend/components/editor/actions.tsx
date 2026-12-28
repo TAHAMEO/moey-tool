@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { type Add, fresh } from "./Library";
-import { type Doc, type Heard, type Item, type Options, above, allItems, autoZoom, behindThem, change, changeAll, clamp, cutOut, endOf, find, heard, newId, onBeats, place, sourceTime, split, trackOf } from "./model";
+import { type Doc, type Heard, type Item, type Options, above, allItems, autoZoom, behindThem, change, changeAll, clamp, coverFaces, cutOut, endOf, find, heard, newId, onBeats, place, sourceTime, split, trackOf } from "./model";
 import type { Tool } from "./Stage";
 import { type Editing, about, factsOf, listen, smart, wordsOf } from "./state";
 
@@ -42,6 +42,8 @@ const put = (c: Ctx, it: Item, more: Partial<Item>) => c.editing.edit((d) => cha
 }));
 const span = (it: Item) => { const a = sourceTime(it, 0), b = sourceTime(it, it.duration); return { start: Math.min(a, b), end: Math.max(a, b) }; };
 const speaks = (i: Item) => (i.type === "video" || i.type === "audio") && !i.muted && !i.freeze && !i.reverse && !/^(sfx|music|loop):/.test(i.asset ?? "") && !!factsOf(i.asset)?.has_audio && !i.sound?.duck;
+/** Where the last picture ends. */
+const seenUntil = (d: Doc) => Math.max(0, ...d.tracks.filter((t) => t.type === "visual" && !t.hidden).flatMap((t) => t.items.map(endOf)));
 export const spokenItems = (d: Doc) => d.tracks.filter((t) => !t.muted && !t.hidden).flatMap((t) => t.items).filter((i) => !i.hidden && speaks(i));
 
 /** What is said in these items, listened to first when nobody did yet. */
@@ -122,9 +124,18 @@ export const ACTIONS: Action[] = [
   { id: "skin", label: "Smooth skin", hint: "Softer skin, eyes and hair stay sharp", icon: Smile, words: "beauty retouch face pimples", of: ["video", "image"], on: (i) => !!i.skin, run: (c, it) => put(c, it, { skin: it.skin ? undefined : 45 }) },
   { id: "faces", label: "Hide faces", hint: "Every face is covered and stays covered", icon: ScanFace, words: "blur face pixelate censor anonymous privacy chehra", of: ["video", "image"],
     run: async (c, it) => {
-      const r = await smart<{ items: Item[]; faces: number }>({ what: "hide_faces", doc: doc(c), item: it.id, how: "pixelate" }, c.say, c.signal);
-      c.editing.edit((d) => above(d, it.id, r.items));
-      c.toast("success", `${r.faces} ${r.faces === 1 ? "face is" : "faces are"} hidden. To show one again, delete its layer.`);
+      const d = doc(c), all = d.kind === "picture" ? [it] : allItems(d).filter((i) => (i.id === it.id || c.picked.includes(i.id) || (i.asset === it.asset && i.name !== "In front of the words")) && (i.type === "video" || i.type === "image") && !i.hidden);
+      const covers: Item[] = [];
+      let none: unknown = null, most = 0;
+      for (const [n, one] of all.entries()) {
+        try {
+          const r = await smart<{ items: Item[]; faces: number }>({ what: "hide_faces", doc: d, item: one.id, how: "pixelate" }, (t) => c.say(all.length > 1 ? `Clip ${n + 1} of ${all.length}: ${t}` : t), c.signal);
+          covers.push(...r.items); most += r.faces;
+        } catch (e) { if ((e as { code?: string }).code === "no_face" || /No face was found/.test(String((e as Error).message))) none = e; else throw e; }
+      }
+      if (!covers.length) throw none;
+      c.editing.edit((x) => coverFaces(x, all.map((i) => i.id), covers));
+      c.toast("success", all.length > 1 ? `Faces are hidden in ${all.length} pieces of this video. Play it once and look before you post it.` : `${most} ${most === 1 ? "face is" : "faces are"} hidden. Look once before you post it. To show one again, delete its layer.`);
     } },
   { id: "straighten", label: "Straighten", hint: "The horizon flat, no empty corners", icon: Ruler, words: "level horizon crooked rotate tilt seedha", of: ["image"],
     run: async (c, it) => {
@@ -178,6 +189,17 @@ export const ACTIONS: Action[] = [
   { id: "mute", label: "Sound off", hint: "No sound from this", icon: VolumeX, words: "mute silent khamosh", of: ["video", "audio"], sound: true, on: (i) => !!i.muted, run: (c, it) => put(c, it, { muted: it.muted ? undefined : true }) },
   { id: "duck", label: "Quiet while they speak", hint: "For music under a voice", icon: Volume2, words: "ducking background music volume", of: ["audio"], on: (i) => !!i.sound?.duck, run: (c, it) => put(c, it, { sound: { ...it.sound, duck: it.sound?.duck ? undefined : true } }) },
   { id: "fades", label: "Soft start and end", hint: "Fades in and out", icon: Waves, words: "fade", of: ["audio"], on: (i) => !!i.fade_in && !!i.fade_out, run: (c, it) => put(c, it, it.fade_in && it.fade_out ? { fade_in: 0, fade_out: 0 } : { fade_in: Math.min(1, it.duration / 4), fade_out: Math.min(2, it.duration / 3) }) },
+  { id: "fitsong", label: "As long as the video", hint: "The song gets shorter or longer, and still ends properly", icon: Ruler, words: "remix music fit length duration extend shorten song loop gaana lamba chhota", only: "video", of: ["audio"], sound: true,
+    run: async (c, it) => {
+      const want = seenUntil(doc(c)) - it.start;
+      if (want < 2) { c.toast("info", "Put a video or photos on the timeline first: the song is then made as long as they are."); return; }
+      const file = factsOf(it.asset)?.duration ?? 0; // cut off in the middle isn't an end
+      if (Math.abs(want - it.duration) < 0.3 && (!file || Math.abs(file - (it.in ?? 0) - it.duration) < 0.3)) { c.toast("info", "It already ends with the video."); return; }
+      const r = await smart<{ asset: string; seconds: number; jumps: number[][] }>({ what: "fit_song", asset: it.asset, seconds: Math.round(want * 1000) / 1000 }, c.say, c.signal);
+      await about(r.asset);
+      put({ ...c, picked: [] }, it, { asset: r.asset, in: 0, duration: Math.round(Math.min(r.seconds, want) * 1000) / 1000, speed: undefined, speed_curve: undefined, reverse: undefined, fade_out: undefined });
+      c.toast("success", r.jumps.length ? "The song is as long as the video now. Listen to it once." : "No clear beat was found, so the song ends softly with the video.");
+    } },
   { id: "beats", label: "Mark the beats", hint: "A marker on every beat: cuts catch on to them", icon: Drum, words: "beat detection rhythm auto beat", only: "video", of: ["audio", "video"], sound: true, run: async (c, it) => { const t = await beatTimes(c, it); c.editing.edit((d) => ({ ...d, markers: [...d.markers.filter((m) => m.label !== "Beat"), ...t.slice(0, 400).map((x) => ({ t: x, label: "Beat", colour: "#22D3EE" }))].sort((a, b) => a.t - b.t) })); c.toast("success", `${t.length} beats marked.`); } },
   { id: "tobeat", label: "Cut to the beat", hint: "Every cut of the videos lands on a beat of the music", icon: Drum, words: "beat sync music montage auto cut", only: "video",
     run: async (c) => {
@@ -186,7 +208,9 @@ export const ACTIONS: Action[] = [
       const main = d.tracks.find((t) => t.type === "visual" && t.items.some((i) => i.type === "video" || i.type === "image"));
       if (!main || main.items.length < 2) { c.toast("info", "Put a few videos or photos one after the other first."); return; }
       const beats = await beatTimes(c, song);
-      c.editing.edit((x) => onBeats(x, main.items.map((i) => i.id), beats));
+      c.editing.edit((x) => { const y = onBeats(x, main.items.map((i) => i.id), beats), was = seenUntil(x), end = seenUntil(y);
+        // the videos got shorter: the music ends with them
+        return end >= was - 0.05 ? y : { ...y, tracks: y.tracks.map((t) => t.type !== "audio" ? t : { ...t, items: t.items.map((i) => endOf(i) < was - 0.3 || i.start > end - 1 || endOf(i) <= end ? i : { ...i, duration: Math.round((end - i.start) * 1000) / 1000, fade_out: Math.max(i.fade_out ?? 0, Math.min(1, (end - i.start) / 4)) }) }) }; });
       c.toast("success", "Every cut is on a beat now.");
     } },
   // ---------------------------------------------------------------- cutting by itself
@@ -314,7 +338,7 @@ export const MENU: Record<string, { title: string; ids: string[] }[]> = {
   "video:video": [{ title: "Picture", ids: ["background", "good", "pickout", "blurback", "skin", "faces"] }, { title: "Voice and sound", ids: ["voice", "pauses", "um", "again", "apart", "mute"] }, { title: "Cut and movement", ids: ["words", "zooms", "slow", "steady", "still", "shots", "crop", "soundout"] }],
   "video:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "zooms", "sticker", "skin", "faces", "crop"] }],
   "picture:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "straighten", "skin", "redeye", "sticker", "faces", "recolour", "crop"] }, { title: "Only a part of it", ids: ["select", "clone"] }],
-  "video:audio": [{ title: "One click", ids: ["voice", "apart", "duck", "fades", "beats", "tobeat", "pauses", "mute"] }],
+  "video:audio": [{ title: "One click", ids: ["fitsong", "duck", "fades", "voice", "apart", "beats", "tobeat", "pauses", "mute"] }],
   "video:text": [{ title: "One click", ids: ["behindthem", "readout", "translate"] }],
   "picture:text": [{ title: "One click", ids: ["behindthem"] }],
   "video:shape": [{ title: "One click", ids: ["behindthem"] }],

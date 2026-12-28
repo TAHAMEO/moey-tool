@@ -16,12 +16,15 @@ from typing import Any
 import cv2
 import numpy as np
 
+from .. import tidy
+
 log = logging.getLogger(__name__)
 #: How large the downloads are, for the words on the screen.
 NEEDS = {"cutout": ("smart_cutout",), "erase": ("smart_eraser",), "larger": ("smart_larger",), "select": ("smart_select",), "separate": ("smart_voice", "smart_music")}
 IDLE_S = 180
 _lock, _sessions, _busy = threading.Lock(), {}, threading.Lock()
 _touch: Any = None
+_rest: threading.Timer | None = None
 
 
 def ready(what: str) -> bool:
@@ -52,6 +55,7 @@ def session(key: str) -> Any:
 
     from ..media import models
 
+    global _rest
     with _lock:
         now = time.monotonic()
         for name in [n for n, (_s, used) in _sessions.items() if n != key and now - used > IDLE_S]:
@@ -60,10 +64,29 @@ def session(key: str) -> Any:
             o = ort.SessionOptions()
             o.intra_op_num_threads = max(1, min(4, (os.cpu_count() or 2) - 1))
             o.log_severity_level = 3
+            o.enable_cpu_mem_arena = o.enable_mem_pattern = False  # else each keeps its largest working memory: 1.8 GB after a few photos, now 0.75
             _sessions[key] = (ort.InferenceSession(str(models.ensure(key)), o, providers=["CPUExecutionProvider"]), now)
         s = _sessions[key][0]
         _sessions[key] = (s, now)
+        if _rest is None:
+            _rest = threading.Timer(IDLE_S, _tidy)
+            _rest.daemon = True
+            _rest.start()
         return s
+
+
+def _tidy() -> None:
+    """Nobody has used a tool for a while: the memory goes back to the computer. Who is using one right now holds on to it."""
+    global _rest
+    with _lock:
+        now = time.monotonic()
+        for name in [n for n, (_s, used) in _sessions.items() if now - used >= IDLE_S]:
+            del _sessions[name]
+        _rest = threading.Timer(max(1, IDLE_S - now + min(used for _s, used in _sessions.values())), _tidy) if _sessions else None
+        if _rest is not None:
+            _rest.daemon = True
+            _rest.start()
+    tidy.give_back()
 
 
 def forget() -> None:

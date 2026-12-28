@@ -79,6 +79,12 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.11.0
+
+- Captions in the Editor have eight looks; in seven of them the word that is being said stands out (colour, box, size or glow).
+- *Cut to the beat* puts every cut within about a hundredth of a second of a beat; the music ends with the last picture.
+- Buttons in the Editor are large, with words on them; a picture alone is never the only sign of what a button does in *Simple*.
+
 ## What's new in 0.10.0
 
 - A clip never opens with a fade from black; the first picture is the first thing people see.

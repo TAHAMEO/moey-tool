@@ -205,6 +205,23 @@ def _drums(bpm: float, seconds: float = 24, rate: int = 22050) -> np.ndarray:
     return x
 
 
+def test_a_song_gets_as_long_as_the_video(tmp_path):
+    rate, beat = 22050, 0.5
+    t = np.arange(int(rate * beat)) / rate
+    tones = [[220, 277, 330], [196, 247, 294], [175, 220, 262], [165, 208, 247]]  # four bars, over and over, and an end of its own
+    x = np.concatenate([sum(np.sin(2 * np.pi * f * t) for f in tones[(n // 4) % 4]) * 0.15 * np.exp(-3 * t) for n in range(96)] + [np.sin(2 * np.pi * 110 * np.arange(3 * rate) / rate) * np.exp(-np.arange(3 * rate) / rate) * 0.5])
+    song = _wav(tmp_path / "song.wav", (x + np.pad(_drums(120, 48), (0, 3 * rate))[: len(x)]).astype(np.float32))
+    end = lambda p, long: np.abs(np.fft.rfft(ears.read(p, rate, start=long - 1.5, seconds=1)[:, 0]))
+    for want in (22.0, 38.0, 75.0):
+        got = ears.fit(song, want, tmp_path / "fit.m4a")
+        long = len(ears.read(tmp_path / "fit.m4a", rate)) / rate
+        assert abs(got["seconds"] - want) < 1.1 and abs(long - got["seconds"]) < 0.1 and got["jumps"], (want, got)
+        assert all(abs((a - b) / beat - round((a - b) / beat)) < 0.12 for a, b in got["jumps"]), got  # the foot keeps tapping
+        assert abs(int(end(tmp_path / "fit.m4a", long).argmax()) - 110) < 4, want  # its real end is still there
+    quiet = _wav(tmp_path / "hum.wav", (0.2 * np.sin(2 * np.pi * 200 * np.arange(20 * rate) / rate)).astype(np.float32))
+    assert abs(ears.fit(quiet, 8, tmp_path / "hum.m4a")["seconds"] - 8) < 0.1
+
+
 def test_the_beat_is_found(tmp_path):
     for bpm in (96, 128):
         got = ears.beats(_wav(tmp_path / "d.wav", _drums(bpm)))

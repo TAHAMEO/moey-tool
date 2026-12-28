@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import subprocess
 from collections.abc import Callable, Iterator
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -185,6 +186,108 @@ def beats(path: Path, start: float = 0.0, seconds: float | None = None) -> dict[
     keep = [round(float(t) + start, 3) for t in times]
     bpm = 60 * (len(times) - 1) / float(times[-1] - times[0]) if len(times) > 3 else 60 * per / lag
     return {"bpm": round(bpm, 1), "beats": keep, "strong": keep[bar::4], "sure": round(max(0.0, min(1.0, level * 1.6)), 2)}
+
+
+# ------------------------------------------------------------------ a song as long as the video
+def _looks(x: np.ndarray, rate: int, at: np.ndarray) -> np.ndarray:
+    """What is heard from each beat to the next: which notes, how bright, how loud. One row per beat."""
+    n, rows = 4096, []
+    f = np.fft.rfftfreq(n, 1 / rate)
+    notes = np.round(12 * np.log2(np.maximum(f, 1) / 440)).astype(int) % 12
+    heard = (f > 65) & (f < 2100)
+    edges = np.unique(np.searchsorted(f, np.geomspace(60, rate * 0.45, 13)))
+    window = np.hanning(n).astype(np.float32)
+    for a, b in pairwise(at):
+        got = np.zeros(len(f), np.float32)
+        for c in np.linspace(a, max(a + 1, b - n // 2), 3).astype(int):
+            part = x[c:c + n]
+            got += np.abs(np.fft.rfft(np.pad(part, (0, n - len(part))) * window))
+        pitch = np.bincount(notes[heard], got[heard] ** 2, 12)
+        rows.append(np.concatenate([1.5 * np.sqrt(pitch / (pitch.sum() + 1e-9)), 0.25 * np.log1p(np.add.reduceat(got, edges[:-1]))]))
+    return np.array(rows, np.float32)
+
+
+def fit(path: Path, seconds: float, out: Path) -> dict[str, object]:
+    """Write the song so that it lasts ``seconds``: it jumps from one beat to another place that sounds alike, and keeps its real end.
+    {"seconds", "jumps": [(from, to)], "alike": 0-1}. Where no beat is found it only ends earlier, softly."""
+    rate = 22050
+    x = read(path, rate, seconds=1200)[:, 0]
+    long = len(x) / rate
+    if long < 0.5:
+        raise ValueError("no sound")
+    pieces, alike = [(0.0, min(long, seconds))], 0.0
+    found = beats(path, 0, 1200)
+    row = np.array(found["beats"])
+    more = seconds - long
+    if abs(more) > 0.4 and len(row) >= 16 and float(found["sure"]) >= 0.15:
+        at = np.clip((row * rate).astype(int), 0, len(x) - 1)
+        look = _looks(x, rate, at)
+        look = (look - look.mean(0)) / (look.std(0).mean() + 1e-6)
+        m, near = len(look), {-2: 0.5, -1: 1.0, 0: 1.0, 1: 1.0, 2: 0.7, 3: 0.5}
+        # far[i, j]: how different it sounds to go on at beat j where beat i would have come
+        gap = np.sqrt(np.maximum(0, (look ** 2).sum(1)[:, None] + (look ** 2).sum(1)[None] - 2 * look @ look.T))
+        far, weight = np.zeros((m, m), np.float32), np.zeros((m, m), np.float32)
+        for k, w in near.items():
+            a, b = max(0, -k), min(m, m - k)
+            far[a:b, a:b] += w * gap[a + k:b + k, a + k:b + k]
+            weight[a:b, a:b] += w
+        far /= np.maximum(weight, 1e-6)
+        usual = float(np.median(far)) + 1e-6
+        i, j = np.meshgrid(np.arange(m), np.arange(m), indexing="ij")
+        adds = row[i] - row[j]  # leaving at i for j makes the song this much longer (or shorter)
+        uneven = ((i - j) % 4 != 0) * 0.5 * usual  # a bar stays a bar
+        hard = far + uneven
+        first, final = min(4.0, seconds * 0.3), min(4.0, seconds * 0.3)
+        hard = np.where((row[i] < first) | (long - row[j] < final) | (np.abs(adds) < 1.5), np.inf, hard)
+
+        def late(off: np.ndarray) -> np.ndarray:
+            return usual * np.where(off < 0, 0.9, 0.35) * np.maximum(0, np.abs(off) - 0.25)  # silence at the end is worse than a soft end
+        best: tuple[float, list[tuple[int, int]]] | None = None
+        # one jump, made as often as it takes
+        for times in range(1, 2 if more < 0 else min(40, 2 + int(more / 4))):
+            cost = np.where(adds * more <= 0, np.inf, hard + late(times * adds - more) + usual * 0.02 * (times - 1))
+            k = int(cost.argmin())
+            if np.isfinite(cost.flat[k]) and (best is None or cost.flat[k] < best[0]):
+                u, v = np.unravel_index(k, cost.shape)
+                best = (float(cost.flat[k]), [(int(u), int(v))] * times)
+        # or two different ones after each other: often each of them is heard less than a single long one
+        some = np.argsort(hard, axis=None)[:1500]
+        some = some[np.isfinite(hard.flat[some])]
+        if len(some):
+            u, v = np.unravel_index(some, hard.shape)
+            c, d = hard[u, v], adds[u, v]
+            cost = np.maximum(c[:, None], c[None]) + 0.25 * np.minimum(c[:, None], c[None]) + late(d[:, None] + d[None] - more)
+            cost = np.where(v[:, None] + 4 > u[None], np.inf, cost)  # the second leaves a bar or more after the first has landed
+            k = int(cost.argmin())
+            if np.isfinite(cost.flat[k]) and (best is None or cost.flat[k] < best[0]):
+                a, b = np.unravel_index(k, cost.shape)
+                best = (float(cost.flat[k]), [(int(u[a]), int(v[a])), (int(u[b]), int(v[b]))])
+        if best is not None and abs(sum(float(adds[q]) for q in best[1]) - more) < max(2.0, 0.05 * seconds):
+            pieces, begin = [], 0.0
+            for q in best[1]:
+                pieces.append((begin, float(row[q[0]])))
+                begin = float(row[q[1]])
+            pieces.append((begin, long))
+            alike = max(0.0, min(1.0, 1 - max(float(far[q]) for q in best[1]) / usual))
+    y = read(path, RATE, channels=2, seconds=long)
+    lap = int(0.03 * RATE)
+    done = y[: int(pieces[0][1] * RATE)].copy()
+    for a, b in pieces[1:]:
+        begin = int(a * RATE)
+        # a few milliseconds to and fro, so that the waves of both sides lie on each other
+        tail = done[-lap:].mean(1)
+        room = min(int(0.008 * RATE), begin - lap)
+        tries = [float(np.dot(tail, y[begin - lap + d: begin + d].mean(1)[: len(tail)])) if begin + d <= len(y) else -1e9 for d in range(-room, room + 1, 4)] if room > 0 else [0.0]
+        begin += (int(np.argmax(tries)) * 4 - room) if room > 0 else 0
+        k = np.sin(np.linspace(0, np.pi / 2, lap, dtype=np.float32))[:, None] ** 2
+        done[-lap:] = done[-lap:] * (1 - k) + y[begin - lap: begin] * k
+        done = np.concatenate([done, y[begin: int(b * RATE)]])
+    if len(done) > seconds * RATE:
+        done = done[: int(seconds * RATE)]
+        n = min(len(done), int(min(1.5, seconds / 4) * RATE)) if len(pieces) == 1 or len(done) / RATE < sum(b - a for a, b in pieces) - 0.3 else min(len(done), RATE // 4)
+        done[-n:] *= np.linspace(1, 0, n, dtype=np.float32)[:, None]
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", "-", "-b:a", "256k", str(out)], input=done.astype("<f4").tobytes(), check=True)
+    return {"seconds": round(len(done) / RATE, 3), "jumps": [(round(a[1], 3), round(b[0], 3)) for a, b in pairwise(pieces)], "alike": round(alike, 2)}
 
 
 # ------------------------------------------------------------------ two recordings of the same moment

@@ -298,7 +298,32 @@ them, with a reminder about rights.
 - Two people who stand far apart are shown one above the other; a face-cam over a game or a vlog keeps its own part of the picture.
 - When somebody leaves the picture, the row for them ends too.
 
-### Edit by hand (*Editor*, or *Edit by hand* on a clip)
+### The Editor, the easy way (*Simple*, 0.11.0)
+
+The Editor opens in *Simple*: click something in the picture or on the timeline, and the big buttons on the right show what can be done with it. *Full*, at the
+top, shows every slider. The first time, three short steps show where things are (the **?** shows them again). Can't find something? Type it into the search
+box at the top (or press Ctrl + K): "blur", "music", "remove".
+
+**One click on a video:** *Remove background*, *Cut out by clicking* (any thing, all through the video), *Blur the background*, *Make it look good*, *Smooth skin*, *Hide faces*,
+*Clean the voice*, *Cut the pauses out*, *Take the "um"s out*, *Failed tries out*, *Voice and music apart*, *Zooms by themselves*, *Slow motion*, *Hold it still*, *Still picture here*,
+*Split at every scene*. The four shapes (9:16, 16:9, 1:1, 4:5) keep the people in the picture.
+
+**One click on a photo:** *Remove background* (then choose what is *Behind it*), *Take something out*, *Larger and sharper*, *Straighten*, *Take red eyes away*, *Make a sticker*, *Hide faces*,
+*Black and white*. *Choose a part* picks a thing by a click, by painting, by a line around it, a box or its colour; then take it out, keep only it, blur it or the rest,
+give it a new colour, or put it on a layer of its own.
+
+**Without choosing anything:** *Make a video out of my files* (photos, videos and a song in, a finished cut out), *Captions* in eight looks with the spoken word standing out,
+*Cut to the beat* (and on a song: *As long as the video*, which makes it shorter or longer and keeps its real end), *Several cameras* (lined up by their sound; press 1 to 4 while it plays), *Voice that reads for you*, *Record screen, camera or voice*.
+
+**Cut by deleting words** (*Captions*): the speech is written down; mark words and press Delete, and the video is cut there. Captions can be opened and saved as `.srt`.
+
+**Keys:** J, K, L back, stop, forward; S cuts; pull the **+** between two clips to move the cut; Alt + pull a clip shows another part of it. All of them: search for "keys".
+
+**Export:** MP4, H.265, ProRes MOV, GIF, MP3, WAV, up to 4K and 60 pictures a second; pictures as JPG, PNG (see-through), WebP or a Photoshop file with its layers. Photoshop files can be opened too.
+
+The first time a button needs a model, it is downloaded once (5 to 180 MB). After that it works without internet.
+
+### Edit by hand (*Full* view of the *Editor*, or *Edit by hand* on a clip)
 
 - **Video**: tracks for pictures, words, shapes, stickers and sound; split, trim, speed, slow motion, freeze, reverse, transitions, keyframes, masks,
   green screen, cut out a person, follow something that moves, hold a shaky video still, captions from the speech, *Cut the pauses out*, record your voice.

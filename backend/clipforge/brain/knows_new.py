@@ -1,5 +1,5 @@
-"""What came with 0.9.0 (words, results from one video, captions in other languages, music, adverts, clients, posting) and with 0.10.0 (the
-editor, thumbnails, originality)."""
+"""What came with 0.9.0 (words, results from one video, captions in other languages, music, adverts, clients, posting) with 0.10.0 (the
+editor, thumbnails, originality) and with 0.11.0 (its easy view and one-click tools)."""
 
 from __future__ import annotations
 
@@ -141,4 +141,19 @@ NEW: tuple[T, ...] = (
       "Nothing to save by hand: the Editor saves every change by itself. If the window closes or the PC goes off in the middle, your last changes come back when you open the project again. Older versions are under the clock at the top.",
       "ख़ुद सेव करने की ज़रूरत नहीं: Editor हर बदलाव अपने आप सेव करता है। बीच में खिड़की या PC बंद हो जाए तो प्रोजेक्ट दोबारा खोलने पर आख़िरी बदलाव लौट आते हैं। पुराने वर्ज़न ऊपर घड़ी वाले बटन में हैं।",
       page=("/editor", "Open the Editor"), asks="do i have to save my project in the editor|i closed the window while editing is my work lost|editing karte hue window band ho gayi kaam gaya kya|is there autosave"),
+    # ------------------------------------------------------------ 0.11.0
+    T("easy_editor", ("the easy view of the Editor", "Editor का आसान व्यू"), "!simple+view !easy+editor !editor+easy !editor+difficult !editor+confusing !editor+mushkil !editor+samajh !editor+aasan !full+view one+click+tools find+tool+editor search+box+editor editor+buttons editor+guide",
+      "The Editor opens in Simple: click something, and big buttons show what can be done with it. Full at the top shows every slider. Type into the search box, for example blur or music, and it finds the tool.",
+      "Editor Simple में खुलता है: किसी चीज़ पर क्लिक कीजिए, बड़े बटन बता देंगे कि उसके साथ क्या हो सकता है। ऊपर Full दबाने से सारे स्लाइडर आते हैं। सर्च बॉक्स में blur या music लिखिए, टूल मिल जाएगा।",
+      ("The question mark at the top shows the three steps for beginners again.", "ऊपर वाला सवाल का निशान शुरुआत के तीन क़दम फिर दिखा देता है।"),
+      ("/editor", "Open the Editor"), "the editor is confusing where do i start|is there a simple view in the editor|editor samajh nahi aa raha|how do i find a tool in the editor|editor mushkil hai"),
+    T("take_out", ("taking something out of a photo", "फ़ोटो से कोई चीज़ हटाना"), "!take+out+photo !object+photo+remove !remove+object+photo !erase+photo !photo+se+hatao !photo+se+hatana !choose+part magic+eraser remove+person+photo red+eyes !red+eye !larger+photo !upscale+photo photo+sharper !sticker+photo photo+sticker !straighten",
+      "Open the photo in the Editor, press Take something out, click the thing, then Take it out. The place is filled by itself. Larger and sharper, Straighten, Take red eyes away and Make a sticker are one click each.",
+      "फ़ोटो Editor में खोलिए, Take something out दबाइए, चीज़ पर क्लिक कीजिए, फिर Take it out। ख़ाली जगह अपने आप भर जाती है। Larger and sharper, Straighten, Take red eyes away और Make a sticker एक एक क्लिक के हैं।",
+      ("A large thing with a shadow can leave a soft smear. Select a little more of it, or do it twice.", "बड़ी चीज़ की परछाईं का हल्का धब्बा रह सकता है। थोड़ा ज़्यादा चुनिए, या दो बार कीजिए।"),
+      ("/editor", "Open the Editor"), "how do i erase a person from a photo|remove object from photo|photo se banda kaise hatau|make my photo larger and sharper|how do i fix red eyes in a photo"),
+    T("montage", ("a video out of your own files", "अपनी फ़ाइलों से वीडियो बनाना"), "!montage !video+out+files !video+from+photos song+longer song+shorter gaana+lamba song+fit+video !photos+into+video !slideshow !photos+video+banao !cut+beat !beat+cut beats+music several+cameras !multicam !two+cameras !record+screen !screen+recording",
+      "In the Editor press Make a video out of my files: choose photos and videos, a song and the length, and you get a finished cut to the beat. You can also line up several cameras, make a song as long as the video, and record your screen, camera or voice there.",
+      "Editor में Make a video out of my files दबाइए: फ़ोटो, वीडियो, गाना और लंबाई चुनिए, बीट पर कटा हुआ वीडियो तैयार। वहीं कई कैमरों की वीडियो मिलाई जा सकती हैं, गाना वीडियो जितना लंबा किया जा सकता है, और स्क्रीन, कैमरा या आवाज़ रिकॉर्ड भी होती है।",
+      page=("/editor", "Open the Editor"), asks="make a video from my photos|can it make a montage|can i record my screen|photos ki video kaise banau|i filmed with two cameras how do i put them together|can it cut to the beat|can you make the song as long as the video"),
 )

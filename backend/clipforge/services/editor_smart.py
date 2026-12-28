@@ -332,6 +332,11 @@ def hide_faces(ctx: Ctx, doc: dict[str, Any], item: str, how: str = "pixelate", 
     if it["type"] == "image":
         found = [(0.0, _every_face(np.ascontiguousarray(_photo(it["asset"])[..., :3])))]
         h, w = _photo(it["asset"]).shape[:2]
+    elif it.get("freeze"):  # a still out of the video
+        still = next((im for _, im in _frames(editor.file_of(it["asset"]), max(0.0, document.source_time(it, 0)), max(0.0, document.source_time(it, 0)) + 0.5, 1920, 10)), None)
+        found = [(0.0, _every_face(still))] if still is not None else []
+        info = editor.about(it["asset"])
+        w, h = int(info["width"] or 1), int(info["height"] or 1)
     else:
         found = _faces_along(ctx, it, 10, "Finding every face")
         info = editor.about(it["asset"])
@@ -349,14 +354,14 @@ def hide_faces(ctx: Ctx, doc: dict[str, Any], item: str, how: str = "pixelate", 
                     free = [tr for tr in free if tr is not best]
                     continue
             tracks.append([(at, f)])
-    tracks = [tr for tr in tracks if it["type"] == "image" or len(tr) >= 3]
+    tracks = [tr for tr in tracks if it["type"] == "image" or it.get("freeze") or len(tr) >= 3]
     if not tracks:
         raise EditorError("No face was found here. Put a shape or the “Pixels” effect over it by hand and let it follow.", code="no_face")
     where = Shown(doc, it, w, h)
     items = []
     group = document.new_id()
     for n, tr in enumerate(tracks[:40]):
-        first, last = max(0.0, tr[0][0] - 0.5), min(it["duration"], tr[-1][0] + 0.5)
+        first, last = max(0.0, tr[0][0] - 0.5), min(it["duration"], tr[-1][0] + 0.5) if not it.get("freeze") else it["duration"]
         moves: dict[str, list[dict[str, Any]]] = {"mask_x": [], "mask_y": [], "mask_w": [], "mask_h": []}
         for at, (x0, y0, x1, y1) in tr:
             fw, fh = (x1 - x0) * 1.5, (y1 - y0) * 1.75  # what is found goes from the brows to the chin
@@ -495,6 +500,20 @@ def beats(ctx: Ctx, asset: str, start: float = 0.0, end: float | None = None, **
     if not got["beats"]:
         raise EditorError("No beat was found in this sound.", code="no_beat")
     return got
+
+
+def fit_song(ctx: Ctx, asset: str, seconds: float, **_: Any) -> dict[str, Any]:
+    """The song, longer or shorter, so that it lasts as long as the video and still ends as a song does."""
+    if not editor.about(asset)["has_audio"]:
+        raise EditorError("This file has no sound.", code="no_sound")
+    out = editor.cache_dir() / f"fit-{uuid.uuid4().hex}.m4a"
+    try:
+        ctx.say(0.2, "Listening for places that sound alike")
+        got = ears.fit(editor.file_of(asset), max(2.0, min(1200.0, float(seconds))), out)
+        ctx.check()
+        return {"asset": keep(out, "studio", "audio/mp4", seconds=got["seconds"], filename=f"{Path(_name(asset)).stem} ({round(got['seconds'])} s)"), "seconds": got["seconds"], "jumps": got["jumps"]}
+    finally:
+        out.unlink(missing_ok=True)
 
 
 def line_up(ctx: Ctx, one: str, two: str, **_: Any) -> dict[str, Any]:
@@ -743,7 +762,7 @@ def _alone(c: Composer, it: dict[str, Any]) -> tuple[np.ndarray, int, int] | Non
 
 
 # ------------------------------------------------------------------ all of them by name
-JOBS: dict[str, Callable[..., dict[str, Any]]] = {"cutout": cutout, "erase": erase, "larger": larger, "matte": matte, "hide_faces": hide_faces, "reframe": reframe, "shots": shots, "separate": separate, "beats": beats, "line_up": line_up,
+JOBS: dict[str, Callable[..., dict[str, Any]]] = {"cutout": cutout, "erase": erase, "larger": larger, "matte": matte, "hide_faces": hide_faces, "reframe": reframe, "shots": shots, "separate": separate, "beats": beats, "fit_song": fit_song, "line_up": line_up,
                                                   "speak": speak, "translate": translate, "montage": montage}
 
 
