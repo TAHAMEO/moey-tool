@@ -32,7 +32,7 @@ EASES: dict[str, tuple[str, tuple[float, float, float, float] | None]] = {
     "linear": ("Straight", (0, 0, 1, 1)), "smooth": ("Smooth", (0.42, 0, 0.58, 1)), "in": ("Slow start", (0.55, 0, 1, 0.45)), "out": ("Slow end", (0, 0.55, 0.45, 1)),
     "sharp": ("Sharp", (0.85, 0, 0.15, 1)), "overshoot": ("Overshoot", (0.34, 1.56, 0.64, 1)), "bounce": ("Bounce", None), "elastic": ("Elastic", None), "hold": ("Jump", None)}
 MASKS = {"rect": "Rectangle", "ellipse": "Circle", "line": "Split", "mirror": "Mirror strip", "heart": "Heart", "star": "Star", "gradient": "Soft gradient", "brush": "Brush",
-         "person": "The person", "background": "Everything but the person"}
+         "person": "The person", "background": "Everything but the person", "area": "What I selected"}
 SHAPES = {"rect": "Rectangle", "ellipse": "Circle", "triangle": "Triangle", "line": "Line", "arrow": "Arrow", "star": "Star", "heart": "Heart", "bubble": "Speech bubble",
           "frame": "Frame", "ring": "Ring", "burst": "Burst", "hexagon": "Hexagon", "bracket": "Brackets", "underline": "Underline", "cross": "Cross", "check": "Check mark"}
 FITS = {"cover": "Fill the picture", "contain": "Show everything", "stretch": "Stretch"}
@@ -46,6 +46,8 @@ SPEEDS: dict[str, tuple[str, list[list[float]]]] = {
     "flash_out": ("Flash out", [[0, 1.0], [0.45, 1.0], [0.7, 4.0], [1, 5.0]]),
     "breathe": ("Slow and fast", [[0, 0.6], [0.25, 1.8], [0.5, 0.6], [0.75, 1.8], [1, 0.6]]),
 }
+#: How the word that is being said stands out in captions (0.11.0).
+LIT = {"colour": "The word lights up", "box": "A box jumps from word to word", "pop": "The word jumps out", "fill": "The line fills up", "one": "Words appear as they are said", "underline": "A line under the word"}
 _ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
 _HEX = re.compile(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?")
 _ASSET = re.compile(r"(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|(?:icon|background|loop|sfx|music):[A-Za-z0-9_.-]{1,60})")
@@ -80,6 +82,11 @@ def _strokes(raw: Any) -> list[dict[str, Any]]:
     return out
 
 
+def _rings(raw: Any) -> list[list[list[float]]]:
+    """Outlines of a selection: each a closed line; one inside another is a hole."""
+    return [pts for r in (raw if isinstance(raw, list) else [])[:120] if len(pts := _points(r, 1200)) >= 3]
+
+
 def _mask(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict) or raw.get("shape") not in MASKS:
         return None
@@ -87,6 +94,10 @@ def _mask(raw: Any) -> dict[str, Any] | None:
            "rotate": _n(raw.get("rotate"), -3600, 3600, 0), "feather": _n(raw.get("feather"), 0, 1, 0.02), "radius": _n(raw.get("radius"), 0, 1, 0), "invert": bool(raw.get("invert"))}
     if raw["shape"] == "brush":
         out["strokes"] = _strokes(raw.get("strokes"))
+    if raw["shape"] == "area":
+        out["rings"] = _rings(raw.get("rings"))
+        if not out["rings"]:
+            return None
     return out
 
 
@@ -217,15 +228,23 @@ def item(raw: Any, *, picture: bool = False) -> dict[str, Any] | None:
             out["crop"] = crop
         if isinstance(raw.get("corners"), list) and len(pts := _points(raw["corners"], 4)) == 4:
             out["corners"] = pts  # perspective: where the four corners go
-        if raw.get("cutout") in ("person", "background"):
+        if raw.get("cutout") in ("person", "background", "object"):
             out["cutout"] = raw["cutout"]
+        if isinstance(raw.get("behind"), dict) and (n := _n(raw["behind"].get("blur"), 0, 100, 0)) > 0:
+            out["behind"] = {"blur": n, "what": _pick(raw["behind"].get("what"), ("person", "object"), "person")}
+        if (n := _n(raw.get("skin"), 0, 100, 0)) > 0:
+            out["skin"] = n
+        m = raw.get("matte")  # what was cut out of a video, worked out before (services/editor_smart.py)
+        if kind == "video" and isinstance(m, dict) and isinstance(m.get("asset"), str) and _ASSET.fullmatch(m["asset"]):
+            out["matte"] = {"asset": m["asset"], "start": _n(m.get("start"), 0, 100 * 3600, 0), "end": _n(m.get("end"), 0, 100 * 3600, 0)}
         if isinstance(raw.get("chroma"), dict):
             c = raw["chroma"]
             out["chroma"] = {"colour": _hex(c.get("colour"), "#00FF00")[:7], "similar": _n(c.get("similar"), 0, 100, 40), "smooth": _n(c.get("smooth"), 0, 100, 20), "spill": _n(c.get("spill"), 0, 100, 50)}
         if raw.get("radius"):
             out["radius"] = _n(raw["radius"], 0, 1, 0)
     if kind == "image":
-        marks = [{"kind": m["kind"], "points": pts, "size": _n(m.get("size"), 0.002, 0.6, 0.04), "amount": _n(m.get("amount"), 0, 100, 50), "soft": _n(m.get("soft"), 0, 1, 0.5)}
+        marks = [{"kind": m["kind"], "points": pts, "size": _n(m.get("size"), 0.002, 0.6, 0.04), "amount": _n(m.get("amount"), 0, 100, 50), "soft": _n(m.get("soft"), 0, 1, 0.5),
+                  **({"from": _points([m.get("from")], 1, -1, 1)[0] if _points([m.get("from")], 1, -1, 1) else [0.1, 0.0]} if m["kind"] == "clone" else {})}
                  for m in (raw.get("retouch") if isinstance(raw.get("retouch"), list) else [])[:300]
                  if isinstance(m, dict) and m.get("kind") in RETOUCH and (pts := _points(m.get("points"), 1500))]
         if marks:
@@ -247,6 +266,10 @@ def item(raw: Any, *, picture: bool = False) -> dict[str, Any] | None:
             b = raw["box"]
             out["box"] = {"fill": _paint(b.get("fill"), "#000000"), "opacity": _n(b.get("opacity"), 0, 1, 1), "pad": _n(b.get("pad"), 0, 3, 0.3), "radius": _n(b.get("radius"), 0, 1, 0.2),
                           "each_line": bool(b.get("each_line")), "slant": _n(b.get("slant"), -30, 30, 0)}
+        # when each word is said (seconds into the item), for captions in which the word that is said stands out
+        said = [_n(t, -60, MAX_SECONDS, 0) for t in (raw.get("said") if isinstance(raw.get("said"), list) else [])[:200]]
+        if said and raw.get("lit") in LIT:
+            out |= {"said": [max(said[: i + 1]) for i in range(len(said))], "lit": raw["lit"]}
     if kind == "shape":
         out |= {"shape": _pick(raw.get("shape"), SHAPES, "rect"), "w": _n(raw.get("w"), 0.002, 4, 0.3), "h": _n(raw.get("h"), 0.002, 4, 0.2), "fill": _paint(raw.get("fill"), "#FF3B30"),
                 "filled": raw.get("filled") is not False, "radius": _n(raw.get("radius"), 0, 1, 0), "thick": _n(raw.get("thick"), 0.001, 1, 0.08)}
@@ -257,7 +280,7 @@ def item(raw: Any, *, picture: bool = False) -> dict[str, Any] | None:
 
 #: Retouching with a brush on a photo.
 RETOUCH = {"heal": "Remove a spot or an object", "smooth": "Smooth", "lighten": "Lighten", "darken": "Darken", "saturate": "More colour", "desaturate": "Less colour", "sharpen": "Sharpen", "blur": "Blur",
-           "pixelate": "Pixelate (hide a name, a number plate)"}
+           "pixelate": "Pixelate (hide a name, a number plate)", "clone": "Copy from another place", "redeye": "Take red eyes away"}
 
 
 def clean(raw: Any) -> dict[str, Any]:
@@ -304,7 +327,7 @@ def duration(doc: dict[str, Any]) -> float:
 
 
 def assets(doc: dict[str, Any]) -> set[str]:
-    return {i["asset"] for t in doc["tracks"] for i in t["items"] if i.get("asset")}
+    return {a for t in doc["tracks"] for i in t["items"] for a in (i.get("asset"), (i.get("matte") or {}).get("asset")) if a}
 
 
 # ------------------------------------------------------------------ movement

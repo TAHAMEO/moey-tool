@@ -27,6 +27,7 @@ def export(ctx: JobContext) -> dict:
     p = ctx.payload
     try:
         return editor.export_video(uuid.UUID(p["studio_id"]), quality=str(p.get("quality") or "good"), start=float(p.get("start") or 0), end=float(p["end"]) if p.get("end") else None,
+                                   kind=str(p.get("format") or "mp4"), short=int(p.get("short") or 0), fps=int(p.get("fps") or 0),
                                    progress=_steady(ctx), stop=ctx.cancelled)
     except Stopped as exc:
         ctx.check()
@@ -67,3 +68,23 @@ def thumbnail(ctx: JobContext) -> dict:
         return covers.make(uuid.UUID(p["clip_id"]), design=str(p.get("design") or ""), headline=str(p.get("headline") or ""), choice=int(p.get("choice") or 0), by_hand=bool(p.get("by_hand")))
     except covers.CoverError as exc:
         raise PermanentError(str(exc), code="thumbnail", label="No thumbnail") from exc
+
+
+@handler("editor.smart", queue="default", parallel=True)
+def smart(ctx: JobContext) -> dict:
+    """0.11.0: one click: cut out, take away, larger, voice and music apart, follow the faces… (services/editor_smart.py)"""
+    from ..media.models import ModelUnavailable
+    from ..services import editor_smart
+    from ..studio.compose import Missing
+
+    ctx.progress(0.01, label="Starting", stage="editor")
+    p = dict(ctx.payload)
+    work = editor_smart.JOBS.get(str(p.pop("what", "")))
+    if work is None:
+        raise PermanentError("There is no such tool.", code="editor", label="Not done")
+    try:
+        return work(editor_smart.Ctx(_steady(ctx), ctx.check), **p)
+    except (editor.EditorError, Missing) as exc:
+        raise PermanentError(str(exc), code=getattr(exc, "code", "missing"), label="Not done") from exc
+    except ModelUnavailable as exc:
+        raise PermanentError("This tool has to be downloaded once and that didn't work. Check the internet connection and try again.", code="download", label="Not done") from exc

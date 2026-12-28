@@ -91,6 +91,10 @@ def _migrate() -> None:
 @pytest.fixture(scope="session", autouse=True)
 def _database():
     get_settings.cache_clear()
+    # 0.11.0: the tests empty every table, so they never touch a database somebody works with
+    name = get_engine().url.database or ""
+    if not any(word in name for word in ("test", "shard")):
+        pytest.exit(f"The tests would empty the database “{name}”. Unset CLIPFORGE_DATABASE_URL, or name one with “test” in it.", returncode=3)
     # The session rebuilds the schema, so two sessions on the same test database would break each
     # other. Hold an advisory lock for the whole session (autocommit: no transaction stays open).
     guard = get_engine().connect().execution_options(isolation_level="AUTOCOMMIT")

@@ -26,6 +26,11 @@ from .compose import Composer, Missing, Sources
 log = logging.getLogger(__name__)
 #: Quality: (label, share of the project's size, CRF)
 QUALITIES = {"draft": ("Quick look", 0.5, 27), "good": ("Good", 1.0, 20), "best": ("Best", 1.0, 16)}
+#: What an export can be (0.11.0): (label, ending, MIME, has a picture)
+FORMATS = {"mp4": ("Video (MP4), plays everywhere", "mp4", "video/mp4", True), "hevc": ("Video, half the size (H.265)", "mp4", "video/mp4", True), "mov": ("For another editing program (ProRes MOV)", "mov", "video/quicktime", True),
+           "gif": ("Moving picture (GIF), without sound", "gif", "image/gif", True), "mp3": ("Only the sound (MP3)", "mp3", "audio/mpeg", False), "wav": ("Only the sound, best quality (WAV)", "wav", "audio/wav", False)}
+SHORT_SIDES = {0: "As the project", 480: "480p", 720: "720p", 1080: "1080p (Full HD)", 1440: "1440p (2K)", 2160: "2160p (4K)"}
+GIF_SECONDS, GIF_SIDE = 60.0, 720
 RATE = 48000
 
 
@@ -248,14 +253,23 @@ def mix(doc: dict[str, Any], sources: Sources, dest: Path, *, run: Callable[[lis
 
 # ------------------------------------------------------------------ all together
 def video(doc: dict[str, Any], make_sources: Callable[[], Sources], dest: Path, *, quality: str = "good", lut=None, progress: Callable[[float, str], None] | None = None,
-          stop: Callable[[], bool] | None = None, start: float = 0.0, end: float | None = None, encoder: list[str] | None = None) -> dict[str, Any]:
-    """Write the project as an MP4. ``start``/``end``: only this part of it."""
+          stop: Callable[[], bool] | None = None, start: float = 0.0, end: float | None = None, encoder: list[str] | None = None, kind: str = "mp4", short: int = 0, fps: int = 0) -> dict[str, Any]:
+    """Write the project as a file of one of the FORMATS. ``start``/``end``: only this part of it; ``short``: how many pixels the short side has; ``fps``: another number of pictures a second."""
     total = document.duration(doc)
     if total <= 0:
         raise ValueError("There is nothing on the timeline yet.")
     end = min(total, end) if end else None
     share, crf = QUALITIES.get(quality, QUALITIES["good"])[1:]
+    if short:
+        share = short / min(doc["w"], doc["h"])
+    if kind == "gif":
+        if (end or total) - start > GIF_SECONDS:
+            raise ValueError("A GIF can be a minute long at most. Choose a shorter part, or a video.")
+        share, fps = min(share, GIF_SIDE / max(doc["w"], doc["h"])), min(fps or 15, 25)
+    share = min(share, 4320 / max(doc["w"], doc["h"]) if max(doc["w"], doc["h"]) < 4320 else 1.0)
     size = (max(2, round(doc["w"] * share / 2) * 2), max(2, round(doc["h"] * share / 2) * 2))
+    if fps and fps != doc["fps"]:
+        doc = {**doc, "fps": fps}
     say = progress or (lambda _p, _label: None)
     dest.parent.mkdir(parents=True, exist_ok=True)
 
@@ -270,13 +284,25 @@ def video(doc: dict[str, Any], make_sources: Callable[[], Sources], dest: Path, 
         say(0.01, "Mixing the sound")
         wav = Path(tmp) / "sound.wav"
         with make_sources() as sources:
-            sound = mix(doc, sources, wav, run=run, start=start, end=end)
+            sound = kind != "gif" and mix(doc, sources, wav, run=run, start=start, end=end)
+        if not FORMATS[kind][3]:
+            if not sound:
+                raise ValueError("This project has no sound.")
+            run(["-i", str(wav), *(["-c:a", "libmp3lame", "-b:a", "256k"] if kind == "mp3" else ["-c:a", "pcm_s16le"]), str(Path(tmp) / f"out.{kind}")])
+            (Path(tmp) / f"out.{kind}").replace(dest)
+            say(1.0, "Done")
+            return {"width": None, "height": None, "duration": round((end or total) - start, 3), "frames": 0, "sound": True}
         count = max(1, round(((end or total) - start) * doc["fps"]))
-        out = Path(tmp) / "out.mp4"
+        out = Path(tmp) / f"out.{FORMATS[kind][1]}"
+        colours = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
+        light = ["-c:v", "libx264", "-preset", "veryfast" if quality == "draft" else "fast", "-crf", str(crf)]
+        way = {"mp4": ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", *colours, *(encoder or light), "-g", str(doc["fps"] * 2), "-movflags", "+faststart"],
+               "hevc": ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", *colours, "-c:v", "libx265", "-preset", "fast", "-crf", str(crf + 4), "-tag:v", "hvc1", "-x265-params", "log-level=error", "-g", str(doc["fps"] * 2), "-movflags", "+faststart"],
+               "mov": ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv422p10le", *colours, "-c:v", "prores_ks", "-profile:v", "2", "-vendor", "apl0"],
+               "gif": ["-filter_complex", "[0:v]split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle", "-loop", "0"]}[kind]
         command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r", str(doc["fps"]), "-i", "-",
-                   *(["-i", str(wav)] if sound else []), "-map", "0:v", *(["-map", "1:a", "-c:a", "aac", "-b:a", "192k"] if sound else []),
-                   "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-                   *(encoder or ["-c:v", "libx264", "-preset", "veryfast" if quality == "draft" else "fast", "-crf", str(crf)]), "-g", str(doc["fps"] * 2), "-movflags", "+faststart", str(out)]
+                   *(["-i", str(wav)] if sound else []), *([] if kind == "gif" else ["-map", "0:v"]), *(["-map", "1:a", *(["-c:a", "pcm_s16le"] if kind == "mov" else ["-c:a", "aac", "-b:a", "192k"])] if sound else []),
+                   *way, str(out)]
         errors = Path(tmp) / "errors.txt"
         with errors.open("wb") as err:
             p = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=err)
@@ -302,4 +328,4 @@ def video(doc: dict[str, Any], make_sources: Callable[[], Sources], dest: Path, 
     return {"width": size[0], "height": size[1], "duration": round((end or total) - start, 3), "frames": n, "sound": sound}
 
 
-__all__ = ["QUALITIES", "Missing", "Stopped", "frames", "mix", "sound_chain", "video"]
+__all__ = ["FORMATS", "QUALITIES", "SHORT_SIDES", "Missing", "Stopped", "frames", "mix", "sound_chain", "video"]

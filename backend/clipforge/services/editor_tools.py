@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 @functools.lru_cache(maxsize=1)
 def _fixed() -> dict[str, Any]:
     from ..media.music import MOODS
-    from ..studio.export import QUALITIES
+    from ..studio.export import FORMATS, QUALITIES, SHORT_SIDES
 
     def pairs(d: dict[str, Any]) -> list[dict[str, Any]]:
         return [{"key": k, "label": v if isinstance(v, str) else v[0], **({"group": v[1]} if not isinstance(v, str) and isinstance(v[1], str) else {})} for k, v in d.items()]
@@ -38,7 +38,7 @@ def _fixed() -> dict[str, Any]:
     steps = 20
     return {
         "blends": pairs(document.BLENDS), "eases": [{"key": k, "label": v[0], "points": [round(document.ease(i / steps, k), 4) for i in range(steps + 1)]} for k, v in document.EASES.items()],
-        "masks": pairs(document.MASKS), "shapes": pairs(document.SHAPES), "fits": pairs(document.FITS), "voices": pairs(document.VOICES), "retouch": pairs(document.RETOUCH),
+        "masks": pairs({k: v for k, v in document.MASKS.items() if k != "area"}), "lit": pairs(document.LIT), "shapes": pairs(document.SHAPES), "fits": pairs(document.FITS), "voices": pairs(document.VOICES), "retouch": pairs({k: v for k, v in document.RETOUCH.items() if k != "redeye"}),
         "speeds": [{"key": k, "label": v[0], "curve": v[1]} for k, v in document.SPEEDS.items()], "keyed": {k: list(v) for k, v in document.KEYED.items()},
         "effects": pairs(effects.EFFECTS), "transitions": pairs(effects.TRANSITIONS),
         # the poses as numbers, so that the player in the browser moves things the same way as the export
@@ -49,7 +49,7 @@ def _fixed() -> dict[str, Any]:
         "colours": list(colour.COLOURS), "wheels": list(colour.WHEELS), "curves": list(colour.CURVES),
         "designs": [{"key": d.key, "label": d.label, "group": d.group, "about": d.about, "wants": d.wants} for d in templates.DESIGNS.values()],
         "sizes": [{"key": k, "w": w, "h": h} for k, (w, h) in templates.SIZES.items()],
-        "qualities": [{"key": k, "label": v[0]} for k, v in QUALITIES.items()],
+        "qualities": [{"key": k, "label": v[0]} for k, v in QUALITIES.items()], "formats": [{"key": k, "label": v[0], "picture": v[3]} for k, v in FORMATS.items()], "sides": [{"key": k, "label": v} for k, v in SHORT_SIDES.items()],
         "icons": files("icons", "icon", ".png"), "backgrounds": files("backgrounds", "background", ".jpg", ".png"), "loops": files("loops", "loop", ".mp4"), "sounds": files("sfx", "sfx", ".wav", ".ogg", ".mp3"),
         "music": [{"asset": f"music:{k}", "label": label, "about": about} for k, (label, about) in MOODS.items()],
     }
@@ -170,6 +170,32 @@ def read_colours(asset: str, t: float = 0.0) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ follow something
+class Shown:
+    """Where a point of a video's file stands on the canvas at a moment of the item, and the other way round."""
+
+    def __init__(self, doc: dict[str, Any], v: dict[str, Any], width: int, height: int):
+        self.doc, self.v, self.c = doc, v, {"l": 0, "t": 0, "r": 0, "b": 0, **(v.get("crop") or {})}
+        with editor.sources() as src:
+            self.nw, self.nh = Composer(doc, src)._natural(v, width, height)
+
+    def at(self, t: float) -> tuple[float, float, float, float, float]:
+        v, doc = self.v, self.doc
+        s = document.value(v, "scale", t, 1.0)
+        return (document.value(v, "x", t, 0.5) * doc["w"], document.value(v, "y", t, 0.5) * doc["h"], self.nw * s * document.value(v, "stretch_x", t, 1.0) * (-1 if v.get("flip_h") else 1),
+                self.nh * s * document.value(v, "stretch_y", t, 1.0) * (-1 if v.get("flip_v") else 1), math.radians(document.value(v, "rotate", t, 0.0)))
+
+    def to_file(self, x: float, y: float, t: float) -> tuple[float, float]:
+        (cx, cy, w, h, angle), c = self.at(t), self.c
+        dx, dy = x * self.doc["w"] - cx, y * self.doc["h"] - cy
+        u, r = (dx * math.cos(angle) + dy * math.sin(angle)) / w + 0.5, (-dx * math.sin(angle) + dy * math.cos(angle)) / h + 0.5
+        return c["l"] + u * (1 - c["l"] - c["r"]), c["t"] + r * (1 - c["t"] - c["b"])
+
+    def to_canvas(self, u: float, r: float, t: float) -> tuple[float, float]:
+        (cx, cy, w, h, angle), c = self.at(t), self.c
+        a, b = ((u - c["l"]) / (1 - c["l"] - c["r"]) - 0.5) * w, ((r - c["t"]) / (1 - c["t"] - c["b"]) - 0.5) * h
+        return (cx + a * math.cos(angle) - b * math.sin(angle)) / self.doc["w"], (cy + a * math.sin(angle) + b * math.cos(angle)) / self.doc["h"]
+
+
 def follow(doc: dict[str, Any], video_id: str, item_id: str, t: float, box: tuple[float, float, float, float], *, end: float | None = None, size: bool = True) -> dict[str, Any]:
     """Keyframes that keep ``item_id`` on what is in ``box`` (x, y, w, h as shares of the canvas) at ``t`` in the video ``video_id``."""
     from ..studio import motion
@@ -184,34 +210,16 @@ def follow(doc: dict[str, Any], video_id: str, item_id: str, t: float, box: tupl
     from ..media import ffmpeg_tools
 
     info = ffmpeg_tools.probe(editor.file_of(v["asset"]))
-    c = v.get("crop") or {}
-    with editor.sources() as src:
-        nw, nh = Composer(doc, src)._natural(v, int(info.width or 1), int(info.height or 1))
-
-    def shown(at: float) -> tuple[float, float, float, float, float]:
-        s = document.value(v, "scale", at, 1.0)
-        return (document.value(v, "x", at, 0.5) * doc["w"], document.value(v, "y", at, 0.5) * doc["h"], nw * s * document.value(v, "stretch_x", at, 1.0) * (-1 if v.get("flip_h") else 1),
-                nh * s * document.value(v, "stretch_y", at, 1.0) * (-1 if v.get("flip_v") else 1), math.radians(document.value(v, "rotate", at, 0.0)))
-
-    def to_file(x: float, y: float, at: float) -> tuple[float, float]:
-        cx, cy, w, h, angle = shown(at)
-        dx, dy = x * doc["w"] - cx, y * doc["h"] - cy
-        u, r = (dx * math.cos(angle) + dy * math.sin(angle)) / w + 0.5, (-dx * math.sin(angle) + dy * math.cos(angle)) / h + 0.5
-        return c.get("l", 0) + u * (1 - c.get("l", 0) - c.get("r", 0)), c.get("t", 0) + r * (1 - c.get("t", 0) - c.get("b", 0))
-
-    def to_canvas(u: float, r: float, at: float) -> tuple[float, float]:
-        cx, cy, w, h, angle = shown(at)
-        a, b = ((u - c.get("l", 0)) / (1 - c.get("l", 0) - c.get("r", 0)) - 0.5) * w, ((r - c.get("t", 0)) / (1 - c.get("t", 0) - c.get("b", 0)) - 0.5) * h
-        return (cx + a * math.cos(angle) - b * math.sin(angle)) / doc["w"], (cy + a * math.sin(angle) + b * math.cos(angle)) / doc["h"]
-
+    where = Shown(doc, v, int(info.width or 1), int(info.height or 1))
+    c, to_canvas = where.c, where.to_canvas
     first = max(t, v["start"], it["start"])
     last = min(v["start"] + v["duration"], it["start"] + it["duration"], end if end else math.inf, first + 120)
     if last - first < 0.2:
         raise EditorError("The two don't show at the same time here.", code="apart")
     here = first - v["start"]
-    mx, my = to_file(box[0] + box[2] / 2, box[1] + box[3] / 2, here)
-    _, _, w, h, _ = shown(here)
-    bw, bh = abs(box[2] * doc["w"] / w) * (1 - c.get("l", 0) - c.get("r", 0)), abs(box[3] * doc["h"] / h) * (1 - c.get("t", 0) - c.get("b", 0))
+    mx, my = where.to_file(box[0] + box[2] / 2, box[1] + box[3] / 2, here)
+    _, _, w, h, _ = where.at(here)
+    bw, bh = abs(box[2] * doc["w"] / w) * (1 - c["l"] - c["r"]), abs(box[3] * doc["h"] / h) * (1 - c["t"] - c["b"])
     a, b = document.source_time(v, here), document.source_time(v, last - v["start"])
     path = motion.follow(editor.file_of(v["asset"]), a, b, (mx - bw / 2, my - bh / 2, bw, bh))
     if len(path) < 3:

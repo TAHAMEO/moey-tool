@@ -13,6 +13,7 @@ import hashlib
 import logging
 import sys
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +26,11 @@ log = logging.getLogger(__name__)
 _BASE = "https://storage.googleapis.com/mediapipe-models"
 
 
+_SPLEETER_DIR = "sherpa-onnx-spleeter-2stems-fp16"
+_SPLEETER = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/{_SPLEETER_DIR}.tar.bz2"
+_SPLEETER_SHA = "d54561979bd2e08a51e7dbd99ac36bb47564e089eefd403636dbca93e811bba2"
+
+
 @dataclass(frozen=True)
 class ModelSpec:
     key: str
@@ -34,6 +40,8 @@ class ModelSpec:
     size: int
     description: str
     license: str = "Apache-2.0"
+    #: 0.11.0: a file inside an archive: (its name in there, the archive's sha256, the archive's size)
+    packed: tuple[str, str, int] | None = None
 
 
 MODELS: dict[str, ModelSpec] = {
@@ -110,6 +118,39 @@ MODELS: dict[str, ModelSpec] = {
         "05709bd87f1b619e4d359a7d731246d09686dc11c3adce23b09ea9faa4fd4a62", 3237,
         "Piper Urdu male voice settings", "MIT",
     ),
+    # 0.11.0: the one-click tools of the editor (studio/smart.py, studio/ears.py), downloaded the first time one is used
+    "smart_cutout": ModelSpec(
+        "smart_cutout", "isnet-general-use.onnx",
+        "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
+        "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a", 178648008,
+        "IS-Net: cuts out whatever a photo is about, not only people",
+    ),
+    "smart_eraser": ModelSpec(
+        "smart_eraser", "inpainting_lama_2025jan.onnx",
+        "https://huggingface.co/opencv/inpainting_lama/resolve/aee6d22f0a13e5e35af1c9a1c3afd62841fc6f3f/inpainting_lama_2025jan.onnx",
+        "7df918ac3921d3daf0aae1d219776cf0dc4e4935f035af81841b40adcf74fdf2", 92591623,
+        "LaMa: takes an object out of a photo and fills in what is behind it",
+    ),
+    "smart_larger": ModelSpec(
+        "smart_larger", "realesr-general-x4v3.onnx",
+        "https://huggingface.co/vlad-grig/realesr-general-x4v3-onnx/resolve/0e95d93e454cf6b5de9bdf5a1c9e7ec340d38231/onnx/model.onnx",
+        "7b10e80021ec3e0ff35017ae5022791879d93a799b2e201e1010a37510202266", 4866420,
+        "Real-ESRGAN: larger and sharper photos", "BSD-3-Clause",
+    ),
+    "smart_select": ModelSpec(
+        "smart_select", "magic_touch.tflite",
+        f"{_BASE}/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite",
+        "e24338a717c1b7ad8d159666677ef400babb7f33b8ad60c4d96db4ecf694cd25", 6227884,
+        "MediaPipe Magic Touch: selects the thing somebody clicks on",
+    ),
+    "smart_voice": ModelSpec(
+        "smart_voice", "spleeter-vocals.fp16.onnx", _SPLEETER, "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668", 19681017,
+        "Spleeter: the voice out of a sound", "MIT", (f"{_SPLEETER_DIR}/vocals.fp16.onnx", _SPLEETER_SHA, 35271738),
+    ),
+    "smart_music": ModelSpec(
+        "smart_music", "spleeter-accompaniment.fp16.onnx", _SPLEETER, "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0", 19681024,
+        "Spleeter: everything but the voice", "MIT", (f"{_SPLEETER_DIR}/accompaniment.fp16.onnx", _SPLEETER_SHA, 35271738),
+    ),
 }
 
 _lock = threading.Lock()
@@ -121,7 +162,7 @@ class ModelUnavailable(RuntimeError):
 
 def model_path(key: str) -> Path:
     spec = MODELS[key]
-    return get_settings().models_dir / ("speech" if key.startswith("voice_") else "mediapipe") / spec.filename
+    return get_settings().models_dir / ("speech" if key.startswith("voice_") else "smart" if key.startswith("smart_") else "mediapipe") / spec.filename
 
 
 def _verify(path: Path, spec: ModelSpec) -> bool:
@@ -143,7 +184,20 @@ def is_available(key: str) -> bool:
     return ok
 
 
-def ensure(key: str) -> Path:
+def _unpack(archive: Path, spec: ModelSpec) -> None:
+    """Only the one wanted file is read out of the archive, never written where the archive says."""
+    import tarfile
+
+    name, sha, size = spec.packed
+    if archive.stat().st_size != size or hashlib.sha256(archive.read_bytes()).hexdigest() != sha:
+        raise ModelUnavailable(f"Integrity check failed for {spec.key}; file discarded")
+    with tarfile.open(archive) as pack:
+        inside = pack.extractfile(name)
+        data = inside.read(spec.size + 1) if inside else b""
+    archive.write_bytes(data)
+
+
+def ensure(key: str, on_progress: Callable[[float], None] | None = None) -> Path:
     """Return a verified local path, downloading from the official host if needed."""
     spec = MODELS[key]
     path = model_path(key)
@@ -156,11 +210,21 @@ def ensure(key: str) -> Path:
         try:
             with httpx.stream("GET", spec.url, timeout=120, follow_redirects=True) as response:
                 response.raise_for_status()
+                total, done = spec.packed[2] if spec.packed else spec.size, 0
                 with open(tmp, "wb") as handle:
-                    handle.writelines(response.iter_bytes(1 << 20))
+                    for chunk in response.iter_bytes(1 << 20):
+                        handle.write(chunk)
+                        done += len(chunk)
+                        if on_progress:
+                            on_progress(min(1.0, done / total))
+            if spec.packed:
+                _unpack(tmp, spec)
         except httpx.HTTPError as exc:
             tmp.unlink(missing_ok=True)
             raise ModelUnavailable(f"Could not download {key}: {exc}") from exc
+        except BaseException:  # stopped half-way
+            tmp.unlink(missing_ok=True)
+            raise
         if not _verify(tmp, spec):
             tmp.unlink(missing_ok=True)
             raise ModelUnavailable(f"Integrity check failed for {key}; file discarded")

@@ -332,7 +332,7 @@ def export_picture(studio_id: uuid.UUID, *, ending: str = "jpg") -> dict[str, An
         return {"asset_id": str(asset_id), "url": f"/api/media/{asset_id}", "filename": file_name(title, "jpg" if cover else ending), "posts": posts, "cover": cover}
 
 
-def export_video(studio_id: uuid.UUID, *, quality: str, progress: Callable[[float, str], None], stop: Callable[[], bool], start: float = 0.0, end: float | None = None) -> dict[str, Any]:
+def export_video(studio_id: uuid.UUID, *, quality: str, progress: Callable[[float, str], None], stop: Callable[[], bool], start: float = 0.0, end: float | None = None, kind: str = "mp4", short: int = 0, fps: int = 0) -> dict[str, Any]:
     from ..studio import export
 
     with session_scope() as db:
@@ -340,24 +340,25 @@ def export_video(studio_id: uuid.UUID, *, quality: str, progress: Callable[[floa
         doc, title = document.clean(row.doc), row.title
     if doc["kind"] != "video":
         raise EditorError("This is a picture; export it as a picture.", code="kind")
-    key = f"studio/exports/{uuid.uuid4()}.mp4"
+    _label, ending, mime, _seen = export.FORMATS[kind]
+    key = f"studio/exports/{uuid.uuid4()}.{ending}"
     storage = get_storage()
     dest = storage.path_for_write(key) if hasattr(storage, "path_for_write") else storage.cache.path_for_write(key)
     try:
-        made = export.video(doc, sources, dest, quality=quality, lut=find, progress=progress, stop=stop, start=start, end=end)
+        made = export.video(doc, sources, dest, quality=quality, lut=find, progress=progress, stop=stop, start=start, end=end, kind=kind, short=short, fps=fps)
         size = storage.put_file(dest, key)
     except BaseException:
         dest.unlink(missing_ok=True)
         raise
     with session_scope() as db:
-        asset = MediaAsset(kind="studio_export", storage_key=key, mime="video/mp4", size_bytes=size, sha256=sha256_file(storage.local_path(key)), duration_s=made["duration"], width=made["width"], height=made["height"],
-                           info={"filename": file_name(title, "mp4"), "name": title, "studio_id": str(studio_id), "quality": quality})
+        asset = MediaAsset(kind="studio_export", storage_key=key, mime=mime, size_bytes=size, sha256=sha256_file(storage.local_path(key)), duration_s=made["duration"], width=made["width"], height=made["height"],
+                           info={"filename": file_name(title, ending), "name": title, "studio_id": str(studio_id), "quality": quality, "format": kind})
         db.add(asset)
         db.flush()
         row = db.get(StudioProject, studio_id)
-        if row is not None:
+        if row is not None and kind in ("mp4", "hevc"):
             row.result_asset_id = asset.id
-        return {"asset_id": str(asset.id), "url": f"/api/media/{asset.id}", **made}
+        return {"asset_id": str(asset.id), "url": f"/api/media/{asset.id}", "filename": file_name(title, ending), **made}
 
 
 def use_for_clip(db: Session, row: StudioProject) -> dict[str, Any]:
@@ -577,7 +578,7 @@ def media(db: Session, kind: str = "", limit: int = 80) -> list[dict[str, Any]]:
         mime = row.mime or ""
         ending = Path(row.storage_key).suffix.lower()
         what = "image" if mime.startswith("image/") or ending in (".jpg", ".jpeg", ".png", ".webp") else "audio" if mime.startswith("audio/") or ending in (".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg") else "video"
-        if ending in (".ttf", ".otf", ".woff", ".zip", ".cube") or (row.info or {}).get("deleted") or not asset_present(row):
+        if ending in (".ttf", ".otf", ".woff", ".zip", ".cube", ".psd") or (row.info or {}).get("deleted") or not asset_present(row):
             continue
         name = (row.info or {}).get("filename") or (row.info or {}).get("name") or ""
         if row.kind == "clip":

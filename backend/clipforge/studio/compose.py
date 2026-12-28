@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import bisect
 import logging
 import math
+import re
 import subprocess
 import threading
 from collections import OrderedDict
@@ -178,6 +180,24 @@ class Sources:
                 self._people.popitem(last=False)
         return self._people[key]
 
+    def matte(self, asset: str) -> np.ndarray:
+        """What a photo is about (0-1), whole and uncropped; worked out once and kept on the disk."""
+        def make() -> np.ndarray:
+            from . import smart
+
+            kept = self.cache / "mattes" / f"{re.sub(r'[^A-Za-z0-9-]', '_', asset)}.png" if self.cache else None
+            if kept is not None and kept.is_file() and (a := cv2.imread(str(kept), cv2.IMREAD_GRAYSCALE)) is not None:
+                return a
+            im = self.image(asset)
+            a = (smart.cut_out(np.ascontiguousarray(im[..., :3])) * (im[..., 3] / 255) * 255 + 0.5).astype(np.uint8)
+            if kept is not None:
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                part = kept.with_name(f"{kept.stem}.{threading.get_ident()}.part.png")
+                cv2.imwrite(str(part), a)
+                part.replace(kept)
+            return a
+        return self.kept(("matte", asset), make)
+
     def _segment(self, im: np.ndarray) -> np.ndarray | None:
         try:
             import mediapipe as mp
@@ -285,6 +305,44 @@ class Composer:
             key = (*key, *c.values())
         return full, key
 
+    @staticmethod
+    def _cropped(a: np.ndarray, c: dict[str, float] | None) -> np.ndarray:
+        if not c:
+            return a
+        h, w = a.shape[:2]
+        return a[round(h * c["t"]):max(round(h * c["t"]) + 1, round(h * (1 - c["b"]))), round(w * c["l"]):max(round(w * c["l"]) + 1, round(w * (1 - c["r"])))]
+
+    def _object(self, it: dict[str, Any], raw: np.ndarray, t: float, pw: int, ph: int) -> np.ndarray | None:
+        """What the picture is about, or what was chosen in a video (0-1); None when that isn't known."""
+        if it["type"] == "image":
+            try:
+                a = self._cropped(self.src.matte(it["asset"]), it.get("crop"))
+            except Missing:
+                raise
+            except Exception as exc:  # noqa: BLE001 - without the model the whole picture stays
+                log.warning("Nothing could be cut out: %s", exc)
+                return None
+            return cv2.resize(a, (pw, ph), interpolation=cv2.INTER_AREA if pw < a.shape[1] else cv2.INTER_LINEAR).astype(np.float32) / 255
+        m = it.get("matte")
+        if not m:
+            return None
+        w, h, fps, _length = self.src.video(m["asset"])
+        reader = self.src.reader(f"{it['id']}-matte", m["asset"], w, h, fps)
+        at = max(0.0, document.source_time(it, t) - m["start"]) * fps
+        n, share = int(at + 1e-4), at - int(at + 1e-4)
+        a = reader.frame(n)
+        if a is None:
+            return None
+        if share > 0.05 and (b := reader.frame(n + 1)) is not None:
+            a = cv2.addWeighted(a, 1 - share, b, share, 0)
+        a = self._cropped(a[..., 0], it.get("crop")).astype(np.float32) / 255
+        a = cv2.resize(a, (pw, ph), interpolation=cv2.INTER_CUBIC if pw > a.shape[1] else cv2.INTER_AREA)
+        from . import smart
+
+        rgb = cv2.resize(raw[..., :3], (pw, ph), interpolation=cv2.INTER_AREA) if raw.shape[:2] != (ph, pw) else raw[..., :3]
+        g = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
+        return np.clip((smart._guided(g, np.clip(a, 0, 1), max(2, round(max(pw, ph) / 220)), 4e-4) - 0.3) / 0.5, 0, 1)
+
     def _settings(self, it: dict[str, Any], t: float) -> dict[str, Any]:
         s = it.get("colour") or {}
         moved = {k: round(document.value(it, k, t, s.get(k, 0))) for k in ("exposure", "contrast", "saturation", "temperature") if k in (it.get("keyframes") or {})}
@@ -330,21 +388,46 @@ class Composer:
             rgb = im[..., :3]
             a = im[..., 3].astype(np.float32) / 255 if im.shape[2] == 4 else None
             mask = it.get("mask") or {}
-            if it.get("cutout") or mask.get("shape") in ("person", "background"):
+            behind = it.get("behind") or {}
+            alone = it.get("cutout") == "object" or behind.get("what") == "object"
+            thing = self._object(it, raw, t, pw, ph) if alone or it.get("matte") else None
+            if it.get("matte") and thing is not None:  # chosen in this video before: every tool means that
+                people = thing
+            elif it.get("cutout") or mask.get("shape") in ("person", "background") or behind or it.get("skin"):
                 people = self.src.person((key, pw, ph), np.ascontiguousarray(cv2.resize(raw[..., :3], (pw, ph), interpolation=cv2.INTER_AREA) if raw.shape[:2] != (ph, pw) else raw[..., :3]))
             else:
                 people = None
             if it.get("chroma"):
                 rgb, cut = drawing.chroma(np.ascontiguousarray(rgb), it["chroma"])
                 a = cut if a is None else a * cut
-            if it.get("cutout") and people is not None:
-                cut = people if it["cutout"] == "person" else 1 - people
+            if it.get("skin"):
+                from . import smart
+
+                rgb = smart.skin(np.ascontiguousarray(rgb), it["skin"], people)
+            about = thing if thing is not None else people
+            if behind and about is not None:  # blurred without the person in it, so nothing shines around them
+                far, soft = 1 - about, behind["blur"] * 0.3 * max(pw, ph) / 1080
+                n = max(1, min(6, int(soft / 3)))
+                small = (max(2, pw // n), max(2, ph // n))
+                f = cv2.resize(rgb.astype(np.float32) * far[..., None], small, interpolation=cv2.INTER_AREA)
+                k = cv2.GaussianBlur(cv2.resize(far, small, interpolation=cv2.INTER_AREA), (0, 0), max(0.6, soft / n))
+                f = cv2.GaussianBlur(f, (0, 0), max(0.6, soft / n)) / np.maximum(k, 0.004)[..., None]
+                rgb = drawing.blend(np.clip(cv2.resize(f, (pw, ph), interpolation=cv2.INTER_LINEAR), 0, 255).astype(np.uint8), np.ascontiguousarray(rgb), about)
+            if it.get("cutout") and about is not None:
+                cut = 1 - about if it["cutout"] == "background" else about
                 a = cut if a is None else a * cut
+                if kind == "image" and it["cutout"] != "background":
+                    from . import smart
+
+                    rgb = smart.clean_edges(np.ascontiguousarray(rgb), cut)
             if it.get("radius"):
                 cut = drawing.mask_of({"shape": "rect", "x": 0.5, "y": 0.5, "w": 1, "h": 1, "rotate": 0, "feather": 1e-4, "radius": it["radius"]}, pw, ph)
                 a = cut if a is None else a * cut
         elif kind == "text":
             state = {k: v for k, v in pose.items() if k in ("type", "rise", "grow", "each")}
+            if it.get("said"):
+                now = bisect.bisect_right(it["said"], t + 1e-3) - 1
+                state |= {"now": now, "beat": 0.0 if now < 0 else min(4, int((t - it["said"][now]) / 0.03) + 1) / 4}
             im = drawing.text_picture(it, self.W, self.H, min(4.0, scale), state)
             shrink = scale / min(4.0, scale)
             w, h = im.shape[1] * shrink * sx, im.shape[0] * shrink * sy
@@ -439,7 +522,7 @@ class Composer:
     def _rests(self, it: dict[str, Any]) -> bool:
         """Looks the same at every moment (only how strong it shows may change)."""
         fades = {"fade", None}
-        return (it["type"] in ("image", "text", "shape", "draw") and not it.get("effects") and not (set(it.get("keyframes") or {}) - {"opacity"}) and (it.get("anim_loop") or {}).get("type") in (None, "blink")
+        return (it["type"] in ("image", "text", "shape", "draw") and not it.get("said") and not it.get("effects") and not (set(it.get("keyframes") or {}) - {"opacity"}) and (it.get("anim_loop") or {}).get("type") in (None, "blink")
                 and (it.get("anim_in") or {}).get("type") in fades and (it.get("anim_out") or {}).get("type") in fades and not any((it.get("colour") or {}).get(k) for k in ("grain", "look")))
 
     def _laid(self, it: dict[str, Any], t: float, pose: dict[str, float]) -> tuple:

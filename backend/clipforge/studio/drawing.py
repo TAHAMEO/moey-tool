@@ -102,29 +102,46 @@ def layout(it: dict[str, Any], size: int, most: int) -> tuple[list[Word], int, i
     return words, max(1, W), max(1, (len(rows) - 1) * step + up + down), boxes
 
 
+_LOWER = ("type", "rise", "grow", "each", "now", "beat")
+
+
 def text_picture(it: dict[str, Any], W: int, H: int, zoom: float, state: dict[str, float] | None = None) -> np.ndarray:
     """The words as RGBA (straight alpha). ``zoom``: how large they are shown, so large words aren't blown-up small ones.
     ``state``: a word-by-word animation at a moment."""
     key = json.dumps({k: it.get(k) for k in ("text", "font", "size", "fill", "accent", "align", "width", "line", "spacing", "caps", "underline", "italic", "curve", "stroke", "glow", "depth", "box")}, sort_keys=True)
-    return _text_picture(key, W, H, round(zoom, 3), json.dumps({k: round(v, 3) for k, v in (state or {}).items() if k in ("type", "rise", "grow", "each")}))
+    return _text_picture(key, W, H, round(zoom, 3), json.dumps({k: round(v, 3) for k, v in (state or {}).items() if k in _LOWER} | ({"lit": it["lit"]} if "now" in (state or {}) else {})))
 
 
 @functools.lru_cache(maxsize=48)
 def _text_picture(key: str, W: int, H: int, zoom: float, state_key: str) -> np.ndarray:
     it, state = json.loads(key), json.loads(state_key)
+    now, beat, lit = state.pop("now", None), state.pop("beat", 1.0), state.pop("lit", "")
     size = max(4, min(1400, round(it["size"] * H * zoom)))
     words, bw, bh, boxes = layout(it, size, max(8, round(it["width"] * W * zoom)))
     stroke = (it.get("stroke") or {}).get("width", 0) * size
     glow = (it.get("glow") or {}).get("amount", 0) / 100
     depth = (it.get("depth") or {}).get("amount", 0) / 100 * size * 0.28
     box = it.get("box")
-    pad = math.ceil(max(stroke * 1.2, glow * size * 0.9, depth * 1.1, (box["pad"] * size * 1.05 if box else 0)) + size * 0.12) + 2
+    pad = math.ceil(max(size * 0.22 if lit in ("box", "pop") else 0, stroke * 1.2, glow * size * 0.9, depth * 1.1, (box["pad"] * size * 1.05 if box else 0)) + size * 0.12) + 2
     w, h = bw + 2 * pad, bh + 2 * pad
     plain, marked = np.zeros((h, w), np.uint8), np.zeros((h, w), np.uint8)
     letters_all = max(1, sum(max(1, x.ink.shape[1]) for x in words))
-    done = 0
+    done, spot = 0, None
     for n, x in enumerate(words):
         ink, px, py, k = x.ink, x.x + pad, x.y + pad, 1.0
+        if now is not None:  # the word that is being said
+            if lit == "one" and n > now:
+                continue
+            on = n <= now if lit == "fill" else n == now
+            x.marked = on and lit in ("colour", "fill", "pop") or x.marked and lit in ("one", "box", "underline")
+            if on and lit in ("box", "underline"):
+                spot = (px, pad + boxes[x.line][1], ink.shape[1], boxes[x.line][3])
+            if on and lit == "pop":
+                from .document import ease
+
+                s = 1 + 0.16 * ease(beat, "overshoot")
+                big = cv2.resize(ink, (max(1, round(ink.shape[1] * s)), max(1, round(ink.shape[0] * s))), interpolation=cv2.INTER_LINEAR)
+                px, py, ink = px + (ink.shape[1] - big.shape[1]) // 2, py + (ink.shape[0] - big.shape[0]) // 2, big
         if "type" in state:
             left = state["type"] * letters_all - done
             done += ink.shape[1]
@@ -177,6 +194,15 @@ def _text_picture(key: str, W: int, H: int, zoom: float, state_key: str) -> np.n
         g = both.astype(np.float32) / 255
         halo = cv2.GaussianBlur(g, (0, 0), max(0.6, size * 0.05)) * 0.9 + soften(g, size * 0.22 * (0.4 + glow)) * 1.5
         lay(rgb(it["glow"]["colour"]), np.clip(halo * (0.35 + 0.9 * glow), 0, 1))
+    if spot:
+        m = np.zeros((h, w), np.uint8)
+        bx, by, wide, high = spot
+        if lit == "box":
+            grow = (1 + 0.5 * (1 - beat)) * size * 0.13
+            _round_rect(m, bx - grow, by - grow * 0.8, wide + 2 * grow, high + 1.6 * grow, 0.35)
+        else:
+            _round_rect(m, bx, by + high + size * 0.08, max(2, wide * beat), max(3, size * 0.09), 1.0)
+        lay(rgb(it["accent"]), m / 255)
     outer = both.astype(np.float32) / 255
     if stroke >= 0.5:
         outer = _grow(both, stroke)
@@ -327,11 +353,22 @@ def brush(strokes: list[dict[str, Any]], w: int, h: int, *, colour: bool = False
     return mask if cols is None else np.dstack([cols, mask * 255]).astype(np.uint8)
 
 
+def selected(rings: list[list[list[float]]], w: int, h: int) -> np.ndarray:
+    """A selection as a mask (0-1): inside its outlines; an outline inside another is a hole."""
+    m = np.zeros((h, w), np.uint8)
+    cv2.fillPoly(m, [np.round((np.array(r, np.float64) * (w, h) - 0.5) * 16).astype(np.int32) for r in rings if len(r) >= 3], 255, cv2.LINE_AA, shift=4)
+    return m.astype(np.float32) / 255
+
+
 def mask_of(m: dict[str, Any], w: int, h: int, *, person: np.ndarray | None = None) -> np.ndarray:
     """A mask over an area of ``w`` x ``h`` pixels (float 0-1). ``person``: where people are, for the masks that ask for it."""
     kind, side = m["shape"], min(w, h)
     if kind == "brush":
         a = brush(m.get("strokes") or [], w, h)
+    elif kind == "area":
+        a = selected(m.get("rings") or [], w, h)
+        if m["feather"] > 0.0005:
+            a = cv2.GaussianBlur(a, (0, 0), max(0.4, m["feather"] * side * 0.25))
     elif kind in ("person", "background"):
         a = np.ones((h, w), np.float32) if person is None else cv2.resize(person, (w, h), interpolation=cv2.INTER_LINEAR)
         if kind == "background" and person is not None:
@@ -404,6 +441,15 @@ def retouch(im: np.ndarray, marks: list[dict[str, Any]]) -> np.ndarray:
         if m["kind"] == "heal":
             new = heal(part, (area[y0:y1, x0:x1] > 0.12).astype(np.uint8) * 255)
             k = 1.0
+        elif m["kind"] == "clone":  # the same picture, moved: what stands at ``from`` away from the brush
+            dx, dy = round(m["from"][0] * w), round(m["from"][1] * h)
+            new = out[np.clip(np.arange(y0, y1) + dy, 0, h - 1)[:, None], np.clip(np.arange(x0, x1) + dx, 0, w - 1)[None]].copy()
+            k = 1.0 if k > 0.98 else k
+        elif m["kind"] == "redeye":
+            f = part.astype(np.float32)
+            dark = np.minimum(f[..., 1], f[..., 2])[..., None]
+            red = np.clip((f[..., :1] - dark - 25) / 40, 0, 1)
+            new = f * (1 - red) + (dark * 0.75 + 0.06 * f[..., :1]) * red
         elif m["kind"] == "smooth":
             soft = cv2.bilateralFilter(part, 0, 18 + 30 * k, max(1.0, min(h, w) / 260))
             new = np.clip(soft.astype(np.float32) + 0.35 * (part.astype(np.float32) - cv2.GaussianBlur(part, (0, 0), 1.2).astype(np.float32)), 0, 255)  # pores stay

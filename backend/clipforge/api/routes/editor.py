@@ -5,9 +5,9 @@ from __future__ import annotations
 import contextlib
 import mimetypes
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from ...db.models import Clip
 from ...jobs import queue
 from ...security.audit import audit
 from ...services import editor as service
+from ...services import editor_smart
 from ...services import editor_tools as tools
 from ...studio import colour, document
 from ...studio.compose import Missing
@@ -95,7 +96,64 @@ class Export(BaseModel):
     quality: str = Field("good", pattern="^(draft|good|best)$")
     start: float = Field(0.0, ge=0)
     end: float | None = Field(None, gt=0)
-    ending: str = Field("jpg", pattern="^(jpg|png|webp)$")
+    ending: str = Field("jpg", pattern="^(jpg|png|webp|psd)$")
+    #: 0.11.0: what kind of file, how large, how many pictures a second (0 = as the project)
+    format: str = Field("mp4", pattern="^(mp4|hevc|mov|gif|mp3|wav)$")
+    short: int = Field(0, ge=0, le=2160)
+    fps: int = Field(0, ge=0, le=60)
+
+
+class Smart(BaseModel):
+    """One click (0.11.0); what each needs is in services/editor_smart.py."""
+
+    what: str = Field(..., max_length=20)
+    asset: str | None = Field(None, pattern=_ASSET)
+    one: str | None = Field(None, pattern=_ASSET)
+    two: str | None = Field(None, pattern=_ASSET)
+    music: str | None = Field(None, pattern=_ASSET)
+    files: list[Annotated[str, Field(pattern=_ASSET)]] | None = Field(None, max_length=60)
+    doc: dict[str, Any] | None = None
+    item: str | None = Field(None, max_length=40)
+    items: list[str] | None = Field(None, max_length=200)
+    start: float | None = Field(None, ge=0)
+    end: float | None = Field(None, gt=0)
+    t: float | None = Field(None, ge=0)
+    x: float | None = Field(None, ge=0, le=1)
+    y: float | None = Field(None, ge=0, le=1)
+    w: int | None = Field(None, ge=64, le=7680)
+    h: int | None = Field(None, ge=64, le=7680)
+    times: float | None = Field(None, ge=1, le=4)
+    seconds: float | None = Field(None, gt=0, le=600)
+    how: str | None = Field(None, max_length=20)
+    rings: list[Any] | None = Field(None, max_length=120)
+    strokes: list[Any] | None = Field(None, max_length=400)
+    text: str | None = Field(None, max_length=5000)
+    voice: str | None = Field(None, max_length=40)
+    speed: float | None = Field(None, ge=0.5, le=2)
+    lines: list[str] | None = Field(None, max_length=2000)
+    language: str | None = Field(None, max_length=20)
+
+
+class Select(BaseModel):
+    asset: str = Field(..., pattern=_ASSET)
+    how: str = Field("object", max_length=20)
+    x: float = Field(0.5, ge=0, le=1)
+    y: float = Field(0.5, ge=0, le=1)
+    tolerance: float = Field(25, ge=0, le=100)
+    joined: bool = True
+    line: list[tuple[float, float]] | None = Field(None, max_length=5000)
+    before: list[Any] | None = Field(None, max_length=120)
+    mode: str = Field("new", pattern="^(new|add|less)$")
+
+
+class Photo(BaseModel):
+    asset: str = Field(..., pattern=_ASSET)
+    crop: dict[str, float] | None = None
+
+
+class Said(BaseModel):
+    words: list[dict[str, Any]] = Field(..., max_length=60000)
+    language: str = Field("", max_length=20)
 
 
 class Listen(BaseModel):
@@ -234,10 +292,12 @@ def export(studio_id: uuid.UUID, body: Export, request: Request, db: Session = D
         audit(db, "editor.export", user_id=principal.id, target_type="studio_project", target_id=row.id, details={"kind": row.kind}, ip=client_ip(request))
         if row.kind == "picture":
             db.commit()
+            if body.ending == "psd":
+                return editor_smart.save_psd(studio_id)
             return service.export_picture(studio_id, ending=body.ending)
         if document.duration(document.clean(row.doc)) < 0.05:
             raise HTTPException(400, {"code": "empty", "message": "There is nothing on the timeline yet."})
-        job = queue.enqueue(db, "editor.export", {"studio_id": str(studio_id), "quality": body.quality, "start": body.start, "end": body.end}, user_id=principal.id, priority=40)
+        job = queue.enqueue(db, "editor.export", {"studio_id": str(studio_id), "quality": body.quality, "start": body.start, "end": body.end, "format": body.format, "short": body.short, "fps": body.fps}, user_id=principal.id, priority=40)
         return {"job_id": str(job.id)}
 
 
@@ -249,6 +309,61 @@ def colour_table(body: dict[str, Any], _: Principal = Depends(viewer)) -> Respon
     settings = colour.clean(body) or {}
     _ok, data = cv2.imencode(".png", colour.strip(settings, service.find(settings["lut"]) if settings.get("lut") else None)[..., ::-1])
     return Response(data.tobytes(), media_type="image/png")
+
+
+# ------------------------------------------------------------------ one click (0.11.0)
+@router.post("/smart")
+def smart(body: Smart, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """The big buttons: a job with the result."""
+    if body.what not in editor_smart.JOBS:
+        raise HTTPException(404, {"code": "not_found", "message": "There is no such tool."})
+    given = body.model_dump(exclude_none=True)
+    for a in [given.get(k) for k in ("asset", "one", "two", "music")] + list(given.get("files", [])):
+        if a and not editor_smart.known_file(a):
+            raise HTTPException(404, {"code": "missing", "message": "That file isn't stored any more."})
+    job = queue.enqueue(db, "editor.smart", given, user_id=principal.id, priority=45)
+    return {"job_id": str(job.id)}
+
+
+@router.post("/select")
+def select(body: Select, _: Principal = Depends(editor)) -> dict:
+    """An outline around the thing somebody clicked on, a colour, or a line drawn by hand."""
+    with _said():
+        return editor_smart.select(body.asset, body.how, x=body.x, y=body.y, tolerance=body.tolerance, joined=body.joined, line=[list(p) for p in body.line or []], before=body.before, mode=body.mode)
+
+
+@router.post("/straighten")
+def straighten(body: Photo, _: Principal = Depends(editor)) -> dict:
+    with _said():
+        return editor_smart.straighten(body.asset, body.crop if body.crop and all(k in body.crop for k in "ltrb") else None)
+
+
+@router.post("/red-eyes")
+def red_eyes(body: Photo, _: Principal = Depends(editor)) -> dict:
+    with _said():
+        return editor_smart.red_eyes(body.asset)
+
+
+@router.post("/spoken")
+def spoken(body: Said, _: Principal = Depends(editor)) -> dict:
+    """The "um"s and the sentences begun again in what was said."""
+    try:
+        return editor_smart.spoken(body.words, body.language)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(400, {"code": "words", "message": "These words can't be read."}) from exc
+
+
+@router.post("/photoshop")
+def photoshop(file: UploadFile, db: Session = Depends(get_db, scope="function"), principal: Principal = Depends(editor)) -> dict:
+    """Open a PSD: a new picture project with its layers."""
+    data = file.file.read(600 * 1024**2 + 1)
+    if len(data) > 600 * 1024**2:
+        raise HTTPException(413, {"code": "too_large", "message": "This Photoshop file is larger than 600 MB."})
+    name = (file.filename or "Photoshop").rsplit(".", 1)[0][:200]
+    with _said():
+        row = service.new(db, editor_smart.open_psd(data, name), title=name)
+        audit(db, "editor.new", user_id=principal.id, target_type="studio_project", target_id=row.id, details={"kind": "picture", "from": "psd"})
+        return service.describe(row, full=True)
 
 
 # ------------------------------------------------------------------ files
