@@ -1,5 +1,6 @@
 """What came with 0.9.0 (words, results from one video, captions in other languages, music, adverts, clients, posting) with 0.10.0 (the
-editor, thumbnails, originality) and with 0.11.0 (its easy view and one-click tools)."""
+editor, thumbnails, originality) with 0.11.0 (its easy view and one-click
+tools) and with 0.12.0 (templates, finishing and looking over, shapes and files)."""
 
 from __future__ import annotations
 
@@ -156,4 +157,27 @@ NEW: tuple[T, ...] = (
       "In the Editor press Make a video out of my files: choose photos and videos, a song and the length, and you get a finished cut to the beat. You can also line up several cameras, make a song as long as the video, and record your screen, camera or voice there.",
       "Editor में Make a video out of my files दबाइए: फ़ोटो, वीडियो, गाना और लंबाई चुनिए, बीट पर कटा हुआ वीडियो तैयार। वहीं कई कैमरों की वीडियो मिलाई जा सकती हैं, गाना वीडियो जितना लंबा किया जा सकता है, और स्क्रीन, कैमरा या आवाज़ रिकॉर्ड भी होती है।",
       page=("/editor", "Open the Editor"), asks="make a video from my photos|can it make a montage|can i record my screen|photos ki video kaise banau|i filmed with two cameras how do i put them together|can it cut to the beat|can you make the song as long as the video"),
+    # ------------------------------------------------------------ 0.12.0
+    T("finish_it", ("having the Editor finish the video", "Editor से पूरा वीडियो तैयार करवाना"), "finish+one+click !finish+editor !edit+automatically one+click+edit one+click+editor !auto+edit !automatic+edit edit+everything sab+kuch+ek+click editor+automatically !editor+everything",
+      "Open the video in the Editor and press Finish it for me. Tick what you want: failed tries, ums and pauses out, clean voice, good colours, zooms, captions, quiet music. It is all done in one go, and one Undo takes it all back.",
+      "वीडियो Editor में खोलिए और Finish it for me दबाइए। जो चाहिए उस पर टिक कीजिए: ग़लत टेक, अटकना और ख़ामोशी हटाना, साफ़ आवाज़, अच्छे रंग, ज़ूम, कैप्शन, हल्का म्यूज़िक। सब एक साथ हो जाता है, और एक Undo से सब वापस।",
+      ("Watch it once afterwards: what sounds like the same sentence begun twice is cut.", "बाद में एक बार देख लीजिए: जो जुमला दो बार शुरू हुआ लगे, उसका पहला हिस्सा कट जाता है।"),
+      ("/editor", "Open the Editor"), "finish my video for me in one click|can one click finish my video in the editor|can the editor do everything automatically"),
+    T("look_over", ("looking a video over for mistakes", "वीडियो में ग़लती ढूँढना"), "!look+over !look+it+over !mistakes+video !mistake+video !video+mistakes !check+mistakes !wrong+with+my+video !anything+wrong+video !anything+wrong+picture !ghalti+video !galti+video !video+ghalti !ghalti+check !video+check+posting !hard+read+words words+cut+off+video",
+      "In the Editor press Look it over. It finds words that are cut off, hard to read or under the buttons of the apps, holes, music that is too loud and missing captions. Repair mends one, Repair all mends the rest.",
+      "Editor में Look it over दबाइए। वो कटे हुए या मुश्किल से पढ़े जाने वाले शब्द, ऐप के बटनों के नीचे छुपी लिखाई, ख़ाली जगह, बहुत तेज़ म्यूज़िक और ग़ायब कैप्शन ढूँढता है। Repair से एक ठीक होती है, Repair all से बाक़ी सब।",
+      page=("/editor", "Open the Editor"), asks="check my video for mistakes before posting|video me ghalti check karo|is there anything wrong with my video|can you see if my video has mistakes"),
+    T("ready_videos", ("ready-made videos and effects in the Editor", "Editor के बने बनाए वीडियो और इफ़ेक्ट"), "video+templates !ready+made+video !ready+made+videos !capcut+jaise !templates+editor !how+many+effects !effects+kitne !transitions+kitne !how+many+transitions !own+template+editor !save+project+template glitch before+after+template jumpscare speed+ramp",
+      "The Editor has 35 ready-made videos and 55 picture designs, 78 effects and 60 transitions. Choose one under Templates, put in your files, change the words, and it is done. Your own project can be kept as a template too.",
+      "Editor में 35 बने बनाए वीडियो, 55 तस्वीर के डिज़ाइन, 78 इफ़ेक्ट और 60 ट्रांज़िशन हैं। Templates में से एक चुनिए, अपनी फ़ाइलें डालिए, शब्द बदलिए, बस। अपना प्रोजेक्ट भी टेम्पलेट बनाकर रख सकते हैं।",
+      page=("/editor", "Open the Editor"), asks="do you have ready made video templates|capcut jaise templates hain|how many effects are there|transitions kitne hain|can i save my project as a template"),
+    T("own_shapes", ("shapes, drawings and special files in the Editor", "Editor में शेप, ड्रॉइंग और ख़ास फ़ाइलें"), "!draw+shape !own+shape !pen+tool !svg !vector !raw+photo !raw+photos !raw+file !photoshop+file !photoshop+files !psd !hdr !group+layers !group+things !join+layers !print+poster !print+picture !print+flyer !poster+print !same+design+many+photos !design+many+photos !one+design+many",
+      "In the Editor you can draw a shape with the pen, open SVG drawings, Photoshop files, RAW photos and HDR videos, and make several things into one. The same for many puts one design on a pile of photos. For printing, Export gives a PDF.",
+      "Editor में पेन से अपनी शेप बना सकते हैं, SVG, Photoshop, RAW फ़ोटो और HDR वीडियो खोल सकते हैं, और कई चीज़ों को एक बना सकते हैं। The same for many एक डिज़ाइन बहुत सी फ़ोटो पर लगाता है। छपवाने के लिए Export में PDF मिलती है।",
+      ("From a RAW photo I use the finished picture the camera stored in it.", "RAW फ़ोटो में से मैं कैमरे की अपनी तैयार तस्वीर लेता हूँ।"),
+      ("/editor", "Open the Editor"), "can i draw my own shape|can i open an svg|can i open raw photos|how do i group layers|same design for many photos|how do i print my poster|can i open a photoshop file|my iphone hdr video looks washed out"),
+    T("several_wishes", ("several wishes at once in the Editor", "Editor में एक साथ कई काम"), "!several+things+search !things+search+box !several+wishes !tell+editor !bata+editor !likh+editor !editor+likh !several+things+once+editor !two+things+once+editor !type+what+want+editor",
+      "Write what you want into the search box at the top of the Editor, for example remove background and make it black and white, and press Enter. It does one after the other. Hindi and Urdu words work too.",
+      "Editor के ऊपर वाले सर्च बॉक्स में लिखिए क्या चाहिए, जैसे background hatao aur text likho, और Enter दबाइए। एक के बाद एक सब हो जाता है।",
+      page=("/editor", "Open the Editor"), asks="can i type several things into the search box|can i tell the editor what to do|editor ko likh kar bata sakta hun kya karna hai"),
 )

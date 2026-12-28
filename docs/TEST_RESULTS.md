@@ -4,6 +4,25 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Finished in one go, templates, free connections (2026-12-28, 0.12.0)
+
+Whole backend suite, slow media tests included: **2179 passed, 0 failed, 6 skipped**. After it only the version number, documents and what the assistant knows were changed; the tests of
+those (and all of 0.12.0) were run again: 437 passed. Frontend type check passes. The buttons below were pressed in a real browser, in the running app (4 CPU cores, no graphics card).
+
+| What | Result |
+|---|---|
+| Finish it for me | 10 s of speech in 22 s; one *Undo* takes all of it back |
+| Look it over | 180 combinations of our own templates, designs and shapes: five had weak spots, repaired; one false alarm left (a countdown number). Repairs words under the buttons of the apps |
+| Several wishes in one line | English and Hindi or Urdu in Latin letters; four sentences understood as meant |
+| Several things as one | 33 s instead of 73 s for the same clip |
+| Pen, SVG, right-click list, one design for many photos (ZIP), print PDF | work and look right |
+| Photoshop file of 64 MB | opens (before 0.12.0, files over 32 MB failed) |
+| Free translator | five languages; every number was right, or the line was named as doubtful |
+
+**Found by these tests and repaired:** forty thousand became four thousand in Urdu; large Photoshop files were refused; words of three templates lay under the buttons of TikTok on upright video.
+
+Not tried: the installer on Windows; the free connections with real accounts (tested with stand-ins); RAW files and HDR videos straight from a camera or phone; an old laptop.
+
 ## An editor anybody can use (2026-12-28, 0.11.0)
 
 Whole backend suite, slow media tests included: **1899 passed, 0 failed, 6 skipped**. Frontend type check passes. The buttons below were pressed in a real browser, in the
