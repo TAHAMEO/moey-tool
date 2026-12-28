@@ -4,6 +4,31 @@ Date: 2026-11-18. Environment: Ubuntu 24.04, 4 vCPU, 15 GiB RAM, no GPU (details
 [integration report](REPOSITORY_INTEGRATION_REPORT.md#1-build-environment-inventory-phase-1)).
 
 
+## Clips that make sense, a full editor, thumbnails, storage (2026-12-28, 0.10.0)
+
+Whole backend suite, slow media tests included: **1849 passed, 0 failed, 6 skipped**. Frontend type check passes.
+
+**What people complain about in clipping tools, tried on CLIPFORGE** (4 CPU cores, no graphics card):
+
+| Complaint | What was done | Measured or tried | Solved? |
+|---|---|---|---|
+| Clips that make no sense, or bore | clips must stand by themselves; adverts and half sentences are out | 109 clips from talks never used before, two AI readers who didn't know which was which: weak clips 33 % before, **14 %** now, **6 %** with a connected AI model; good ones 17 %, 22 %, **39 %** | mostly; the first seconds are the weakest point |
+| The wrong person in the picture | lips and sound together decide who talks | a real talk of two people: right 94 % of the time before, **98 %** now; framing looked at in 11 kinds of video | yes, small rest |
+| Wrong Hinglish captions | English words are found by their sound and written in English | 117 English words the tool had not seen: **103 right (88 %)**; before, about 1 in 10 on similar lists. 100 everyday Hindi words: none turned English | spelling yes |
+| Words heard wrong | the default speech model was measured | clear read Hindi and Urdu, about 400 words each: 27 and 19 of 100 words differ from the reference, spelling variants counted as wrong. *Fix words* and the word list correct them | no, only easier to correct |
+| Too little of your own in it (fewer views) | *Original enough?* on every clip of someone else's video | in the browser: "Too little", own voice recorded, "Enough of you in it", undone, "Too little" again | yes as advice; the platforms decide |
+| Drive C is full | choose the drive, move, go on elsewhere | tests for each; page used in a browser | yes |
+| A weak editor | the *Editor* for videos and pictures | used in a browser on a computer and at phone width: cut, layers, masks, follow, looks, retouching, export | yes |
+| Paying or a watermark at export | nothing to pay, no limit | exports checked: no watermark | yes |
+| Lost projects | saves by itself, a safety copy in the browser, older versions | window closed 0.1 s after a change: change there. App killed, changed, closed, started again: change there | yes |
+
+**Found by these tests and repaired:** a dark picture came out hardly lighter with *Make it look good* (typical brightness 39 of 255 became about 40, now 61); 5 of 12 clips opened
+on a nearly black picture; a clip edited by hand was not the one that was posted; changes made in the last moment before the window closed were lost.
+
+**Speed of the Editor's export:** 6 s of Full HD, one video and one text: about 7 s in *Best*.
+
+Not tried: a real upload with a thumbnail to YouTube, Instagram, Facebook or TikTok (needs real accounts; tested against copies of their interfaces).
+
 ## By hand, more from one video, clients, more networks (2026-12-27, 0.9.0)
 
 Whole backend suite, slow media tests included: **1629 passed, 0 failed, 6 skipped**. Frontend type check passes. On real Windows

@@ -140,7 +140,7 @@ not reach `youtube.com`, `graph.instagram.com`, `graph.facebook.com`, `api.opena
   6 of 100 with one. The first seconds are the weakest point. *Original enough?* is an estimate; YouTube, Instagram and TikTok decide for themselves, and
   TikTok's rules were not checked. *Hinglish captions* spell about 88 of 100 English words right (list not seen before); rare words and names are
   written by sound, and words that the speech recognition misheard stay wrong. *Remove* in the Editor can leave a slight smear on a busy background.
-  *Follow* stops at a cut and says so. The Editor's *best* quality is slow on a small laptop. A project open in two windows can only be saved from one of them; the other
+  *Follow* stops at a cut and says so. A simple Full HD project takes a little longer to export than it lasts (4 processor cores), one with many layers much longer. A project open in two windows can only be saved from one of them; the other
   one is told.
 - **0.7.15 production fixes have limits.** *Hide subtitles that are already in the video* finds
   centred subtitles in the lower part of the picture. A "text on black" interview card (the spoken

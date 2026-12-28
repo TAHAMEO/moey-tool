@@ -79,6 +79,13 @@ Space Grotesk Bold, Permanent Marker, Caveat Brush, Bowlby One, Titan One; all o
 same visible size (capital height). Glow effects draw a blurred copy of each line under it, so the
 words stay sharp. The text hook uses the same font as the captions.
 
+## What's new in 0.10.0
+
+- A clip never opens with a fade from black; the first picture is the first thing people see.
+- Rows of people follow who is there: a row ends when its person leaves.
+- Thumbnails: one of 26 designs, chosen by what is said; at most a few words, never over the face.
+- Hinglish captions write English words in English.
+
 ## What's new in 0.8.7
 
 | Template | What it does | Good for |

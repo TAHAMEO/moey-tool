@@ -276,7 +276,7 @@ def video(doc: dict[str, Any], make_sources: Callable[[], Sources], dest: Path, 
         command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r", str(doc["fps"]), "-i", "-",
                    *(["-i", str(wav)] if sound else []), "-map", "0:v", *(["-map", "1:a", "-c:a", "aac", "-b:a", "192k"] if sound else []),
                    "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-                   *(encoder or ["-c:v", "libx264", "-preset", "veryfast" if quality == "draft" else "medium", "-crf", str(crf)]), "-g", str(doc["fps"] * 2), "-movflags", "+faststart", str(out)]
+                   *(encoder or ["-c:v", "libx264", "-preset", "veryfast" if quality == "draft" else "fast", "-crf", str(crf)]), "-g", str(doc["fps"] * 2), "-movflags", "+faststart", str(out)]
         errors = Path(tmp) / "errors.txt"
         with errors.open("wb") as err:
             p = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=err)
