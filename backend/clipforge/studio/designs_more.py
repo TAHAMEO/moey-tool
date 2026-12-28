@@ -120,7 +120,7 @@ def _colour(a: Ask, other: str) -> str:
 @design("photo_letters", "Photo in the letters", "Posts", "Your photo is seen only through huge letters.", words=("SUMMER *2027*", "The best days"), fields=())
 def _letters(a: Ask) -> list[Item]:
     p = a.photo
-    word = fit(a, a.headline.replace("*", ""), (0.5, 0.46, 0.92, 0.62) if a.tall else (0.5, 0.45, 0.94, 0.70), font="anton", lines=3 if a.tall else 2, biggest=0.5, line=1.0, fill="#222222", accent="#222222", name="Headline")
+    word = fit(a, a.headline.replace("*", ""), (0.5, 0.46, 0.92, 0.62) if a.tall else (0.5, 0.45, 0.94, 0.70), font="anton", lines=3 if a.tall else 2, biggest=0.5, line=1.0, fill="#222222", accent="#222222", stroke={"colour": "#222222", "width": 0.022}, name="Headline")
     return [_ground("#F6F3EC"), {**word, "inside": {"asset": p.asset, "type": "image", "x": (p.face[0] + p.face[2]) / 2 if p.face else 0.5, "y": (p.face[1] + p.face[3]) / 2 if p.face else 0.5, "zoom": 1}},
             *_say(a, a.small, (0.5, 0.90, 0.6, 0.028) if a.tall else (0.5, 0.91, 0.5, 0.045), font="outfit", caps=True, spacing=0.3, fill="#222222")]
 

@@ -287,7 +287,7 @@ def design_preview(key: str, shape: str) -> Any:
     if key not in templates.DESIGNS:
         raise EditorError("That design doesn't exist.", code="not_found", status=404)
     w, h = (270, 480) if shape == "tall" else (480, 270)
-    out = editor.cache_dir() / "designs" / f"{key}-{'tall' if shape == 'tall' else 'wide'}-v2.jpg"
+    out = editor.cache_dir() / "designs" / f"{key}-{'tall' if shape == 'tall' else 'wide'}-v3.jpg"
     if not out.is_file():
         doc = design(key, w=w * 4, h=h * 4, headline="", photos=["background:mountains", "background:city", "background:beach", "background:desert"] if templates.DESIGNS[key].wants in ("two", "four") else ["background:mountains"])
         part = out.with_name(f"{out.stem}.{uuid.uuid4().hex[:6]}.part.jpg")

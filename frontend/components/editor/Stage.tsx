@@ -86,6 +86,9 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
   const visible = doc.tracks.filter((t) => t.type === "visual" && !t.hidden).flatMap((t) => t.items.map((i) => ({ i, locked: t.locked || i.locked })))
     .filter(({ i }) => !i.hidden && i.type !== "adjust" && (doc.kind === "picture" || (time >= i.start - 1e-6 && time < endOf(i))));
 
+  /** Everything that lies at this place, the top one first (right-click). */
+  const [pile, setPile] = useState<{ x: number; y: number; all: Item[] } | null>(null);
+  const under = (x: number, y: number) => [...visible].reverse().filter(({ i }) => { const b = boxOf(i); if (!b) return false; const [u, v] = inside(b, x, y, W, H); return u >= 0 && u <= 1 && v >= 0 && v <= 1; }).map(({ i }) => i);
   const hit = (x: number, y: number): Item | null => {
     for (const { i, locked } of [...visible].reverse()) {
       const b = boxOf(i);
@@ -302,7 +305,7 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
       <div className="flex min-h-full min-w-full items-center justify-center p-4" style={{ width: W + 32, height: H + 32 }} onPointerDown={(e) => { if (e.target === e.currentTarget && tool.kind === "select") select([]); }}>
         <div ref={area} role="application" aria-label="The picture: click something to change it" data-testid="stage" className="relative shrink-0 touch-none select-none"
           style={{ width: W, height: H, cursor: tool.kind === "pick" || tool.kind === "follow" || tool.kind === "point" || tool.kind === "pen" || (tool.kind === "choose" && !painting) ? "crosshair" : brushing ? "none" : "default", background: doc.background.type === "none" ? "repeating-conic-gradient(#2a2b3c 0 25%, #1c1d2c 0 50%) 0 0/16px 16px" : "#000" }}
-          onPointerDown={onDown} onPointerMove={(e) => (brushing || tool.kind === "pen") && setCursor(at(e))} onPointerLeave={() => setCursor(null)}
+          onContextMenu={(e) => { e.preventDefault(); const [x, y] = at(e), all = tool.kind === "select" ? under(x, y) : []; setPile(all.length ? { x: x * W, y: y * H, all } : null); }} onPointerDown={(e) => { setPile(null); if (e.button === 2) return; onDown(e); }} onPointerMove={(e) => (brushing || tool.kind === "pen") && setCursor(at(e))} onPointerLeave={() => setCursor(null)}
           onDoubleClick={(e) => { const got = hit(...at(e)); if (got?.type === "text") { select([got.id]); onEditText(); } }}>
           <canvas ref={canvas} width={Math.max(2, Math.round(Math.min(960, W * ratio)))} height={Math.max(2, Math.round((Math.min(960, W * ratio) * doc.h) / doc.w))} className={clsx("absolute inset-0 size-full", !moving && "opacity-0")} />
           {shot && !moving && <img src={shot.image} alt="" draggable={false} className="absolute inset-0 size-full" />}
@@ -342,6 +345,10 @@ export function Stage({ editing, doc, options, time, playing, live: moving, canv
               <button type="button" aria-label="Turn" onPointerDown={(e) => startTurn(e, single)} className="absolute flex size-6 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full bg-white text-[#4a36d0] shadow" style={{ left: 0, top: Math.abs(box[3] * H) / 2 + 22 }}><RotateCw className="size-3.5" /></button>
             </div>
           )}
+          {pile && <div role="menu" aria-label="What lies here" data-testid="pile" onPointerDown={(e) => e.stopPropagation()} className="absolute z-40 w-56 overflow-hidden rounded-xl border border-white/15 bg-[#191a33] py-1 text-left shadow-pop" style={{ left: Math.max(0, Math.min(pile.x, W - 224)), top: Math.max(0, Math.min(pile.y, H - 40 - 34 * Math.min(8, pile.all.length))) }}>
+            <p className="px-3 pb-1 pt-1.5 text-[12px] text-muted">{pile.all.length === 1 ? "This lies here" : "Choose what you mean"}</p>
+            {pile.all.slice(0, 8).map((i) => <button key={i.id} type="button" role="menuitem" onClick={() => { setPile(null); select([i.id]); }} className="block w-full truncate px-3 py-1.5 text-left text-[13px] hover:bg-primary-soft">{i.type === "text" ? `“${(i.text ?? "").replaceAll("*", "").replace(/\n/g, " ").slice(0, 40)}”` : i.name || { video: "Video", image: "Photo", shape: "Shape", draw: "Drawing", adjust: "Colours", audio: "Sound", text: "Text" }[i.type]}</button>)}
+          </div>}
           {around && [[0, 1], [2, 1], [2, 3], [0, 3]].map(([a, b], n) => <button key={n} type="button" aria-label="Make all of them larger or smaller" onPointerDown={growAll} className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#6d5ce8] bg-white shadow" style={{ left: around[a] * W, top: around[b] * H, cursor: n % 2 ? "nesw-resize" : "nwse-resize" }} />)}
           {bending?.rings && bendBox && bending.rings.flatMap((r, a) => r.map((p, n) => {
             const [x, y] = outside(bendBox, p[0], p[1], W, H, bending);

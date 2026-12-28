@@ -30,6 +30,15 @@ export const relook = (i: Item, l: (typeof CAPTION_LOOKS)[number]): Item => {
   return { ...rest, ...structuredClone(l.look), fill: { colour: "#FFFFFF" }, said: i.said?.length === count(i.text) ? i.said : spread(i.text ?? "", i.duration), ...(l.lit ? { lit: l.lit } : {}) } as Item;
 };
 
+/** Captions for everything that is said; how many, 0 when nobody speaks. */
+export async function writeCaptions(c: Ctx, look = "yellow"): Promise<number> {
+  const said = await wordsIn(c, spokenItems(c.editing.now.current!)), l = CAPTION_LOOKS.find((x) => x.key === look)!;
+  if (!said.length) return 0;
+  const items = captionItems(said, 4, { ...l.look, ...(l.lit ? { lit: l.lit } : {}) });
+  c.editing.edit((d) => withCaptions(d, items));
+  return items.length;
+}
+
 export const save = (name: string, text: string) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 
 export function Words({ work, doc, selected, select, time, seek, playing, title, busy }: {

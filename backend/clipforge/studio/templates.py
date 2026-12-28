@@ -346,8 +346,8 @@ def _podcast(a: Ask) -> list[Item]:
 
 @design("magazine", "Magazine", "Clean", "A serif headline and lots of air, like a cover.", words=("The quiet *life*", "ISSUE ONE"))
 def _magazine(a: Ask) -> list[Item]:
-    return [place(a, a.photo, at=(0.5, 0.48) if a.tall else (0.66, 0.48), face_h=0.22 if a.tall else 0.40), grade(look="soft", contrast=8), shade("top", reach=0.5, strength=0.78), shade(reach=0.35, strength=0.6),
-            fit(a, a.headline, (0.5, 0.15, 0.88, 0.17) if a.tall else (0.30, 0.42, 0.50, 0.56), font="dm_serif", caps=False, lines=3, align="center" if a.tall else "left", accent=a.accent if a.accent != "#FFD400" else "#F3D9A4"),
+    return [place(a, a.photo, at=(0.5, 0.48) if a.tall else (0.66, 0.48), face_h=0.22 if a.tall else 0.40), grade(look="soft", contrast=8, exposure=-6), shade("top", reach=0.55 if a.tall else 1.0, strength=0.8), shade(reach=0.35, strength=0.6),
+            fit(a, a.headline, (0.5, 0.15, 0.88, 0.17) if a.tall else (0.30, 0.42, 0.50, 0.56), font="dm_serif", caps=False, lines=3, shadow=SOFT, align="center" if a.tall else "left", accent=a.accent if a.accent != "#FFD400" else "#F3D9A4"),
             rect(0.5 if a.tall else 0.11, 0.905 if a.tall else 0.80, 0.16 if a.tall else 0.1, 0.002 if a.tall else 0.004, "#FFFFFF"), *([fit(a, a.small, (0.5, 0.935, 0.6, 0.018) if a.tall else (0.25, 0.86, 0.38, 0.034), font="outfit", lines=1, spacing=0.25, align="center" if a.tall else "left")] if a.small else [])]
 
 

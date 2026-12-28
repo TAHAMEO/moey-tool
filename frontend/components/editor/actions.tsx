@@ -5,7 +5,7 @@
 
 import {
   AudioLines, Blend, Brush, Camera, Captions, Clapperboard, Copy, Crop, Drum, Eraser, Eye, Film, Focus, Gauge, Image as ImageIcon, Languages, Layers, Maximize2, MessageSquareText, Mic, MousePointerClick, Move, Music, Palette,
-  PersonStanding, Ruler, ScanFace, Scissors, ScissorsLineDashed, Shapes, Smile, Snowflake, Sparkles, Sticker, SwitchCamera, Trash2, Type, UserRound, UserRoundX, Volume2, VolumeX, WandSparkles, Waves, ZoomIn, type LucideIcon, BookmarkPlus, LayoutTemplate, Combine, Files, PenTool, Spline, TextCursorInput, Ungroup } from "lucide-react";
+  PersonStanding, Ruler, ScanFace, Scissors, ScissorsLineDashed, Shapes, Smile, Snowflake, Sparkles, Sticker, SwitchCamera, Trash2, Type, UserRound, UserRoundX, Volume2, VolumeX, WandSparkles, Waves, ZoomIn, type LucideIcon, BookmarkPlus, LayoutTemplate, Combine, Files, PenTool, Spline, TextCursorInput, Ungroup, ListChecks, CheckCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { type Add, fresh } from "./Library";
 import { type Doc, type Heard, type Item, type Options, type Track, above, allItems, apartIn, joinedIn, autoZoom, behindThem, change, changeAll, clamp, coverFaces, cutOut, endOf, find, heard, newId, onBeats, place, sourceTime, split, trackOf } from "./model";
@@ -14,7 +14,7 @@ import { type Editing, about, factsOf, listen, smart, wordsOf } from "./state";
 
 export type InspectorTab = "main" | "colour" | "effects" | "motion" | "cut" | "sound" | "speed" | "retouch";
 export type LibraryTab = "media" | "designs" | "text" | "captions" | "stickers" | "shapes" | "sound" | "layers";
-export type PanelName = "" | "export" | "versions" | "crop" | "transition" | "montage" | "ready" | "inside" | "speak" | "translate" | "record" | "keys" | "many";
+export type PanelName = "" | "export" | "versions" | "crop" | "transition" | "montage" | "ready" | "inside" | "speak" | "translate" | "record" | "keys" | "many" | "finish" | "look";
 
 export type Ctx = {
   editing: Editing; options: Options; time: () => number; picked: string[]; select: (ids: string[]) => void; add: Add; setTool: (t: Tool) => void; seek: (t: number) => void;
@@ -68,7 +68,7 @@ export async function reshape(c: Ctx, w: number, h: number) {
   c.toast("success", Object.values(r.items).some((i) => i.faces) ? "New shape, and the people stay in the picture." : "New shape. Drag the video if something else should be in the middle.");
 }
 
-async function cutWords(c: Ctx, items: Item[], which: "um" | "again") {
+export async function cutWords(c: Ctx, items: Item[], which: "um" | "again") {
   const all = await wordsIn(c, items);
   if (!all.length) { c.toast("info", "No speech was found."); return; }
   const { wordSpans } = await import("./model");
@@ -272,6 +272,8 @@ export const ACTIONS: Action[] = [
     run: (c, it) => { c.editing.edit((d) => change(d, it.id, (i) => { const { asset: _a, letters, fit: _f, scale, name, type: _t, ...rest } = i; void scale; return { ...rest, ...letters, type: "text", scale: 1, name, accent: "#FFD400", spacing: 0 } as Item; })); c.select([it.id]); c.toast("info", "Now they are words. The font is the closest one of ours; choose another on the right."); } },
   { id: "many", label: "The same for many", hint: "This design for a whole pile of photos, or for a list of names: all at once, as a ZIP", icon: Files, words: "batch actions droplet variables data bulk mass certificates product photos hundred sab ek saath", only: "picture", of: ["image", "text"], run: (c, it) => { c.select([it.id]); c.panel("many"); } },
   // ---------------------------------------------------------------- for the whole project
+  { id: "finish", label: "Finish it for me", hint: "Pauses and failed tries out, clean voice, good colours, zooms, captions, music: all in one go", icon: CheckCheck, words: "auto edit magic one click everything all complete automatic sab kuch khud bana do", only: "video", run: (c) => c.panel("finish") },
+  { id: "look", label: "Look it over", hint: "Finds mistakes before you post: words cut off or hard to read, holes, loud music. One click repairs them", icon: ListChecks, words: "check mistakes errors problems quality control proof review ghalti dekho", run: (c) => c.panel("look") },
   { id: "ready", label: "Templates", hint: "Intro, end screen, quiz, photos on the beat: put in your files and words", icon: LayoutTemplate, words: "template ready made intro outro slideshow birthday sale quote preset capcut namuna", only: "video", run: (c) => c.panel("ready") },
   { id: "keeptemplate", label: "Keep this as a template", hint: "Make it again later with other files and other words", icon: BookmarkPlus, words: "save template preset reuse again own series weekly",
     run: async (c) => { await c.editing.save(); await api(`/editor/projects/${window.location.pathname.split("/").pop()}/template`, { method: "POST" }); c.toast("success", "Kept. It is under “My templates” on the first page of the Editor."); } },
@@ -366,8 +368,8 @@ async function join(c: Ctx) {
 
 /** The buttons for what is chosen, in the order most people need them. */
 export const MENU: Record<string, { title: string; ids: string[] }[]> = {
-  "video:": [{ title: "Do it for me", ids: ["ready", "montage", "captions", "tobeat", "cameras"] }, { title: "Add something", ids: ["files", "text", "music", "speak", "record", "stickers", "shapes", "pen", "adjust"] }],
-  "picture:": [{ title: "Start with", ids: ["files", "designs", "text", "stickers", "pen", "shapes", "draw", "adjust", "layers"] }],
+  "video:": [{ title: "Do it for me", ids: ["finish", "ready", "montage", "captions", "look", "tobeat", "cameras"] }, { title: "Add something", ids: ["files", "text", "music", "speak", "record", "stickers", "shapes", "pen", "adjust"] }],
+  "picture:": [{ title: "Start with", ids: ["files", "designs", "text", "stickers", "pen", "shapes", "draw", "adjust", "layers", "look"] }],
   "video:video": [{ title: "Picture", ids: ["background", "good", "pickout", "blurback", "skin", "faces"] }, { title: "Voice and sound", ids: ["voice", "pauses", "um", "again", "apart", "mute"] }, { title: "Cut and movement", ids: ["words", "zooms", "slow", "steady", "still", "shots", "crop", "soundout"] }],
   "video:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "zooms", "sticker", "skin", "faces", "crop"] }],
   "picture:image": [{ title: "One click", ids: ["background", "good", "erase", "blurback", "larger", "straighten", "skin", "redeye", "sticker", "faces", "recolour", "crop"] }, { title: "Only a part of it", ids: ["select", "clone"] }, { title: "For many pictures", ids: ["many"] }],

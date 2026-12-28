@@ -112,6 +112,13 @@ def text_picture(it: dict[str, Any], W: int, H: int, zoom: float, state: dict[st
     return _text_picture(key, W, H, round(zoom, 3), json.dumps({k: round(v, 3) for k, v in (state or {}).items() if k in _LOWER} | ({"lit": it["lit"]} if "now" in (state or {}) else {})))
 
 
+def room(it: dict[str, Any], size: float, lit: str = "") -> int:
+    """The free edge around the letters in their picture: for outlines, glow and boxes."""
+    glow, depth, box = ((it.get(k) or {}) for k in ("glow", "depth", "box"))
+    return math.ceil(max(size * 0.22 if lit in ("box", "pop") else 0, (it.get("stroke") or {}).get("width", 0) * size * 1.2, glow.get("amount", 0) / 100 * size * 0.9, depth.get("amount", 0) / 100 * size * 0.28 * 1.1,
+                         box["pad"] * size * 1.05 if box else 0) + size * 0.12) + 2
+
+
 @functools.lru_cache(maxsize=48)
 def _text_picture(key: str, W: int, H: int, zoom: float, state_key: str) -> np.ndarray:
     it, state = json.loads(key), json.loads(state_key)
@@ -122,7 +129,7 @@ def _text_picture(key: str, W: int, H: int, zoom: float, state_key: str) -> np.n
     glow = (it.get("glow") or {}).get("amount", 0) / 100
     depth = (it.get("depth") or {}).get("amount", 0) / 100 * size * 0.28
     box = it.get("box")
-    pad = math.ceil(max(size * 0.22 if lit in ("box", "pop") else 0, stroke * 1.2, glow * size * 0.9, depth * 1.1, (box["pad"] * size * 1.05 if box else 0)) + size * 0.12) + 2
+    pad = room(it, size, lit)
     w, h = bw + 2 * pad, bh + 2 * pad
     plain, marked = np.zeros((h, w), np.uint8), np.zeros((h, w), np.uint8)
     letters_all = max(1, sum(max(1, x.ink.shape[1]) for x in words))

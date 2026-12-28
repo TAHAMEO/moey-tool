@@ -6,12 +6,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, apiRaw, uploadMedia } from "@/lib/api";
 import { useToast } from "../toast";
 import { Button, Modal } from "../ui";
-import type { Ctx } from "./actions";
+import { type Ctx, action, cutPauses, cutWords, spokenItems, wordsIn } from "./actions";
 import { Thumb } from "./fields";
 import { fresh } from "./Library";
-import { type Doc, type Item, type Options, asset, changeAll, clock, find, lengthOf, place, spread } from "./model";
+import { type Doc, type Item, type Options, allItems, asset, changeAll, clock, cutOut, find, lengthOf, place, spread } from "./model";
 import { Choice, FilePick } from "./Ready";
 import { about, smart } from "./state";
+import { CAPTION_LOOKS, writeCaptions } from "./Words";
 
 type Work = (fn: (c: Ctx) => Promise<void>) => void;
 const field = "w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-[14px] text-text outline-none focus:border-primary";
@@ -134,6 +135,111 @@ export function Many({ it, doc, work, onClose }: { it: Item; doc: Doc; work: Wor
       <p className="mb-3 text-[14px] text-muted">{words ? `Everything stays as it is, only “${(it.text ?? "").replaceAll("*", "").replace(/\n/g, " ").slice(0, 40)}” changes. Write one line for every picture, for example names for certificates.` : "Everything stays as it is, only this photo changes. Choose the photos (up to 300)."}</p>
       {words ? <textarea aria-label="One line for every picture" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Sara Khan\nAli Raza\nMaria Lopez"} className={field} /> : <FilePick mine={files} setMine={setFiles} most={300} pictures />}
       <div className="mt-3 flex items-center gap-2 text-[13px]"><span className="text-muted">Kind of file</span>{["jpg", "png"].map((h) => <Choice key={h} on={how === h} onClick={() => setHow(h)}>{h.toUpperCase()}</Choice>)}</div>
+    </Modal>
+  );
+}
+
+/** Everything an editor does to somebody who talks, in one go; one Undo takes all of it back. */
+export function Finish({ doc, options, work, onClose }: { doc: Doc; options: Options; work: Work; onClose: () => void }) {
+  const talk = spokenItems(doc).length > 0, music = allItems(doc).some((i) => i.asset?.startsWith("music:")), written = allItems(doc).some((i) => i.said);
+  const [on, setOn] = useState<Record<string, boolean>>({ again: talk, um: talk, pauses: talk, voice: talk, good: true, zooms: talk, captions: talk && !written, music: false });
+  const [look, setLook] = useState("yellow");
+  const [song, setSong] = useState(options.music[0]?.asset ?? "");
+  const steps: [string, string, string, boolean][] = [["again", "Failed tries out", "Sentences begun twice: the last try stays", talk], ["um", "“Um”s out", "And the “uh”s", talk], ["pauses", "Pauses out", "No more silence between sentences", talk], ["voice", "Clean voice", "Hiss and hum gone", talk],
+    ["good", "Good colours", "Light and colours of every video and photo", true], ["zooms", "Zooms", "Closer at every new sentence", true], ["captions", "Captions", written ? "They are there already" : "Written word by word", talk && !written], ["music", "Quiet music", music ? "There is music already" : "It steps back under the voice", !music && options.music.length > 0]];
+  const chosen = steps.filter(([k, , , can]) => can && on[k]);
+  const go = () => {
+    onClose();
+    work(async (real) => {
+      const key = `!finish${Date.now()}`, told: string[] = [], n = chosen.length;
+      let at = 0, name = "";
+      // everything is one step for “Undo”, and the messages of the single tools are gathered
+      const c: Ctx = Object.create(real, { editing: { value: Object.create(real.editing, { edit: { value: (f: (d: Doc) => Doc) => real.editing.edit(f, key) } }) }, toast: { value: (tone: string, text: string) => { if (tone === "error") real.toast("error", text); } }, say: { value: (t: string) => real.say(`${at} of ${n}: ${name} · ${t}`) } });
+      const now = () => c.editing.now.current!, main = () => now().tracks.filter((t) => t.type === "visual" && !t.hidden).flatMap((t) => t.items).filter((i) => (i.type === "video" || i.type === "image") && !i.hidden && !/^(icon|background|loop):/.test(i.asset ?? ""));
+      const did: Record<string, () => Promise<void>> = {
+        again: () => cutWords(c, spokenItems(now()), "again"), um: () => cutWords(c, spokenItems(now()), "um"), pauses: () => cutPauses(c, spokenItems(now())),
+        voice: async () => c.editing.edit((d) => changeAll(d, spokenItems(d).map((i) => i.id), (i) => ({ ...i, sound: { ...i.sound, enhance: true, denoise: 45, compress: 35 } as Item["sound"] }))),
+        good: async () => {  // the same shot gets the same colours, however often it was cut
+          const same = new Map<string, Item["colour"]>();
+          for (const i of main().slice(0, 40)) {
+            c.say("Looking at the colours…");
+            if (!same.has(i.asset!)) same.set(i.asset!, (await api<{ colour: Item["colour"] }>(`/editor/projects/${c.editing.id}/suggest`, { body: { doc: now(), item: i.id, t: i.duration / 2 }, signal: c.signal })).colour);
+          }
+          c.editing.edit((d) => changeAll(d, main().map((i) => i.id), (i) => (same.get(i.asset!) ? { ...i, colour: same.get(i.asset!) } : i)));
+        },
+        zooms: async () => { const { autoZoom } = await import("./model"), ids = main().filter((i) => i.duration > 2.5 && !i.keyframes?.scale).map((i) => i.id), said = talk ? await wordsIn(c, spokenItems(now())) : []; c.editing.edit((d) => changeAll(d, ids, (i) => autoZoom(i, said))); },
+        captions: async () => { if (!(await writeCaptions(c, look))) told.push("No speech was found for captions."); },
+        music: async () => { const a = await about(song), long = lengthOf(now()); const r = a.duration < long - 1 || a.duration > long + 1 ? await smart<{ asset: string; duration: number }>({ what: "fit_song", asset: song, seconds: Math.round(long * 10) / 10 }, c.say, c.signal).catch(() => null) : null;
+          c.editing.edit((d) => place(d, [fresh({ type: "audio", asset: r?.asset ?? song, name: options.music.find((m) => m.asset === song)?.label ?? "Music", duration: Math.min(r?.duration ?? a.duration, long), volume: 0.3, fade_in: 0.5, fade_out: 1.5, sound: { duck: true } as Item["sound"] }, 0)])); },
+      };
+      const before = lengthOf(now());
+      for (const [k, label] of chosen) {
+        if (c.signal.aborted) return;
+        at++; name = label;
+        c.say("working…");
+        try { await did[k](); } catch (e) { if (c.signal.aborted) throw e; told.push(`${label}: ${e instanceof Error ? e.message : "that didn't work."}`); }
+      }
+      real.select([]);
+      real.seek(0);
+      const less = before - lengthOf(now());
+      real.toast(told.length ? "info" : "success", `Finished${less > 0.3 ? `, ${less.toFixed(1)} s shorter` : ""}. ${told.join(" ") || "One Undo brings everything back."}`);
+    });
+  };
+  return (
+    <Modal open wide title="Finish it for me" onClose={onClose} footer={<Button size="sm" disabled={!chosen.length} onClick={go}>Do {chosen.length === 1 ? "it" : `these ${chosen.length}`}</Button>}>
+      <div className="grid gap-2 sm:grid-cols-2">{steps.map(([k, label, hint, can]) => (
+        <label key={k} className={clsx("flex items-start gap-2.5 rounded-xl border px-3 py-2.5", !can ? "border-border opacity-45" : on[k] ? "cursor-pointer border-primary bg-primary-soft" : "cursor-pointer border-border")}>
+          <input type="checkbox" disabled={!can} checked={can && !!on[k]} onChange={(e) => setOn((o) => ({ ...o, [k]: e.target.checked }))} className="mt-1 size-4 accent-[#7c3aed]" /><span><span className="block text-[14px] font-medium">{label}</span><span className="block text-[12.5px] text-muted">{hint}</span></span>
+        </label>))}</div>
+      {on.captions && talk && !written && <div className="mt-3"><p className="mb-1.5 text-[13px] font-medium">Captions look like</p><div className="flex flex-wrap gap-1.5">{CAPTION_LOOKS.map((l) => <Choice key={l.key} on={look === l.key} onClick={() => setLook(l.key)}>{l.label}</Choice>)}</div></div>}
+      {on.music && !music && <div className="mt-3"><p className="mb-1.5 text-[13px] font-medium">Music</p><select aria-label="Music" value={song} onChange={(e) => setSong(e.target.value)} className={field}>{options.music.map((m) => <option key={m.asset} value={m.asset}>{m.label}{m.about ? ` · ${m.about}` : ""}</option>)}</select></div>}
+    </Modal>
+  );
+}
+
+type Found = { key: string; title: string; text: string; t: number; item?: string; fix?: { change?: Record<string, Partial<Item>>; cut?: number[]; end?: number; action?: string } };
+/** What is wrong with it, before somebody else sees it. */
+export function Look({ work, seek, select, video, onClose }: { work: Work; seek: (t: number) => void; select: (ids: string[]) => void; video: boolean; onClose: () => void }) {
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [problem, setProblem] = useState("");
+  const [done, setDone] = useState(0);
+  const [say, setSay] = useState("Looking at it…");
+  const ctl = useRef<AbortController | null>(null);
+  const started = useRef(false);
+  const look = useCallback(() => {
+    ctl.current?.abort();
+    const mine = (ctl.current = new AbortController());
+    setFound(null); setProblem("");
+    work(async (c) => { try { const r = await smart<{ found: Found[] }>({ what: "look", doc: c.editing.now.current }, setSay, mine.signal); if (!mine.signal.aborted) setFound(r.found); } catch (e) { if (!mine.signal.aborted) setProblem(e instanceof Error ? e.message : "That didn't work."); } });
+  }, [work]);
+  useEffect(() => { if (!started.current) { started.current = true; look(); } }, [look]);
+  const mend = (list: Found[]) => work(async (c) => {
+    const key = `!mend${Date.now()}`, own = list.filter((f) => f.fix?.action && !["even"].includes(f.fix.action));
+    c.editing.edit((d) => {
+      let x = d;
+      for (const f of list) if (f.fix?.change) x = changeAll(x, Object.keys(f.fix.change), (i) => ({ ...i, ...f.fix!.change![i.id] }));
+      if (list.some((f) => f.fix?.action === "even")) x = { ...x, master: { ...x.master, even: true } };
+      const end = list.find((f) => f.fix?.end !== undefined)?.fix?.end;
+      if (end !== undefined) x = { ...x, tracks: x.tracks.map((t) => ({ ...t, items: t.items.filter((i) => i.start < end - 0.05).map((i) => (i.start + i.duration > end ? { ...i, duration: Math.round((end - i.start) * 1000) / 1000, ...(i.type === "audio" ? { fade_out: Math.max(i.fade_out ?? 0, Math.min(1, (end - i.start) / 3)) } : {}) } : i)) })) };
+      const holes = list.filter((f) => f.fix?.cut).map((f) => f.fix!.cut!);
+      return holes.length ? cutOut(x, holes) : x;
+    }, key);
+    for (const f of own) {  // a tool does it
+      if (f.fix!.action === "captions") { onClose(); c.library("captions"); return; }
+      const it = f.item && find(c.editing.now.current!, f.item);
+      if (it) await action(f.fix!.action!).run(c, it);
+    }
+    setDone((n) => n + list.length);
+    look();
+  });
+  const go = (f: Found) => { select(f.item ? [f.item] : []); if (video) seek(f.t + (f.item && f.key !== "quick" ? 0.3 : 0.05)); onClose(); };
+  const quick = found?.filter((f) => f.fix && f.fix.action !== "captions") ?? [];
+  return (
+    <Modal open wide title="Look it over" onClose={() => { ctl.current?.abort(); onClose(); }} footer={quick.length > 1 ? <Button size="sm" onClick={() => mend(quick)}>Repair all {quick.length}</Button> : undefined}>
+      {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[14px] text-danger">{problem}</p>
+        : !found ? <p role="status" className="flex items-center gap-2 py-6 text-[14px] text-muted"><Loader2 className="size-4 animate-spin" />{say}</p>
+          : !found.length ? <p className="py-6 text-center text-[15px]">{done ? "Repaired. Nothing else was found." : "Nothing wrong was found."}<span className="mt-1 block text-[13px] text-muted">Words are inside the picture and easy to read{video ? ", nothing is empty, and the voice can be heard over the music" : ""}.</span></p>
+            : <ul className="divide-y divide-border">{found.map((f, n) => <li key={`${f.key}${f.item ?? n}`} className="flex items-center gap-3 py-2.5"><button type="button" onClick={() => go(f)} title="Show it" className="min-w-0 flex-1 text-left"><span className="block text-[14px] font-medium">{f.title}</span><span className="block text-[13px] text-muted">{video && <span className="tabular-nums">{clock(f.t)} · </span>}{f.text}</span></button>{f.fix && <Button size="sm" variant="secondary" onClick={() => mend([f])}>{f.fix.action === "captions" ? "Write them" : f.fix.cut ? "Close the hole" : f.fix.end !== undefined ? "End it there" : "Repair"}</Button>}</li>)}</ul>}
     </Modal>
   );
 }

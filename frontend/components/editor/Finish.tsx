@@ -79,7 +79,7 @@ export function Versions({ id, onClose, back, save }: { id: string; onClose: () 
 
 type Made = { url: string; print?: { mm: number[]; dpi: number; edge: number }; filename?: string; posts?: number; cover?: string | null; duration?: number; width?: number; height?: number };
 const PAPERS = [["a3", "A3 poster"], ["a4", "A4 page"], ["a5", "A5 flyer"], ["a6", "Postcard"], ["card", "Business card"], ["photo", "Photo 10 × 15"]] as const;
-export function Export({ project, doc, editing, options, onClose }: { project: Project; doc: Doc; options: Options; editing: ReturnType<typeof useProject>; onClose: () => void }) {
+export function Export({ project, doc, editing, options, onClose, look }: { project: Project; doc: Doc; options: Options; editing: ReturnType<typeof useProject>; onClose: () => void; look?: () => void }) {
   const [quality, setQuality] = useState("good");
   const [ending, setEnding] = useState(doc.background.type === "none" && !project.cover ? "png" : "jpg");
   const [part, setPart] = useState(false);
@@ -133,6 +133,7 @@ export function Export({ project, doc, editing, options, onClose }: { project: P
           {!video && !project.cover && <div className="grid grid-cols-2 gap-2">{([["jpg", "JPG", "small, for posting"], ["png", "PNG", "sharp, can be see-through"], ["webp", "WebP", "smallest"], ["psd", "Photoshop", "with its layers"], ["pdf", "For printing", "PDF in printing colours"]] as const).map(([k, l, n]) => <button key={k} type="button" aria-pressed={ending === k} onClick={() => setEnding(k)} className={clsx("rounded-xl border px-3 py-2 text-left", ending === k ? "border-primary bg-primary-soft" : "border-border")}><span className="block font-medium">{l}</span><span className="text-[12px] text-muted">{n}</span></button>)}</div>}
           {!video && ending === "pdf" && <div><p className="mb-1.5 font-medium">How large on paper</p><div className="flex flex-wrap gap-1.5">{PAPERS.map(([k, l]) => <Opt key={k} on={paper === k} onClick={() => setPaper(k)}>{l}</Opt>)}</div><div className="mt-2"><Check label="3 mm more on every side, which the print shop cuts off" value={edge} onChange={setEdge} /></div></div>}
           <p className="text-[12px] text-faint">{video && short ? `${Math.round((doc.w / Math.min(doc.w, doc.h)) * short / 2) * 2} × ${Math.round((doc.h / Math.min(doc.w, doc.h)) * short / 2) * 2}` : `${doc.w} × ${doc.h}`}{video && ` · ${fps || doc.fps} pictures a second · ${clock(part && marks.length > 1 ? marks[marks.length - 1].t - marks[0].t : lengthOf(doc))}`}. No watermark, no limit, nothing to pay.</p>
+          {look && !project.cover && !job && !busy && <button type="button" onClick={look} className="text-[13px] text-primary hover:underline">Look it over first: words cut off, hard to read, holes…</button>}
           {job && <div><ProgressBar value={job.progress} /><p className="mt-1.5 text-muted">{job.status === "queued" ? "Waiting for its turn" : job.label} {Math.round(job.progress * 100)}%</p></div>}
           {problem && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-danger">{problem}</p>}
         </div>

@@ -484,8 +484,8 @@ def _top(r: Reel) -> None:
         r.hit("pop", a + 0.1, 0.5)
         c = r.cuts(b, 1, 2.6)[1]
         r.pic(b, c - b, face_h=0.27, by="flash", over=0.3)
-        r.shade(b, c - b, reach=0.45)
-        r.text(f"{len(rows) - i}. {name}", (0.5, 0.84, 0.88, 0.12), b + 0.1, c - b - 0.1, lines=2, come="slide_up", go="fade", stroke=STROKE, shadow=SOFT, biggest=0.08)
+        r.shade(b, c - b, reach=0.6 if r.tall else 0.45)
+        r.text(f"{len(rows) - i}. {name}", (0.5, 0.73 if r.tall else 0.84, 0.88, 0.12), b + 0.1, c - b - 0.1, lines=2, come="slide_up", go="fade", stroke=STROKE, shadow=SOFT, biggest=0.08)
         t = c
     r.colours(0, r.end, look="punchy", look_amount=60)
 
@@ -714,10 +714,10 @@ def _quiz(r: Reel) -> None:
         r.pic(0, end, layer="ground", colour={"exposure": -34, "blur": 30}, how=0.1)
     else:
         r.full(["#312E81", "#0B0B12"], 0, end)
-    r.text(r.say("title"), (0.5, 0.22 if r.tall else 0.17, 0.88, 0.24), 0.1, end - 0.1, font="poppins", caps=False, lines=4, come="words_pop", quick=0.8, accent=r.a.accent, biggest=0.075, shadow=SOFT)
-    h, step = (0.085, 0.108) if r.tall else (0.115, 0.14)
+    r.text(r.say("title"), (0.5, 0.20 if r.tall else 0.17, 0.88, 0.22 if r.tall else 0.24), 0.1, end - 0.1, font="poppins", caps=False, lines=4, come="words_pop", quick=0.8, accent=r.a.accent, biggest=0.075, shadow=SOFT)
+    h, step = (0.085, 0.1) if r.tall else (0.115, 0.14)
     for i, row in enumerate(rows):
-        y, a = (0.45 if r.tall else 0.42) + i * step, ask + i * 0.45
+        y, a = (0.375 if r.tall else 0.42) + i * step, ask + i * 0.45
         wide = 0.84 if r.tall else 0.56
         good = i == right % len(rows)
         r.shape("rect", 0.5, y, wide, h, "#FFFFFF", a, solve - a, come="slide_up", radius=0.35)
@@ -725,10 +725,10 @@ def _quiz(r: Reel) -> None:
         r.text(f"{'ABCD'[i]}   {row}", (0.5, y, wide * 0.86, h * 0.44), a + 0.1, solve - a - 0.1, font="poppins", caps=False, lines=1, align="left", fill="#111827", come="fade")
         r.text(f"{'ABCD'[i]}   {row}", (0.5, y, wide * 0.86, h * 0.44), solve, end - solve, font="poppins", caps=False, lines=1, align="left", fill="#FFFFFF" if good else "#374151")
     for s in range(3):
-        r.text(str(3 - s), (0.5, 0.84 if r.tall else 0.90, 0.3, 0.11 if r.tall else 0.13), count + s, 1, lines=1, fill=r.a.accent, come="slam", go="fade", quick=0.3, shadow=SOFT)
+        r.text(str(3 - s), (0.5, 0.755 if r.tall else 0.90, 0.3, 0.07 if r.tall else 0.13), count + s, 1, lines=1, fill=r.a.accent, come="slam", go="fade", quick=0.3, shadow=SOFT)
         r.hit("click", count + s, 0.5)
     r.hit("ding", solve, 0.6)
-    r.text(r.say("end"), (0.5, 0.86 if r.tall else 0.91, 0.8, 0.05 if r.tall else 0.08), solve + 0.5, end - solve - 0.5, font="poppins", caps=False, lines=1, come="pop", shadow=SOFT)
+    r.text(r.say("end"), (0.5, 0.755 if r.tall else 0.91, 0.8, 0.05 if r.tall else 0.08), solve + 0.5, end - solve - 0.5, font="poppins", caps=False, lines=1, come="pop", shadow=SOFT)
 
 
 @template("steps", "How to, step by step", "Words", "Numbered steps over your clips, with a line that fills up.", least=1, most=10, good="one clip for each step", music="lofi", fields=(("title", "Title", "Perfect *coffee* at home"), ("lines", "The steps", "Warm the cup\nGrind it fresh\nPour slowly\nWait a minute")))
@@ -743,7 +743,7 @@ def _steps(r: Reel) -> None:
     for i, row in enumerate(rows):
         b = r.cuts(t, 1, max(2.6, 1.4 + 0.34 * len(row.split())))[1]
         r.pic(t, b - t, face_h=0.24, by=names(("push_left", "wipe_left"), i), over=0.35)
-        y = 0.83 if r.tall else 0.84
+        y = 0.72 if r.tall else 0.84
         r.shape("rect", 0.5, y, 0.9 if r.tall else 0.72, 0.13 if r.tall else 0.18, "#FFFFFF", t + 0.1, b - t - 0.15, come="slide_up", go="fade", radius=0.25, shadow=SOFT)
         x = 0.155 if r.tall else 0.195
         r.round(x, y, 0.14 if r.tall else 0.075, r.a.accent, t + 0.2, b - t - 0.25, come="pop", go="fade")
@@ -795,9 +795,9 @@ def _days(r: Reel) -> None:
         r.full([_dark(tone, 0.3), "#050507"], 0, end)
     for i, n in enumerate(count):
         last = i == 4
-        r.text(str(n), (0.5, 0.42, 0.8, 0.44), at[i], (b if last else at[i + 1]) - at[i], lines=1, fill=tone, come="slam", quick=0.3, biggest=0.5, glow={"colour": tone, "amount": 30} if last else None)
+        r.text(str(n), (0.5, 0.42, 0.8, 0.44), at[i], (b if last else at[i + 1]) - at[i], lines=1, fill=tone, come="slam", quick=0.3, biggest=0.5, stroke=STROKE, shadow=SOFT, glow={"colour": tone, "amount": 30} if last else None)
         r.hit("click" if not last else "boom", at[i], 0.5)
-    r.text("day left" if left == 1 else "days left", (0.5, 0.70, 0.7, 0.07 if r.tall else 0.11), at[-2] + 0.35, b - at[-2] - 0.35, lines=1, spacing=0.1, come="rise")
+    r.text("day left" if left == 1 else "days left", (0.5, 0.70, 0.7, 0.07 if r.tall else 0.11), at[-2] + 0.35, b - at[-2] - 0.35, lines=1, spacing=0.1, come="rise", stroke=STROKE, shadow=SOFT)
     r.text(r.say("title"), (0.5, 0.46, 0.88, 0.32), b, end - b, come="zoom_blur", quick=0.5, stroke=STROKE, shadow=SOFT)
     r.text(r.say("small"), (0.5, 0.70, 0.86, 0.036 if r.tall else 0.06), b + 0.5, end - b - 0.5, font="poppins", caps=False, lines=1, fill="#111111", box={"fill": tone, "pad": 0.5, "radius": 0.4}, come="pop")
     r.colours(0, end, effects=[("embers", 45)])

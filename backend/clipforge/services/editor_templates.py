@@ -62,7 +62,7 @@ def preview(key: str, shape: str, *, moving: bool = False) -> Path:
     """How a template looks with sample words: one picture, or the whole of it in quick motion. Drawn once and kept."""
     tall = shape == "tall"
     size = (216, 384) if tall else (384, 216)
-    out = editor.cache_dir() / "templates" / f"{_known(key).key}-{'tall' if tall else 'wide'}-v1.{'webp' if moving else 'jpg'}"
+    out = editor.cache_dir() / "templates" / f"{_known(key).key}-{'tall' if tall else 'wide'}-v2.{'webp' if moving else 'jpg'}"
     if out.is_file():
         return out
     doc = _sample(key, tall)

@@ -14,7 +14,7 @@ import { Chip, Ink, Pick, Slide } from "./fields";
 import { type Doc, type Item, type Options, above, allItems, asset as fileUrl, beneath, change, changeAll, endOf, find, newId, setSpeed, trackOf, valueAt } from "./model";
 import type { Mark, Tool } from "./Stage";
 import { type Editing, about, factsOf, smart } from "./state";
-import { CAPTION_LOOKS, relook, retext } from "./Words";
+import { CAPTION_LOOKS, relook, retext, writeCaptions } from "./Words";
 import { STYLES } from "./Inspector";
 import { fresh } from "./Library";
 import { api, uploadMedia } from "@/lib/api";
@@ -139,6 +139,9 @@ export function Tile({ look, children }: { look: Partial<Item>; children: React.
 // ------------------------------------------------------------------ the search box
 type Hit = { key: string; label: string; hint: string; icon: LucideIcon; words: string; go: () => void };
 /** Everything the editor can do, found by its name: tools, sliders, effects, looks, transitions, music. */
+const SPLIT = /\s*(?:,|;|\+|&|\band then\b|\band\b|\bthen\b|\baur\b|\bphir\b|\bund\b|\by\b|\bet\b|और|फिर|اور|پھر)\s*/;
+const SMALL = new Set("the a an my this that these it its me for please can you i want to of in on with some all do make add put give be is so from video photo picture clip ko ka ki ke se mein karo kar do dalo lagao mera meri isko yeh ye please die das den der ein eine bitte mach".split(" "));
+const OPENS = new Set(["captions", "words", "finish", "look", "ready", "montage", "speak", "record", "translate", "music", "text", "files", "designs", "stickers", "shapes", "layers", "crop", "inside", "many", "pen", "draw", "select", "clone", "pickout", "erase"]);
 export function Search({ doc, options, run, work, open: openTab }: { doc: Doc; options: Options; run: (a: Action) => void; work: Work; open: (tab: InspectorTab, type?: string) => void }) {
   const [text, setText] = useState("");
   const [on, setOn] = useState(false);
@@ -172,16 +175,42 @@ export function Search({ doc, options, run, work, open: openTab }: { doc: Doc; o
     const score = (h: Hit) => { const l = h.label.toLowerCase(), w = `${h.words} ${h.hint}`.toLowerCase(); let s = 0; for (const p of parts) { const at = l.startsWith(p) ? 6 : l.split(/[\s,(“]+/).some((x) => x.startsWith(p)) ? 4 : ` ${w}`.includes(` ${p}`) ? 2 : l.includes(p) ? 1.5 : w.includes(p) ? 0.5 : -99; s += at; } return s - (/^[elxs]/.test(h.key) || h.key.includes(":") ? 0.4 : 0); };
     return all.map((h) => ({ h, s: score(h) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 9).map((x) => x.h);
   }, [all, text]);
+  // “remove background and add captions”: several wishes in one line, done one after the other
+  const wishes = useMemo(() => {
+    const parts = text.toLowerCase().split(SPLIT).map((p) => p.split(/\s+/).filter((w) => w && !SMALL.has(w))).filter((p) => p.length);
+    const tools = ACTIONS.filter((a) => usable(a, doc));
+    const best = (p: string[]) => { let top: Action | null = null, most = 0; for (const a of tools) { const l = a.label.toLowerCase(), w = ` ${l} ${a.words ?? ""} ${a.hint} `.toLowerCase(); let s = 0; for (const x of p) s += l.split(/[\s“”]+/).some((y) => y && (y.startsWith(x) || (y.length > 3 && x.startsWith(y)))) ? 4 : w.includes(` ${x}`) ? 2 : -1.5; if (s / p.length > most) { most = s / p.length; top = a; } } return most >= 1.2 ? top : null; };
+    const list = parts.map(best).filter((a): a is Action => !!a).filter((a, k, l) => l.indexOf(a) === k);
+    return { list, missed: parts.length - parts.map(best).filter(Boolean).length, said: parts.length };
+  }, [text, doc]);
+  const together = wishes.said > 1 && wishes.list.length > 1, one = !hits.length && wishes.list.length === 1;
+  const doAll = () => {
+    setOn(false); setText(""); input.current?.blur();
+    // what opens a window comes last: the rest is done by then
+    const turn = (a: Action) => (["again", "um", "pauses", "shots"].includes(a.id) ? 0 : a.id === "captions" ? 2 : OPENS.has(a.id) ? 3 : 1);
+    const list = [...wishes.list].sort((a, b) => turn(a) - turn(b));
+    if (list.length === 1) { run(list[0]); return; }
+    void work(async (c) => {
+      for (const a of list) {
+        if (c.signal.aborted) return;
+        if (a.id === "captions") { const n = await writeCaptions(c); c.toast(n ? "success" : "info", n ? `${n} captions written.` : "No speech was found."); continue; }
+        const it = aim(a, c.editing.now.current!, c.picked, c.time());
+        if (!it) { c.toast("info", `“${a.label}” needs something it can be done with.`); continue; }
+        await a.run(c, it);
+      }
+    });
+  };
   const go = (h?: Hit) => { if (!h) return; setOn(false); setText(""); input.current?.blur(); h.go(); };
   return (
     <div className="relative min-w-0 flex-1 sm:max-w-sm" data-guide="search">
       <Glass className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-      <input ref={input} type="search" role="combobox" aria-expanded={on && !!text} aria-controls="editor-hits" aria-label="Find a tool" placeholder="Find a tool: blur, music, remove…" value={text} onFocus={() => setOn(true)} onBlur={() => setTimeout(() => setOn(false), 150)} onChange={(e) => { setText(e.target.value); setN(0); setOn(true); }}
-        onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setN((x) => Math.max(0, Math.min(hits.length - 1, x + (e.key === "ArrowDown" ? 1 : -1)))); } if (e.key === "Enter") go(hits[n]); if (e.key === "Escape") { setText(""); input.current?.blur(); } }}
+      <input ref={input} type="search" role="combobox" aria-expanded={on && !!text} aria-controls="editor-hits" aria-label="Find a tool" placeholder="Say what you want, or find a tool" value={text} onFocus={() => setOn(true)} onBlur={() => setTimeout(() => setOn(false), 150)} onChange={(e) => { setText(e.target.value); setN(0); setOn(true); }}
+        onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setN((x) => Math.max(0, Math.min(hits.length - 1, x + (e.key === "ArrowDown" ? 1 : -1)))); } if (e.key === "Enter") { if (together || one) doAll(); else go(hits[n]); } if (e.key === "Escape") { setText(""); input.current?.blur(); } }}
         className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.06] pl-9 pr-2 text-[13px] text-text outline-none placeholder:text-faint focus:border-primary" />
       {on && !!text && <ul id="editor-hits" role="listbox" className="absolute left-0 top-11 z-50 w-[min(92vw,400px)] overflow-hidden rounded-xl border border-white/15 bg-[#191a33] py-1 shadow-pop">
         {hits.map((h, k) => { const I = h.icon; return <li key={h.key} role="option" aria-selected={k === n}><button type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => go(h)} onPointerEnter={() => setN(k)} className={clsx("flex w-full items-center gap-3 px-3 py-2 text-left", k === n && "bg-primary-soft")}><I className="size-4.5 shrink-0 text-primary" /><span className="min-w-0"><span className="block truncate text-[14px] text-text">{h.label}</span><span className="block truncate text-[12px] text-muted">{h.hint}</span></span></button></li>; })}
-        {!hits.length && <li className="px-3 py-3 text-[13px] text-muted">Nothing found. Try another word, for example “blur”, “music” or “crop”.</li>}
+        {(together || one) && <li role="option" aria-selected><button type="button" onPointerDown={(e) => e.preventDefault()} onClick={doAll} data-testid="wishes" className="flex w-full items-center gap-3 bg-primary-soft px-3 py-2.5 text-left"><WandSparkles className="size-5 shrink-0 text-primary" /><span className="min-w-0"><span className="block text-[13.5px] font-medium">{together ? `Do these ${wishes.list.length}: ` : ""}{wishes.list.map((a) => a.label).join(", then ")}</span><span className="block text-[12px] text-muted">{wishes.missed ? "The rest wasn't understood. " : ""}Press Enter</span></span></button></li>}
+        {!hits.length && !together && !one && <li className="px-3 py-3 text-[13px] text-muted">Nothing found. Try another word, for example “blur”, “music” or “crop”.</li>}
       </ul>}
     </div>
   );

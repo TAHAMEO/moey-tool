@@ -791,9 +791,9 @@ JOBS: dict[str, Callable[..., dict[str, Any]]] = {"cutout": cutout, "erase": era
 
 
 def _more() -> None:
-    from . import editor_pro
+    from . import editor_check, editor_pro
 
-    JOBS.update(editor_pro.JOBS)
+    JOBS.update(editor_pro.JOBS | editor_check.JOBS)
 
 
 _more()

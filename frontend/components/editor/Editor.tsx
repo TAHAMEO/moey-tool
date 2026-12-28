@@ -14,7 +14,7 @@ import { Inspector, tabsOf } from "./Inspector";
 import { type Add, Library, fresh } from "./Library";
 import { type Doc, type Item, type Project, allItems, camera, change, changeAll, clamp, clock, copyOf, cutOut, drawn, endOf, find, insertPiece, lengthOf, lookOf, mainTrack, newId, place, pullOut, removeItems, split, together } from "./model";
 import { InsidePanel, ReadyPanel } from "./Ready";
-import { Keys, Many, Montage, Record as RecordPanel, Recording, Speak, Translate } from "./Panels";
+import { Finish as FinishPanel, Keys, Look, Many, Montage, Record as RecordPanel, Recording, Speak, Translate } from "./Panels";
 import { Player } from "./player";
 import { type Mark, Stage, type Tool } from "./Stage";
 import { type Saving, about, factsOf, finished, forget, useAbout, useOptions, useProject } from "./state";
@@ -379,6 +379,8 @@ export function Editor({ id }: { id: string }) {
       {recording && <Recording on={recording} />}
       {guide && <Guide video={!!video} full={full} onClose={() => setGuide(false)} />}
       {panel === "inside" && one && <InsidePanel onClose={() => setPanel("")} done={(id_) => { setPanel(""); void about(id_).then((a) => edit((d) => change(d, one.id, (i) => ({ ...i, inside: { asset: id_, type: a.type === "video" ? "video" : "image", x: 0.5, y: 0.5, zoom: 1 } })))); }} />}
+      {panel === "finish" && <FinishPanel doc={doc} options={options} work={work} onClose={() => setPanel("")} />}
+      {panel === "look" && <Look work={work} seek={seek} select={select} video={!!video} onClose={() => setPanel("")} />}
       {panel === "many" && one && <Many it={one} doc={doc} work={work} onClose={() => setPanel("")} />}
       {panel === "ready" && <ReadyPanel options={options} doc={doc} onClose={() => setPanel("")} onMade={(m) => {
         const r = insertPiece(editing.now.current!, m.doc, now.current);
@@ -390,7 +392,7 @@ export function Editor({ id }: { id: string }) {
       {panel === "translate" && <Translate doc={doc} options={options} selected={selected} work={work} onClose={() => setPanel("")} />}
       {panel === "record" && <RecordPanel time={time} work={work} play={() => player.current && !player.current.playing && toggle()} stop={() => player.current?.stop()} onClose={() => setPanel("")} onOn={setRecording} />}
       {panel === "keys" && <Keys onClose={() => setPanel("")} />}
-      {panel === "export" && <Export project={project} doc={doc} editing={editing} options={options} onClose={() => setPanel("")} />}
+      {panel === "export" && <Export project={project} doc={doc} editing={editing} options={options} onClose={() => setPanel("")} look={() => setPanel("look")} />}
       {panel === "versions" && <Versions id={id} onClose={() => setPanel("")} back={(p) => { editing.load(); void p; setPanel(""); }} save={editing.save} />}
       {panel === "crop" && one && <CropBox it={one} time={time} doc={doc} onClose={() => setPanel("")} done={(crop) => { edit((d) => change(d, one.id, (i) => { const o = { ...i, crop }; if (!crop) delete o.crop; return o as Item; })); setPanel(""); }} />}
       {panel === "transition" && <Modal open title="Between the two" onClose={() => setPanel("")}><Between doc={doc} id={onCut} options={options.transitions} set={(m) => edit((d) => change(d, onCut, (i) => { const o = { ...i, transition: m }; if (!m) delete o.transition; return o; }), "transition")} all={(m) => edit((d) => ({ ...d, tracks: d.tracks.map((t) => (t.items.some((i) => i.id === onCut) ? { ...t, items: t.items.map((i, n) => (n && Math.abs(endOf(t.items[n - 1]) - i.start) < 0.08 ? { ...i, transition: m } : i)) } : t)) }))} /></Modal>}
